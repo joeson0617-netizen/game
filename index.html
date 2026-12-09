@@ -465,7 +465,20 @@ body:not([data-screen="catalog"]) #catalogDeck{display:none}
 <p><label>戰場動畫 <select id="motionSpeed" onchange="setMotionSpeed(this.value)"><option value="normal">正常</option><option value="fast">快速</option><option value="off">關閉</option></select></label></p>
 <button class="sec" onclick="document.getElementById('gameSettings').close()">返回主頁</button>
 </dialog>
-<dialog id="roomDialog" style="margin:auto;background:#131e35;color:#f1f4fc;border:1px solid #bb9e67;border-radius:12px;padding:24px;width:min(92vw,500px)">
+<style>
+#roomDialog{margin:auto;background:#131e35;color:#f1f4fc;border:1px solid #bb9e67;border-radius:12px;padding:clamp(8px,2vw,20px);width:min(96vw,660px);box-sizing:border-box;max-height:96dvh;overflow:auto}
+.room-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px}
+.room-grid .room-cell,.room-hand .room-card{position:relative;display:grid;align-content:end;overflow:hidden;margin:0;padding:2px;box-sizing:border-box;border:1px solid #506080;border-radius:4px;background:#16243c;color:#fff;font-size:clamp(9px,2vw,13px);line-height:1.2;min-width:0}
+.room-cell{height:clamp(52px,9dvh,88px)}
+.room-cell span,.room-card span{position:relative;background:#0c1528e8;pointer-events:none}
+.room-cell img,.room-card img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none}
+.room-cell[data-state="rest"] img{transform:rotate(90deg) scale(.85)}
+.room-cell[data-state="atk"] img{transform:rotate(-22deg) scale(.88)}
+.room-grid button.room-cell,.room-hand button.room-card{cursor:pointer;border-color:#f1c56b}
+.room-hand{display:flex;overflow-x:auto;gap:4px;padding-bottom:4px}
+.room-hand .room-card{width:clamp(50px,14vw,78px);height:clamp(70px,11dvh,104px);flex:none}
+</style>
+<dialog id="roomDialog">
 <h2>線上對戰房間</h2><div id="roomControls"></div><p id="roomMessage" role="status"></p>
 <button class="sec" onclick="document.getElementById('roomDialog').close()">返回主頁</button>
 </dialog>
@@ -1171,12 +1184,15 @@ function renderCards(){
 }
 function turnCardPage(step){cardPage+=step;renderCards();document.getElementById('cardGrid').scrollTop=0}
 let roomPoll,roomSession,roomView,roomBusy=false,roomRendered='',roomPicks=new Set();
+let roomReading=false,roomRequest=0;
 function onlineRandom(size){
   return Array.from(crypto.getRandomValues(new Uint8Array(size)),v=>v.toString(16).padStart(2,'0')).join('');
 }
 async function roomAction(action,extra={}){
-  if(roomBusy)return;
-  roomBusy=true;
+  const reading=action==='state';
+  if(roomBusy||(reading&&roomReading))return;
+  if(reading)roomReading=true;else roomBusy=true;
+  const request=++roomRequest;
   const message=document.getElementById('roomMessage');
   try{
     const response=await fetch('/api/room/'+roomSession.code,{method:'POST',
@@ -1184,12 +1200,13 @@ async function roomAction(action,extra={}){
       body:JSON.stringify({action,...extra}),cache:'no-store'});
     if(!response.headers.get('content-type')?.includes('application/json'))throw new Error('無法連線至房間服務');
     const view=await response.json();
+    if(request!==roomRequest)return;
     if(!response.ok)throw new Error(view.error||'房間操作失敗');
     sessionStorage.setItem('xtcg-room',JSON.stringify(roomSession));
     roomView=view;message.textContent='';
     renderOnlineRoom();
-  }catch(e){message.textContent=e.message;}
-  finally{roomBusy=false;}
+  }catch(e){if(request===roomRequest)message.textContent=e.message;}
+  finally{if(reading)roomReading=false;else roomBusy=false;}
 }
 function enterOnlineRoom(create){
   if(roomBusy)return;
@@ -1207,7 +1224,11 @@ function openOnlineRoom(){
   if(roomSession)roomAction('state');
   clearInterval(roomPoll);
   roomPoll=setInterval(()=>{if(roomSession&&roomView)roomAction('state');},1000);
-  dialog.onclose=()=>clearInterval(roomPoll);
+  dialog.onclose=()=>{
+    clearInterval(roomPoll);
+    const preview=dialog.querySelector('#xlw35Preview');
+    if(preview){preview.classList.remove('xlw35-open');preview.setAttribute('aria-hidden','true');document.body.appendChild(preview);}
+  };
 }
 function renderOnlineRoom(){
   const controls=document.getElementById('roomControls'),v=roomView;
@@ -1220,7 +1241,7 @@ function renderOnlineRoom(){
   roomRendered=snapshot;
   const me=v.players[v.seat];
   controls.innerHTML='<p>房間代碼 <strong>'+roomSession.code+'</strong></p>';
-  for(let i=0;i<2;i++){
+  for(let i=0;v.phase!=='battle'&&i<2;i++){
     const p=v.players[i],line=document.createElement('p');
     line.textContent='P'+(i+1)+(v.seat===i?'（我方）':'（對方）')+' · '+(!p?'尚未加入':p.mullDone?'調度完成':p.ready?'已準備':'選擇牌組中');
     controls.appendChild(line);
@@ -1247,26 +1268,100 @@ function renderOnlineRoom(){
   }else if(v.phase==='battle'){
     const b=v.battle;
     const line=text=>{const el=document.createElement('p');el.textContent=text;controls.appendChild(el);};
-    line('第 '+b.turn+' 回合 · P'+b.active+' · '+b.phase);
-    for(const i of [1-v.seat,v.seat]){
-      const s=b.sides[i];line('P'+(i+1)+' · 手牌 '+s.handCount+' · 牌庫 '+s.deckCount+' · 額外 '+s.extraCount+' · 獎勵 '+s.reward+' · 充能 '+s.energy);
-      for(const [slot,u] of Object.entries(s.slots))line(slot.toUpperCase()+' '+u.name+' · 攻 '+u.attack+' · ★ '+u.star);
+    const play=data=>roomAction('play',{...data,revision:v.revision});
+    function tile(parent,className,name,label,data,accessible){
+      const el=document.createElement(data?'button':'div');
+      el.className=className;
+      if(data){el.type='button';el.onclick=()=>play(data);}
+      if(accessible)el.setAttribute('aria-label',accessible);
+      if(name){
+        el.dataset.roomCard=name;
+        const card=DEFAULT_CARDS.find(c=>c.name===name);
+        if(card?.variants?.[0]){
+          const img=document.createElement('img');img.src=mobileImg(card.variants[0].local_image);img.alt='';el.appendChild(img);
+        }
+      }
+      const span=document.createElement('span');span.textContent=label;el.appendChild(span);parent.appendChild(el);return el;
     }
-    line('我方手牌：'+b.hand.join('、'));
+    line('第 '+b.turn+' 回合 · P'+b.active+' · '+b.phase);
+    if(b.countdown)line('倒數 · 已翻面戰線 '+b.stars.flatMap((flipped,i)=>flipped?[5-i]:[]).join('、'));
+    if(b.reveals?.length){
+      const history=document.createElement('details'),summary=document.createElement('summary');
+      summary.textContent='最近展示 · '+b.reveals.at(-1).name;history.appendChild(summary);
+      for(const event of b.reveals){
+        const entry=document.createElement('p');entry.textContent='第 '+event.turn+' 回合 · P'+event.player+' 展示 '+event.name;history.appendChild(entry);
+      }
+      controls.appendChild(history);
+    }
+    if(b.result)line('對局結束 · P'+b.result.winner+' 獲勝 · P1 '+b.result.scores[0]+' 分／P2 '+b.result.scores[1]+' 分 · '+b.result.reason);
+    for(const i of [1-v.seat,v.seat]){
+      const s=b.sides[i];line('P'+(i+1)+' · '+s.score+' 分 · 手牌 '+s.handCount+' · 牌庫 '+s.deckCount+' · 額外 '+s.extraCount+' · 獎勵 '+s.reward+' · 充能 '+s.energy);
+      if(s.earlyCondition)line('已宣告提早結束 · '+({score:'至少 20 分',unit:'己方單位多 4 個',witchScore:'至少 15 分',witchUnits:'己方單位多 3 個',spy:'敵方單位多 3 個'}[s.earlyCondition]));
+      if(s.field)line('場地 · '+s.field);
+      const zones=document.createElement('details'),summary=document.createElement('summary');
+      summary.textContent='墓地 '+s.grave.length+' · 除外 '+s.exile.length+(i===v.seat?' · 我方額外區':'');
+      zones.appendChild(summary);
+      for(const [label,names] of [['墓地',s.grave.map(c=>c.name+(c.count>1?'（計 '+c.count+' 張）':''))],['除外區',s.exile],...(i===v.seat?[['額外區',b.extra]]:[])]){
+        const text=document.createElement('p');text.textContent=label+' · '+(names.join('、')||'空');zones.appendChild(text);
+      }
+      controls.appendChild(zones);
+      const grid=document.createElement('div');grid.className='room-grid';grid.dataset.player=i+1;controls.appendChild(grid);
+      for(const row of (i===v.seat?['f','b']:['b','f']))for(const lane of (v.seat===0?[5,4,3,2,1]:[1,2,3,4,5])){
+        const slot=row+lane,u=s.slots[slot],key=slot.toUpperCase(),side=i+1;
+        let data,label=key;
+        if(b.effectTargets?.some(t=>t.side===side&&t.slot===slot)){data={type:'effectTarget',side,slot};label='指定 P'+side+' '+key;}
+        else if(b.pendingCells?.some(t=>t.side===side&&t.slot===slot)){data={type:'cell',side,slot};label=(b.placement==='tribute'?'獻祭 ':'入場 ')+(i===v.seat?'己方 ':'敵方 ')+key;}
+        else if(i===v.seat&&b.forestSlots.includes(slot)){data={type:'forest',slot};label='召喚小旅人至 '+key;}
+        else if(i===v.seat){
+          const attacks=b.attacks?.filter(a=>a.from===slot);
+          if(attacks?.length===1){const target=attacks[0].target;data={type:'attack',from:slot,target};label=key+' 進攻 '+target.toUpperCase();}
+        }
+        const caption=u?key+' '+u.name+' · 攻 '+u.attack+' · ★ '+u.star+(u.attachments?.length?' · 附加 '+u.attachments.length:''):key;
+        const state={up:'直立',atk:'進攻',rest:'橫放'}[u?.state];
+        const cell=tile(grid,'room-cell',u?.name,caption,data,data?label:caption+(state?' · '+state:''));
+        cell.dataset.slot=slot;if(u)cell.dataset.state=u.state;
+        cell.title=data?label:cell.getAttribute('aria-label');
+      }
+    }
+    line('我方手牌');
+    const hand=document.createElement('div');hand.className='room-hand';controls.appendChild(hand);
+    for(const [index,name] of b.hand.entries()){
+      const unit=b.handPlays?.includes(index),spell=b.handSpells?.includes(index);
+      tile(hand,'room-card',name,name,unit?{type:'hand',index}:spell?{type:'spell',index}:null,(unit?'打出 ':spell?'施放 ':'')+name);
+    }
+    if(b.result)return;
     function action(label,data){
       const button=document.createElement('button');button.type='button';button.textContent=label;
       button.onclick=()=>roomAction('play',{...data,revision:v.revision});controls.appendChild(button);
     }
-    for(const index of b.handPlays||[])action('打出 '+b.hand[index],{type:'hand',index});
+    if(b.waitingFor){
+      if(b.choice){
+        line(b.choice.message);
+        b.choice.options.forEach((label,index)=>action(label,{type:'choice',index}));
+      }else line('等待對方選擇');
+      return;
+    }
+    for(const index of b.handSpells||[])if(b.handPlays?.includes(index))action('施放 '+b.hand[index],{type:'spell',index});
+    if(b.declaredSpell)line('魔法回應 · '+b.declaredSpell);
+    for(const [index,ability] of (b.abilities||[]).entries())action(ability.slot.toUpperCase()+' · '+ability.label,{type:'ability',index});
+    if(b.canFinishTargets)action('完成目標選擇',{type:'finishTargets'});
+    for(const response of b.magicResponses||[])action(response,{type:'magicResponse',response});
     if(b.canArrange)action('選擇戰術佈陣',{type:'arrange'});
-    for(const {side,slot} of b.pendingCells||[])
-      action((b.placement==='tribute'?'獻祭 ':'入場 ')+(side===v.seat+1?'己方 ':'敵方 ')+slot.toUpperCase(),{type:'cell',side,slot});
+    if(b.canAttackMode)action('選擇戰術進攻',{type:'attackMode'});
+    for(const {from,target} of b.attacks||[])if(b.attacks.some(a=>a.from===from&&a.target!==target))
+      action(from.toUpperCase()+' 進攻 '+target.toUpperCase(),{type:'attack',from,target});
+    if(b.slides?.length){
+      const select=document.createElement('select');select.setAttribute('aria-label','滑行路線');
+      for(const [index,move] of b.slides.entries()){
+        const label=move.from.toUpperCase()+' → '+move.to.toUpperCase()+(move.target?' · 進攻 '+move.target.toUpperCase():' · 進攻受阻');
+        select.add(new Option(label,index));
+      }
+      controls.appendChild(select);
+      const button=document.createElement('button');button.type='button';button.textContent='滑行';
+      button.onclick=()=>play({type:'slide',...b.slides[Number(select.value)]});controls.appendChild(button);
+    }
     if(b.pendingCells?.length)action('取消選擇',{type:'cancelPlacement'});
     for(const response of b.entryResponses||[])action(response,{type:'entryResponse',response});
-    for(const slot of b.forestSlots){
-      const button=document.createElement('button');button.textContent='召喚小旅人至 '+slot.toUpperCase();
-      button.onclick=()=>roomAction('play',{type:'forest',slot,revision:v.revision});controls.appendChild(button);
-    }
     if(b.canAdvance){
       const button=document.createElement('button');button.textContent='下一階段';
       button.onclick=()=>roomAction('play',{type:'advance',revision:v.revision});controls.appendChild(button);
@@ -2749,12 +2844,12 @@ function refreshOppositeText(){
     if(a&&b)suppressOppositeText(lane);
   }
 }
-function exileRemovedCard(owner,card,fromField=false,causeOwner=resolvingSource?.effectOwner??resolvingSource?.owner){
+function exileRemovedCard(owner,card,fromField=false,causeOwner=resolvingSource?.effectOwner??resolvingSource?.owner,allowCardEffect=true){
   owner=card.foreignOwner||owner;
   const side=getP(owner),stamp=DUEL.turn+'|'+DUEL.active;
   card=printedDuelCard(card);
   if(isSmallTraveler(card)){forestDeparture(owner,{card});return true;}
-  if(card.name==='鈾238'&&side.uraniumTurn!==stamp){
+  if(allowCardEffect&&card.name==='鈾238'&&side.uraniumTurn!==stamp){
     side.uraniumTurn=stamp;
     summonEffectUnit({owner,card},false,false,[card],0);
     return false;
@@ -3732,7 +3827,7 @@ function summonEffectUnit(ctx,traveler=false,played=false,fromZone=null,index=-1
     return false;
   }
   if(ctx.fixedSlot&&!cells.some(c=>c.name===ctx.fixedSlot))return false;
-  const key=ctx.fixedSlot||cells[chooseZoneCard(ctx.positionChooser??ctx.playedBy??ctx.owner,cells,()=>true,'選擇入場位置')].name;
+  const key=ctx.fixedSlot||cells[chooseZoneCard(ctx.positionChooser??ctx.playedBy??ctx.owner,cells,()=>true,'選擇入場位置',false,true)].name;
   if(graveOwner){
     const graveSide=getP(graveOwner),visit=graveSide.graveVisits?.get(entrant);
     const permit=ctx.permitGraveSummon||permitGraveExit;
@@ -4189,9 +4284,20 @@ function mainUnitOptions(p){
     return options;
   });
 }
+function declareGravesBeforeAbility(p,name){
+  let redeclared=false;
+  for(const owner of [p,3-p]){
+    if(!AI_ENABLED[owner]&&getP(owner).grave.some(c=>graveMaximum(c)>1)){
+      declareGraveCounts(owner,name+'發動前',false);
+      redeclared=true;
+    }
+  }
+  return redeclared;
+}
 function useMainUnitAbility(p,slot,part){
   if(!mainUnitOptions(p).some(o=>o.slot===slot&&o.part===part))return false;
   const unit=getP(p).slots[slot];
+  if(declareGravesBeforeAbility(p,unit.card.name)&&!mainUnitOptions(p).some(o=>o.slot===slot&&o.part===part))return false;
   if(typeof part==='string'){
     const stamp=DUEL.turn+'|'+DUEL.active;
     const source=borrowedMainSources(p,unit,stamp).find(s=>s.card.name===part);
@@ -4222,10 +4328,15 @@ function upgradeFromHand(p,name,source,zone='hand'){
   const option=handUpgradeOptions(p).find(o=>o.name===name&&o.source===source&&(o.zone||'hand')===zone);
   if(!option)return false;
   const side=getP(p),removed=[];
+  const original=side[zone].find(c=>c.name===source),visit=side.graveVisits?.get(original);
+  const next=side.extra.find(c=>c.name===name);
+  declareGravesBeforeAbility(p,name);
+  if(zone==='grave'&&(!permitGraveExit(p)||side.graveVisits?.get(original)!==visit))return false;
+  if(!side[zone].includes(original)||!side.extra.includes(next))return false;
   for(let i=0;i<option.amount;i++)removed.push(side.hand.splice(side.hand.findIndex(c=>c.name===option.cost),1)[0]);
-  removed.push(side[zone].splice(side[zone].findIndex(c=>c.name===source),1)[0]);
-  (side.exile??=[]).push(...removed);
-  side.hand.push(side.extra.splice(side.extra.findIndex(c=>c.name===name),1)[0]);
+  removed.push(side[zone].splice(side[zone].indexOf(original),1)[0]);
+  for(const card of removed)exileRemovedCard(p,card,false,p);
+  side.hand.push(side.extra.splice(side.extra.indexOf(next),1)[0]);
   emitCardEvent('upgrade',{player:p,card:side.hand.at(-1)});
   addLog('P'+p+' 將'+source+'升級為'+name+'並加入手牌。');
   renderDuelBoard();return true;
@@ -4562,10 +4673,15 @@ registerCardEffect('自爆猴子',{timing:'wheel_entry',sourceOnly:true,actions:
   {type:'SELECT_TARGET',required:true,rule:{controller:'opponent',filter:(_card,unit,p)=>xlwEffectiveStar(unit,p)<=2}},
   {type:'DESTROY',required:true,target:'selected',reason:'自爆猴子'}
 ]});
-function chooseZoneCard(owner,cards,eligible,message,optional=false){
+function chooseZoneCard(owner,cards,eligible,message,optional=false,roomChoice=false){
   const indexes=cards.map((card,index)=>eligible(card,index)?index:-1).filter(index=>index>=0);
   if(!indexes.length)return -1;
   if(AI_ENABLED[owner])return optional?-1:indexes[0];
+  if(window.xlwRoomChoice&&(roomChoice||['hand','grave','exile','extra'].some(zone=>getP(owner)[zone]===cards))){
+    const labels=indexes.map(i=>cards[i].name);
+    if(optional)labels.push('放棄選擇');
+    return indexes[window.xlwRoomChoice(owner,message,labels)]??-1;
+  }
   const menu=indexes.map((index,i)=>(i+1)+'. '+cards[index].name).join('\n');
   while(true){
     const input=prompt(message+'\n'+menu+(optional?'\n取消可停止。':'\n取消將選第一張。'),'1');
@@ -5053,6 +5169,7 @@ function finalizeGameScore(r,winningPlayer){
   var w=(!winningPlayer&&s1===s2?'雙方同分，後手':'')+'P'+winner+' 獲勝！';
   addLog('【遊戲結束】'+r+' P1:'+s1+' vs P2:'+s2+' → '+w);
   if(window.XLW_AUTOTEST&&XLW_AUTOTEST.running){xlwAutoFinish(r,s1,s2,winner);return;}
+  if(window.XLW_ROOM_SERVER)return;
   alert('遊戲結束！'+nl()+r+nl()+'P1：'+s1+' 分｜P2 AI：'+s2+' 分'+nl()+w);
 }
 
@@ -5099,7 +5216,7 @@ function resolveCapsule(p,lost,spell){
   const choices=lost.filter(t=>capsuleLocation(t));
   const open=AI_ENABLED[p]?choices.filter(t=>capsuleCanReturn(p,t,spell,false)):[];
   const options=open.length?open:choices;
-  const chosen=options[chooseZoneCard(p,options,()=>true,'選擇原位召喚的進攻單位')];
+  const chosen=options[chooseZoneCard(p,options,()=>true,'選擇原位召喚的進攻單位',false,true)];
   if(!chosen||entryLimitReached(p)||paTraveler(chosen.card)&&!canUseTraveler(p))return;
   const {zone,index}=capsuleLocation(chosen);
   if(!capsuleSlotAvailable(p,chosen)){
@@ -5121,7 +5238,7 @@ function attackerEndSpells(p,lost,cards,done){
       if(!AI_ENABLED[p]||useful)options.push({name,index,capsule,card:side.hand[index]});
     }
     if(!options.length)return done();
-    const pick=options.length===1?options[0]:options[chooseZoneCard(p,options,()=>true,'選擇先使用的防守階段結束魔法',!AI_ENABLED[p])];
+    const pick=options.length===1?options[0]:options[chooseZoneCard(p,options,()=>true,'選擇先使用的防守階段結束魔法',!AI_ENABLED[p],true)];
     if(!pick)return done();
     if(options.length===1&&!paMay(p,'敵方防守階段結束，使用'+pick.name+'？')){
       declined.add(pick.name);return next();
@@ -5973,8 +6090,9 @@ function runEndPhase(p){
   var st=getP(p);
 
   while(st.hand.length>10){
-    var ex=st.hand.pop();
-    exileRemovedCard(p,ex,false,null);
+    const index=AI_ENABLED[p]?st.hand.length-1:chooseZoneCard(p,st.hand,()=>true,'手牌上限為十張，選擇要除外的手牌');
+    const ex=st.hand.splice(index,1)[0];
+    exileRemovedCard(p,ex,false,null,false);
     addLog('手牌超過 10 張，'+ex.name+' 因手牌上限除外。');
   }
 
@@ -5998,7 +6116,7 @@ function runEndPhase(p){
   if(choices.length){
     DUEL.earlyWindow=true;
     try{
-      const i=AI_ENABLED[p]?0:chooseZoneCard(p,choices,()=>true,'選擇提早結束條件，取消則繼續',true);
+      const i=AI_ENABLED[p]?0:chooseZoneCard(p,choices,()=>true,'選擇提早結束條件，取消則繼續',true,true);
       if(i>=0){declareEarlyEnd(choices[i].key);declared=!!st.earlyCondition;}
     }finally{delete DUEL.earlyWindow;}
   }
@@ -7758,7 +7876,7 @@ function xlw43MagicTiming(card,p){
 }
 // 第五十三階段：一般魔法發動的回應權。先讓對手回應，雙方放棄後才執行原效果。
 // 目前限定已有實作處理器的我方一般魔法；不宣稱所有敵方行動時機均已支援。
-function xlw52BeginMagic(p,idx){
+function canBeginHandMagic(p,idx){
   if(!DUEL||DUEL._magicResponse||DUEL._summonResponse||(DUEL._battleSequence&&!DUEL._battleSequence.multiWindow)||EFFECT_ENGINE.waiting||EFFECT_TARGET_PICKER)return false;
   var c=getP(p).hand[idx];
   var field=isFieldCard(c);
@@ -7770,7 +7888,10 @@ function xlw52BeginMagic(p,idx){
   const targetedSpell=permanentSpellTargets[c.name]||(['振奮藥水','削弱藥水','復原魔法'].includes(c.name)?'any':null);
   // 只有已確認處理器的魔法才進入堆疊；其他卡仍由既有邏輯拒絕。
   if(!field&&!targetedSpell&&!effectDefinitions(c).some(function(d){return d.timing==='magic';}))return false;
-  return openMagicResponse(p,c,idx);
+  return canDeclareSpell(p,c);
+}
+function xlw52BeginMagic(p,idx){
+  return canBeginHandMagic(p,idx)&&openMagicResponse(p,getP(p).hand[idx],idx);
 }
 function canDeclareSpell(p,card){
   if(!card)return false;
@@ -10064,7 +10185,8 @@ const paTraveler = (c, u) => isSmallTraveler(c) || !!u?.isToken || c?.sub_types?
 const paZeroTribute = c => !c.effect?.startsWith('★<')&&Number(c.tribute_cost || 0)===0;
 const paSerial = () => DUEL._xlw66TurnSerial || 0;
 // 「可」效果：玩家確認，AI 依 aiWants 決定。
-const paMay = (p, message, aiWants = true) => AI_ENABLED[p] ? !!aiWants : !!confirm(message);
+const paMay = (p, message, aiWants = true) => AI_ENABLED[p] ? !!aiWants :
+  window.xlwRoomChoice ? window.xlwRoomChoice(p,message,['確定','取消'])===0 : !!confirm(message);
 
 function paNote(name) { if (!PACK_A_NAMES.includes(name)) PACK_A_NAMES.push(name); }
 
@@ -10252,7 +10374,7 @@ function paChooseZone(p, zoneNames, eligible, message, optional = false) {
   for (const zone of zoneNames) for (const [index,card] of (side[zone] || []).entries())
     if (eligible(card,zone)) options.push({ name: card.name + '（' + paZoneLabel(zone) + '）', card, zone, index });
   if (!options.length) return null;
-  const index = chooseZoneCard(p, options, () => true, message, optional && !AI_ENABLED[p]);
+  const index = chooseZoneCard(p, options, () => true, message, optional && !AI_ENABLED[p],true);
   return options[index] || null;
 }
 function paTake(p,zones,eligible,message,optional=false){
@@ -10939,7 +11061,7 @@ paOnSelf('如月站長','sacrifice',ctx=>{
 });
 paOnPlay('伽椰美子',ctx=>{
   const p=ctx.owner,side=getP(p),i=side.hand.findIndex(c=>c.name==='恐怖錄影帶');
-  if(i<0||!paMay(p,'除外手牌恐怖錄影帶？',side.fieldCard?.name==='恐怖的井'&&paUnits(p).some(([,u])=>u.card.name==='貞美子'))||
+  if(i<0||!paMay(p,'除外手牌恐怖錄影帶？',side.fieldCard?.name==='恐怖的井'&&paUnits(p).some(([,u])=>fieldUnitName(u)==='貞美子'))||
     !exileRemovedCard(p,side.hand.splice(i,1)[0])||side.fieldCard?.name!=='恐怖的井')return;
   const options=paUnits(p).filter(([,u])=>fieldUnitName(u)==='貞美子').map(([k])=>({name:k,k}));
   const choice=options[chooseZoneCard(p,options,()=>true,'選擇寄生合體的貞美子')];
@@ -11632,7 +11754,7 @@ paOnSelf('蒸汽魔道具船','attack_declared',ctx=>{
   const moves=paUnits(p).filter(([k,u])=>u!==ctx.sourceUnit&&u.card.race==='蒸汽世界'&&!xlwCannotMove(u)&&
     isLegalEffectTarget(p,k,rule)).flatMap(([from,unit])=>adjacent.map(to=>({from,to,unit,name:unit.card.name+' '+from+' → '+to})));
   if(!moves.length||!paMay(p,'移動另一個蒸汽世界單位到船的左邊或右邊？'))return;
-  const move=moves[chooseZoneCard(p,moves,()=>true,'選擇單位與目的地',!AI_ENABLED[p])];
+  const move=moves[chooseZoneCard(p,moves,()=>true,'選擇單位與目的地',!AI_ENABLED[p],true)];
   if(!move)return;
   watchEnvy(p,ctx.card);
   addLog('效果發動：'+ctx.card.name+' 選擇移動「'+move.unit.card.name+'」。');
@@ -12051,7 +12173,7 @@ for(const [name,eligible] of [
   ['長槍勇者',(unit,d,p)=>fieldUnitName(unit)==='見習長槍兵'&&d.attackPlayer===p&&unit.battleWins>=2],
   ['大劍勇者',(unit,d)=>fieldUnitName(unit)==='見習劍士'&&d.winnerAttack-d.loserAttack>=3],
   ['雙弓勇者',(unit,d)=>fieldUnitName(unit)==='見習弓箭手'&&d.opposingSlot?.startsWith('b')],
-  ['菜鳥勇者',(unit,d,p)=>paTraveler(unit.card,unit)&&paUnits(p).some(([,u])=>u.card.name==='熱心勇者')]
+  ['菜鳥勇者',(unit,d,p)=>paTraveler(unit.card,unit)&&paUnits(p).some(([,u])=>fieldUnitName(u)==='熱心勇者')]
 ]){
   paRegister(name,'battle_success',ctx=>{
     if(paMay(ctx.owner,'升級為'+name+'？'))upgradeFieldUnit(ctx.owner,ctx.event.sourceSlot,ctx.card);
@@ -12154,7 +12276,7 @@ paAbility('傳送門',{label:'移動傳送門旁的單位',confirmsActivation:tr
   canUse:(p,u)=>getP(p).portalTurn!==DUEL.turn+'|'+DUEL.active&&portalMoves(p,u).length>0,
   run(ctx,u){
     const p=ctx.owner,options=portalMoves(p,u);
-    const move=options[chooseZoneCard(p,options,()=>true,'選擇傳送門旁的單位及目的地',!AI_ENABLED[p])];
+    const move=options[chooseZoneCard(p,options,()=>true,'選擇傳送門旁的單位及目的地',!AI_ENABLED[p],true)];
     if(!move)return;
     const side=getP(p),target=side.slots[move.from];
     side.portalTurn=DUEL.turn+'|'+DUEL.active;
@@ -12453,7 +12575,7 @@ paAbility('蜘蛛魔盜團 鎖頭',{label:'使另一個綁架單位綁架非人�
   canUse:(p,u)=>artKidnapOptions(p,u.card).length>0,run:ctx=>{
     const options=artKidnapOptions(ctx.owner,ctx.card);
     const preferred=AI_ENABLED[ctx.owner]&&canUseTraveler(ctx.owner)?options.find(o=>o.unit.state==='rest'):null;
-    const pick=preferred||options[chooseZoneCard(ctx.owner,options,()=>true,'選擇綁架單位及藝術品')];
+    const pick=preferred||options[chooseZoneCard(ctx.owner,options,()=>true,'選擇綁架單位及藝術品',false,true)];
     if(pick&&kidnapUnit(pick.unit,ctx.owner,pick.from,pick.capacity)&&pick.unit.state==='rest')paTravelers(ctx,ctx.owner,2);
   }});
 const humanArt=c=>c.race==='藝術品'&&c.sub_types?.includes('人型');
@@ -12497,7 +12619,7 @@ for(const name of ['迷你骷','碳排放收集獸']){
   paRegister(name,'after_end_phase',ctx=>{
     const grave=getP(ctx.owner).grave,index=grave.indexOf(ctx.card);
     if(index<0||!hasFreeSlot(ctx.owner))return;
-    if(name==='碳排放收集獸'&&(!paUnits(ctx.owner).some(([,u])=>['燃煤發電獸','燃油發電獸','天然氣發電獸'].includes(u.card.name))||
+    if(name==='碳排放收集獸'&&(!paUnits(ctx.owner).some(([,u])=>['燃煤發電獸','燃油發電獸','天然氣發電獸'].includes(fieldUnitName(u)))||
       !paMay(ctx.owner,'從墓地召喚碳排放收集獸？')))return;
     summonEffectUnit(ctx,false,false,grave,index);
   },{zone:'grave',condition:ctx=>ctx.owner===ctx.event.player});
@@ -13354,17 +13476,17 @@ paOnPlay('好奇女巫 水瓶座',ctx=>{
   const p=ctx.owner,side=getP(p),other=getP(ctx.opponent);
   showHandCards(ctx.opponent,other.hand.slice(),ctx.card.name,shown=>{
     const matching=side.hand.filter(c=>shown.some(e=>e.card.name===c.name));
-    const i=chooseZoneCard(p,matching,()=>true,'展示一張同名手牌？',!AI_ENABLED[p]);
+    const i=chooseZoneCard(p,matching,()=>true,'展示一張同名手牌？',!AI_ENABLED[p],true);
     if(i<0)return;
     const own=matching[i];
     showHandCards(p,[own],ctx.card.name,()=>{
       const candidates=shown.filter(e=>!e.moved&&e.card.name===own.name&&other.hand.includes(e.card))
         .map(e=>({q:ctx.opponent,c:e.card,name:'敵方 '+e.card.name}));
       if(side.hand.includes(own))candidates.push({q:p,c:own,name:'我方 '+own.name});
-      const pick=candidates[chooseZoneCard(p,candidates,()=>true,'選一張展示的同名牌送墓')];
+      const pick=candidates[chooseZoneCard(p,candidates,()=>true,'選一張展示的同名牌送墓',false,true)];
       if(pick){const s=getP(pick.q);sendToGrave(s,s.hand.splice(s.hand.indexOf(pick.c),1)[0]);}
     });
-  });
+  },true);
 });
 paOnPlay('驅魔人',ctx=>{
   const options=u=>{
@@ -13994,6 +14116,7 @@ paAbility('紅森林年獸',{
 });
 function resolveShownCard(p,entry,source,then){
   const ctx={owner:p,card:entry.card};
+  window.xlwRoomReveal?.(p,entry.name);
   addLog('P'+p+' '+source+'展示「'+entry.name+'」。');
   // 先處理展示牌本身，再處理場上觀察展示的效果，最後才展示下一張。
   paQueue(ctx,[{type:'CUSTOM',run(){
@@ -14120,13 +14243,15 @@ function showDeckTop(p,count,source='',done=()=>{},preferBasis=null){
   }
   paQueue({owner:p,card:side.deck[0]},[{type:'CUSTOM',run:next}]);
 }
-function showHandCards(p,cards,source,done=()=>{}){
-  const side=getP(p),entries=[];
+function showHandCards(p,cards,source,done=()=>{},chooseOrder=false){
+  const side=getP(p),entries=[],remaining=cards.slice();
   function next(){
-    const card=cards[entries.length];
-    if(!card)return done(entries);
+    const available=remaining.filter(c=>side.hand.includes(c));
+    if(!available.length)return done(entries);
+    const selection=chooseOrder&&available.length>1?chooseZoneCard(p,available,()=>true,'選擇下一張要展示的手牌',false,true):0;
+    const card=available[selection];
+    remaining.splice(remaining.indexOf(card),1);
     const index=side.hand.indexOf(card);
-    if(index<0)return done(entries);
     const entry={card,name:card.name};
     entries.push(entry);
     side.hand.splice(index,1);
@@ -14200,7 +14325,7 @@ paOnPlay('高塔101號',ctx=>{
   const side=getP(ctx.owner),remaining=side.hand.slice(),selected=[];
   while(remaining.length){
     const i=AI_ENABLED[ctx.owner]?remaining.findIndex(c=>effectDefinitions(c).some(d=>d.timing==='revealed')):
-      chooseZoneCard(ctx.owner,remaining,()=>true,'選擇展示的手牌，取消以結束選擇',true);
+      chooseZoneCard(ctx.owner,remaining,()=>true,'選擇展示的手牌，取消以結束選擇',true,true);
     if(i<0)break;
     selected.push(remaining.splice(i,1)[0]);
   }
@@ -14213,7 +14338,7 @@ paOnPlay('好大雞排',ctx=>{
   }
   const candidates=side.hand.slice(),selected=[];
   while(selected.length<2&&candidates.length){
-    const i=chooseZoneCard(p,candidates,()=>true,'選擇展示的手牌');
+    const i=chooseZoneCard(p,candidates,()=>true,'選擇展示的手牌',false,true);
     selected.push(candidates.splice(i,1)[0]);
   }
   showHandCards(p,selected,ctx.card.name);
@@ -14695,10 +14820,11 @@ paSpellOnUnit('逗喵棒', { controller: 'self', filter: paRace('喵喵賊'), be
     if(to)paMoveUnit(p,key,to);
     return;
   }
-  if (xlwCannotMove(unit) || !confirm('移動「' + unit.card.name + '」？')) return;
-  const cells = ['f', 'b'].flatMap(row => LANES_LR.map(n => row + n)).filter(k => k !== key && !xlwCannotMove(getP(p).slots[k]))
-    .map(k => ({ name: k.toUpperCase() + (getP(p).slots[k] ? '（與 ' + getP(p).slots[k].card.name + ' 互換）' : ''), key: k }));
-  const index = chooseZoneCard(p, cells, () => true, '移動到', true);
+  if(xlwCannotMove(unit))return;
+  const cells=['f','b'].flatMap(row=>LANES_LR.map(n=>row+n)).filter(k=>!getP(p).slots[k])
+    .map(key=>({name:key.toUpperCase(),key}));
+  if(!cells.length||!paMay(p,'移動「'+unit.card.name+'」？'))return;
+  const index = chooseZoneCard(p, cells, () => true, '移動到', true,true);
   if (index >= 0) paMoveUnit(p, key, cells[index].key);
 }, { phases: [1, 2, 3], ai: (p,card) => paHasTarget(p,card,{controller:'self',filter:(c,u,owner,key)=>c.race==='喵喵賊'&&(u.state==='rest'||catWandEscape(owner,key))}) });
 paSpell('重睡計畫', { can: p => paUnits(3 - p).filter(([, u]) => u.state === 'rest').length >= 3, run(ctx) {
@@ -15295,6 +15421,14 @@ function mobileBattleScroll(direction){
 (function(){
   var timer=null,startX=0,startY=0,active=null,blockClickUntil=0;
   function cardAt(node){
+    const online=node?.closest?.('#roomControls [data-room-card]');
+    if(online){
+      const card=DEFAULT_CARDS.find(c=>c.name===online.dataset.roomCard);
+      const side=online.closest('.room-grid')?.dataset.player;
+      const unit=side&&roomView?.battle?.sides[Number(side)-1]?.slots[online.dataset.slot];
+      const attachments=(unit?.attachments||[]).map(name=>({name,card:DEFAULT_CARDS.find(c=>c.name===name)})).filter(e=>e.card);
+      return card?{card,online:true,attachments}:null;
+    }
     var area=document.getElementById('duelArea');
     if(!area||!node||!area.contains(node))return null;
     var enchant=node.closest&&node.closest('.xlw47-enchants');
@@ -15319,12 +15453,13 @@ function mobileBattleScroll(direction){
   function close(){current=null;var p=document.getElementById('xlw35Preview');if(p){p.classList.remove('xlw35-open');p.setAttribute('aria-hidden','true')}}
   function show(target){
     current=target;
-    const unit=target.unit,entries=unit?.xlw46Enchantments||[];
+    const unit=target.unit,entries=target.online?target.attachments:unit?.xlw46Enchantments||[];
     if(unit&&(!DUEL||getP(target.player).slots[target.key]!==unit))return close();
     if(target.entry&&!entries.includes(target.entry))target.entry=null;
     const c=target.entry?.card||unit?.card||target.card;
     if(!c)return;
     var p=document.getElementById('xlw35Preview');if(!p)return;
+    if(target.online)document.getElementById('roomDialog').appendChild(p);
     var v=c.variants&&c.variants[0];
     var image=(typeof mobileImg==='function'&&v)?mobileImg(v.local_image):'';
     var impl=typeof xlw71Implementation==='function'?xlw71Implementation(c):null;
@@ -15335,7 +15470,7 @@ function mobileBattleScroll(direction){
       const nav=document.createElement('nav');nav.className='preview-tabs';nav.setAttribute('aria-label','單位與附加魔法');
       for(const [i,entry] of [null,...entries].entries()){
         const button=document.createElement('button');button.type='button';
-        button.textContent=entry?'附加 '+i+' · '+entry.name:'單位 · '+unit.card.name;
+        button.textContent=entry?'附加 '+i+' · '+entry.name:'單位 · '+(unit?.card||target.card).name;
         button.setAttribute('aria-pressed',String(entry===(target.entry||null)));
         button.onclick=()=>show({...target,entry});nav.appendChild(button);
       }
@@ -15363,9 +15498,9 @@ function mobileBattleScroll(direction){
   document.addEventListener('touchmove',function(e){if(!timer||!e.touches.length)return;if(Math.abs(e.touches[0].clientX-startX)>12||Math.abs(e.touches[0].clientY-startY)>12)cancel()},{passive:true});
   document.addEventListener('touchend',function(){cancel()},{passive:true});
   document.addEventListener('touchcancel',cancel,{passive:true});
-  document.addEventListener('click',function(e){if(Date.now()<blockClickUntil&&e.target.closest&&e.target.closest('#duelArea')){e.preventDefault();e.stopPropagation();e.stopImmediatePropagation()}},true);
+  document.addEventListener('click',function(e){if(Date.now()<blockClickUntil&&e.target.closest?.('#duelArea,#roomControls [data-room-card]')){e.preventDefault();e.stopPropagation();e.stopImmediatePropagation()}},true);
   document.addEventListener('contextmenu',function(e){var c=cardAt(e.target);if(c){e.preventDefault();blockClickUntil=Date.now()+900;show(c)}},true);
-  document.addEventListener('keydown',function(e){if(e.key==='Escape')close()});
+  document.addEventListener('keydown',function(e){if(e.key==='Escape'&&current){e.preventDefault();close();}});
   document.addEventListener('DOMContentLoaded',function(){
     var div=document.createElement('div');div.id='xlw35Preview';div.setAttribute('aria-hidden','true');div.innerHTML='<div class="xlw35-dialog" role="dialog" aria-label="卡牌放大預覽"><button class="xlw35-close" type="button" aria-label="關閉">×</button><div class="xlw35-content"></div></div>';
     document.body.appendChild(div);div.querySelector('button').addEventListener('click',close);div.addEventListener('click',function(e){if(e.target===div)close()});
