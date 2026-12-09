@@ -477,11 +477,36 @@ body[data-screen="duel"] #gameHeader .home-nav {flex:0 0 auto;padding-inline:14p
 <button onclick="setMode('duel')">進入決鬥戰場</button>
 <button onclick="setMode('build')">牌組構成</button>
 <button onclick="setMode('catalog')">全卡牌圖鑑</button>
-<a href="https://xinglingwang.com/遊戲指南/詳細規則說明書/" target="_blank" rel="noopener">官方遊戲規則 ↗</a>
+<button onclick="document.getElementById('playGuide').showModal()">遊戲規則與教學</button>
 <button onclick="openGameSettings()">遊戲設定</button>
 </nav>
 <footer>非官方同人開發作品</footer>
 </main>
+<style>
+#playGuide{margin:auto;width:min(92vw,540px);max-height:85dvh;box-sizing:border-box;overflow:auto;padding:clamp(16px,4vw,28px);background:#131e35;color:#ecf0fb;border:1px solid #bb9e67;border-radius:12px;line-height:1.65}
+#playGuide h2{color:#f3dcab;margin:0 0 12px}#playGuide details{border-top:1px solid #43516d;padding:8px 0}#playGuide summary{cursor:pointer;font-weight:650;color:#d3e6ff}#playGuide ol{padding-left:1.6em}#playGuide li+li{margin-top:6px}#playGuide a{color:#a5d8ff}#playGuide::backdrop{background:#080b17bb}
+</style>
+<dialog id="playGuide" aria-labelledby="guideHeading">
+<h2 id="guideHeading">遊戲規則與教學</h2>
+<details open><summary>第一次對戰</summary><ol>
+<li>在「牌組構成」選好種族與牌組，查看牌組是否合法。與朋友對戰時，一人建立房間，另一人輸入同一組房間代碼。</li>
+<li>雙方準備好後，各自查看四張起始手牌。點一下要換掉的牌，再點一下可取消。保留全部時直接確認調度，由先手先確認。</li>
+<li>輪到你召喚時，選擇手牌單位與合法位置，或從森林召喚小旅人。長按卡牌可閱讀效果，長按附加魔法可切換查看裝備。</li>
+</ol></details>
+<details><summary>一回合怎麼走？</summary><ol>
+<li><b>抽牌</b>　通常從牌庫抽兩張。</li>
+<li><b>防守</b>　應對上回合敵方宣告的進攻，依序結算戰鬥。</li>
+<li><b>召喚</b>　進行一次標準打出。先看手牌單位的祭品或入場條件，也可選擇森林的小旅人。</li>
+<li><b>戰術</b>　選擇佈陣，調整隊形並進行無需祭品的標準打出；或選擇進攻，指定合法單位出擊。先手第一回合跳過戰術。</li>
+<li><b>結束</b>　處理結束效果、手牌上限、倒數與提早結束。通常以結算時分數較高的一方獲勝，平手由後手獲勝。</li>
+</ol></details>
+<details><summary>卡牌、區域與回應</summary>
+<p>單位放在各戰線的前排或後排。能進攻的直立單位可由前排或後排出擊。使用魔法時先看卡面時機，對方有機會回應；放棄回應後開始結算。</p>
+<p>手牌是你可以使用的牌，牌庫供抽牌，森林供召喚小旅人。對手能看到你的手牌張數。墓地與除外區可供雙方查看。場地卡放在場地區，額外區卡牌則依各自的條件使用。</p>
+</details>
+<p><a href="https://xinglingwang.com/遊戲指南/詳細規則說明書/" target="_blank" rel="noopener">閱讀官方詳細規則說明書 ↗</a></p>
+<form method="dialog"><button>返回主頁</button></form>
+</dialog>
 <dialog id="gameSettings" style="margin:auto;background:#131e35;color:#f1f4fc;border:1px solid #bb9e67;border-radius:12px;padding:24px">
 <h2>遊戲設定</h2>
 <p><label>戰場動畫 <select id="motionSpeed" onchange="setMotionSpeed(this.value)"><option value="normal">正常</option><option value="fast">快速</option><option value="off">關閉</option></select></label></p>
@@ -489,13 +514,18 @@ body[data-screen="duel"] #gameHeader .home-nav {flex:0 0 auto;padding-inline:14p
 </dialog>
 <style>
 #roomDialog{margin:auto;background:#131e35;color:#f1f4fc;border:1px solid #bb9e67;border-radius:12px;padding:clamp(8px,2vw,20px);width:min(96vw,660px);box-sizing:border-box;max-height:96dvh;overflow:auto}
+.room-hidden-hand{display:flex;align-items:center;gap:12px;margin:6px 0 10px;color:#d3d8eb;font-size:13px}
+.room-backs{display:flex;min-width:0;overflow:hidden;padding:2px}
+.room-backs i{flex:none;width:19px;height:27px;margin-right:-6px;border:1px solid #a99c82;border-radius:3px;background:radial-gradient(ellipse,#bed6ee 3%,#33416b 7%,#141c36 33%,#66749a 36%,#1d274a 40%);pointer-events:none}
+.room-backs i:last-child{margin-right:0}
+.room-mull-card[aria-pressed="true"]{outline:3px solid gold;transform:translateY(-3px)}
 .room-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px}
 .room-grid .room-cell,.room-hand .room-card{position:relative;display:grid;align-content:end;overflow:hidden;margin:0;padding:2px;box-sizing:border-box;border:1px solid #506080;border-radius:4px;background:#16243c;color:#fff;font-size:clamp(9px,2vw,13px);line-height:1.2;min-width:0}
 .room-cell{height:clamp(52px,9dvh,88px)}
 .room-cell span,.room-card span{position:relative;background:#0c1528e8;pointer-events:none}
 .room-cell img,.room-card img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none}
-.room-cell[data-state="rest"] img{transform:rotate(90deg) scale(.85)}
-.room-cell[data-state="atk"] img{transform:rotate(-22deg) scale(.88)}
+.room-cell[data-state="rest"] img{transform:rotate(-90deg) scale(.82)}
+.room-cell[data-state="atk"] img{transform:rotate(-45deg) scale(.82)}
 .room-grid button.room-cell,.room-hand button.room-card{cursor:pointer;border-color:#f1c56b}
 .room-hand{display:flex;overflow-x:auto;gap:4px;padding-bottom:4px}
 .room-hand .room-card{width:clamp(50px,14vw,78px);height:clamp(70px,11dvh,104px);flex:none}
@@ -516,6 +546,8 @@ body[data-screen="duel"] #gameHeader .home-nav {flex:0 0 auto;padding-inline:14p
 <span id="buildFilters" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
 <select id="sRace"><option value="">全部種族</option></select>
 <select id="sType"><option value="">全部類別</option><option value="單位卡">單位卡</option><option value="魔法卡">魔法卡</option><option value="場地卡">場地卡</option><option value="額外區">僅額外牌</option></select>
+<select id="sCost" aria-label="法力值篩選"></select>
+<select id="sTribute" aria-label="祭品數篩選"></select>
 <input id="qKw" placeholder="搜尋卡名/效果/判例..." style="width:170px">
 <select id="cardSort" aria-label="卡牌排序"><option value="">收錄順序</option><option value="code">卡牌編號</option><option value="race">種族</option><option value="type">種類</option><option value="cost">法力值</option></select>
 <select id="catalogDeck" aria-label="加入指定牌組" onchange="switchDeck(this.value)"></select>
@@ -1115,6 +1147,12 @@ function initData(data,sourceVersion){
   var allR=Array.from(new Set(CARDS.map(function(c){return displayRace(c.race)})));
   var playR=Array.from(new Set(CARDS.map(function(c){return c.race}))).filter(function(r){return NON_PLAYABLE.concat(NEUTRAL_RACES).indexOf(r)===-1});
   document.getElementById('sRace').innerHTML='<option value="">全部種族 ('+CARDS.length+')</option>'+allR.map(function(r){return '<option value="'+r+'">'+r+'</option>'}).join('');
+  for(const [id,field,label] of [['sCost','mana_cost','法力值'],['sTribute','tribute_cost','祭品數']]){
+    const values=Array.from(new Set(CARDS.map(c=>c[field]).filter(v=>v!=null&&v!=='').map(String)))
+      .sort((a,b)=>a.localeCompare(b,'zh-Hant',{numeric:true}));
+    document.getElementById(id).innerHTML='<option value="">全部'+label+'</option>'+values.map(v=>
+      '<option value="'+xlw71Escape(v)+'">'+label+' '+xlw71Escape(v)+'</option>').join('');
+  }
   document.getElementById('selDeclRace').innerHTML=playR.map(function(r){return '<option value="'+r+'">'+r+'</option>'}).join('');
   if(playR.indexOf(curDeck().race)===-1&&playR.length)curDeck().race=playR[0];
   renderDeckUI();renderCards();
@@ -1128,7 +1166,7 @@ document.getElementById('fJson').onchange=async function(e){
 };
 
 var cardPage=0;
-'sRace,sType,qKw,cardSort'.split(',').forEach(function(id){
+'sRace,sType,sCost,sTribute,qKw,cardSort'.split(',').forEach(function(id){
   document.getElementById(id).addEventListener('input',()=>{cardPage=0;renderCards()});
 });
 
@@ -1137,6 +1175,8 @@ function resetFilter(){
   document.getElementById('cardSort').value='';
   document.getElementById('sRace').value='';
   document.getElementById('sType').value='';
+  document.getElementById('sCost').value='';
+  document.getElementById('sTribute').value='';
   document.getElementById('qKw').value='';
   renderCards();
 }
@@ -1179,8 +1219,10 @@ function renderCards(){
   var type=document.getElementById('sType').value;
   var kw=document.getElementById('qKw').value.trim().toLowerCase();
   var dr=curDeck().race;
+  const cost=document.getElementById('sCost').value,tribute=document.getElementById('sTribute').value;
 
   var list=CARDS.filter(function(c){
+    if(cost&&String(c.mana_cost)!==cost||tribute&&String(c.tribute_cost)!==tribute)return false;
     if(race&&displayRace(c.race)!==race)return false;
     if(type==='額外區'&&!c.is_extra_card)return false;
     if(type&&type!=='額外區'&&c.card_type!==type)return false;
@@ -1266,6 +1308,14 @@ function openOnlineRoom(){
     if(preview){preview.classList.remove('xlw35-open');preview.setAttribute('aria-hidden','true');document.body.appendChild(preview);}
   };
 }
+function appendOpponentHand(parent,count){
+  const row=document.createElement('div'),backs=document.createElement('span');
+  row.className='room-hidden-hand';
+  row.append('對手手牌 · '+count+' 張');
+  backs.className='room-backs';backs.setAttribute('aria-hidden','true');
+  for(let i=0;i<count;i++)backs.appendChild(document.createElement('i'));
+  row.appendChild(backs);parent.appendChild(row);
+}
 function renderOnlineRoom(){
   const controls=document.getElementById('roomControls'),v=roomView;
   if(!v){
@@ -1275,6 +1325,13 @@ function renderOnlineRoom(){
   const snapshot=JSON.stringify(v);
   if(roomRendered===snapshot)return;
   roomRendered=snapshot;
+  const previousUnits=new Map();
+  for(const el of controls.querySelectorAll('.room-cell[data-state]')){
+    const image=el.querySelector('img');
+    if(image)previousUnits.set(el.closest('.room-grid').dataset.player+'/'+el.dataset.slot,
+      {name:el.dataset.roomCard,state:el.dataset.state,image,pose:getComputedStyle(image).transform});
+  }
+  let turnOrder=0;
   const me=v.players[v.seat];
   controls.innerHTML='<p>房間代碼 <strong>'+roomSession.code+'</strong></p>';
   for(let i=0;v.phase!=='battle'&&i<2;i++){
@@ -1289,17 +1346,23 @@ function renderOnlineRoom(){
     const ready=document.createElement('button');ready.textContent='準備完成';
     ready.onclick=()=>roomAction('ready',{deck:STORE.list[select.value]});controls.appendChild(ready);
   }
+  if(v.phase==='mulligan'){
+    appendOpponentHand(controls,v.players[1-v.seat].handCount);
+  }
   if(v.phase==='mulligan'&&!me.mullDone){
     const hint=document.createElement('p');hint.textContent='選取要換掉的手牌，再確認調度。';controls.appendChild(hint);
     for(const [i,name] of me.hand.entries()){
       const card=DEFAULT_CARDS.find(c=>c.name===name),choice=document.createElement('button');
       const img=document.createElement('img');img.src=mobileImg(card.variants[0].local_image);img.alt=name;img.width=54;
-      choice.appendChild(img);choice.title=name;choice.setAttribute('aria-pressed',String(roomPicks.has(i)));
+      choice.className='room-mull-card';choice.appendChild(img);choice.title=name;choice.setAttribute('aria-pressed',String(roomPicks.has(i)));
       choice.onclick=()=>{if(roomPicks.has(i))roomPicks.delete(i);else roomPicks.add(i);
-        choice.setAttribute('aria-pressed',String(roomPicks.has(i)));choice.style.outline=roomPicks.has(i)?'3px solid gold':'';};
+        choice.setAttribute('aria-pressed',String(roomPicks.has(i)));};
       controls.appendChild(choice);
     }
     const ok=document.createElement('button');ok.textContent='確認調度';
+    if(v.seat===1&&!v.players[0].mullDone){
+      ok.disabled=true;hint.textContent='等待先手完成手牌調度。你可以先選取要換掉的手牌。';
+    }
     ok.onclick=()=>roomAction('mulligan',{indices:[...roomPicks]});controls.appendChild(ok);
   }else if(v.phase==='battle'){
     const b=v.battle;
@@ -1340,6 +1403,7 @@ function renderOnlineRoom(){
       controls.appendChild(exit);
     }
     if(b.result)line('對局結束 · P'+b.result.winner+' 獲勝 · P1 '+b.result.scores[0]+' 分／P2 '+b.result.scores[1]+' 分 · '+b.result.reason);
+    appendOpponentHand(controls,b.sides[1-v.seat].handCount);
     for(const i of [1-v.seat,v.seat]){
       const s=b.sides[i];line('P'+(i+1)+' · '+s.score+' 分 · 手牌 '+s.handCount+' · 牌庫 '+s.deckCount+' · 額外 '+s.extraCount+' · 獎勵 '+s.reward+' · 充能 '+s.energy);
       if(s.earlyCondition)line('已宣告提早結束 · '+({score:'至少 20 分',unit:'己方單位多 4 個',witchScore:'至少 15 分',witchUnits:'己方單位多 3 個',spy:'敵方單位多 3 個'}[s.earlyCondition]));
@@ -1377,6 +1441,19 @@ function renderOnlineRoom(){
         const state={up:'直立',atk:'進攻',rest:'橫放'}[u?.state];
         const cell=tile(grid,'room-cell',u?.name,caption,data,data?label:caption+(state?' · '+state:''));
         cell.dataset.slot=slot;if(u)cell.dataset.state=u.state;
+        const old=previousUnits.get(side+'/'+slot),image=cell.querySelector('img');
+        if(old&&image&&old.name===u?.name){
+          image.replaceWith(old.image);
+          if(old.state!==u.state){
+            for(const animation of old.image.getAnimations())animation.cancel();
+            if(motionSpeed!=='off'&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+              const speed=motionSpeed==='fast'?.5:1;
+              old.image.animate([{transform:old.pose},{transform:unitPose(u.state)}],
+                {id:'room-orientation',duration:300*speed,delay:(110+35*Math.min(turnOrder++,4))*speed,
+                  easing:'ease-out',fill:'backwards'});
+            }
+          }
+        }
         cell.title=data?label:cell.getAttribute('aria-label');
       }
     }
@@ -1428,7 +1505,7 @@ function renderOnlineRoom(){
       button.onclick=()=>roomAction('play',{type:'advance',revision:v.revision});controls.appendChild(button);
     }
   }else if(v.phase==='mulligan'||v.phase==='openingComplete'){
-    const status=document.createElement('p');status.textContent=v.phase==='openingComplete'?'雙方已完成調度':'等待對手完成手牌調度';controls.appendChild(status);
+    const status=document.createElement('p');status.setAttribute('role','status');status.textContent=v.phase==='openingComplete'?'雙方已完成調度':'等待對手完成手牌調度';controls.appendChild(status);
   }
 }
 
@@ -1500,7 +1577,6 @@ function xlw71Implementation(c){
  if(c.card_type==='場地卡')return {status:'場地流程已接入',lines:['已具備場地卡放置流程；專屬效果尚未逐項確認。']};
  return {status:'尚未確認實作',lines:['此卡的專屬程式效果尚未逐項核對。']};
 }
-function xlw71ImplementationHtml(c){var a=xlw71Implementation(c);return '<section class="box-txt" style="border:1px solid #38bdf8;padding:9px;border-radius:8px"><b style="color:#7dd3fc">【遊戲中實作效果】</b><div style="font-size:11px;color:#fbbf24;margin:3px 0">核對狀態：'+xlw71Escape(a.status)+'</div>'+a.lines.map(function(x){return '<div style="margin-top:4px">• '+xlw71Escape(x)+'</div>'}).join('')+'<div style="font-size:11px;opacity:.8;margin-top:5px">此區描述目前程式行為，不等於官方卡面效果或已通過完整實戰驗證。</div></section>';}
 
 const confirmedGameRulings={
   '逗喵棒':'可轉正己方喵喵賊並選擇移動到空位，不能交換位置。',
@@ -1532,8 +1608,7 @@ function showDetail(name){
     '<div>種族：<b>'+c.race+'</b>｜類別：<b>'+c.card_type+'</b>｜上限：'+(lim||'不入牌組')+'</div>'+
     '<div>祭:'+(c.tribute_cost!=null?c.tribute_cost:'-')+' 攻:'+(c.attack!=null?c.attack:'-')+' 星:'+(c.star!=null?c.star:'-')+'</div>'+
     (c.race==='中立魔法'?'<div class="box-txt" style="color:#fbbf24">使用時機：'+(XLW43_NEUTRAL_TIMINGS[c.name]||'未標示')+'</div>':'')+
-    '<div class="box-txt">'+(c.effect||'無效果')+'</div>'+    xlw71ImplementationHtml(c)+
-
+    '<div class="box-txt">'+(c.effect||'無效果')+'</div>'+
     '<div class="box-txt">'+(displayRuling(c)||'無判例')+'</div>'+xlw43ArtChooser(c)+
     (isCardAllowed(c,curDeck().race)?'<button onclick="addCard(\''+sn+'\');document.getElementById(\'modal\').style.display=\'none\'">+ 加入牌組</button>':'')+
     '</div>';
@@ -9311,7 +9386,7 @@ function setInsp(n){
   el.onerror=function(){this.onerror=null;this.src="data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%22250%22%20height%3D%22350%22%3E%3Crect%20width%3D%22100%25%22%20height%3D%22100%25%22%20fill%3D%22%2318243c%22/%3E%3Ctext%20x%3D%2250%25%22%20y%3D%2250%25%22%20fill%3D%22white%22%20font-size%3D%2220%22%20text-anchor%3D%22middle%22%3E%E5%8D%A1%E5%9C%96%E6%9C%AA%E6%94%B6%E9%8C%84%3C/text%3E%3C/svg%3E"};
   document.getElementById('mdInspTitle').innerText=c.name+' ('+c.base_code+')';
   document.getElementById('mdInspStat').innerText=c.race+' · '+c.card_type+' | 祭:'+(c.tribute_cost!=null?c.tribute_cost:'-')+' 攻:'+(c.attack!=null?c.attack:'-')+' 星:'+(c.star!=null?c.star:'-');
-  document.getElementById('mdInspTxt').innerText=(c.effect||'無效果')+(c.ruling?nl()+nl()+'【判例】'+nl()+displayRuling(c):'')+nl()+nl()+'【遊戲中實作效果｜'+xlw71Implementation(c).status+'】'+nl()+xlw71Implementation(c).lines.join(nl());
+  document.getElementById('mdInspTxt').innerText=(c.effect||'無效果')+(c.ruling?nl()+nl()+'【判例】'+nl()+displayRuling(c):'');
 }
 
 // 第九階段：AI 回合流程保護。避免無法召喚、無合法攻擊、提早結束宣告重複造成無限迴圈。
@@ -15466,9 +15541,7 @@ function mobileBattleScroll(direction){
     if(target.online)document.getElementById('roomDialog').appendChild(p);
     var v=c.variants&&c.variants[0];
     var image=(typeof mobileImg==='function'&&v)?mobileImg(v.local_image):'';
-    var impl=typeof xlw71Implementation==='function'?xlw71Implementation(c):null;
-    var implText=impl?'\n\n【遊戲中實作效果｜'+impl.status+'】\n'+impl.lines.join('\n'):'';
-    p.querySelector('.xlw35-content').innerHTML='<h3>'+esc(c.name)+'</h3><img src="'+esc(image)+'" alt="'+esc(c.name)+'"><div>'+esc(c.race)+' · '+esc(c.card_type)+' · 攻 '+esc(c.attack)+' · ★ '+esc(c.star)+'</div><hr><div class="xlw35-text">'+esc(c.effect||'無效果文字')+(c.ruling?'\n\n【判例】'+esc(displayRuling(c)):'')+esc(implText)+'</div>';
+    p.querySelector('.xlw35-content').innerHTML='<h3>'+esc(c.name)+'</h3><img src="'+esc(image)+'" alt="'+esc(c.name)+'"><div>'+esc(c.race)+' · '+esc(c.card_type)+' · 攻 '+esc(c.attack)+' · ★ '+esc(c.star)+'</div><hr><div class="xlw35-text">'+esc(c.effect||'無效果文字')+(c.ruling?'\n\n【判例】'+esc(displayRuling(c)):'')+'</div>';
     p.classList.add('xlw35-open');p.setAttribute('aria-hidden','false');
     if(entries.length){
       const nav=document.createElement('nav');nav.className='preview-tabs';nav.setAttribute('aria-label','單位與附加魔法');
