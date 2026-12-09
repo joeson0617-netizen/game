@@ -1286,7 +1286,7 @@ async function roomAction(action,extra={}){
     const response=await fetch('/api/room/'+roomSession.code,{method:'POST',
       headers:{'Content-Type':'application/json','Authorization':'Bearer '+roomSession.token},
       body:JSON.stringify({action,...extra}),cache:'no-store'});
-    if(!response.headers.get('content-type')?.includes('application/json'))throw new Error('無法連線至房間服務');
+    if(!response.headers.get('content-type')?.includes('application/json'))throw new Error('這個網址沒有回傳房間服務資料。請使用連線對戰啟動網址，或檢查網站的房間服務部署。');
     const view=await response.json();
     if(request!==roomRequest)return;
     if(!response.ok)throw new Error(view.error||'房間操作失敗');
@@ -1298,6 +1298,12 @@ async function roomAction(action,extra={}){
 }
 function enterOnlineRoom(create){
   if(roomBusy)return;
+  if(location.protocol==='file:'){
+    document.getElementById('roomMessage').textContent='目前從檔案開啟。請用專案的「啟動連線對戰.cmd」啟動遊戲，再開啟視窗中顯示的網址。';
+    const local=document.createElement('a');local.href='http://127.0.0.1:8790/';local.textContent='開啟已啟動的本機遊戲';local.style.color='#a5d8ff';
+    document.getElementById('roomMessage').append(' ',local);
+    return;
+  }
   const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const code=create?Array.from(crypto.getRandomValues(new Uint8Array(8)),v=>alphabet[v%32]).join(''):
     document.getElementById('joinCode').value.trim().toUpperCase();
