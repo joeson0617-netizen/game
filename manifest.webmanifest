@@ -1,8 +1,8 @@
 {
   "id": "./",
-  "name": "星靈王 TCG",
-  "short_name": "星靈王",
-  "description": "星靈王 TCG 手機網頁版（第四十四階段）",
+  "name": "星靈王XTCG非官方線上版",
+  "short_name": "星靈王XTCG非官方線上版",
+  "description": "星靈王XTCG非官方線上版，同人開發的卡牌對戰遊戲。",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
