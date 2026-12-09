@@ -464,6 +464,12 @@ body[data-screen="duel"] #gameHeader .home-nav {flex:0 0 auto;padding-inline:14p
 .md-log h4{margin:8px 0 2px;color:#edc68e;font-size:12px}
 .action-line{display:flex;align-items:baseline;gap:6px;padding:5px 0;border-bottom:1px solid #ffffff15}
 .action-line b{flex:none;font-size:11px;color:#c1bac8}.action-line [data-side="1"]{color:#82d9df}.action-line [data-side="2"]{color:#ffb594}
+body[data-card-scale="compact"] #cardGrid{grid-template-columns:repeat(auto-fill,minmax(min(120px,100%),1fr))!important}
+body[data-card-scale="large"] #cardGrid{grid-template-columns:repeat(auto-fill,minmax(min(220px,100%),1fr))!important}
+body[data-card-scale="compact"] #cardGrid .card img{height:140px!important}
+body[data-card-scale="large"] #cardGrid .card img{height:260px!important}
+body[data-card-scale="compact"] .xlw35-dialog img{max-width:min(42vw,170px);max-height:30dvh}
+body[data-card-scale="large"] .xlw35-dialog img{max-width:min(80vw,330px);max-height:55dvh}
 .phase-notice{position:fixed;z-index:99990;top:clamp(12px,7dvh,64px);left:50%;translate:-50% 0;pointer-events:none;width:max-content;max-width:90vw;text-align:center;padding:7px 24px;color:#f3e1b7;background:linear-gradient(90deg,transparent,#111c34ed 14%,#111c34ed 86%,transparent);border-block:1px solid #a98f5b;font:600 clamp(16px,3vw,24px)/1.3 system-ui}
 .phase-notice small{display:block;color:#b7d6ee;font-size:12px;letter-spacing:.08em}
 .battle-card-cue{position:fixed;inset:0;z-index:99999;pointer-events:none;display:grid;place-content:center;justify-items:center;gap:6px;color:white;font:600 15px system-ui}
@@ -511,6 +517,8 @@ body[data-screen="duel"] #gameHeader .home-nav {flex:0 0 auto;padding-inline:14p
 </dialog>
 <dialog id="gameSettings" style="margin:auto;background:#131e35;color:#f1f4fc;border:1px solid #bb9e67;border-radius:12px;padding:24px">
 <h2>遊戲設定</h2>
+<p><label>卡牌顯示大小 <select id="cardScale" onchange="setCardScale(this.value)"><option value="compact">小</option><option value="normal">標準</option><option value="large">大</option></select></label></p>
+<p><button type="button" id="toggleFullscreen" onclick="toggleGameFullscreen()">進入全螢幕</button> <span id="fullscreenStatus" role="status"></span></p>
 <p><label>戰場動畫 <select id="motionSpeed" onchange="setMotionSpeed(this.value)"><option value="normal">正常</option><option value="fast">快速</option><option value="off">關閉</option></select></label></p>
 <button class="sec" onclick="document.getElementById('gameSettings').close()">返回主頁</button>
 </dialog>
@@ -9251,7 +9259,33 @@ function animateCardTransfers(){
   previousBoardCards=next;previousBoardGame=DUEL;
 }
 let motionSpeed=localStorage.getItem('xtcg-motion-speed')||'normal';
+function setCardScale(value){
+  if(!['compact','normal','large'].includes(value))return;
+  document.body.dataset.cardScale=value;localStorage.setItem('xtcg-card-scale',value);
+}
+document.addEventListener('DOMContentLoaded',()=>{
+  document.body.dataset.cardScale=localStorage.getItem('xtcg-card-scale')||'normal';
+});
+function updateFullscreenControl(){
+  const btn=document.getElementById('toggleFullscreen');
+  btn.disabled=!document.fullscreenEnabled;
+  btn.textContent=document.fullscreenElement?'退出全螢幕':'進入全螢幕';
+  btn.setAttribute('aria-pressed',String(!!document.fullscreenElement));
+  document.getElementById('fullscreenStatus').textContent=btn.disabled?'此瀏覽器不支援全螢幕。':'';
+}
+document.addEventListener('fullscreenchange',updateFullscreenControl);
+async function toggleGameFullscreen(){
+  try{
+    if(document.fullscreenElement)await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+    updateFullscreenControl();
+  }catch{
+    document.getElementById('fullscreenStatus').textContent='瀏覽器未允許切換全螢幕。';
+  }
+}
 function openGameSettings(){
+  document.getElementById('cardScale').value=document.body.dataset.cardScale||'normal';
+  updateFullscreenControl();
   document.getElementById('motionSpeed').value=motionSpeed;
   document.getElementById('gameSettings').showModal();
 }
