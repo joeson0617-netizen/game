@@ -412,6 +412,9 @@ button.sec{background:linear-gradient(180deg,#342638,#17121e);border-color:#7550
 .preview-tabs{display:flex;gap:5px;flex-wrap:wrap;padding-right:42px}
 .preview-tabs button[aria-pressed="true"]{border-color:#ecc776;color:#ffe8ac}
 .card-flight{position:fixed;pointer-events:none;z-index:90;width:30px;height:42px;border:1px solid #c7b87e;border-radius:4px;background:repeating-linear-gradient(45deg,#162238 0 4px,#28394d 4px 5px);box-shadow:0 2px 12px #9ccfff80;object-fit:cover}
+.opening-hands{display:flex;gap:10px;margin:12px 0}
+.opening-hands>span{flex:1;padding:10px;border:1px solid #59647d;border-radius:8px;text-align:center;background:#18263e}
+.opening-hands b{display:block;font-size:1.3em}.opening-hands .rps-winner{border-color:#e6c379;color:#ffe3a1}
 .battle-strike,.battle-impact{position:fixed;pointer-events:none;z-index:91}
 .battle-strike{height:3px;transform-origin:left center;border-radius:100%;background:linear-gradient(90deg,transparent,#8adeff 48%,#fff6c4);box-shadow:0 0 5px #8adeff}
 .battle-impact{width:22px;height:22px;border:2px solid #ffe9a3;border-radius:50%;box-shadow:0 0 9px #ffc764,inset 0 0 5px #fff6d0}
@@ -506,7 +509,9 @@ body[data-card-scale="large"] .xlw35-dialog img{max-width:min(80vw,330px);max-he
 #viewDuel .md-phase-wheel>.phase-caption,#viewDuel .md-phase-wheel>.phase-track{flex-basis:100%;grid-column:1/-1}
 #viewDuel .md-stage{flex:1 0 auto}
 .early-banner{background:#43230d;color:#fff5db;border:2px solid #ffc05a;border-radius:7px;padding:5px 9px;font-size:clamp(13px,2vw,16px);line-height:1.35;font-weight:700}
-.early-banner strong{color:#ffcd73}
+.early-banner{display:flex;align-items:baseline;flex-wrap:wrap;gap:0 10px;border-left-width:6px;background:linear-gradient(100deg,#632e0d,#35200e);box-shadow:0 2px 7px #090a10a6}
+.early-banner strong{color:#ffe393}.early-banner span{font-size:.86em}
+.card-choice>.early-banner{position:sticky;top:0;z-index:1;margin-bottom:8px}
 .room-star-lines{display:grid;grid-template-columns:repeat(5,1fr);gap:3px;margin:5px 0}.room-star-lines span,.md-star-strip .md-star{background:#3b3041;color:#ffe8a1;border:1px solid #b79a59;border-radius:4px;text-align:center}.room-star-lines .flipped{background:#6b3036}
 .room-grid,.md-board-3d{background:linear-gradient(135deg,#283b49,#1c2336);border:1px solid #917c59;border-radius:7px;padding:3px}.room-grid .room-cell{border-color:#637687}.room-grid button.room-cell{border-color:#ffc855}
 </style></head>
@@ -685,7 +690,7 @@ if(typeof HTMLDialogElement!=='undefined'){
       panel.addEventListener('cancel',e=>e.preventDefault());
       choiceContents(panel,message,labels,names,i=>{
         if(selected)return;selected=true;panel.close();panel.remove();resolve(i);
-      });
+      },DUEL?earlyBannerMarkup([DUEL.p1,DUEL.p2],1,DUEL.gameResult):'');
       document.body.appendChild(panel);panel.showModal();
     }));
   };
@@ -1548,12 +1553,13 @@ function choiceButton(label,cardName,select){return battleRun((function*(label,c
   }
   const caption=(yield document.createElement('span'));caption.textContent=label;(yield button.appendChild(caption));button.onclick=select;return button;
 }).apply(this,arguments));}
-function choiceContents(panel,message,labels,names,select){return battleRun((function*(panel,message,labels,names,select){
+function choiceContents(panel,message,labels,names,select,declaration=''){return battleRun((function*(){
   panel.className='card-choice';(yield panel.setAttribute('aria-label',message));
   const title=(yield document.createElement('h3'));title.textContent=message;
   const grid=(yield document.createElement('div'));grid.className='choice-grid';
   (yield battleIter(labels,"forEach",(label,i)=>{return battleRun((function*(){return ((yield grid.appendChild((yield choiceButton(label,(yield names?.[i])||label,()=>{return battleRun((function*(){return ((yield select(i)));}).call(this));})))));}).call(this));}));
   (yield panel.replaceChildren(title,grid));
+  if(declaration)(yield panel.insertAdjacentHTML('afterbegin',declaration));
 }).apply(this,arguments));}
 let roomTransferCount=null,roomStrikeCount=null;
 function animateBattleStrike(event,room,order=0){return battleRun((function*(){
@@ -1679,7 +1685,8 @@ function renderOnlineRoom(){return battleRun((function*(){
   }
   if(v.opening&&(v.phase==='chooseOrder'||v.phase==='mulligan')){
     const r=v.opening,won=v.seat+1===r.winner,summary=(yield document.createElement('p'));
-    summary.textContent=(yield openingResultText(r,v.seat+1))+'。'+(v.phase==='mulligan'?(v.firstPlayer===v.seat+1?'我方先手':'對手先手'):won?'請選擇先手或後手':'等待對手選擇先手或後手');
+    summary.textContent=v.phase==='mulligan'?(v.firstPlayer===v.seat+1?'我方先手':'對手先手'):won?'請選擇先手或後手':'等待對手選擇先手或後手';
+    (yield controls.insertAdjacentHTML('beforeend',(yield openingHandsMarkup(r,v.seat+1))));
     (yield controls.appendChild(summary));
     if(won&&v.phase==='chooseOrder')for(const [order,label] of [['first','選擇先手'],['second','選擇後手']]){
       const button=(yield document.createElement('button'));button.textContent=label;button.onclick=()=>{return battleRun((function*(){return ((yield roomAction('chooseOrder',{order})));}).call(this));};(yield controls.appendChild(button));
@@ -1709,7 +1716,7 @@ function renderOnlineRoom(){return battleRun((function*(){
       for(const e of (yield events.slice(-(yield Math.min(count-roomActionCount,events.length)))))(yield window.showBattleCard?.(e,v.seat+1));
     }
     roomActionCount=count;
-    const prompts=(yield document.createElement('div'));prompts.className='battle-prompts';prompts.innerHTML=(yield countdownBanner(b))+(yield earlyBannerMarkup(b.sides,v.seat+1,b.result));(yield controls.prepend(prompts));
+    const prompts=(yield document.createElement('div'));prompts.className='battle-prompts';prompts.innerHTML=(yield earlyBannerMarkup(b.sides,v.seat+1,b.result))+(yield countdownBanner(b));(yield controls.prepend(prompts));
     const responses=(yield document.createElement('section'));responses.className='battle-decisions';(yield responses.setAttribute('aria-label','戰鬥回應與效果選擇'));(yield prompts.appendChild(responses));
     const line=(text,parent=controls)=>{return battleRun((function*(){const el=(yield document.createElement('p'));el.textContent=text;(yield parent.appendChild(el));}).call(this));};
     const play=data=>{return battleRun((function*(){
@@ -1880,7 +1887,7 @@ function renderOnlineRoom(){return battleRun((function*(){
     if(b.waitingFor){
       if(b.choice){
         const panel=(yield document.createElement('section'));(yield controls.appendChild(panel));
-        (yield choiceContents(panel,b.choice.message,b.choice.options,b.choice.names,index=>{return battleRun((function*(){return ((yield roomAction('play',{type:'choice',index,revision:v.revision})));}).call(this));}));
+        (yield choiceContents(panel,b.choice.message,b.choice.options,b.choice.names,index=>{return battleRun((function*(){return ((yield roomAction('play',{type:'choice',index,revision:v.revision})));}).call(this));},(yield earlyBannerMarkup(b.sides,v.seat+1,b.result))));
       }else (yield line('等待對方選擇',responses));
       return;
     }
@@ -5453,15 +5460,22 @@ function startDuel(){return battleRun((function*(){
   if(AI_ENABLED[r.winner]){
     const first=(yield Math.random())<.5?r.winner:3-r.winner;
     if(AI_ENABLED[1])return (yield chooseLocalOrder(first));
-    (yield showOpeningDialog((yield openingResultText(r,1))+'。對手選擇'+(first===2?'先手':'後手'),
+    (yield showOpeningDialog('對手選擇'+(first===2?'先手':'後手'),
       '<button class="gold" onclick="chooseLocalOrder('+first+')">開始調度</button>'));
-  }else (yield showOpeningDialog((yield openingResultText(r,1)),'請選擇先手或後手<br><button class="gold" onclick="chooseLocalOrder(1)">選擇先手</button> <button onclick="chooseLocalOrder(2)">選擇後手</button>'));
+  }else (yield showOpeningDialog('請選擇先手或後手','<button class="gold" onclick="chooseLocalOrder(1)">選擇先手</button> <button onclick="chooseLocalOrder(2)">選擇後手</button>'));
 }).apply(this,arguments));}
 function openingResultText(r,player){return battleRun((function*(r,player){
   return '猜拳'+(r.rounds>1?'（平手重猜 '+(r.rounds-1)+' 次）':'')+'：我方出'+r.moves[player-1]+'，對手出'+r.moves[2-player]+'，'+(r.winner===player?'我方獲勝':'對手獲勝');
 }).apply(this,arguments));}
+function openingHandsMarkup(r,viewer){return battleRun((function*(r,viewer){
+  const names=['石頭','布','剪刀'];
+  const hands=(yield (yield battleIter([viewer,3-viewer],"map",(p,i)=>{return battleRun((function*(){return ('<span'+(r.winner===p?' class="rps-winner"':'')+'>'+
+    (i?'對手':'我方')+'<b>'+(yield battleIter(names,"find",move=>{return battleRun((function*(){return (move===r.moves[p-1]);}).call(this));}))+'</b></span>');}).call(this));})).join(''));
+  return '<section aria-label="猜拳結果"><strong>隨機猜拳 · '+(r.winner===viewer?'我方獲勝':'對手獲勝')+'</strong>'+
+    (r.rounds>1?'（平手重猜 '+(r.rounds-1)+' 次）':'')+'<div class="opening-hands">'+hands+'</div></section>';
+}).apply(this,arguments));}
 function showOpeningDialog(text,actions){return battleRun((function*(text,actions){
-  (yield document.getElementById('modalBody')).innerHTML='<div class="panel"><h2>'+text+'</h2>'+actions+'</div>';
+  (yield document.getElementById('modalBody')).innerHTML='<div class="panel">'+(yield openingHandsMarkup(DUEL.opening,1))+'<h2>'+text+'</h2>'+actions+'</div>';
   (yield document.getElementById('modal')).style.display='flex';
 }).apply(this,arguments));}
 function chooseLocalOrder(first){return battleRun((function*(first){
@@ -5784,6 +5798,7 @@ function declareEarlyEnd(c){return battleRun((function*(c){
     return (yield alert('未達成所選的提早結束條件。'));
   }
   (yield getP(p)).earlyCondition=c;
+  (yield window.roomPublicEvent?.(p,'已宣告提早結束'));
   (yield addLog('P'+p+' 宣告提早結束條件：'+({spy:'敵方單位至少多 3 個',score:'分數至少 20 分',unit:'場上單位比敵方多 4 個以上',witchScore:'分數至少 15 分',witchUnits:'場上單位比敵方多 3 個'}[c])+'。'));
   (yield renderDuelBoard());
 }).apply(this,arguments));}
@@ -5900,6 +5915,7 @@ function startMainPhase(p){return battleRun((function*(p){
       (yield emitCardEvent('early_success',{player:p,after:()=>{return battleRun((function*(){return ((yield finishGame('P'+p+' 的提早結束條件仍成立！')));}).call(this));}}));return;
     }
     delete side.earlyCondition;
+    (yield window.roomPublicEvent?.(p,'提早結束失敗，主要階段判定時條件已不成立'));
     (yield addLog('P'+p+' 的提早結束條件已不成立，遊戲正常繼續。'));
     (yield travelerUpgrade(p,'紅配綠旅人','詩配酒旅人',false));
   }
@@ -6737,7 +6753,7 @@ function runEndPhase(p){return battleRun((function*(p){
     }).call(this));},(yield battleIter((yield eligible()),"some",([,u])=>{return battleRun((function*(){return (u.state==='atk');}).call(this));}))));
   }).call(this));};
   if(declared)(yield timingSpell(enemy,'駁回!!',ok=>{return battleRun((function*(){
-    if(ok){delete st.earlyCondition;st.rejectedEarly=stamp;}
+    if(ok){delete st.earlyCondition;st.rejectedEarly=stamp;(yield window.roomPublicEvent?.(p,'提早結束宣告已被「駁回!!」取消'));(yield renderDuelBoard());}
     (yield popup());
   }).call(this));}));
   else (yield popup());
@@ -9900,7 +9916,7 @@ function phaseStrip(turn,active,viewer,current){return battleRun((function*(turn
 function earlyBannerMarkup(sides,viewer,result){return battleRun((function*(sides,viewer,result){
   if(result)return '';
   const labels={score:'宣告方至少 20 分',unit:'宣告方單位至少多 4 個',witchScore:'宣告方至少 15 分',witchUnits:'宣告方單位至少多 3 個',spy:'宣告方的對手單位至少多 3 個'};
-  return (yield (yield battleIter(sides,"map",(side,i)=>{return battleRun((function*(){return (side.earlyCondition?'<div class="early-banner" role="status"><strong>'+((i+1===viewer)?'我方':'對方')+'已宣告提早結束</strong>｜'+labels[side.earlyCondition]+'</div>':'');}).call(this));})).join(''));
+  return (yield (yield battleIter(sides,"map",(side,i)=>{return battleRun((function*(){return (side.earlyCondition?'<div class="early-banner" role="status"><strong>'+((i+1===viewer)?'我方':'對方')+'已宣告提早結束</strong><span>'+labels[side.earlyCondition]+' · 等待宣告方主要階段判定</span></div>':'');}).call(this));})).join(''));
 }).apply(this,arguments));}
 let historyDuel=null,historySnapshot=null;
 function positionLocalHistory(){return battleRun((function*(){
@@ -9999,7 +10015,7 @@ function renderDuelBoard(){return battleRun((function*(){
     '<div id="mdInspStat" class="md-insp-stat">'+(ic?ic.race+' · '+ic.card_type:'')+'</div>'+
     '<div id="mdInspTxt" class="md-insp-txt">'+(ic?(ic.effect||'無效果'):'')+'</div>'+
     '<details id="localHistory"'+(historyOpen?' open':'')+'><summary>雙方行動紀錄</summary><div class="md-log">'+(yield actionHistory(DUEL.publicHistory||[]))+'</div></details></div>'+
-    '<div class="md-arena"><div class="battle-prompts">'+(yield countdownBanner(DUEL))+(yield earlyBannerMarkup([DUEL.p1,DUEL.p2],1,DUEL.gameResult))+(!DUEL.gameResult&&decisions?'<section class="battle-decisions">'+decisions+'</section>':'')+'</div>'+(yield renderHud(2))+(yield renderFanHand(2))+
+    '<div class="md-arena"><div class="battle-prompts">'+(yield earlyBannerMarkup([DUEL.p1,DUEL.p2],1,DUEL.gameResult))+(yield countdownBanner(DUEL))+(!DUEL.gameResult&&decisions?'<section class="battle-decisions">'+decisions+'</section>':'')+'</div>'+(yield renderHud(2))+(yield renderFanHand(2))+
     xlw36Tip+'<div class="md-stage"><div class="md-board-3d">'+(yield render3DSide(2))+sh+(yield render3DSide(1))+'</div></div>'+
     (DUEL.gameResult?'<div class="md-phase-wheel"><div>對局結束 · '+(DUEL.gameResult.winner===1?'我方':'對手')+'獲勝<br>'+(yield xlw71Escape(DUEL.gameResult.reason))+' · '+(yield calcScore(1)).total+' 比 '+(yield calcScore(2)).total+'</div><button onclick="resetDuelSetup()">結束對戰</button></div>':wh)+(yield renderFanHand(1))+(yield renderHud(1))+'</div>';
 
