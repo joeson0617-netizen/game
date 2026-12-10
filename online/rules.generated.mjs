@@ -1501,7 +1501,7 @@ function renderOnlineRoom(){
     for(const upgrade of b.machineUpgrades||[])action(upgrade.slot.toUpperCase()+' 升級為'+upgrade.name,{type:'machineUpgrade',slot:upgrade.slot});
     for(const [index,option] of (b.skeletonPlays||[]).entries())
       action((option.zone==='extra'?'額外區召喚 ':'墓地打出 ')+option.name,{type:'skeleton',index});
-    if(b.canFinishTargets)action('完成目標選擇',{type:'finishTargets'});
+    if(b.canFinishTargets)action(targetSelectionButton(b.selectedTargetCount),{type:'finishTargets'});
     if(b.pierceResponses?.length){
       line(b.betweenBattles?'下一場戰鬥前可使用魔法':'貫穿即將進攻後排',responses);
       for(const response of b.pierceResponses)action(response,{type:'pierceResponse',response});
@@ -2514,7 +2514,7 @@ function resolveEffectQueue(){
           EFFECT_ENGINE.waiting=false;
           resumeTargetResolution();
         },function(){
-          addLog('已取消目標選擇：'+item.card.name);
+          addLog(item.card.name+'：'+targetSelectionButton(rule.selectedCount));
           EFFECT_ENGINE.current=null;
           EFFECT_ENGINE.waiting=false;
           action.onCancel?.();
@@ -2662,6 +2662,10 @@ function listLegalEffectTargets(rule){
     {p:a.player,key:a.slot,zone:'battlefield'},
     {p:b.player,key:b.slot,zone:'battlefield'},DUEL.active);});
   return results;
+}
+function targetSelectionButton(count){
+  if(!Number.isInteger(count))return '取消選取目標';
+  return count===0?'不選目標':'完成選擇（已選 '+count+' 個）';
 }
 function cancelEffectTargetSelection(){
   if(!EFFECT_TARGET_PICKER||EFFECT_TARGET_PICKER.rule.allowCancel===false)return;
@@ -5410,14 +5414,20 @@ function trackedGravePosition({owner,card,visit}){
   const side=getP(owner);
   return side.graveVisits?.get(card)===visit?side.grave.indexOf(card):-1;
 }
-function recoverTrackedCards(cards){
-  const permits=new Map();
+function recoverTrackedCards(cards,source,caster){
+  const permits=new Map(),returned=new Map();
   for(const entry of cards){
     if(trackedGravePosition(entry)<0)continue;
     if(!permits.has(entry.owner))permits.set(entry.owner,permitGraveExit(entry.owner));
     const pos=trackedGravePosition(entry);
-    if(permits.get(entry.owner)&&pos>=0)addRecoveredCard(entry.owner,getP(entry.owner).grave.splice(pos,1)[0]);
+    if(!permits.get(entry.owner)||pos<0)continue;
+    const card=getP(entry.owner).grave.splice(pos,1)[0],owner=card.foreignOwner||entry.owner;
+    addRecoveredCard(entry.owner,card);
+    if(!returned.has(owner))returned.set(owner,[]);
+    returned.get(owner).push(printedDuelCard(card).name);
   }
+  for(const [owner,names] of returned)window.roomPublicEvent?.(owner,source+' · 從墓地回手：'+names.join('、'));
+  if(!returned.size)window.roomPublicEvent?.(caster,source+' · 結算時沒有單位回手');
 }
 function capsuleSlotAvailable(p,target){
   return !getP(p).slots[target.key]&&entryLaneAllowed(p,target.key);
@@ -5462,7 +5472,7 @@ function attackerEndSpells(p,lost,cards,done){
     }
     if(!openMagicResponse(p,side.hand[pick.index],pick.index,ok=>{
       if(ok&&pick.capsule)resolveCapsule(p,lost,pick.card);
-      if(ok&&!pick.capsule)recoverTrackedCards(cards);
+      if(ok&&!pick.capsule)recoverTrackedCards(cards,pick.name,p);
       emitCardEvent('defense_end_spell_done',{player:3-p,after:()=>{next();renderDuelBoard();}});
     })){declined.add(pick.name);next();}
   }
@@ -5506,7 +5516,7 @@ function enterMainPhase(p,afterBattle=false){
     const cards=side.backupCards.splice(0);
     const i=side.hand.findIndex(c=>c.name==='電容量備載'&&canDeclareSpell(p,c));
     if(i>=0&&cards.some(entry=>trackedGravePosition(entry)>=0)&&paMay(p,'防守階段結束，使用電容量備載？')&&openMagicResponse(p,side.hand[i],i,ok=>{
-      if(ok)recoverTrackedCards(cards);
+      if(ok)recoverTrackedCards(cards,'電容量備載',p);
       attackerEffects();renderDuelBoard();
     }))return;
   }
@@ -8552,6 +8562,7 @@ function resolveMagicStack(w){
     if(x.kind==='counter'){
       if(!x.negated&&(x.card.name!=='黑暗道具 黑球'||spendEnergy(x.player,blackOrbCost(x.player)))){
         x.target.negated=true;
+        window.roomPublicEvent?.(x.player,x.card.name+' · 使「'+x.target.card.name+'」無效');
         if(x.card.name==='怒吼'){
           x.target.returnToHand=true;
           const side=getP(x.target.player);
@@ -9596,7 +9607,7 @@ function renderDuelBoard(){
 
 
 
-  var decisions=(!AI_ENABLED[DUEL.active]?mainUnitOptions(DUEL.active).map(o=>'<button onclick="useMainUnitAbility('+DUEL.active+',&quot;'+o.slot+'&quot;,'+escAttr(JSON.stringify(o.part))+')">'+o.slot.toUpperCase()+' '+o.label+'</button>').join(''):'')+xlw53ResponseHtml()+(EFFECT_TARGET_PICKER?'<div style="padding:8px;border:1px solid #facc15;color:#fde68a;border-radius:6px;font-size:12px">請點選金色標示的效果目標</div>'+(EFFECT_TARGET_PICKER.rule.allowCancel===false?'':'<button class="sec" onclick="cancelEffectTargetSelection()">完成選擇</button>'):'')+
+  var decisions=(!AI_ENABLED[DUEL.active]?mainUnitOptions(DUEL.active).map(o=>'<button onclick="useMainUnitAbility('+DUEL.active+',&quot;'+o.slot+'&quot;,'+escAttr(JSON.stringify(o.part))+')">'+o.slot.toUpperCase()+' '+o.label+'</button>').join(''):'')+xlw53ResponseHtml()+(EFFECT_TARGET_PICKER?'<div style="padding:8px;border:1px solid #facc15;color:#fde68a;border-radius:6px;font-size:12px">請點選金色標示的效果目標</div>'+(EFFECT_TARGET_PICKER.rule.allowCancel===false?'':'<button class="sec" onclick="cancelEffectTargetSelection()">'+targetSelectionButton(EFFECT_TARGET_PICKER.rule.selectedCount)+'</button>'):'')+
   (!DUEL._magicResponse&&DUEL._battleSequence?.pierceWindow&&!DUEL._battleSequence.pierceWindow.casting?(function(){
     var seq=DUEL._battleSequence,w=seq.pierceWindow;
     var msg='<div style="padding:8px;border:2px solid #fbbf24;border-radius:8px;background:#38240b;color:#fff;font-size:12px"><b>'+(w.betweenBattles?'下一場戰鬥前回應':'貫穿：進攻後排前回應')+'</b><div>目前回應權：P'+w.priority+'。雙方放棄後繼續戰鬥。</div>';
@@ -10395,7 +10406,7 @@ function paPickMany(ctx, rule, max, then, done, minimum=0) {
   const chosen = new Set();
   const step = () => {
     const filter = (card, unit, p, key) => !chosen.has(unit) && (!rule.filter || rule.filter(card, unit, p, key));
-    const next = Object.assign({}, rule, { filter,allowCancel:chosen.size>=minimum });
+    const next = Object.assign({}, rule, { filter,selectedCount:chosen.size,allowCancel:chosen.size>=minimum });
     const full = Object.assign({}, next, { owner: ctx.owner, sourceCard: ctx.card });
     if (next.otherThanSource) full.sourceSlot = ctx.slot;
     if (chosen.size >= max || !listLegalEffectTargets(full).length) { if (done) done(chosen.size); return; }
@@ -15733,12 +15744,13 @@ try{
 }catch(error){if(error!==pauseChoice)throw error;}
 return [1,2].map(p=>({
   result:DUEL.gameResult?{...DUEL.gameResult,scores:[calcScore(1).total,calcScore(2).total]}:null,
-  roomViewVersion:18,shuffleCounts:DUEL.shuffleCounts||[0,0],strikeCount:DUEL.strikeCount||0,strikes:DUEL.strikes||[],transferCount,transfers:visibleTransfers(p),publicHistory,cardActionCount:DUEL.publicCardActions?.length||0,cardActions:(DUEL.publicCardActions||[]).slice(-24),
+  roomViewVersion:19,shuffleCounts:DUEL.shuffleCounts||[0,0],strikeCount:DUEL.strikeCount||0,strikes:DUEL.strikes||[],transferCount,transfers:visibleTransfers(p),publicHistory,cardActionCount:DUEL.publicCardActions?.length||0,cardActions:(DUEL.publicCardActions||[]).slice(-24),
   active:DUEL.active,turn:DUEL.turn,phase:PHASES[DUEL.phIdx],reveals,countdown:DUEL.countdown,stars:DUEL.stars.slice(),
   ...(waiting?{waitingFor:waiting.player,choice:waiting.player===p?{message:waiting.message,options:waiting.options,...(waiting.names?{names:waiting.names}:{})}:null,
     forestSlots:[],handPlays:[],handSpells:[],canAdvance:false}:{
   forestSlots:forestSlots(p),canAdvance:canAdvance(p),canContinueBattle:canContinueMultiBattle(p),redirectSlots:defenseRedirectOptions(p),
   abilities:mainUnitOptions(p).map(({slot,label})=>({slot,label})),canFinishTargets:canFinishTargets(p),
+  ...(canFinishTargets(p)&&Number.isInteger(EFFECT_TARGET_PICKER.rule.selectedCount)?{selectedTargetCount:EFFECT_TARGET_PICKER.rule.selectedCount}:{}),
   skeletonPlays:zoneSummons(p).map(({name,zone})=>({name,zone})),
   canFuse:canBeginMachineFusion(p),machineUpgrades:machineUpgrades(p).map(o=>({slot:o.k,name:o.card.name})),
   handPlays:handPlays(p),moveSources:moveSources(p),canCancelPlacement:canCancelPlacement(p),pendingCells:pendingCells(p),placement:PENDING?.p===p?PENDING.type:null,

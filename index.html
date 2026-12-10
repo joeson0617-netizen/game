@@ -2320,7 +2320,7 @@ function renderOnlineRoom(){return battleRun((function*(){
     for(const upgrade of b.machineUpgrades||[])(yield action((yield upgrade.slot.toUpperCase())+' 升級為'+upgrade.name,{type:'machineUpgrade',slot:upgrade.slot}));
     for(const [index,option] of (yield (b.skeletonPlays||[]).entries()))
       (yield action((option.zone==='extra'?'額外區召喚 ':'墓地打出 ')+option.name,{type:'skeleton',index}));
-    if(b.canFinishTargets)(yield action('完成目標選擇',{type:'finishTargets'}));
+    if(b.canFinishTargets)(yield action((yield targetSelectionButton(b.selectedTargetCount)),{type:'finishTargets'}));
     if((yield b.pierceResponses?.length)){
       (yield line(b.betweenBattles?'下一場戰鬥前可使用魔法':'貫穿即將進攻後排',responses));
       for(const response of b.pierceResponses)(yield action(response,{type:'pierceResponse',response}));
@@ -3330,7 +3330,7 @@ function resolveEffectQueue(){return battleRun((function*(){
           EFFECT_ENGINE.waiting=false;
           (yield resumeTargetResolution());
         }).apply(this,arguments));},function(){return battleRun((function*(){
-          (yield addLog('已取消目標選擇：'+item.card.name));
+          (yield addLog(item.card.name+'：'+(yield targetSelectionButton(rule.selectedCount))));
           EFFECT_ENGINE.current=null;
           EFFECT_ENGINE.waiting=false;
           (yield action.onCancel?.());
@@ -3478,6 +3478,10 @@ function listLegalEffectTargets(rule){return battleRun((function*(rule){
     {p:a.player,key:a.slot,zone:'battlefield'},
     {p:b.player,key:b.slot,zone:'battlefield'},DUEL.active));}).apply(this,arguments));}));
   return results;
+}).apply(this,arguments));}
+function targetSelectionButton(count){return battleRun((function*(count){
+  if(!(yield Number.isInteger(count)))return '取消選取目標';
+  return count===0?'不選目標':'完成選擇（已選 '+count+' 個）';
 }).apply(this,arguments));}
 function cancelEffectTargetSelection(){return battleRun((function*(){
   if(!EFFECT_TARGET_PICKER||EFFECT_TARGET_PICKER.rule.allowCancel===false)return;
@@ -6221,14 +6225,20 @@ function trackedGravePosition({owner,card,visit}){return battleRun((function*(){
   const side=(yield getP(owner));
   return (yield side.graveVisits?.get(card))===visit?(yield side.grave.indexOf(card)):-1;
 }).apply(this,arguments));}
-function recoverTrackedCards(cards){return battleRun((function*(cards){
-  const permits=new Map();
+function recoverTrackedCards(cards,source,caster){return battleRun((function*(cards,source,caster){
+  const permits=new Map(),returned=new Map();
   for(const entry of cards){
     if((yield trackedGravePosition(entry))<0)continue;
     if(!(yield permits.has(entry.owner)))(yield permits.set(entry.owner,(yield permitGraveExit(entry.owner))));
     const pos=(yield trackedGravePosition(entry));
-    if((yield permits.get(entry.owner))&&pos>=0)(yield addRecoveredCard(entry.owner,(yield (yield getP(entry.owner)).grave.splice(pos,1))[0]));
+    if(!(yield permits.get(entry.owner))||pos<0)continue;
+    const card=(yield (yield getP(entry.owner)).grave.splice(pos,1))[0],owner=card.foreignOwner||entry.owner;
+    (yield addRecoveredCard(entry.owner,card));
+    if(!(yield returned.has(owner)))(yield returned.set(owner,[]));
+    (yield (yield returned.get(owner)).push((yield printedDuelCard(card)).name));
   }
+  for(const [owner,names] of returned)(yield window.roomPublicEvent?.(owner,source+' · 從墓地回手：'+(yield names.join('、'))));
+  if(!returned.size)(yield window.roomPublicEvent?.(caster,source+' · 結算時沒有單位回手'));
 }).apply(this,arguments));}
 function capsuleSlotAvailable(p,target){return battleRun((function*(p,target){
   return !(yield getP(p)).slots[target.key]&&(yield entryLaneAllowed(p,target.key));
@@ -6273,7 +6283,7 @@ function attackerEndSpells(p,lost,cards,done){return battleRun((function*(p,lost
     }
     if(!(yield openMagicResponse(p,side.hand[pick.index],pick.index,ok=>{return battleRun((function*(){
       if(ok&&pick.capsule)(yield resolveCapsule(p,lost,pick.card));
-      if(ok&&!pick.capsule)(yield recoverTrackedCards(cards));
+      if(ok&&!pick.capsule)(yield recoverTrackedCards(cards,pick.name,p));
       (yield emitCardEvent('defense_end_spell_done',{player:3-p,after:()=>{return battleRun((function*(){(yield next());(yield renderDuelBoard());}).call(this));}}));
     }).call(this));}))){(yield declined.add(pick.name));(yield next());}
   }).apply(this,arguments));}
@@ -6317,7 +6327,7 @@ function enterMainPhase(p,afterBattle=false){return battleRun((function*(){
     const cards=(yield side.backupCards.splice(0));
     const i=(yield battleIter(side.hand,"findIndex",c=>{return battleRun((function*(){return (c.name==='電容量備載'&&(yield canDeclareSpell(p,c)));}).call(this));}));
     if(i>=0&&(yield battleIter(cards,"some",entry=>{return battleRun((function*(){return ((yield trackedGravePosition(entry))>=0);}).call(this));}))&&(yield paMay(p,'防守階段結束，使用電容量備載？'))&&(yield openMagicResponse(p,side.hand[i],i,ok=>{return battleRun((function*(){
-      if(ok)(yield recoverTrackedCards(cards));
+      if(ok)(yield recoverTrackedCards(cards,'電容量備載',p));
       (yield attackerEffects());(yield renderDuelBoard());
     }).call(this));})))return;
   }
@@ -9349,6 +9359,7 @@ function resolveMagicStack(w){return battleRun((function*(w){
     if(x.kind==='counter'){
       if(!x.negated&&(x.card.name!=='黑暗道具 黑球'||(yield spendEnergy(x.player,(yield blackOrbCost(x.player)))))){
         x.target.negated=true;
+        (yield window.roomPublicEvent?.(x.player,x.card.name+' · 使「'+x.target.card.name+'」無效'));
         if(x.card.name==='怒吼'){
           x.target.returnToHand=true;
           const side=(yield getP(x.target.player));
@@ -10391,7 +10402,7 @@ function renderDuelBoard(){return battleRun((function*(){
 
 
 
-  var decisions=(!AI_ENABLED[DUEL.active]?(yield (yield battleIter((yield mainUnitOptions(DUEL.active)),"map",o=>{return battleRun((function*(){return ('<button onclick="useMainUnitAbility('+DUEL.active+',&quot;'+o.slot+'&quot;,'+(yield escAttr((yield JSON.stringify(o.part))))+')">'+(yield o.slot.toUpperCase())+' '+o.label+'</button>');}).call(this));})).join('')):'')+(yield xlw53ResponseHtml())+(EFFECT_TARGET_PICKER?'<div style="padding:8px;border:1px solid #facc15;color:#fde68a;border-radius:6px;font-size:12px">請點選金色標示的效果目標</div>'+(EFFECT_TARGET_PICKER.rule.allowCancel===false?'':'<button class="sec" onclick="cancelEffectTargetSelection()">完成選擇</button>'):'')+
+  var decisions=(!AI_ENABLED[DUEL.active]?(yield (yield battleIter((yield mainUnitOptions(DUEL.active)),"map",o=>{return battleRun((function*(){return ('<button onclick="useMainUnitAbility('+DUEL.active+',&quot;'+o.slot+'&quot;,'+(yield escAttr((yield JSON.stringify(o.part))))+')">'+(yield o.slot.toUpperCase())+' '+o.label+'</button>');}).call(this));})).join('')):'')+(yield xlw53ResponseHtml())+(EFFECT_TARGET_PICKER?'<div style="padding:8px;border:1px solid #facc15;color:#fde68a;border-radius:6px;font-size:12px">請點選金色標示的效果目標</div>'+(EFFECT_TARGET_PICKER.rule.allowCancel===false?'':'<button class="sec" onclick="cancelEffectTargetSelection()">'+(yield targetSelectionButton(EFFECT_TARGET_PICKER.rule.selectedCount))+'</button>'):'')+
   (!DUEL._magicResponse&&(yield DUEL._battleSequence?.pierceWindow)&&!DUEL._battleSequence.pierceWindow.casting?(yield (function(){return battleRun((function*(){
     var seq=DUEL._battleSequence,w=seq.pierceWindow;
     var msg='<div style="padding:8px;border:2px solid #fbbf24;border-radius:8px;background:#38240b;color:#fff;font-size:12px"><b>'+(w.betweenBattles?'下一場戰鬥前回應':'貫穿：進攻後排前回應')+'</b><div>目前回應權：P'+w.priority+'。雙方放棄後繼續戰鬥。</div>';
@@ -11557,7 +11568,7 @@ function paPickMany(ctx, rule, max, then, done, minimum=0) {return battleRun((fu
   const chosen = new Set();
   const step = () =>{return battleRun((function*(){
     const filter = (card, unit, p, key) =>{return battleRun((function*(){return (!(yield chosen.has(unit)) && (!rule.filter || (yield battleIter(rule,"filter",card,unit,p,key))));}).call(this));};
-    const next = (yield Object.assign({}, rule, { filter,allowCancel:chosen.size>=minimum }));
+    const next = (yield Object.assign({}, rule, { filter,selectedCount:chosen.size,allowCancel:chosen.size>=minimum }));
     const full = (yield Object.assign({}, next, { owner: ctx.owner, sourceCard: ctx.card }));
     if (next.otherThanSource) full.sourceSlot = ctx.slot;
     if (chosen.size >= max || !(yield listLegalEffectTargets(full)).length) { if (done) (yield done(chosen.size)); return; }
