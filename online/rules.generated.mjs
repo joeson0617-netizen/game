@@ -744,6 +744,20 @@ function delDeck(){
 
 function changeDeclRace(r){curDeck().race=r;saveStore()}
 
+const catalogCollator=new Intl.Collator('zh-Hant',{numeric:true});
+function catalogVariant(card,query){
+  const preferred=xlw43Variant(card);
+  if(!query)return preferred;
+  const code=v=>String(v.raw_code||'').toLowerCase();
+  if(code(preferred)===query)return preferred;
+  const variants=card.variants||[];
+  return variants.find(v=>code(v)===query)||(code(preferred).includes(query)?preferred:
+    variants.find(v=>code(v).includes(query)))||preferred;
+}
+function showCatalogDetail(name){
+  const card=CARDS.find(c=>c.name===name);
+  if(card)showDetail(name,catalogVariant(card,document.getElementById('qKw').value.trim().toLowerCase()));
+}
 function renderCards(){
   var race=document.getElementById('sRace').value;
   var type=document.getElementById('sType').value;
@@ -757,23 +771,24 @@ function renderCards(){
     if(type==='額外區'&&!c.is_extra_card)return false;
     if(type&&type!=='額外區'&&c.card_type!==type)return false;
     if(kw){
-      var h=[c.name,c.base_code,c.effect,c.ruling].concat(c.sub_types||[],c.magic_types||[]).join(' ').toLowerCase();
+      var h=[c.name,c.base_code,c.effect,displayRuling(c)].concat(c.sub_types||[],c.magic_types||[],(c.variants||[]).map(v=>v.raw_code)).join(' ').toLowerCase();
       if(h.indexOf(kw)===-1)return false;
     }
     return true;
   });
 
   const sort=document.getElementById('cardSort').value;
-  const sortValue=c=>sort==='code'?(c.variants?.[0]?.raw_code||c.base_code):sort==='race'?c.race:c.card_type;
+  const codes=sort==='code'?new Map(list.map(c=>[c,catalogVariant(c,kw).raw_code||c.base_code])):null;
+  const sortValue=c=>codes?codes.get(c):sort==='race'?displayRace(c.race):c.card_type;
   if(sort==='cost')list.sort((a,b)=>(a.mana_cost??Infinity)-(b.mana_cost??Infinity));
-  else if(sort)list.sort((a,b)=>String(sortValue(a)).localeCompare(String(sortValue(b)),'zh-Hant',{numeric:true}));
+  else if(sort)list.sort((a,b)=>catalogCollator.compare(sortValue(a),sortValue(b)));
   const size=60,pages=Math.max(1,Math.ceil(list.length/size));
   cardPage=Math.max(0,Math.min(cardPage,pages-1));
   const pager='<div class="catalog-pages"><button '+(!cardPage?'disabled':'')+' onclick="turnCardPage(-1)">上一頁</button><span>'+list.length+'／'+CARDS.length+' 張 · '+(cardPage+1)+'／'+pages+' 頁</span><button '+(cardPage>=pages-1?'disabled':'')+' onclick="turnCardPage(1)">下一頁</button></div>';
   const selector=document.getElementById('catalogDeck');
   selector.innerHTML=document.getElementById('selDeck').innerHTML;selector.value=STORE.cur;
   document.getElementById('cardGrid').innerHTML=pager+list.slice(cardPage*size,(cardPage+1)*size).map(function(c){
-    var v=xlw43Variant(c),sn=escAttr(c.name),lim=getCardLimit(c);
+    var v=catalogVariant(c,kw),sn=escAttr(c.name),lim=getCardLimit(c);
     var bg=c.is_banned?'<span class="badge b-ban">禁用</span>':
       c.is_god_card?'<span class="badge b-god">神族</span>':
       c.is_extra_card?'<span class="badge b-extra">額外:'+lim+'</span>':
@@ -783,9 +798,9 @@ function renderCards(){
     var al=isCardAllowed(c,dr),ip=c.deck_zone!=='配件區(不入牌組)'&&c.race!=='官方裁判';
 
     return '<div class="card'+(al?'':' other-race')+'">'+bg+
-      '<img src="'+mobileImg(v.local_image)+'" onerror="this.onerror=null;this.src=\'data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%22250%22%20height%3D%22350%22%3E%3Crect%20width%3D%22100%25%22%20height%3D%22100%25%22%20fill%3D%22%2318243c%22/%3E%3Ctext%20x%3D%2250%25%22%20y%3D%2250%25%22%20fill%3D%22white%22%20font-size%3D%2220%22%20text-anchor%3D%22middle%22%3E%E5%8D%A1%E5%9C%96%E6%9C%AA%E6%94%B6%E9%8C%84%3C/text%3E%3C/svg%3E\'" onclick="showDetail(\''+sn+'\')">'+
-      '<div class="info"><div class="name">'+c.name+'</div><div class="meta">'+c.base_code+' · '+c.race+'</div><div class="meta">'+st+'</div>'+
-      '<div class="btns"><button class="sec" onclick="showDetail(\''+sn+'\')">詳情</button>'+
+      '<img src="'+mobileImg(v.local_image)+'" onerror="this.onerror=null;this.src=\'data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%22250%22%20height%3D%22350%22%3E%3Crect%20width%3D%22100%25%22%20height%3D%22100%25%22%20fill%3D%22%2318243c%22/%3E%3Ctext%20x%3D%2250%25%22%20y%3D%2250%25%22%20fill%3D%22white%22%20font-size%3D%2220%22%20text-anchor%3D%22middle%22%3E%E5%8D%A1%E5%9C%96%E6%9C%AA%E6%94%B6%E9%8C%84%3C/text%3E%3C/svg%3E\'" onclick="showCatalogDetail(\''+sn+'\')">'+
+      '<div class="info"><div class="name">'+c.name+'</div><div class="meta">'+xlw71Escape(v.raw_code||c.base_code)+' · '+c.race+'</div><div class="meta">'+st+'</div>'+
+      '<div class="btns"><button class="sec" onclick="showCatalogDetail(\''+sn+'\')">詳情</button>'+
       (ip?'<button class="'+(al?'':'sec')+'" onclick="addCard(\''+sn+'\')">'+(al?'+加入':'跨種族')+'</button>':'')+
       '</div></div></div>';
   }).join('');
@@ -921,7 +936,7 @@ function choiceContents(panel,message,labels,names,select,declaration=''){
 }
 let roomTransferCount=null,roomStrikeCount=null,roomShuffleCounts=null;
 function animateBattleStrike(event,room,order=0){
-  if(motionSpeed==='off'||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  if(!battleEffectsEnabled())return;
   const root=room||document.getElementById('duelArea');
   const cell=(player,slot)=>room?root.querySelector('.room-grid[data-player="'+player+'"] [data-slot="'+slot+'"]'):
     root.querySelector('[data-player="'+player+'"][data-unit-slot="'+slot+'"]');
@@ -972,8 +987,7 @@ function playRoomTransfers(controls,seat,moves){
     if(!end?.width||!end.height)continue;
     const speed=motionSpeed==='fast'?.5:1;
     if(!move.from){
-      dest.animate([{boxShadow:'inset 0 0 18px #ffe19b',filter:'brightness(1.4)'},{filter:'brightness(1)'}],
-        {id:'room-summon',duration:420*speed});
+      showSummonLight(dest);
       continue;
     }
     if(!origin?.width||!origin.height)continue;
@@ -1021,7 +1035,7 @@ function renderOnlineRoom(){
   }
   let turnOrder=0;
   const me=v.players[v.seat];
-  controls.innerHTML='<p>房間代碼 <strong>'+roomSession.code+'</strong></p>';
+  controls.innerHTML='<p class="room-code">房間代碼 <strong>'+roomSession.code+'</strong></p>';
   if(v.phase==='closed'){
     const done=document.createElement('button');done.textContent='返回主頁';done.onclick=leaveFinishedRoom;
     controls.append('房間已結束。',done);return;
@@ -1138,8 +1152,9 @@ function renderOnlineRoom(){
         }
         controls.appendChild(stars);
       }
-      const s=b.sides[i];line('P'+(i+1)+' · '+s.score+' 分 · 手牌 '+s.handCount+' · 牌庫 '+s.deckCount+' · 額外 '+s.extraCount+' · 獎勵 '+s.reward+' · 充能 '+s.energy);
-      if(s.field)line('場地 · '+s.field);
+      const info=document.createDocumentFragment();
+      const s=b.sides[i];line((i===v.seat?'我方':'對手')+' P'+(i+1)+' · '+s.score+' 分 · 手牌 '+s.handCount+' · 獎勵 '+s.reward+' · 充能 '+s.energy,info);
+      if(s.field)line('場地 · '+s.field,info);
       const zones=document.createElement('div');zones.className='room-zones';zones.setAttribute('aria-label',(i===v.seat?'我方':'對手')+'區域');
       const grave=s.grave.map(c=>({name:c.name,label:c.name+(c.count>1?'（計 '+c.count+' 張）':'')}));
       for(const [key,label,count,cards] of [
@@ -1160,7 +1175,7 @@ function renderOnlineRoom(){
         }
         zones.appendChild(zone);
       }
-      controls.appendChild(zones);
+      info.appendChild(zones);
       for(const [slot,u] of Object.entries(s.slots))if(u.materials?.length){
         const parts=document.createElement('details'),heading=document.createElement('summary');
         heading.textContent=slot.toUpperCase()+' '+u.name+' · 合體素材 '+u.materials.length;
@@ -1170,8 +1185,9 @@ function renderOnlineRoom(){
           row.textContent=material.name+(material.stat==='star'?' · 露出星數':material.stat==='attack'?' · 露出攻擊力':'');
           parts.appendChild(row);
         }
-        controls.appendChild(parts);
+        info.appendChild(parts);
       }
+      if(i!==v.seat)controls.appendChild(info);
       const grid=document.createElement('div');grid.className='room-grid';grid.dataset.player=i+1;controls.appendChild(grid);
       for(const row of (i===v.seat?['f','b']:['b','f']))for(const lane of (v.seat===0?[5,4,3,2,1]:[1,2,3,4,5])){
         const slot=row+lane,u=s.slots[slot],key=slot.toUpperCase(),side=i+1;
@@ -1220,6 +1236,7 @@ function renderOnlineRoom(){
         }
         cell.title=data?label:cell.getAttribute('aria-label');
       }
+      if(i===v.seat)controls.appendChild(info);
     }
     const phaseBar=document.createElement('div');
     if(!b.result){
@@ -1295,7 +1312,10 @@ function renderOnlineRoom(){
     if(b.canContinueBattle)action('繼續下一場戰鬥',{type:'nextBattle'});
     if(b.canAdvance){
       const button=document.createElement('button');button.textContent='下一階段';
-      button.onclick=()=>roomAction('play',{type:'advance',revision:v.revision});phaseBar.appendChild(button);
+      button.onclick=()=>{
+        if(confirmPhaseAdvance(b.phase))roomAction('play',{type:'advance',revision:v.revision});
+      };
+      phaseBar.appendChild(button);
     }
   }else if(v.phase==='mulligan'||v.phase==='openingComplete'){
     const status=document.createElement('p');status.setAttribute('role','status');status.textContent=v.phase==='openingComplete'?'雙方已完成調度':'等待對手完成手牌調度';controls.appendChild(status);
@@ -1390,14 +1410,14 @@ function displayRuling(c){
   const confirmed=[confirmedGameRulings[c.name],variable?'攻擊力或星數的 X 在場外與被綁架時計為 0。':''].filter(Boolean).join(' ');
   return confirmed?'【本專案確認裁定】'+confirmed+'\n\n【原載裁定】'+(c.ruling||''):c.ruling||'';
 }
-function showDetail(name){
+function showDetail(name,variant){
   var c=CARDS.find(function(x){return x.name===name});
   if(!c)return;
-  var v=xlw43Variant(c),sn=escAttr(c.name),lim=getCardLimit(c);
+  var v=variant||xlw43Variant(c),sn=escAttr(c.name),lim=getCardLimit(c);
   document.getElementById('modalBody').innerHTML=
     '<img src="'+mobileImg(v.local_image)+'" onerror="this.onerror=null;this.src=\'data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%22250%22%20height%3D%22350%22%3E%3Crect%20width%3D%22100%25%22%20height%3D%22100%25%22%20fill%3D%22%2318243c%22/%3E%3Ctext%20x%3D%2250%25%22%20y%3D%2250%25%22%20fill%3D%22white%22%20font-size%3D%2220%22%20text-anchor%3D%22middle%22%3E%E5%8D%A1%E5%9C%96%E6%9C%AA%E6%94%B6%E9%8C%84%3C/text%3E%3C/svg%3E\'" style="width:230px;border-radius:8px">'+
     '<div style="flex:1;min-width:240px;display:flex;flex-direction:column;gap:8px;font-size:13px">'+
-    '<h2 style="color:#38bdf8">'+c.name+' ('+c.base_code+')</h2>'+
+    '<h2 style="color:#38bdf8">'+c.name+' ('+xlw71Escape(v.raw_code||c.base_code)+')</h2>'+
     '<div>種族：<b>'+c.race+'</b>｜類別：<b>'+c.card_type+'</b>｜上限：'+(lim||'不入牌組')+'</div>'+
     '<div>祭:'+(c.tribute_cost!=null?c.tribute_cost:'-')+' 攻:'+(c.attack!=null?c.attack:'-')+' 星:'+(c.star!=null?c.star:'-')+'</div>'+
     (c.race==='中立魔法'?'<div class="box-txt" style="color:#fbbf24">使用時機：'+(XLW43_NEUTRAL_TIMINGS[c.name]||'未標示')+'</div>':'')+
@@ -5612,7 +5632,7 @@ function completeTurnDraw(p){
 function humanAdvancePhase(){
   if(DUEL&&DUEL._summonResponse)return;
   if(!DUEL||DUEL._magicResponse||DUEL.active!==1||AI_ENABLED[DUEL.active])return;
-  advancePhase();
+  if(confirmPhaseAdvance(PHASES[DUEL.phIdx]))advancePhase();
 }
 function advancePhase(){
   if(!DUEL||DUEL.gameResult)return;
@@ -9227,6 +9247,20 @@ function animateDeckShuffle(pile,elapsed=0){
     {id:'deck-shuffle',duration:motionSpeed==='fast'?180:360});
   effect.currentTime=elapsed;
 }
+let battleEffects=localStorage.getItem('xtcg-battle-effects')!=='off';
+function battleEffectsEnabled(){
+  return battleEffects&&motionSpeed!=='off'&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+function setBattleEffects(enabled){
+  battleEffects=enabled;localStorage.setItem('xtcg-battle-effects',enabled?'on':'off');
+  if(!enabled)for(const effect of document.getAnimations()){
+    if(['battle-strike','battle-impact','summon-light','spell-light'].includes(effect.id))effect.cancel();
+  }
+}
+function showSummonLight(cell){
+  if(battleEffectsEnabled())cell.animate([{boxShadow:'inset 0 0 18px #ffe19b',filter:'brightness(1.35)'},{filter:'brightness(1)'}],
+    {id:'summon-light',duration:motionSpeed==='fast'?210:420});
+}
 let motionSpeed=localStorage.getItem('xtcg-motion-speed')||'normal';
 function setCardScale(value){
   if(!['compact','normal','large'].includes(value))return;
@@ -9252,10 +9286,20 @@ async function toggleGameFullscreen(){
     document.getElementById('fullscreenStatus').textContent='瀏覽器未允許切換全螢幕。';
   }
 }
+function setPhaseConfirmation(enabled){
+  localStorage.setItem('xtcg-confirm-phase',enabled?'on':'off');
+}
+function confirmPhaseAdvance(phase){
+  if(localStorage.getItem('xtcg-confirm-phase')!=='on')return true;
+  const label=phase.replace(/^[A-Z]+ /,'');
+  return window.confirm('確定結束目前的'+label+'？');
+}
 function openGameSettings(){
+  document.getElementById('confirmPhase').checked=localStorage.getItem('xtcg-confirm-phase')==='on';
   document.getElementById('cardScale').value=document.body.dataset.cardScale||'normal';
   updateFullscreenControl();
   document.getElementById('motionSpeed').value=motionSpeed;
+  document.getElementById('battleEffects').checked=battleEffects;
   document.getElementById('gameSettings').showModal();
 }
 function setMotionSpeed(value){
@@ -9291,6 +9335,7 @@ function animateBoardOrientations(){
     displayedUnitStats.set(unit,showUnitStatChange(cell,displayedUnitStats.get(unit),xlwEffectiveAttack(unit),xlwEffectiveStar(unit,Number(cell.dataset.player))));
     const image=cell.firstElementChild;
     let record=boardOrientations.get(unit);
+    if(!record&&previousBoardGame===DUEL&&image.animate)showSummonLight(cell);
     if(!record||motionSpeed==='off'||reduced||!image.animate){
       boardOrientations.set(unit,{state:unit.state});continue;
     }

@@ -3,8 +3,8 @@ import { changeRoom,viewRoom } from './room.mjs';
 export function applyRoomRequest(room,token,body){
   const action=body.action;
   if(action==='create'){
-    if(room)throw new Error('房間代碼已使用');
-    room={phase:'lobby',players:[]};
+    if(room&&room.players[0]?.token!==token)throw new Error('房間代碼已使用');
+    room??={phase:'lobby',players:[]};
   }
   if(!room)throw new Error('找不到房間');
   const refreshed=changeRoom(room,action==='create'?'join':action,token,body);
