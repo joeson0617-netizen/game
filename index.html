@@ -31,6 +31,7 @@ button.gold{background:#b45309;border-color:#f59e0b}
 .ok{color:#4ade80;font-weight:bold;margin-top:4px}.warn{color:#f87171;font-weight:bold;margin-top:4px;white-space:pre-line}
 .deck-list{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:4px}
 #viewBuild .card[draggable="true"]{cursor:grab}
+#deckDropMessage:not(:empty){padding:6px 10px;color:#ffcfac;background:#302331;border-radius:6px}.deck-return-card{position:fixed;pointer-events:none;z-index:999;border-radius:4px;object-fit:contain}
 #viewBuild .right.deck-drop-ready{outline:2px dashed #d2a55b;outline-offset:-3px}
 #viewBuild .right.deck-drop-over{outline-style:solid;background:#242538}
 .sec-title{font-size:12px;color:#38bdf8;font-weight:bold;padding:4px 2px;border-bottom:1px solid #1e3a8a;margin-top:4px}
@@ -503,6 +504,34 @@ body[data-card-scale="large"] .xlw35-dialog img{max-width:min(80vw,330px);max-he
 .battle-card-cue{position:fixed;inset:0;z-index:99999;pointer-events:none;display:grid;place-content:center;justify-items:center;gap:6px;color:white;font:600 15px system-ui}
 .battle-card-cue img{width:min(46vw,24vh,215px);border-radius:8px;box-shadow:0 6px 34px #000b}
 .battle-card-cue span{background:#151728f2;border:1px solid #be9c68;padding:5px 12px;border-radius:6px}
+#phoneFilters,#phoneDeckTools,#phoneLoadCards{display:none}
+#deckActions{display:contents}
+@media(max-width:800px) and (orientation:portrait){
+  body[data-screen="build"] :is(#phoneFilters,#phoneDeckTools,#phoneLoadCards){display:inline-block}
+  body[data-screen="build"] #phoneFilters[aria-expanded="false"]~#buildFilters{display:none!important}
+  body[data-screen="build"] #gameHeader{gap:4px;padding-bottom:5px;max-height:38dvh!important;overflow-y:auto!important}
+  body[data-screen="build"] #gameHeader>button{font-size:12px;min-height:32px;padding:4px 6px}
+  body[data-screen="build"] #gameHeader>button[onclick*="fJson"]{display:none}
+  body[data-screen="build"] #viewBuild #cardGrid{
+    flex:0 0 39%!important;min-height:0!important;grid-template-columns:repeat(auto-fill,minmax(min(92px,100%),1fr))!important;
+    align-content:start;gap:5px;padding:5px;overscroll-behavior:contain
+  }
+  body[data-screen="build"][data-card-scale="compact"] #viewBuild #cardGrid{grid-template-columns:repeat(auto-fill,minmax(78px,1fr))!important}
+  body[data-screen="build"] #viewBuild #cardGrid .card img{height:clamp(76px,12dvh,112px)!important}
+  body[data-screen="build"][data-card-scale="large"] #viewBuild #cardGrid .card img{height:clamp(90px,15dvh,135px)!important}
+  body[data-screen="build"] #cardGrid .card .info{padding:3px;gap:2px}
+  body[data-screen="build"] #cardGrid .card .meta{display:none}
+  body[data-screen="build"] #cardGrid .card .btns{margin:0;gap:2px}
+  body[data-screen="build"] #cardGrid .card .btns button{min-width:0;min-height:30px;padding:2px;font-size:12px}
+  body[data-screen="build"] #cardGrid .catalog-pages{padding:2px;gap:6px}
+  body[data-screen="build"] #viewBuild .right{overflow-y:auto!important;gap:4px;padding:5px!important}
+  body[data-screen="build"] #viewBuild .deck-bar{padding:4px}
+  body[data-screen="build"] #selDeck{min-width:0}
+  body[data-screen="build"] #phoneDeckTools[aria-expanded="false"]+#deckActions,
+  body[data-screen="build"] .right:has(#phoneDeckTools[aria-expanded="false"]) :is(#deckRaceTools,#deckFileTools){display:none!important}
+  body[data-screen="build"] #viewBuild #deckList{min-height:100px!important;padding:0 2px 8px}
+  body[data-screen="build"] #deckStats .warn{max-height:3.5em;overflow-y:auto}
+}
 </style><style>
 .battle-decisions:not(:empty){position:sticky;top:0;z-index:12;background:#162238;color:#fff5d8;border:2px solid #dfb861;border-radius:8px;padding:6px;max-height:32dvh;overflow:auto;box-shadow:0 3px 12px #0007}
 .battle-decisions:empty{display:none}.battle-decisions p{margin:2px 0 5px}.battle-decisions button{margin:2px;min-height:36px}
@@ -546,7 +575,7 @@ body[data-card-scale="large"] .xlw35-dialog img{max-width:min(80vw,330px);max-he
 </main>
 <style>
 #playGuide{margin:auto;width:min(92vw,540px);max-height:85dvh;box-sizing:border-box;overflow:auto;padding:clamp(16px,4vw,28px);background:#131e35;color:#ecf0fb;border:1px solid #bb9e67;border-radius:12px;line-height:1.65}
-#playGuide h2{color:#f3dcab;margin:0 0 12px}#playGuide details{border-top:1px solid #43516d;padding:8px 0}#playGuide summary{cursor:pointer;font-weight:650;color:#d3e6ff}#playGuide ol{padding-left:1.6em}#playGuide li+li{margin-top:6px}#playGuide a{color:#a5d8ff}#playGuide::backdrop{background:#080b17bb}
+#playGuide h2{color:#f3dcab;margin:0 0 12px}#playGuide details{border-top:1px solid #43516d;padding:8px 0}#playGuide summary{cursor:pointer;font-weight:650;color:#d3e6ff}#playGuide ol{padding-left:1.6em}#playGuide li+li{margin-top:6px}#playGuide a{color:#a5d8ff}.guide-topics{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:4px 12px;margin-top:8px}.guide-topics a{padding:6px 0}#playGuide::backdrop{background:#080b17bb}
 </style>
 <dialog id="playGuide" aria-labelledby="guideHeading">
 <h2 id="guideHeading">遊戲規則與教學</h2>
@@ -559,12 +588,32 @@ body[data-card-scale="large"] .xlw35-dialog img{max-width:min(80vw,330px);max-he
 <li><b>抽牌</b>　通常從牌庫抽兩張。</li>
 <li><b>防守</b>　應對上回合敵方宣告的進攻，依序結算戰鬥。</li>
 <li><b>召喚</b>　進行一次標準打出。先看手牌單位的祭品或入場條件，也可選擇森林的小旅人。</li>
-<li><b>戰術</b>　選擇佈陣，調整隊形並進行無需祭品的標準打出；或選擇進攻，指定合法單位出擊。先手第一回合跳過戰術。</li>
+<li><b>戰術</b>　先手第一回合跳過此階段。其餘回合選擇佈陣或進攻。佈陣先標準打出免祭品單位或小旅人，再調整隊形；進攻則逐一選擇有合法目標的直立單位，至少宣告一次。開始移動或宣告後，想使用一般魔法時，先按「完成佈陣移動」或「完成進攻宣告」，本階段便不能再追加一般移動或進攻。</li>
 <li><b>結束</b>　處理結束效果、手牌上限、倒數與提早結束。通常以結算時分數較高的一方獲勝，平手由後手獲勝。</li>
 </ol></details>
 <details><summary>卡牌、區域與回應</summary>
 <p>單位放在各戰線的前排或後排。能進攻的直立單位可由前排或後排出擊。使用魔法時先看卡面時機，對方有機會回應；放棄回應後開始結算。</p>
 <p>手牌是你可以使用的牌，牌庫供抽牌，森林供召喚小旅人。對手能看到你的手牌張數。墓地與除外區可供雙方查看。場地卡放在場地區，額外區卡牌則依各自的條件使用。</p>
+<p>查看敵方額外區時只會顯示數量。蒸汽世界的能量和馬戲團的轉盤位於種族特色區。上靶的牌放進轉盤，開盤時依效果結算。</p>
+</details>
+<details><summary>怎麼判斷誰快贏了？</summary>
+<p>結束階段檢查到當前玩家牌庫已空時，遊戲進入倒數。留意戰場的倒數提示與翻面的星星戰線；雙方合計五個回合結束時計分。</p>
+<p>在自己的結束階段，分數達到 20 分，或場上單位比對手多至少 4 個，就可以選一項條件宣告提早結束。要撐到自己下次主要階段開始前，仍符合當初宣告的那項條件，才會進入結算。結算時比雙方分數，平手由後手獲勝。</p>
+</details>
+<details><summary>依問題查閱官方規則</summary>
+<nav class="guide-topics" aria-label="官方規則章節">
+<a href="https://xinglingwang.com/遊戲指南/詳細規則說明書/#rule01" target="_blank" rel="noopener">組牌與調度</a>
+<a href="https://xinglingwang.com/遊戲指南/詳細規則說明書/#rule03" target="_blank" rel="noopener">勝負與倒數</a>
+<a href="https://xinglingwang.com/遊戲指南/詳細規則說明書/#rule04" target="_blank" rel="noopener">區域與公開資訊</a>
+<a href="https://xinglingwang.com/遊戲指南/詳細規則說明書/#rule05" target="_blank" rel="noopener">戰線與位置</a>
+<a href="https://xinglingwang.com/遊戲指南/詳細規則說明書/#rule06" target="_blank" rel="noopener">同時發動的效果</a>
+<a href="https://xinglingwang.com/遊戲指南/詳細規則說明書/#rule07" target="_blank" rel="noopener">施法與回應</a>
+<a href="https://xinglingwang.com/遊戲指南/詳細規則說明書/#rule09" target="_blank" rel="noopener">防守與戰鬥</a>
+<a href="https://xinglingwang.com/遊戲指南/詳細規則說明書/#rule10" target="_blank" rel="noopener">召喚與打出</a>
+<a href="https://xinglingwang.com/遊戲指南/詳細規則說明書/#rule11" target="_blank" rel="noopener">佈陣與進攻</a>
+<a href="https://xinglingwang.com/遊戲指南/詳細規則說明書/#rule13" target="_blank" rel="noopener">關鍵字效果</a>
+<a href="https://xinglingwang.com/遊戲指南/詳細規則說明書/#rule16" target="_blank" rel="noopener">合體與分開</a>
+</nav>
 </details>
 <p><a href="https://xinglingwang.com/遊戲指南/詳細規則說明書/" target="_blank" rel="noopener">閱讀官方詳細規則說明書 ↗</a></p>
 <form method="dialog"><button>返回主頁</button></form>
@@ -741,6 +790,7 @@ button.room-hand-caption{width:100%;min-height:28px;padding:3px 8px}
 <button class="sec" onclick="document.getElementById('fJson').click()">載入 JSON</button>
 
 <input type="file" id="fJson" accept=".json" hidden>
+<button id="phoneFilters" type="button" aria-expanded="false" aria-controls="buildFilters" onclick="toggleBuildPanel(this)">搜尋與篩選</button>
 <span id="buildFilters" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
 <select id="sRace"><option value="">全部種族</option></select>
 <select id="sType"><option value="">全部類別</option><option value="單位卡">單位卡</option><option value="魔法卡">魔法卡</option><option value="場地卡">場地卡</option><option value="額外區">僅額外牌</option></select>
@@ -750,6 +800,7 @@ button.room-hand-caption{width:100%;min-height:28px;padding:3px 8px}
 <select id="cardSort" aria-label="卡牌排序"><option value="">收錄順序</option><option value="code">卡牌編號</option><option value="race">種族</option><option value="type">種類</option><option value="cost">法力值</option></select>
 <select id="catalogDeck" aria-label="加入指定牌組" onchange="switchDeck(this.value)"></select>
 <button class="sec" onclick="resetFilter()">重設</button>
+<button type="button" id="phoneLoadCards" class="sec" onclick="document.getElementById('fJson').click()">載入卡庫 JSON</button>
 </span>
 </header>
 
@@ -757,15 +808,18 @@ button.room-hand-caption{width:100%;min-height:28px;padding:3px 8px}
 <div class="left" id="cardGrid"></div>
 <div class="right">
 <div class="deck-bar">
-<select id="selDeck" onchange="switchDeck(this.value)"></select>
+<select id="selDeck" aria-label="目前牌組" onchange="switchDeck(this.value)"></select>
+<button id="phoneDeckTools" type="button" aria-expanded="false" aria-controls="deckActions deckRaceTools deckFileTools" onclick="toggleBuildPanel(this)">牌組管理</button>
+<span id="deckActions">
 <button onclick="newDeck()">+新牌組</button>
 <button class="sec" onclick="copyDeck()">複製</button>
 <button class="sec" onclick="renameDeck()">改名</button>
-<button class="danger" onclick="delDeck()">刪</button>
+<button class="danger" onclick="delDeck()">刪</button></span>
 </div>
-<div class="deck-bar"><span style="font-size:12px;color:#94a3b8">宣告種族：</span><select id="selDeclRace" onchange="changeDeclRace(this.value)"></select><button type="button" aria-describedby="generatedDeckRule" onclick="createGeneratedDeck()">一鍵生成牌組</button><small id="generatedDeckRule">同族獻祭單位 5 張，魔法合計 15 點，其餘用同族免獻祭單位補滿 20 張。</small></div>
+<div class="deck-bar" id="deckRaceTools"><span style="font-size:12px;color:#94a3b8">宣告種族：</span><select id="selDeclRace" onchange="changeDeclRace(this.value)"></select><button type="button" aria-describedby="generatedDeckRule" onclick="createGeneratedDeck()">一鍵生成牌組</button><small id="generatedDeckRule">同族獻祭單位 5 張，魔法合計 15 點，其餘用同族免獻祭單位補滿 20 張。</small></div>
+<div id="deckDropMessage" role="status" aria-live="polite"></div>
 <div class="stats" id="deckStats">牌組統計</div>
-<div style="display:flex;gap:6px">
+<div id="deckFileTools" style="display:flex;gap:6px">
 <button class="sec" style="flex:1" onclick="exportDeck()">匯出</button>
 <button class="sec" style="flex:1" onclick="importDeck()">匯入</button>
 <button class="sec" style="flex:1" onclick="clearDeck()">清空</button>
@@ -1418,6 +1472,9 @@ function summonedTravelerWeight(ctx){return battleRun((function*(ctx){
 }).apply(this,arguments));}
 function nl(){return battleRun((function*(){return (yield String.fromCharCode(10))}).apply(this,arguments));}
 
+function toggleBuildPanel(button){return battleRun((function*(button){
+  (yield button.setAttribute('aria-expanded',(yield String((yield button.getAttribute('aria-expanded'))!=='true'))));
+}).apply(this,arguments));}
 function setMode(m){return battleRun((function*(m){
   (yield window.clearBattleCards?.());document.body.dataset.screen=m;(yield window.syncBattleMusic?.());
   const browse=m==='build'||m==='catalog';
@@ -1635,21 +1692,47 @@ function renderCards(){return battleRun((function*(){
 function turnCardPage(step){return battleRun((function*(step){cardPage+=step;(yield renderCards());(yield document.getElementById('cardGrid')).scrollTop=0}).apply(this,arguments));}
 document.addEventListener('DOMContentLoaded',()=>{return battleRun((function*(){
   const grid=(yield document.getElementById('cardGrid')),panel=(yield document.querySelector('#viewBuild .right'));
+  const message=(yield document.getElementById('deckDropMessage'));
   let dragged=null;
   function clearDrag(){return battleRun((function*(){
     dragged=null;(yield panel.classList.remove('deck-drop-ready','deck-drop-over'));
   }).apply(this,arguments));}
+  function returnCard(event){return battleRun((function*(event){
+    if(!dragged)return;
+    const {image,lastPoint}=dragged;
+    (yield clearDrag());
+    if(!(yield image?.isConnected)||motionSpeed==='off'||(yield matchMedia('(prefers-reduced-motion: reduce)')).matches)return;
+    const rect=(yield image.getBoundingClientRect()),point=event.clientX||event.clientY?event:lastPoint;
+    if(!point||!rect.width)return;
+    const copy=(yield document.createElement('img'));
+    copy.className='deck-return-card';copy.alt='';copy.src=image.currentSrc;
+    (yield Object.assign(copy.style,{left:rect.left+'px',top:rect.top+'px',width:rect.width+'px',height:rect.height+'px'}));
+    (yield document.body.appendChild(copy));
+    const dx=point.clientX-rect.left-rect.width/2,dy=point.clientY-rect.top-rect.height/2;
+    const flight=(yield copy.animate([{transform:'translate('+dx+'px,'+dy+'px) scale(.65)',opacity:.8},{transform:'none',opacity:0}],
+      {duration:motionSpeed==='fast'?150:300,easing:'ease-out'}));
+    flight.onfinish=flight.oncancel=()=>{return battleRun((function*(){return ((yield copy.remove()));}).call(this));};
+  }).apply(this,arguments));}
   (yield grid.addEventListener('dragstart',event=>{return battleRun((function*(){
     const tile=(yield event.target.closest('[data-deck-card]'));
     if(!tile||document.body.dataset.screen!=='build')return;
-    dragged={name:tile.dataset.deckCard,deck:STORE.cur};
-    event.dataTransfer.effectAllowed='copy';(yield event.dataTransfer.setData('text/plain',dragged.name));
-    (yield panel.classList.add('deck-drop-ready'));
+    const card=(yield battleIter(CARDS,"find",c=>{return battleRun((function*(){return (c.name===tile.dataset.deckCard);}).call(this));}));
+    if(!card)return;
+    dragged={card,deck:STORE.cur,image:(yield tile.querySelector('img'))};
+    message.textContent=(yield deckAddError(card));
+    event.dataTransfer.effectAllowed='copy';(yield event.dataTransfer.setData('text/plain',card.name));
+    if(!message.textContent)(yield panel.classList.add('deck-drop-ready'));
   }).call(this));}));
-  (yield grid.addEventListener('dragend',clearDrag));
+  (yield grid.addEventListener('dragend',returnCard));
+  (yield document.addEventListener('dragover',event=>{return battleRun((function*(){
+    if(dragged)dragged.lastPoint={clientX:event.clientX,clientY:event.clientY};
+  }).call(this));}));
   (yield panel.addEventListener('dragover',event=>{return battleRun((function*(){
     if(!dragged||dragged.deck!==STORE.cur)return;
-    (yield event.preventDefault());event.dataTransfer.dropEffect='copy';(yield panel.classList.add('deck-drop-over'));
+    (yield event.preventDefault());
+    const valid=!(yield deckAddError(dragged.card));
+    event.dataTransfer.dropEffect=valid?'copy':'none';
+    (yield panel.classList.toggle('deck-drop-over',valid));
   }).call(this));}));
   (yield panel.addEventListener('dragleave',event=>{return battleRun((function*(){
     if(!(yield panel.contains(event.relatedTarget)))(yield panel.classList.remove('deck-drop-over'));
@@ -1657,9 +1740,13 @@ document.addEventListener('DOMContentLoaded',()=>{return battleRun((function*(){
   (yield panel.addEventListener('drop',event=>{return battleRun((function*(){
     if(!dragged)return;
     (yield event.preventDefault());
-    const {name,deck}=dragged;(yield clearDrag());
-    if(document.body.dataset.screen==='build'&&deck===STORE.cur)(yield addCard(name));
+    const {card,deck}=dragged;
+    if(document.body.dataset.screen!=='build'||deck!==STORE.cur){(yield clearDrag());return;}
+    message.textContent=(yield deckAddError(card));
+    if(message.textContent){(yield returnCard(event));return;}
+    (yield clearDrag());(yield addCard(card.name));
   }).call(this));}));
+  (yield (yield document.getElementById('viewBuild')).addEventListener('input',()=>{return battleRun((function*(){if(!dragged)message.textContent='';}).call(this));}));
 }).call(this));});
 let roomPoll,roomSession,roomView,roomBusy=false,roomRendered='',roomPicks=new Set();
 let roomReading=false,roomRequest=0,roomActionCount=null,roomSawOpening=false;
@@ -1888,6 +1975,32 @@ function roomTransferAnchor(controls,end,seat,name){return battleRun((function*(
   }
   return (yield controls.querySelector('[data-room-zone="'+(player-1)+'-'+zone+'"]'));
 }).apply(this,arguments));}
+function transferFrames(dx,dy,zone){return battleRun((function*(dx,dy,zone){
+  const end='translate('+dx+'px,'+dy+'px)';
+  const frames=[
+    {transform:'scale(.8)',opacity:.85},
+    {transform:'translate('+dx*.48+'px,'+(dy*.48-12)+'px) scale(1.04)',offset:.48},
+    {transform:end+' scale(.55)',opacity:.25}
+  ];
+  if(zone==='deck'){
+    frames[1].transform+=' perspective(180px) rotateY(65deg)';
+    frames[2].transform=end+' scale(.45) rotateY(180deg)';
+  }
+  if((yield battleEffectsEnabled())){
+    if(zone==='exile'){
+      frames[1].transform+=' rotate(-12deg)';
+      frames[2]={transform:end+' rotate(20deg) scale(.15)',opacity:0};
+    }else if(zone==='wheel'){
+      frames[1].boxShadow='0 0 16px 4px #f6bd65';
+      frames[2].transform=end+' scale(.7)';
+    }else if(zone==='extra'){
+      frames[1].boxShadow='0 0 2px 2px #eefaff, 0 0 12px 5px #a2afff';
+    }else if(zone==='grave'){
+      frames[1].boxShadow='0 0 10px 3px #bd9bea';
+    }
+  }
+  return frames;
+}).apply(this,arguments));}
 function playRoomTransfers(controls,seat,moves,previousUnits){return battleRun((function*(controls,seat,moves,previousUnits){
   const layer=(yield controls.closest('dialog'));
   for(const [index,{move,origin}] of (yield moves.entries())){
@@ -1909,9 +2022,7 @@ function playRoomTransfers(controls,seat,moves,previousUnits){return battleRun((
     const x=origin.left+origin.width/2,y=origin.top+origin.height/2;
     const dx=end.left+end.width/2-x,dy=end.top+end.height/2-y;
     node.style.left=(x-15)+'px';node.style.top=(y-21)+'px';(yield layer.appendChild(node));
-    const flight=(yield node.animate([{transform:'scale(.8)',opacity:.85},
-      {transform:'translate('+dx*.5+'px,'+(dy*.5-10)+'px) scale(1)',offset:.5},
-      {transform:'translate('+dx+'px,'+dy+'px) scale(.55)',opacity:.2}],
+    const flight=(yield node.animate((yield transferFrames(dx,dy,move.to.zone)),
       {id:'room-transfer',duration:430*speed,delay:(yield Math.min(index,6))*45*speed,easing:'ease-in-out',fill:'both'}));
     const key=move.to.player+'/'+move.to.zone;
     const newUnit=dest.fieldId&&dest.fieldId!==(yield previousUnits.get(key)?.fieldId);
@@ -2458,13 +2569,18 @@ function showDetail(name,variant){return battleRun((function*(name,variant){
   (yield document.getElementById('modal')).style.display='flex';
 }).apply(this,arguments));}
 
+function deckAddError(card){return battleRun((function*(card){
+  const deck=(yield curDeck()),limit=(yield getCardLimit(card));
+  if(!(yield isCardAllowed(card,deck.race)))return '宣告種族為「'+deck.race+'」，不能放入「'+card.race+'」';
+  if((deck.cards[card.name]||0)>=limit)return '「'+card.name+'」在這副牌組最多可放 '+limit+' 張。';
+  return '';
+}).apply(this,arguments));}
 function addCard(name){return battleRun((function*(name){
-  var c=(yield battleIter(CARDS,"find",function(x){return battleRun((function*(x){return x.name===name}).apply(this,arguments));}));
-  if(!c)return;
-  if(!(yield isCardAllowed(c,(yield curDeck()).race)))return (yield alert('宣告種族為「'+(yield curDeck()).race+'」，不能放入「'+c.race+'」'));
-  var cur=(yield curDeck()).cards[name]||0,max=(yield getCardLimit(c));
-  if(cur>=max)return (yield alert('「'+name+'」在這副牌組最多可放 '+max+' 張。'));
-  (yield curDeck()).cards[name]=cur+1;
+  const card=(yield battleIter(CARDS,"find",c=>{return battleRun((function*(){return (c.name===name);}).call(this));}));
+  if(!card)return;
+  const error=(yield deckAddError(card));
+  if(error)return (yield alert(error));
+  (yield curDeck()).cards[name]=((yield curDeck()).cards[name]||0)+1;
   (yield saveStore());
 }).apply(this,arguments));}
 
@@ -10294,9 +10410,7 @@ function animateCardTransfers(){return battleRun((function*(){
     const x=a.left+a.width/2,y=a.top+a.height/2,dx=b.left+b.width/2-x,dy=b.top+b.height/2-y;
     node.style.left=(x-15)+'px';node.style.top=(y-21)+'px';(yield document.body.appendChild(node));
     const speed=motionSpeed==='fast'?.5:1;
-    const animation=(yield node.animate([{transform:'translate(0,0) scale(.8)',opacity:.8},
-      {transform:'translate('+dx*.48+'px,'+(dy*.48-12)+'px) scale(1.05)',offset:.48},
-      {transform:'translate('+dx+'px,'+dy+'px) scale(.55)',opacity:.25}],
+    const animation=(yield node.animate((yield transferFrames(dx,dy,to.zone)),
       {duration:430*speed,delay:(yield Math.min(order++,6))*45*speed,easing:'ease-in-out',fill:'both'}));
     const flight={node,animation};
     (yield flyingCards.set(card,flight));

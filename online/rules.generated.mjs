@@ -593,6 +593,9 @@ function summonedTravelerWeight(ctx){
 }
 function nl(){return String.fromCharCode(10)}
 
+function toggleBuildPanel(button){
+  button.setAttribute('aria-expanded',String(button.getAttribute('aria-expanded')!=='true'));
+}
 function setMode(m){
   window.clearBattleCards?.();document.body.dataset.screen=m;window.syncBattleMusic?.();
   const browse=m==='build'||m==='catalog';
@@ -811,21 +814,47 @@ function renderCards(){
 function turnCardPage(step){cardPage+=step;renderCards();document.getElementById('cardGrid').scrollTop=0}
 document.addEventListener('DOMContentLoaded',()=>{
   const grid=document.getElementById('cardGrid'),panel=document.querySelector('#viewBuild .right');
+  const message=document.getElementById('deckDropMessage');
   let dragged=null;
   function clearDrag(){
     dragged=null;panel.classList.remove('deck-drop-ready','deck-drop-over');
   }
+  function returnCard(event){
+    if(!dragged)return;
+    const {image,lastPoint}=dragged;
+    clearDrag();
+    if(!image?.isConnected||motionSpeed==='off'||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+    const rect=image.getBoundingClientRect(),point=event.clientX||event.clientY?event:lastPoint;
+    if(!point||!rect.width)return;
+    const copy=document.createElement('img');
+    copy.className='deck-return-card';copy.alt='';copy.src=image.currentSrc;
+    Object.assign(copy.style,{left:rect.left+'px',top:rect.top+'px',width:rect.width+'px',height:rect.height+'px'});
+    document.body.appendChild(copy);
+    const dx=point.clientX-rect.left-rect.width/2,dy=point.clientY-rect.top-rect.height/2;
+    const flight=copy.animate([{transform:'translate('+dx+'px,'+dy+'px) scale(.65)',opacity:.8},{transform:'none',opacity:0}],
+      {duration:motionSpeed==='fast'?150:300,easing:'ease-out'});
+    flight.onfinish=flight.oncancel=()=>copy.remove();
+  }
   grid.addEventListener('dragstart',event=>{
     const tile=event.target.closest('[data-deck-card]');
     if(!tile||document.body.dataset.screen!=='build')return;
-    dragged={name:tile.dataset.deckCard,deck:STORE.cur};
-    event.dataTransfer.effectAllowed='copy';event.dataTransfer.setData('text/plain',dragged.name);
-    panel.classList.add('deck-drop-ready');
+    const card=CARDS.find(c=>c.name===tile.dataset.deckCard);
+    if(!card)return;
+    dragged={card,deck:STORE.cur,image:tile.querySelector('img')};
+    message.textContent=deckAddError(card);
+    event.dataTransfer.effectAllowed='copy';event.dataTransfer.setData('text/plain',card.name);
+    if(!message.textContent)panel.classList.add('deck-drop-ready');
   });
-  grid.addEventListener('dragend',clearDrag);
+  grid.addEventListener('dragend',returnCard);
+  document.addEventListener('dragover',event=>{
+    if(dragged)dragged.lastPoint={clientX:event.clientX,clientY:event.clientY};
+  });
   panel.addEventListener('dragover',event=>{
     if(!dragged||dragged.deck!==STORE.cur)return;
-    event.preventDefault();event.dataTransfer.dropEffect='copy';panel.classList.add('deck-drop-over');
+    event.preventDefault();
+    const valid=!deckAddError(dragged.card);
+    event.dataTransfer.dropEffect=valid?'copy':'none';
+    panel.classList.toggle('deck-drop-over',valid);
   });
   panel.addEventListener('dragleave',event=>{
     if(!panel.contains(event.relatedTarget))panel.classList.remove('deck-drop-over');
@@ -833,9 +862,13 @@ document.addEventListener('DOMContentLoaded',()=>{
   panel.addEventListener('drop',event=>{
     if(!dragged)return;
     event.preventDefault();
-    const {name,deck}=dragged;clearDrag();
-    if(document.body.dataset.screen==='build'&&deck===STORE.cur)addCard(name);
+    const {card,deck}=dragged;
+    if(document.body.dataset.screen!=='build'||deck!==STORE.cur){clearDrag();return;}
+    message.textContent=deckAddError(card);
+    if(message.textContent){returnCard(event);return;}
+    clearDrag();addCard(card.name);
   });
+  document.getElementById('viewBuild').addEventListener('input',()=>{if(!dragged)message.textContent='';});
 });
 let roomPoll,roomSession,roomView,roomBusy=false,roomRendered='',roomPicks=new Set();
 let roomReading=false,roomRequest=0,roomActionCount=null,roomSawOpening=false;
@@ -1064,6 +1097,32 @@ function roomTransferAnchor(controls,end,seat,name){
   }
   return controls.querySelector('[data-room-zone="'+(player-1)+'-'+zone+'"]');
 }
+function transferFrames(dx,dy,zone){
+  const end='translate('+dx+'px,'+dy+'px)';
+  const frames=[
+    {transform:'scale(.8)',opacity:.85},
+    {transform:'translate('+dx*.48+'px,'+(dy*.48-12)+'px) scale(1.04)',offset:.48},
+    {transform:end+' scale(.55)',opacity:.25}
+  ];
+  if(zone==='deck'){
+    frames[1].transform+=' perspective(180px) rotateY(65deg)';
+    frames[2].transform=end+' scale(.45) rotateY(180deg)';
+  }
+  if(battleEffectsEnabled()){
+    if(zone==='exile'){
+      frames[1].transform+=' rotate(-12deg)';
+      frames[2]={transform:end+' rotate(20deg) scale(.15)',opacity:0};
+    }else if(zone==='wheel'){
+      frames[1].boxShadow='0 0 16px 4px #f6bd65';
+      frames[2].transform=end+' scale(.7)';
+    }else if(zone==='extra'){
+      frames[1].boxShadow='0 0 2px 2px #eefaff, 0 0 12px 5px #a2afff';
+    }else if(zone==='grave'){
+      frames[1].boxShadow='0 0 10px 3px #bd9bea';
+    }
+  }
+  return frames;
+}
 function playRoomTransfers(controls,seat,moves,previousUnits){
   const layer=controls.closest('dialog');
   for(const [index,{move,origin}] of moves.entries()){
@@ -1085,9 +1144,7 @@ function playRoomTransfers(controls,seat,moves,previousUnits){
     const x=origin.left+origin.width/2,y=origin.top+origin.height/2;
     const dx=end.left+end.width/2-x,dy=end.top+end.height/2-y;
     node.style.left=(x-15)+'px';node.style.top=(y-21)+'px';layer.appendChild(node);
-    const flight=node.animate([{transform:'scale(.8)',opacity:.85},
-      {transform:'translate('+dx*.5+'px,'+(dy*.5-10)+'px) scale(1)',offset:.5},
-      {transform:'translate('+dx+'px,'+dy+'px) scale(.55)',opacity:.2}],
+    const flight=node.animate(transferFrames(dx,dy,move.to.zone),
       {id:'room-transfer',duration:430*speed,delay:Math.min(index,6)*45*speed,easing:'ease-in-out',fill:'both'});
     const key=move.to.player+'/'+move.to.zone;
     const newUnit=dest.fieldId&&dest.fieldId!==previousUnits.get(key)?.fieldId;
@@ -1634,13 +1691,18 @@ function showDetail(name,variant){
   document.getElementById('modal').style.display='flex';
 }
 
+function deckAddError(card){
+  const deck=curDeck(),limit=getCardLimit(card);
+  if(!isCardAllowed(card,deck.race))return '宣告種族為「'+deck.race+'」，不能放入「'+card.race+'」';
+  if((deck.cards[card.name]||0)>=limit)return '「'+card.name+'」在這副牌組最多可放 '+limit+' 張。';
+  return '';
+}
 function addCard(name){
-  var c=CARDS.find(function(x){return x.name===name});
-  if(!c)return;
-  if(!isCardAllowed(c,curDeck().race))return alert('宣告種族為「'+curDeck().race+'」，不能放入「'+c.race+'」');
-  var cur=curDeck().cards[name]||0,max=getCardLimit(c);
-  if(cur>=max)return alert('「'+name+'」在這副牌組最多可放 '+max+' 張。');
-  curDeck().cards[name]=cur+1;
+  const card=CARDS.find(c=>c.name===name);
+  if(!card)return;
+  const error=deckAddError(card);
+  if(error)return alert(error);
+  curDeck().cards[name]=(curDeck().cards[name]||0)+1;
   saveStore();
 }
 
@@ -9494,9 +9556,7 @@ function animateCardTransfers(){
     const x=a.left+a.width/2,y=a.top+a.height/2,dx=b.left+b.width/2-x,dy=b.top+b.height/2-y;
     node.style.left=(x-15)+'px';node.style.top=(y-21)+'px';document.body.appendChild(node);
     const speed=motionSpeed==='fast'?.5:1;
-    const animation=node.animate([{transform:'translate(0,0) scale(.8)',opacity:.8},
-      {transform:'translate('+dx*.48+'px,'+(dy*.48-12)+'px) scale(1.05)',offset:.48},
-      {transform:'translate('+dx+'px,'+dy+'px) scale(.55)',opacity:.25}],
+    const animation=node.animate(transferFrames(dx,dy,to.zone),
       {duration:430*speed,delay:Math.min(order++,6)*45*speed,easing:'ease-in-out',fill:'both'});
     const flight={node,animation};
     flyingCards.set(card,flight);
