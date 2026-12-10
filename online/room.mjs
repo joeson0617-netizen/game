@@ -1,0 +1,124 @@
+import catalog from './catalog.json' with {type:'json'};
+import {runBattle,rollOpeningRps} from './rules.generated.mjs';
+
+function requireRule(condition,message){
+  if(!condition)throw new Error(message);
+}
+
+export function buildDeck(deck){
+  requireRule(deck&&catalog.races.includes(deck.race)&&deck.cards&&typeof deck.cards==='object'&&!Array.isArray(deck.cards),'牌組格式或宣告種族錯誤');
+  const main=[],extra=[];
+  let cost=0,gods=0,own=0;
+  for(const [name,n] of Object.entries(deck.cards)){
+    const c=Object.hasOwn(catalog.cards,name)&&catalog.cards[name];
+    requireRule(c&&!c.banned&&Number.isSafeInteger(n)&&n>0&&n<=c.limit,'卡牌或張數不合法');
+    requireRule(deck.race===c.race||catalog.neutral.includes(c.race),'卡牌種族不符');
+    if(c.god)gods+=n;
+    if(!c.extra){cost+=c.cost*n;if(c.race===deck.race)own+=n;}
+    const dest=c.extra?extra:main;
+    for(let i=0;i<n;i++)dest.push(name);
+  }
+  requireRule(main.length===20&&own>0&&cost<=15&&gods<=1,'主牌組張數、宣告種族、法力值總和或神族限制不符');
+  return {deck:main,extra,hand:[]};
+}
+
+function shuffle(cards){
+  const random=new Uint32Array(1);
+  for(let n=cards.length;n>1;n--){
+    const limit=2**32-(2**32%n);
+    do{crypto.getRandomValues(random);}while(random[0]>=limit);
+    const i=random[0]%n;
+    [cards[n-1],cards[i]]=[cards[i],cards[n-1]];
+  }
+}
+
+export function changeRoom(room,action,token,payload){
+  const player=room.players.find(p=>p.token===token);
+  requireRule(typeof token==='string'&&/^[a-f0-9]{64}$/.test(token),'缺少玩家身分');
+  if(action==='join'){
+    if(player)return;
+    requireRule(room.phase==='lobby'&&room.players.length<2,'房間已滿或對戰已開始');
+    room.players.push({token,ready:false,mullDone:false});
+    return;
+  }
+  requireRule(player,'玩家身分不符');
+  if(action==='state'){
+    if(room.phase==='battle'&&room.views?.[0]?.roomViewVersion!==12){
+      room.views=runBattle(room.players,room.seed,room.commands,room.firstPlayer);
+      return true;
+    }
+    return;
+  }
+  if(action==='ready'){
+    requireRule(room.phase==='lobby'&&!player.ready,'已準備或對戰已開始');
+    const cards=buildDeck(payload.deck);
+    Object.assign(player,cards,{ready:true,race:payload.deck.race});
+    if(room.players.length===2&&room.players.every(p=>p.ready)){
+      room.opening=rollOpeningRps(()=>crypto.getRandomValues(new Uint32Array(1))[0]/2**32);
+      room.phase='chooseOrder';
+    }
+    return;
+  }
+  if(action==='chooseOrder'){
+    requireRule(room.phase==='chooseOrder'&&room.players[room.opening.winner-1]===player,'只有猜拳勝者能選擇先後手');
+    requireRule(payload.order==='first'||payload.order==='second','請選擇先手或後手');
+    room.firstPlayer=payload.order==='first'?room.opening.winner:3-room.opening.winner;
+    for(const p of room.players){shuffle(p.deck);p.hand=p.deck.splice(0,4);}
+    room.phase='mulligan';return;
+  }
+  if(action==='play'){
+    requireRule(room.phase==='battle'&&payload.revision===room.commands.length,'對戰已更新，請重新查看');
+    const command={type:payload.type,player:room.players.indexOf(player)+1};
+    requireRule(['forest','advance','hand','cell','cancelPlacement','entryResponse','arrange','move','attackMode','nextBattle','redirect','pierceResponse','attack','slide','spell','magicResponse','effectTarget','choice','ability','finishTargets','skeleton','fusion','machineUpgrade'].includes(command.type),'無效的對戰操作');
+    if(command.type==='attack'||command.type==='slide'){
+      requireRule(typeof payload.from==='string'&&/^[fb][1-5]$/.test(payload.from)&&
+        (typeof payload.target==='string'&&payload.target.length<=40||payload.target===null),'無效的進攻位置');
+      command.from=payload.from;command.target=payload.target;
+      if(command.type==='slide'){
+        requireRule(typeof payload.to==='string'&&/^[fb][1-5]$/.test(payload.to),'無效的滑行位置');
+        command.to=payload.to;
+      }
+    }
+    if(['forest','move','cell','effectTarget','machineUpgrade','redirect'].includes(command.type)){
+      requireRule(typeof payload.slot==='string'&&/^[fb][1-5]$/.test(payload.slot),'無效的位置');
+      command.slot=payload.slot;
+    }
+    if(command.type==='cell'||command.type==='effectTarget'){
+      requireRule(payload.side===1||payload.side===2,'無效的戰場');command.side=payload.side;
+    }
+    if(['hand','spell','choice','ability','skeleton'].includes(command.type)){
+      requireRule(Number.isSafeInteger(payload.index)&&payload.index>=0,'無效的手牌');command.index=payload.index;
+    }
+    if(['entryResponse','magicResponse','pierceResponse'].includes(command.type)){
+      requireRule(typeof payload.response==='string'&&payload.response.length<=20,'無效的回應');command.response=payload.response;
+    }
+    const commands=[...room.commands,command];
+    room.views=runBattle(room.players,room.seed,commands,room.firstPlayer);
+    room.commands=commands;
+    return;
+  }
+  requireRule(action==='mulligan'&&room.phase==='mulligan'&&!player.mullDone,'目前無法執行此操作');
+  const first=room.players[(room.firstPlayer||1)-1];
+  requireRule(player===first||first.mullDone,'等待先手完成手牌調度');
+  const picks=payload.indices;
+  requireRule(Array.isArray(picks)&&picks.length<=4&&new Set(picks).size===picks.length&&
+    picks.every(i=>Number.isInteger(i)&&i>=0&&i<player.hand.length),'調度選擇無效');
+  const back=picks.map(i=>player.hand[i]);
+  for(const i of picks)player.hand[i]=player.deck.shift();
+  player.deck.push(...back);shuffle(player.deck);
+  player.mullDone=true;
+  if(room.players.every(p=>p.mullDone)){
+    room.seed=crypto.getRandomValues(new Uint32Array(1))[0];room.commands=[];
+    room.views=runBattle(room.players,room.seed,room.commands,room.firstPlayer);room.phase='battle';
+  }
+}
+
+export function viewRoom(room,token){
+  const seat=room.players.findIndex(p=>p.token===token);
+  requireRule(seat>=0,'玩家身分不符');
+  const battle=room.views?.[seat];
+  return {seat,phase:room.phase,...(room.opening?{opening:room.opening}:{}),firstPlayer:room.firstPlayer||1,...(battle?{battle,revision:room.commands.length}:{}),players:room.players.map((p,i)=>({
+    ready:p.ready,mullDone:p.mullDone,handCount:battle?battle.sides[i].handCount:p.hand?.length||0,
+    ...(i===seat?{hand:battle?battle.hand:p.hand?.slice()||[]}:{}),
+  }))};
+}
