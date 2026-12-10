@@ -19,7 +19,12 @@ export function buildDeck(deck){
     for(let i=0;i<n;i++)dest.push(name);
   }
   requireRule(main.length===20&&own>0&&cost<=15&&gods<=1,'主牌組張數、宣告種族、法力值總和或神族限制不符');
-  return {deck:main,extra,hand:[]};
+  const artChoices={};
+  for(const name of Object.keys(deck.cards)){
+    const id=String(deck.artChoices?.[name]??'');
+    if(catalog.cards[name].alternateArt?.includes(id))artChoices[name]=id;
+  }
+  return {deck:main,extra,hand:[],artChoices};
 }
 
 function shuffle(cards){
@@ -43,7 +48,7 @@ export function changeRoom(room,action,token,payload){
   }
   requireRule(player,'玩家身分不符');
   if(action==='state'){
-    if(room.phase==='battle'&&room.views?.[0]?.roomViewVersion!==16){
+    if(room.phase==='battle'&&room.views?.[0]?.roomViewVersion!==18){
       room.views=runBattle(room.players,room.seed,room.commands,room.firstPlayer);
       return true;
     }
@@ -137,5 +142,6 @@ export function viewRoom(room,token){
   return {seat,phase:room.phase,...(room.opening?{opening:room.opening}:{}),firstPlayer:room.firstPlayer||1,...(battle?{battle,revision:room.commands.length}:{}),players:room.players.map((p,i)=>({
     ready:p.ready,mullDone:p.mullDone,handCount:battle?battle.sides[i].handCount:p.hand?.length||0,
     ...(i===seat?{hand:battle?battle.hand:p.hand?.slice()||[]}:{}),
+    ...(i===seat&&!battle&&p.hand?.some(name=>p.artChoices?.[name])?{handArt:p.hand.map(name=>p.artChoices[name]||null)}:{}),
   }))};
 }
