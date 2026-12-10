@@ -607,6 +607,34 @@ body[data-card-scale="large"] .xlw35-dialog img{max-width:min(80vw,330px);max-he
   .room-phase-bar .md-ph-btn{margin:0;padding:3px 1px;line-height:1.15}
   .room-hand .room-card{height:clamp(60px,9dvh,78px)}
 }
+#roomDialog:has(.room-arena){background:radial-gradient(ellipse at 50% 36%,#21384b,#101a2b 65%);border-color:#928163}
+#roomDialog:has(.room-arena)>h2{display:none}
+#roomControls:has(.room-arena)>.room-session-bar{position:static}
+.room-arena{min-width:0}
+.room-player-hud{display:flex;gap:4px 12px;align-items:center;justify-content:space-between;flex-wrap:wrap;font-size:12px;padding:5px 1px;color:#c4d2df}
+.room-player-hud strong{color:#f1deb2}
+.room-arena .room-hidden-hand{justify-content:center}
+.room-arena .room-zones{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px}
+.room-arena .room-zones>div,.room-arena .room-zones>details{min-width:0;padding:4px 2px;text-align:center;background:#142237}
+.room-arena .room-zones>details[open]{grid-column:1/-1;text-align:start;padding-left:8px}
+.room-arena .room-grid{gap:4px;background:linear-gradient(125deg,#223848,#17273b)}
+.room-arena .room-cell:not([data-state]){color:#91a8bc;background:#152537}
+.room-arena .room-cell:not([data-state]) span{background:transparent}
+.room-arena button.room-cell{box-shadow:inset 0 0 0 1px #dfba71}
+.room-hand-caption{display:block;color:#d1ddea;font-size:12px;margin:5px 0 3px}
+.room-reference{color:#bdcbdc;font-size:13px}
+.room-reference details{padding:3px 0}
+.room-phase-bar>button{margin:4px 4px 0 0}
+.room-phase-bar .room-card-actions{margin-top:4px}
+.room-card-actions summary{padding:5px;color:#f2d698;cursor:pointer}
+.room-card-actions button{margin:3px}
+@media(min-width:900px){
+  #roomDialog:has(.room-arena){width:min(96vw,1020px)}
+  #roomControls:has(.room-arena){display:grid;grid-template-columns:minmax(155px,1fr) minmax(0,3.4fr);gap:4px 16px}
+  #roomControls:has(.room-arena)>*{grid-column:2}
+  #roomControls:has(.room-arena)>.room-reference{grid-column:1;grid-row:2/span 4;align-self:start}
+  #roomControls:has(.room-arena)>.room-session-bar{grid-row:1;grid-column:1/-1}
+}
 </style>
 <dialog id="roomDialog">
 <h2>線上對戰房間</h2><div id="roomControls"></div><p id="roomMessage" role="status"></p>
@@ -1850,6 +1878,8 @@ function renderOnlineRoom(){return battleRun((function*(){
       }
       const span=(yield document.createElement('span'));span.textContent=label;(yield el.appendChild(span));(yield parent.appendChild(el));return el;
     }).apply(this,arguments));}
+    const reference=(yield document.createElement('aside'));reference.className='room-reference';
+    (yield reference.setAttribute('aria-label','對戰紀錄'));
     if((yield b.publicHistory?.length)){
       const history=(yield document.createElement('details')),summary=(yield document.createElement('summary')),list=(yield document.createElement('ol'));
       history.dataset.roomZone='history';history.className='room-history';history.open=(yield openZones.has('history'));
@@ -1859,16 +1889,16 @@ function renderOnlineRoom(){return battleRun((function*(){
         who.textContent='第 '+event.turn+' 回合 · '+(event.player===v.seat+1?'我方':'對手');
         (yield row.append(who,(yield document.createTextNode(' '+event.text))));(yield list.appendChild(row));
       }
-      (yield history.appendChild(list));(yield controls.appendChild(history));
-      if(historyBottom!==null)list.scrollTop=list.scrollHeight-historyBottom;
+      (yield history.appendChild(list));(yield reference.appendChild(history));
     }
     if((yield b.reveals?.length)){
       const history=(yield document.createElement('details')),summary=(yield document.createElement('summary'));
+      history.dataset.roomZone='reveals';history.open=(yield openZones.has('reveals'));
       summary.textContent='最近展示 · '+(yield b.reveals.at(-1)).name;(yield history.appendChild(summary));
       for(const event of b.reveals){
         const entry=(yield document.createElement('p'));entry.textContent='第 '+event.turn+' 回合 · P'+event.player+' 展示 '+event.name;(yield history.appendChild(entry));
       }
-      (yield controls.appendChild(history));
+      (yield reference.appendChild(history));
     }
     if(b.result){
       (yield prompts.remove());(yield window.clearBattleCards?.());
@@ -1877,20 +1907,23 @@ function renderOnlineRoom(){return battleRun((function*(){
       (yield line(b.result.reason+' · P1 '+b.result.scores[0]+' 分／P2 '+b.result.scores[1]+' 分',heading.parentNode));
       const exit=(yield document.createElement('button'));exit.textContent='結束對戰';
       exit.onclick=leaveFinishedRoom;
-      (yield bar.appendChild(exit));(yield document.getElementById('roomDialog')).scrollTop=0;
+      (yield bar.appendChild(exit));(yield controls.appendChild(reference));(yield document.getElementById('roomDialog')).scrollTop=0;
       return;
     }
-    (yield appendOpponentHand(controls,b.sides[1-v.seat].handCount));
+    const arena=(yield document.createElement('section'));arena.className='room-arena';(yield arena.setAttribute('aria-label','對戰戰場'));(yield controls.appendChild(arena));
+    (yield appendOpponentHand(arena,b.sides[1-v.seat].handCount));
     for(const i of [1-v.seat,v.seat]){
       if(i===v.seat){
         const stars=(yield document.createElement('div'));stars.className='room-star-lines';(yield stars.setAttribute('aria-label','星星戰線'));
         for(const lane of (v.seat===0?[5,4,3,2,1]:[1,2,3,4,5])){
           const star=(yield document.createElement('span'));star.dataset.starLane=lane;star.textContent='★ '+lane;(yield star.classList.toggle('flipped',!!b.stars[5-lane]));(yield stars.appendChild(star));
         }
-        (yield controls.appendChild(stars));
+        (yield arena.appendChild(stars));
       }
       const info=(yield document.createDocumentFragment());
-      const s=b.sides[i];(yield line((i===v.seat?'我方':'對手')+' P'+(i+1)+' · '+s.score+' 分 · 手牌 '+s.handCount+' · 獎勵 '+s.reward+' · 充能 '+s.energy,info));
+      const s=b.sides[i],hud=(yield document.createElement('div')),identity=(yield document.createElement('strong'));
+      hud.className='room-player-hud';identity.textContent=(i===v.seat?'我方':'對手')+' P'+(i+1)+' · '+s.score+' 分';
+      (yield hud.append(identity,(yield document.createTextNode('獎勵 '+s.reward+'　充能 '+s.energy))));(yield info.appendChild(hud));
       if(s.field)(yield line('場地 · '+s.field,info));
       const zones=(yield document.createElement('div'));zones.className='room-zones';(yield zones.setAttribute('aria-label',(i===v.seat?'我方':'對手')+'區域'));
       const grave=(yield battleIter(s.grave,"map",c=>{return battleRun((function*(){return ({name:c.name,label:c.name+(c.count>1?'（計 '+c.count+' 張）':'')});}).call(this));}));
@@ -1924,8 +1957,8 @@ function renderOnlineRoom(){return battleRun((function*(){
         }
         (yield info.appendChild(parts));
       }
-      if(i!==v.seat)(yield controls.appendChild(info));
-      const grid=(yield document.createElement('div'));grid.className='room-grid';grid.dataset.player=i+1;(yield controls.appendChild(grid));
+      if(i!==v.seat)(yield arena.appendChild(info));
+      const grid=(yield document.createElement('div'));grid.className='room-grid';grid.dataset.player=i+1;(yield arena.appendChild(grid));
       for(const row of (i===v.seat?['f','b']:['b','f']))for(const lane of (v.seat===0?[5,4,3,2,1]:[1,2,3,4,5])){
         const slot=row+lane,u=s.slots[slot],key=(yield slot.toUpperCase()),side=i+1;
         let data,label=key;
@@ -1973,14 +2006,16 @@ function renderOnlineRoom(){return battleRun((function*(){
         }
         cell.title=data?label:(yield cell.getAttribute('aria-label'));
       }
-      if(i===v.seat)(yield controls.appendChild(info));
+      if(i===v.seat)(yield arena.appendChild(info));
     }
     const phaseBar=(yield document.createElement('div'));
     if(!b.result){
       phaseBar.className='room-phase-bar';phaseBar.innerHTML=(yield phaseStrip(b.turn,b.active,v.seat+1,b.phase));(yield controls.appendChild(phaseBar));
     }
-    (yield line('我方手牌'));
+    const handCaption=(yield document.createElement('strong'));handCaption.className='room-hand-caption';handCaption.textContent='我方手牌 · '+b.hand.length+' 張';(yield controls.appendChild(handCaption));
     const hand=(yield document.createElement('div'));hand.className='room-hand';(yield controls.appendChild(hand));
+    (yield controls.appendChild(reference));
+    if(historyBottom!==null){const list=(yield reference.querySelector('ol'));if(list)list.scrollTop=list.scrollHeight-historyBottom;}
     for(const [index,name] of (yield b.hand.entries())){
       const unit=(yield b.handPlays?.includes(index)),spell=(yield b.handSpells?.includes(index));
       (yield tile(hand,'room-card',name,name,unit?{type:'hand',index}:spell?{type:'spell',index}:null,(unit?'打出 ':spell?'施放 ':'')+name));
@@ -2002,9 +2037,19 @@ function renderOnlineRoom(){return battleRun((function*(){
     if((yield b.effectTargets?.length))(yield line('選擇效果目標：點選戰場上亮框的位置',responses));
     if((yield b.attacks?.length))(yield line(roomAttackPick?'點選要進攻的敵方單位，或改選另一名進攻者。':'點選己方直立單位，依你選的順序逐一宣告進攻。',responses));
     if(b.placement==='tribute')(yield line((yield Number.isInteger(b.tributeRemaining))?'選擇祭品，還需 '+b.tributeRemaining+' 個祭品':'請選擇祭品',responses));
+    let cardActions=phaseBar;
+    const optionalCount=((yield b.abilities?.length)||0)+((yield b.machineUpgrades?.length)||0)+((yield b.skeletonPlays?.length)||0);
+    if(!b.waitingFor&&optionalCount>2){
+      cardActions=(yield document.createElement('details'));cardActions.className='room-card-actions';cardActions.dataset.roomZone='card-actions';
+      cardActions.open=(yield openZones.has('card-actions'));
+      const summary=(yield document.createElement('summary'));summary.textContent='可用卡牌效果（'+optionalCount+'）';
+      (yield cardActions.appendChild(summary));(yield phaseBar.appendChild(cardActions));
+    }
     function action(label,data){return battleRun((function*(label,data){
       const button=(yield document.createElement('button'));button.type='button';button.textContent=label;
-      const parent=(yield ['arrange','attackMode','fusion'].includes(data.type))?phaseBar:(yield ['choice','ability','redirect','finishTargets','magicResponse','entryResponse','pierceResponse','nextBattle'].includes(data.type))?responses:controls;
+      let parent=phaseBar;
+      if((yield ['ability','machineUpgrade','skeleton'].includes(data.type)))parent=cardActions;
+      if((yield ['choice','redirect','finishTargets','magicResponse','entryResponse','pierceResponse','nextBattle'].includes(data.type)))parent=responses;
       button.onclick=()=>{return battleRun((function*(){return ((yield roomAction('play',{...data,revision:v.revision})));}).call(this));};(yield parent.appendChild(button));
     }).apply(this,arguments));}
     if(b.waitingFor){
@@ -2030,7 +2075,7 @@ function renderOnlineRoom(){return battleRun((function*(){
     for(const response of b.magicResponses||[])(yield action(response,{type:'magicResponse',response}));
     if(b.canArrange)(yield action('選擇戰術佈陣',{type:'arrange'}));
     if(b.canAttackMode)(yield action('選擇戰術進攻',{type:'attackMode'}));
-    for(const {from,target} of b.attacks||[])if((yield b.moveSources?.includes(from))||(yield battleIter(b.attacks,"some",a=>{return battleRun((function*(){return (a.from===from&&a.target!==target);}).call(this));})))
+    for(const {from,target} of b.attacks||[])if((yield b.moveSources?.includes(from)))
       (yield action(target?(yield from.toUpperCase())+' 進攻 '+(yield target.toUpperCase()):(yield from.toUpperCase())+' 宣告進攻（對手指定）',{type:'attack',from,target}));
     if((yield b.slides?.length)){
       const select=(yield document.createElement('select'));(yield select.setAttribute('aria-label','滑行路線'));
@@ -2038,9 +2083,9 @@ function renderOnlineRoom(){return battleRun((function*(){
         const label=(yield move.from.toUpperCase())+' → '+(yield move.to.toUpperCase())+(move.target?' · 進攻 '+(yield move.target.toUpperCase()):move.opponentChooses?' · 對手指定進攻位置':' · 進攻受阻');
         (yield select.add(new Option(label,index)));
       }
-      (yield controls.appendChild(select));
+      (yield phaseBar.appendChild(select));
       const button=(yield document.createElement('button'));button.type='button';button.textContent='滑行';
-      button.onclick=()=>{return battleRun((function*(){return ((yield play({type:'slide',...b.slides[(yield Number(select.value))]})));}).call(this));};(yield controls.appendChild(button));
+      button.onclick=()=>{return battleRun((function*(){return ((yield play({type:'slide',...b.slides[(yield Number(select.value))]})));}).call(this));};(yield phaseBar.appendChild(button));
     }
     if(b.canCancelPlacement)(yield action('取消選擇',{type:'cancelPlacement'}));
     for(const response of b.entryResponses||[])(yield action(response,{type:'entryResponse',response}));
