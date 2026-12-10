@@ -12925,7 +12925,7 @@ paOnPlay('複製旅人',ctx=>{
   paQueue(ctx,actions);
 });
 paSpellOnUnit('一人一支箭',{controller:'self',filter:paTraveler},(ctx,u)=>paMod(u,{source:'magic',keywords:['遠程攻擊','破甲'],...paUntilTurnEnd(1)}));
-paSpellOnUnit('大大術',{controller:'self',filter:paTraveler},(ctx,u)=>paAttach(ctx,u,{attack:4}));
+paSpellOnUnit('大大術',{controller:'self',filter:paTraveler},(ctx,u)=>paAttach(ctx,u,{attack:4}),{phases:[1,2,3]});
 paSpell('觀光意外險',{run:ctx=>{getP(ctx.owner).travelerInsurance=paSerial()+1;}});
 function endTravelerVirus(p){
   for(const owner of [1,2])if(getP(owner).virusMainEnd===p)delete getP(owner).virusMainEnd;
@@ -15550,7 +15550,7 @@ try{
 }catch(error){if(error!==pauseChoice)throw error;}
 return [1,2].map(p=>({
   result:DUEL.gameResult?{...DUEL.gameResult,scores:[calcScore(1).total,calcScore(2).total]}:null,
-  roomViewVersion:14,shuffleCounts:DUEL.shuffleCounts||[0,0],strikeCount:DUEL.strikeCount||0,strikes:DUEL.strikes||[],transferCount,transfers:visibleTransfers(p),publicHistory,cardActionCount:DUEL.publicCardActions?.length||0,cardActions:(DUEL.publicCardActions||[]).slice(-24),
+  roomViewVersion:15,shuffleCounts:DUEL.shuffleCounts||[0,0],strikeCount:DUEL.strikeCount||0,strikes:DUEL.strikes||[],transferCount,transfers:visibleTransfers(p),publicHistory,cardActionCount:DUEL.publicCardActions?.length||0,cardActions:(DUEL.publicCardActions||[]).slice(-24),
   active:DUEL.active,turn:DUEL.turn,phase:PHASES[DUEL.phIdx],reveals,countdown:DUEL.countdown,stars:DUEL.stars.slice(),
   ...(waiting?{waitingFor:waiting.player,choice:waiting.player===p?{message:waiting.message,options:waiting.options,...(waiting.names?{names:waiting.names}:{})}:null,
     forestSlots:[],handPlays:[],handSpells:[],canAdvance:false}:{

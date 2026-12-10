@@ -13961,7 +13961,7 @@ paOnPlay('複製旅人',ctx=>{return battleRun((function*(){
   (yield paQueue(ctx,actions));
 }).call(this));});
 paSpellOnUnit('一人一支箭',{controller:'self',filter:paTraveler},(ctx,u)=>{return battleRun((function*(){return ((yield paMod(u,{source:'magic',keywords:['遠程攻擊','破甲'],...(yield paUntilTurnEnd(1))})));}).call(this));});
-paSpellOnUnit('大大術',{controller:'self',filter:paTraveler},(ctx,u)=>{return battleRun((function*(){return ((yield paAttach(ctx,u,{attack:4})));}).call(this));});
+paSpellOnUnit('大大術',{controller:'self',filter:paTraveler},(ctx,u)=>{return battleRun((function*(){return ((yield paAttach(ctx,u,{attack:4})));}).call(this));},{phases:[1,2,3]});
 paSpell('觀光意外險',{run:ctx=>{return battleRun((function*(){(yield getP(ctx.owner)).travelerInsurance=(yield paSerial())+1;}).call(this));}});
 function endTravelerVirus(p){return battleRun((function*(p){
   for(const owner of [1,2])if((yield getP(owner)).virusMainEnd===p)delete (yield getP(owner)).virusMainEnd;

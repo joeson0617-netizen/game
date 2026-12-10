@@ -43,7 +43,7 @@ export function changeRoom(room,action,token,payload){
   }
   requireRule(player,'玩家身分不符');
   if(action==='state'){
-    if(room.phase==='battle'&&room.views?.[0]?.roomViewVersion!==14){
+    if(room.phase==='battle'&&room.views?.[0]?.roomViewVersion!==15){
       room.views=runBattle(room.players,room.seed,room.commands,room.firstPlayer);
       return true;
     }
