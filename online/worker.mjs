@@ -7,8 +7,8 @@ export function applyRoomRequest(room,token,body){
     room??={phase:'lobby',players:[]};
   }
   if(!room)throw new Error('找不到房間');
-  const refreshed=changeRoom(room,action==='create'?'join':action,token,body);
-  return {room,changed:action!=='state'||refreshed,view:viewRoom(room,token)};
+  const changed=changeRoom(room,action==='create'?'join':action,token,body);
+  return {room,changed:changed??(action!=='state'),view:viewRoom(room,token)};
 }
 
 export class GameRoom{

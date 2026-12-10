@@ -30,6 +30,9 @@ button.gold{background:#b45309;border-color:#f59e0b}
 .deck-bar{display:flex;gap:4px;align-items:center;flex-wrap:wrap}.deck-bar select{flex:1}
 .ok{color:#4ade80;font-weight:bold;margin-top:4px}.warn{color:#f87171;font-weight:bold;margin-top:4px;white-space:pre-line}
 .deck-list{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:4px}
+#viewBuild .card[draggable="true"]{cursor:grab}
+#viewBuild .right.deck-drop-ready{outline:2px dashed #d2a55b;outline-offset:-3px}
+#viewBuild .right.deck-drop-over{outline-style:solid;background:#242538}
 .sec-title{font-size:12px;color:#38bdf8;font-weight:bold;padding:4px 2px;border-bottom:1px solid #1e3a8a;margin-top:4px}
 .deck-item{display:flex;justify-content:space-between;align-items:center;background:#091021;padding:5px 8px;border-radius:6px;font-size:12px}
 .deck-item.is-spell{border-left:3px solid #38bdf8}
@@ -1603,7 +1606,8 @@ function renderCards(){return battleRun((function*(){
       c.mana_cost!==null?'法力:'+c.mana_cost+' '+(yield (c.magic_types||[]).join('/')):c.card_type;
     var al=(yield isCardAllowed(c,dr)),ip=c.deck_zone!=='配件區(不入牌組)'&&c.race!=='官方裁判';
 
-    return '<div class="card'+(al?'':' other-race')+'">'+bg+
+    const drag=document.body.dataset.screen==='build'&&ip&&lim>0?' draggable="true" data-deck-card="'+(yield xlw71Escape(c.name))+'"':'';
+    return '<div class="card'+(al?'':' other-race')+'"'+drag+'>'+bg+
       '<img src="'+(yield mobileImg(v.local_image))+'" onerror="this.onerror=null;this.src=\'data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%22250%22%20height%3D%22350%22%3E%3Crect%20width%3D%22100%25%22%20height%3D%22100%25%22%20fill%3D%22%2318243c%22/%3E%3Ctext%20x%3D%2250%25%22%20y%3D%2250%25%22%20fill%3D%22white%22%20font-size%3D%2220%22%20text-anchor%3D%22middle%22%3E%E5%8D%A1%E5%9C%96%E6%9C%AA%E6%94%B6%E9%8C%84%3C/text%3E%3C/svg%3E\'" onclick="showCatalogDetail(\''+sn+'\')">'+
       '<div class="info"><div class="name">'+c.name+'</div><div class="meta">'+(yield xlw71Escape(v.raw_code||c.base_code))+' · '+c.race+'</div><div class="meta">'+st+'</div>'+
       '<div class="btns"><button class="sec" onclick="showCatalogDetail(\''+sn+'\')">詳情</button>'+
@@ -1612,6 +1616,34 @@ function renderCards(){return battleRun((function*(){
   }).apply(this,arguments));})).join(''));
 }).apply(this,arguments));}
 function turnCardPage(step){return battleRun((function*(step){cardPage+=step;(yield renderCards());(yield document.getElementById('cardGrid')).scrollTop=0}).apply(this,arguments));}
+document.addEventListener('DOMContentLoaded',()=>{return battleRun((function*(){
+  const grid=(yield document.getElementById('cardGrid')),panel=(yield document.querySelector('#viewBuild .right'));
+  let dragged=null;
+  function clearDrag(){return battleRun((function*(){
+    dragged=null;(yield panel.classList.remove('deck-drop-ready','deck-drop-over'));
+  }).apply(this,arguments));}
+  (yield grid.addEventListener('dragstart',event=>{return battleRun((function*(){
+    const tile=(yield event.target.closest('[data-deck-card]'));
+    if(!tile||document.body.dataset.screen!=='build')return;
+    dragged={name:tile.dataset.deckCard,deck:STORE.cur};
+    event.dataTransfer.effectAllowed='copy';(yield event.dataTransfer.setData('text/plain',dragged.name));
+    (yield panel.classList.add('deck-drop-ready'));
+  }).call(this));}));
+  (yield grid.addEventListener('dragend',clearDrag));
+  (yield panel.addEventListener('dragover',event=>{return battleRun((function*(){
+    if(!dragged||dragged.deck!==STORE.cur)return;
+    (yield event.preventDefault());event.dataTransfer.dropEffect='copy';(yield panel.classList.add('deck-drop-over'));
+  }).call(this));}));
+  (yield panel.addEventListener('dragleave',event=>{return battleRun((function*(){
+    if(!(yield panel.contains(event.relatedTarget)))(yield panel.classList.remove('deck-drop-over'));
+  }).call(this));}));
+  (yield panel.addEventListener('drop',event=>{return battleRun((function*(){
+    if(!dragged)return;
+    (yield event.preventDefault());
+    const {name,deck}=dragged;(yield clearDrag());
+    if(document.body.dataset.screen==='build'&&deck===STORE.cur)(yield addCard(name));
+  }).call(this));}));
+}).call(this));});
 let roomPoll,roomSession,roomView,roomBusy=false,roomRendered='',roomPicks=new Set();
 let roomReading=false,roomRequest=0,roomActionCount=null,roomSawOpening=false;
 let roomAttackPick=null;
@@ -1645,7 +1677,7 @@ function roomEndButton(view){return battleRun((function*(view){
     submit.onclick=async()=>{
       if(roomBusy){status.textContent='上一個操作正在送出，請稍後再按確認。';return;}
       submit.disabled=true;status.textContent='正在通知房間…';
-      const error=await roomAction('endRoom');
+      const error=await roomAction('endRoom',{intent:battle?'concede':'close'});
       if(dialog.open){submit.disabled=false;status.textContent=error||'請確認目前房間狀態後重試。';}
     };
     (yield dialog.showModal());

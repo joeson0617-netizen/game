@@ -49,6 +49,12 @@ export function changeRoom(room,action,token,payload){
     }
     return;
   }
+  if(action==='endRoom'&&payload.intent!==undefined){
+    const battle=room.phase==='battle';
+    requireRule(payload.intent===(battle?'concede':'close'),'房間狀態已變更，請重新確認操作');
+    // A second confirmation can arrive after the first result was committed.
+    if(room.phase==='closed'||room.concession||room.views?.[0]?.result)return false;
+  }
   requireRule(!room.concession&&room.phase!=='closed'&&!room.views?.[0]?.result,'房間或對戰已結束');
   if(action==='endRoom'){
     if(room.phase==='battle'){
