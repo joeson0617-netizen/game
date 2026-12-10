@@ -341,6 +341,11 @@ button.sec{background:linear-gradient(180deg,#342638,#17121e);border-color:#7550
 #viewBuild .xlw39-mana{background:#162b4b;color:#bfe0ff;border-color:#3c75aa}
 #viewBuild .xlw39-qty{display:flex;gap:5px;align-items:center;flex-shrink:0}
 #viewBuild .xlw39-qty button{min-width:29px;min-height:29px;padding:3px 7px}
+#deckStats [data-deck-zone]{margin:0 4px 3px 0;padding:4px 8px;border:1px solid #596477;background:#162134;color:#d2dbea}
+#deckStats [data-deck-zone][aria-pressed="true"]{border-color:#e0bf76;background:#45361e;color:#ffeab2}
+#deckList section[hidden]{display:none}
+#viewBuild button.xlw39-deck-name{background:none;color:inherit;text-align:left;border:0;padding:0}
+@media(pointer:coarse){#viewBuild .xlw39-qty button{min-width:38px;min-height:40px}}
 #viewBuild .xlw39-deck-main-title{font-size:13px;color:#ffe0a0;border-bottom-color:#a67b48}
 @media(max-width:800px){
  #viewBuild.active{display:flex!important;flex-direction:column!important;overflow:hidden!important}
@@ -2316,6 +2321,9 @@ function renderOnlineRoom(){return battleRun((function*(){
     }
     if(b.declaredSpell)(yield line('魔法回應 · '+b.declaredSpell,responses));
     for(const [index,ability] of (yield (b.abilities||[]).entries()))(yield action((yield ability.slot.toUpperCase())+' · '+ability.label,{type:'ability',index}));
+    if(b.finishTacticLabel)(yield action(b.finishTacticLabel,{type:'finishTactic'}));
+    if(b.fieldAction)(yield action(b.fieldAction,{type:'fieldAction'}));
+    if(b.canShowBreakfast)(yield action('展示最後的早餐並抽牌',{type:'showBreakfast'}));
     if(b.canFuse)(yield action('進入機械合體階段',{type:'fusion'}));
     for(const upgrade of b.machineUpgrades||[])(yield action((yield upgrade.slot.toUpperCase())+' 升級為'+upgrade.name,{type:'machineUpgrade',slot:upgrade.slot}));
     for(const [index,option] of (yield (b.skeletonPlays||[]).entries()))
@@ -2471,6 +2479,14 @@ function clearDeck(){return battleRun((function*(){
   if((yield confirm('清空目前牌組？'))){(yield curDeck()).cards={};(yield saveStore())}
 }).apply(this,arguments));}
 
+function selectDeckZone(zone){return battleRun((function*(zone){
+  const list=(yield document.getElementById('deckList'));
+  list.dataset.zone=zone;list.scrollTop=0;
+  for(const section of (yield list.querySelectorAll('section')))section.hidden=section.id!=='deck-'+zone;
+  for(const button of (yield document.querySelectorAll('#deckStats [data-deck-zone]'))){
+    (yield button.setAttribute('aria-pressed',(yield String(button.dataset.deckZone===zone))));
+  }
+}).apply(this,arguments));}
 function renderDeckUI(){return battleRun((function*(){
   (yield document.getElementById('selDeck')).innerHTML=(yield (yield battleIter((yield Object.keys(STORE.list)),"map",function(id){return battleRun((function*(id){
     var d=STORE.list[id],tot=(yield battleIter((yield Object.values(d.cards)),"reduce",function(a,b){return battleRun((function*(a,b){return a+b}).apply(this,arguments));},0));
@@ -2495,8 +2511,12 @@ function renderDeckUI(){return battleRun((function*(){
 
   var w=(yield battleIter((yield validateOfficialDeck(STORE.cur)),"map",message=>{return battleRun((function*(){return ('• '+(yield escAttr(message)));}).call(this));}));
 
+  const list=(yield document.getElementById('deckList')),zone=list.dataset.zone||'main';
+  function zoneButton(key,title){return battleRun((function*(key,title){
+    return '<button type="button" data-deck-zone="'+key+'" aria-controls="deck-'+key+'" aria-pressed="'+(zone===key)+'" onclick="selectDeckZone(this.dataset.deckZone)">'+title+'</button>';
+  }).apply(this,arguments));}
   (yield document.getElementById('deckStats')).innerHTML=
-    '主牌組:<b>'+mc+'/20</b>｜法力:<b>'+ms+'/15</b>｜額外:<b>'+ec+'</b>｜神族:<b>'+gc+'/1</b>'+
+    (yield zoneButton('main','主牌組 '+mc+'/20'))+(yield zoneButton('extra','額外牌組 '+ec))+' 法力 <b>'+ms+'/15</b>｜神族 <b>'+gc+'/1</b>'+
     (w.length?'<div class="warn">'+(yield w.join((yield nl())))+'</div>':'<div class="ok">[合格] 符合星靈王基本組牌規則</div>');
 
   function tributeCount(c){return battleRun((function*(c){
@@ -2523,8 +2543,8 @@ function renderDeckUI(){return battleRun((function*(){
     var label=unit?'<span class="xlw39-tribute '+(t?'has-tribute':'')+'">'+(t?'獻祭 '+t:'免獻祭')+'</span>':
       '<span class="xlw39-mana">'+(c.mana_cost!=null?c.mana_cost+'費':c.card_type)+'</span>';
     return '<div class="deck-item'+(!unit?' is-spell':'')+'">'+
-      '<span class="xlw39-deck-name" onclick="showDetail(\''+sn+'\')">'+label+'<span>'+c.name+'</span></span>'+
-      '<div class="xlw39-qty"><button class="sec" onclick="subCard(\''+sn+'\')">−</button><b>'+it.cnt+'</b><button onclick="addCard(\''+sn+'\')">+</button></div></div>';
+      '<button type="button" class="xlw39-deck-name" onclick="showDetail(\''+sn+'\')">'+label+'<span>'+(yield xlw71Escape(c.name))+'</span></button>'+
+      '<div class="xlw39-qty"><button type="button" aria-label="減少 '+(yield xlw71Escape(c.name))+' 一張" class="sec" onclick="subCard(\''+sn+'\')">−</button><b>'+it.cnt+'</b><button type="button" aria-label="增加 '+(yield xlw71Escape(c.name))+' 一張" '+(it.cnt>=(yield getCardLimit(c))?'disabled':'')+' onclick="addCard(\''+sn+'\')">+</button></div></div>';
   }).apply(this,arguments));}
   function deckGroup(title,arr){return battleRun((function*(title,arr){
     return '<div class="sec-title">'+title+' ('+(yield battleIter(arr,"reduce",function(n,it){return battleRun((function*(n,it){return n+it.cnt}).apply(this,arguments));},0))+')</div>'+(yield (yield battleIter(arr,"map",deckEntry)).join(''));
@@ -2538,9 +2558,11 @@ function renderDeckUI(){return battleRun((function*(){
       (free.length?(yield deckGroup('免獻祭單位',free)):'')+
       (spells.length?(yield deckGroup('魔法及其他卡牌',spells)):'');
   }).apply(this,arguments));}
-  (yield document.getElementById('deckList')).innerHTML=
-    '<div class="sec-title xlw39-deck-main-title">主牌組 ('+mc+'/20)｜依獻祭數量排列</div>'+(yield deckSections(mi))+
-    '<div class="sec-title xlw39-deck-main-title">額外區 ('+ec+')</div>'+(yield deckSections(ei));
+  function deckPane(key,title,items){return battleRun((function*(key,title,items){
+    return '<section id="deck-'+key+'" aria-label="'+title+'"'+(zone===key?'':' hidden')+'>'+
+      ((yield deckSections(items))||'<p>尚未加入'+title+'卡牌</p>')+'</section>';
+  }).apply(this,arguments));}
+  list.innerHTML=(yield deckPane('main','主牌組',mi))+(yield deckPane('extra','額外牌組',ei));
 
 }).apply(this,arguments));}
 
@@ -2705,6 +2727,7 @@ function selectTactic(mode){return battleRun((function*(mode){
   if(!DUEL||DUEL.gameResult||DUEL.phIdx!==3||DUEL.tacticMode||!(yield canSelectMainAction(DUEL.active)))return false;
   if(!(yield ['attack','arrange'].includes(mode))||mode==='attack'&&!(yield hasLegalAttack(DUEL.active)))return false;
   DUEL.tacticMode=mode;
+  DUEL.tacticSequence=null;
   delete DUEL.tacticDeclaration;
   DUEL.tacticDeployDone=false;
   DUEL.aiArrangeMoveDone=false;
@@ -2713,9 +2736,19 @@ function selectTactic(mode){return battleRun((function*(mode){
   else (yield emitCardEvent('attack_phase',{player:DUEL.active,detail:{stage:'start'}}));
   (yield renderDuelBoard());return true;
 }).apply(this,arguments));}
+function canFinishTacticSequence(p){return battleRun((function*(p){
+  return (yield DUEL?.phIdx)===3&&DUEL.active===p&&DUEL.tacticSequence==='started'&&(yield canSelectMainAction(p,true));
+}).apply(this,arguments));}
+function finishTacticSequence(p){return battleRun((function*(p){
+  if(!(yield canFinishTacticSequence(p)))return false;
+  DUEL.tacticSequence='finished';
+  PENDING=null;
+  (yield addLog(DUEL.tacticMode==='attack'?'進攻宣告完成。':'佈陣移動完成。'));
+  (yield renderDuelBoard());return true;
+}).apply(this,arguments));}
 function tacticAttackAllowed(p,key){return battleRun((function*(p,key){
   if(DUEL.active!==p||DUEL.phIdx!==3)return false;
-  if(DUEL.tacticMode==='attack')return true;
+  if(DUEL.tacticMode==='attack')return DUEL.tacticSequence!=='finished';
   if(DUEL.tacticMode!=='arrange'||!DUEL.tacticDeployDone&&(yield canStandardSummon(p)))return false;
   const side=(yield getP(p));
   return (yield goatAbilityCount(p,side.slots[key],'飛天山羊'))>0||(yield side.slots[key]?.wildAttack)===DUEL.turn+'|'+p||(yield equipmentCount(side.slots[key],'滑板鞋'))&&!side.shoeAttackStarted||
@@ -2819,7 +2852,10 @@ function declareAttack(p,key,target,second,slideFrom){return battleRun((function
   }
   unit.attackDeclaration=(unit.attackDeclaration||0)+1;
   unit.attackStamp=DUEL.turn+'|'+DUEL.active;
-  if(DUEL.phIdx===3&&DUEL.tacticMode==='attack'&&DUEL.active===p)DUEL.tacticDeclaration=unit.attackStamp;
+  if(DUEL.phIdx===3&&DUEL.tacticMode==='attack'&&DUEL.active===p){
+    DUEL.tacticDeclaration=unit.attackStamp;
+    if(!DUEL.tacticSequence)DUEL.tacticSequence='started';
+  }
   (yield window.roomPublicEvent?.(p,(yield key.toUpperCase())+' '+(yield fieldUnitName(unit))+' 進攻 '+(yield (yield battleIter(unit.multiTargets||[target],"map",k=>{return battleRun((function*(){return ((yield k.toUpperCase()));}).call(this));})).join('、'))));
   (yield addLog(unit.card.name+' 宣告進攻 '+(yield target.toUpperCase())+'。'));
   const kick=key[0]==='f'&&(yield (yield fieldCardTypes(p,key)).includes('野人'));
@@ -4838,8 +4874,8 @@ const growthRequirements={
   '聖誕紅姬':[5],'羞羞草':[5],'豬籠草':[3],'荷葉精靈':[4],'小蕨士':[2],'迷你仙人掌':[2],'林小木':[3],
   '球狀仙人掌':[3,'迷你仙人掌'],'花苞子':[2,'魔法種子'],'林花老木':[3,'林大木'],'林大木':[3,'林中木'],'林中木':[3,'林小木']
 };
-function canSelectMainAction(p){return battleRun((function*(p){
-  return DUEL&&!DUEL.gameResult&&!DUEL.fusionPhase&&DUEL.active===p&&(yield [2,3].includes(DUEL.phIdx))&&!PENDING&&!EFFECT_TARGET_PICKER&&!EFFECT_ENGINE.waiting&&
+function canSelectMainAction(p,withinSequence=false){return battleRun((function*(){
+  return DUEL&&(withinSequence||!(yield tacticSequenceBlocksMagic()))&&!DUEL.gameResult&&!DUEL.fusionPhase&&DUEL.active===p&&(yield [2,3].includes(DUEL.phIdx))&&!PENDING&&!EFFECT_TARGET_PICKER&&!EFFECT_ENGINE.waiting&&
     !EFFECT_ENGINE.resolving&&!DUEL._battleSequence&&!DUEL._magicResponse&&!DUEL._summonResponse&&!DUEL.enemyAim;
 }).apply(this,arguments));}
 function canExileGraveThief(p){return battleRun((function*(p){
@@ -5349,9 +5385,14 @@ function growPlant(p,slot,name){return battleRun((function*(p,slot,name){
 function resolvePlantGrowth(p,slot,name){return battleRun((function*(p,slot,name){
   const side=(yield getP(p)),original=side.slots[slot],index=(yield battleIter(side.extra,"findIndex",c=>{return battleRun((function*(){return (c.name===name);}).call(this));}));
   const card=(yield side.extra.splice(index,1))[0];
-  (yield (yield getP(original.cardOwner||p)).exile.push((yield printedDuelCard(original.card))));
+  (yield (yield getP(original.cardOwner||p)).exile.push((yield printedDuelCard(original.card.fusionBase||original.card))));
+  for(const part of original.card.fusionMaterials||[]){
+    if(!part.isToken&&!(yield isSmallTraveler(part.card)))(yield sendToGrave((yield getP(part.owner)),part.card,false,true));
+  }
   for(const attachment of original.xlw46Enchantments||[])(yield sendToGrave((yield getP(attachment.owner)),attachment.card,false,true));
   side.slots[slot]=(yield enteringUnit(card,slot,false));
+  (yield releaseCaptives(p,original));
+  if(original.passengers)(yield forestDeparture(p,original,original.passengers));
   (yield addLog(original.card.name+' 成長為「'+name+'」，置於原位置 '+slot+'。'));
   (yield emitCardEvent('growth',{player:p,slot,card,detail:{original:original.card}}));
   (yield renderDuelBoard());return true;
@@ -6690,6 +6731,7 @@ function advancePhase(){return battleRun((function*(){
     }else{
       DUEL.phIdx=3;
       DUEL.tacticMode=null;
+      DUEL.tacticSequence=null;
       delete (yield getP(p)).shoeAttackStarted;
       DUEL.tacticDeployDone=false;
       (yield addLog('進入戰術階段，請二選一。'));
@@ -6697,6 +6739,7 @@ function advancePhase(){return battleRun((function*(){
       (yield emitCardEvent('tactic_phase',{player:p,detail:{stage:'start'}}));
     }
   }else if(DUEL.phIdx===3){
+    if(!DUEL.tacticMode)return (yield addLog('請先選擇戰術進攻或佈陣。'));
     if(DUEL.tacticMode==='arrange'&&!DUEL.tacticDeployDone&&(yield canStandardSummon(p))){
       return (yield alert('依官方規則，戰術佈陣前必須先進行一次無需祭品的標準打出（或召喚小旅人）；若確實無法執行，才可直接佈陣。'));
     }
@@ -8128,15 +8171,15 @@ function releaseCaptiveCard(c,summon){return battleRun((function*(c,summon){
     (yield summonEffectUnit({owner:c.owner,enterResting:true,fromCaptivity:true},(yield isSmallTraveler(c.card)),false,remaining,0));
   if(remaining.length)(yield sendToGrave((yield getP(c.owner)),c.card,false,'captive'));
 }).apply(this,arguments));}
-function releaseCaptives(p,unit){return battleRun((function*(p,unit){
-  const captives=(yield unit.captives?.splice(0))||[];if(!captives.length)return;
+function releaseCaptives(p,unit,after=null){return battleRun((function*(){
+  const captives=(yield unit.captives?.splice(0))||[];if(!captives.length)return (yield after?.());
   const officer=(yield battleIter((yield Object.values((yield getP(p)).slots)),"some",u=>{return battleRun((function*(){return (u.card.name==='暗巷壞壞警官');}).call(this));}));
   if(unit.card.name==='蜘蛛魔盜團團長 茉蘭'){
     for(const c of captives){
       if(officer)(yield sendToGrave((yield getP(c.owner)),c.card,false,'captive'));else (yield exileRemovedCard(c.owner,c.card));
       (yield unitReward(p,(yield Number(c.card.tribute_cost))||0));
     }
-    return;
+    return (yield after?.());
   }
   const all=unit.card.name==='棺材船',none=unit.card.name==='黑城堡回收機器人'||officer;
   const units=(yield battleIter(captives,"filter",c=>{return battleRun((function*(){return ((yield paIsUnitCard(c.card)));}).call(this));}));
@@ -8145,9 +8188,10 @@ function releaseCaptives(p,unit){return battleRun((function*(p,unit){
   if(all&&!none&&captives.length>1){
     const event={id:++EFFECT_ENGINE.eventSeq,timing:'release_captives',player:p};
     const actions=(yield battleIter(captives,"map",c=>{return battleRun((function*(){return ({type:'CUSTOM',run:()=>{return battleRun((function*(){return ((yield release(c)));}).call(this));}});}).call(this));}));
+    if(after)(yield actions.push({type:'CUSTOM',run:after}));
     (yield EFFECT_ENGINE.queue.unshift({event,owner:p,card:unit.card,context:{owner:p},definition:{silent:true,oncePerEvent:false,actions}}));
     (yield resolveEffectQueue());
-  }else (yield battleIter(captives,"forEach",release));
+  }else{(yield battleIter(captives,"forEach",release));(yield after?.());}
 }).apply(this,arguments));}
 function kidnapUnit(source,p,key,limit=1){return battleRun((function*(){
   const side=(yield getP(p)),target=side.slots[key];
@@ -8408,10 +8452,20 @@ function parasitize(p,from,under=null,requiredSlot=null){return battleRun((funct
   for(const e of target.xlw46Enchantments||[])(yield sendToGrave((yield getP(e.owner)),e.card,false,true));
   const part={card,owner,stat:s?'star':'attack'};
   if(card.name==='風之精靈 托比')part.parasiticTurn=DUEL._xlw66TurnSerial||0;
-  const result=slots[t.slot]=(yield enteringUnit((yield makeFusionCard((yield printedDuelCard(target.card)),[part])),t.slot,false));
-  if(t.slot[0]==='f')(yield suppressOppositeText(t.slot[1]));
-  result.cardOwner=target.cardOwner||t.player;
-  if(card.name==='野人女孩 蹦拉卡'&&target.state==='atk'){result.state='atk';result.rangedSelection=target.rangedSelection;}
+  delete slots[t.slot];
+  const enter=()=>{return battleRun((function*(){
+    const fused=(yield makeFusionCard((yield printedDuelCard(target.card)),[part]));
+    if(slots[t.slot]||!(yield entryLaneAllowed(t.player,t.slot))){
+      (yield sendToGrave((yield getP(target.cardOwner||t.player)),fused));
+      return;
+    }
+    const result=slots[t.slot]=(yield enteringUnit(fused,t.slot,false));
+    if(t.slot[0]==='f')(yield suppressOppositeText(t.slot[1]));
+    result.cardOwner=target.cardOwner||t.player;
+    if(card.name==='野人女孩 蹦拉卡'&&target.state==='atk'){result.state='atk';result.rangedSelection=target.rangedSelection;}
+  }).call(this));};
+  const releaseTarget=()=>{return battleRun((function*(){return ((yield releaseCaptives(t.player,target,enter)));}).call(this));};
+  if(under)(yield releaseTarget());else (yield releaseCaptives(p,source,releaseTarget));
   return true;
 }).apply(this,arguments));}
 for(const name of ['風之精靈 托比','背背獸人']){
@@ -8505,7 +8559,7 @@ function machineFusionPairs(p,phase){return battleRun((function*(p,phase){
   const side=(yield getP(p)),pairs=[];
   if(!(yield side?.slots))return pairs;
   const ordered=(yield battleIter(LANES_LR,"flatMap",lane=>{return battleRun((function*(){return (['f'+lane,'b'+lane]);}).call(this));}));
-  for(const from of ordered){
+  for(const from of (yield ordered.slice(phase.nextPosition||0))){
     const source=side.slots[from];
     if(!source||(phase.entrants&&!(yield phase.entrants.has(source)))||
       (yield battleIter((yield machineParts(source)),"some",c=>{return battleRun((function*(){return ((yield phase.names.has(c.name)));}).call(this));}))||(yield xlwCannotMove(source,true)))continue;
@@ -8564,6 +8618,7 @@ function runMachineFusionPhase(p,entrants=null,settings={}){return battleRun((fu
       (yield renderDuelBoard());(yield settings.after?.());return;
     }
     const {from,to,extra,dest=p}=options[i],slots=side.slots,destination=(yield getP(dest)).slots;
+    if(from)phase.nextPosition=(yield LANES_LR.indexOf((yield from.slice(1))))*2+(from[0]==='b'?2:1);
     const source=settings.handCard?(yield enteringUnit(settings.handCard,to,false)):slots[from],target=destination[to],captive=slots[extra];
     if(settings.handCard)(yield side.hand.splice((yield side.hand.indexOf(settings.handCard)),1));
 
@@ -8588,20 +8643,30 @@ function runMachineFusionPhase(p,entrants=null,settings={}){return battleRun((fu
         const materials=[...top.card.fusionMaterials||[],part,...bottom.card.fusionMaterials||[]];
         for(const {unit} of participants)for(const e of unit.xlw46Enchantments||[])(yield sendToGrave((yield getP(e.owner)),e.card,false,true));
         if(from)delete slots[from];
-        const merged=destination[to]=(yield enteringUnit((yield makeFusionCard(top.card.fusionBase||top.card,materials)),to,false));
-        merged.cardOwner=top.cardOwner||participants[idx].controller;
-        if(to[0]==='f')(yield suppressOppositeText(to[1]));
-        if(extra){merged.mechaFusion=true;(yield kidnapUnit(merged,p,extra));}
-        for(const item of participants)(yield releaseCaptives(item.controller,item.unit));
-        (yield addLog(top.card.name+' 與 '+bottom.card.name+' 在 '+(yield to.toUpperCase())+' 合體。'));
-        if((yield battleIter(participants,"some",t=>{return battleRun((function*(){return (t.name==='潤滑油齒輪');}).call(this));})))(yield splitFusion(dest,to));
-        for(const fn of afterFusion)(yield fn(merged));
-        if(from&&source.card.name==='廢棄的零件')(yield emitCardEvent('scrap_fused',{player:p,card:source.card,slot:from}));
-        if(settings.attack&&destination[to]===merged){
-          const legal=(yield battleIter((yield legalAttackPositions(p,to)),"map",name=>{return battleRun((function*(){return ({name});}).call(this));}));
-          const j=(yield chooseZoneCard(p,legal,()=>{return battleRun((function*(){return (true);}).call(this));},'選擇合體後的進攻位置'));
-          if(j>=0)(yield declareAttack(p,to,legal[j].name));
-        }
+        delete destination[to];
+        const enter=()=>{return battleRun((function*(){
+          const fused=(yield makeFusionCard(top.card.fusionBase||top.card,materials));
+          if(destination[to]||!(yield entryLaneAllowed(dest,to))){
+            (yield sendToGrave((yield getP(top.cardOwner||participants[idx].controller)),fused));
+            (yield nextPair());return;
+          }
+          const merged=destination[to]=(yield enteringUnit(fused,to,false));
+          merged.cardOwner=top.cardOwner||participants[idx].controller;
+          if(to[0]==='f')(yield suppressOppositeText(to[1]));
+          if(extra){merged.mechaFusion=true;(yield kidnapUnit(merged,p,extra));}
+          (yield addLog(top.card.name+' 與 '+bottom.card.name+' 在 '+(yield to.toUpperCase())+' 合體。'));
+          if((yield battleIter(participants,"some",t=>{return battleRun((function*(){return (t.name==='潤滑油齒輪');}).call(this));})))(yield splitFusion(dest,to));
+          for(const fn of afterFusion)(yield fn(merged));
+          if(from&&source.card.name==='廢棄的零件')(yield emitCardEvent('scrap_fused',{player:p,card:source.card,slot:from}));
+          if(settings.attack&&destination[to]===merged){
+            const legal=(yield battleIter((yield legalAttackPositions(p,to)),"map",name=>{return battleRun((function*(){return ({name});}).call(this));}));
+            const j=(yield chooseZoneCard(p,legal,()=>{return battleRun((function*(){return (true);}).call(this));},'選擇合體後的進攻位置'));
+            if(j>=0)(yield declareAttack(p,to,legal[j].name));
+          }
+          (yield nextPair());
+        }).call(this));};
+        (yield releaseCaptives(p,source,()=>{return battleRun((function*(){return ((yield releaseCaptives(dest,target,enter)));}).call(this));}));
+        return;
       }else if(settings.handCard)(yield side.hand.push(settings.handCard));
       (yield nextPair());
     }).apply(this,arguments));}
@@ -8960,7 +9025,11 @@ function xlw43MagicTiming(card,p){return battleRun((function*(card,p){
 }).apply(this,arguments));}
 // 第五十三階段：一般魔法發動的回應權。先讓對手回應，雙方放棄後才執行原效果。
 // 目前限定已有實作處理器的我方一般魔法；不宣稱所有敵方行動時機均已支援。
+function tacticSequenceBlocksMagic(){return battleRun((function*(){
+  return (yield DUEL?.phIdx)===3&&DUEL.tacticSequence==='started'&&!DUEL._battleSequence;
+}).apply(this,arguments));}
 function canBeginHandMagic(p,idx){return battleRun((function*(p,idx){
+  if((yield tacticSequenceBlocksMagic()))return false;
   if(!DUEL||DUEL._magicResponse||DUEL._summonResponse||(DUEL._battleSequence&&!DUEL._battleSequence.multiWindow&&
     ((yield DUEL._battleSequence.pierceWindow?.priority)!==p||DUEL._battleSequence.pierceWindow.casting))||EFFECT_ENGINE.waiting||EFFECT_TARGET_PICKER)return false;
   var c=(yield getP(p)).hand[idx];
@@ -9448,6 +9517,7 @@ function useMagic(p,idx,fromResponse){return battleRun((function*(p,idx,fromResp
   if((yield DUEL?.gameResult))return;
   if(!DUEL||DUEL._magicResponse||DUEL._summonResponse||(DUEL._battleSequence&&!DUEL._battleSequence.multiWindow&&(yield DUEL._battleSequence.pierceWindow?.priority)!==p)||
     EFFECT_ENGINE.waiting||(!fromResponse&&EFFECT_ENGINE.resolving)||EFFECT_TARGET_PICKER)return;
+  if(!fromResponse&&(yield tacticSequenceBlocksMagic()))return;
   if(!fromResponse&&(yield xlw52BeginMagic(p,idx)))return;
   var c=(yield getP(p)).hand[idx];
   if(!c)return;
@@ -9946,13 +10016,16 @@ function clickSlot(p,key){return battleRun((function*(p,key){
       if(!mu)return;
       if(!(yield isLegalPendingCell(p,key)))return (yield alert('此單位具有無法移動限制，不能進行佈陣移動或交換。'));
 
-      if(mu.enteredTurn===DUEL.turn&&mu.enteredFront&&!mu.hasBeenRear&&(yield key.charAt(0))==='b'){
+      if((yield enteredThisPlayerTurn(mu))&&mu.enteredFront&&!mu.hasBeenRear&&(yield key.charAt(0))==='b'){
         return (yield alert('當回合入場於前排的單位，不得移至後排；若該單位曾因效果位於後排則例外。'));
       }
 
       const origin=PENDING.from,swapped=st.slots[key];
-      if((yield paMoveUnit(p,origin,key)))(yield window.roomPublicEvent?.(p,(yield origin.toUpperCase())+' '+mu.card.name+
+      if((yield paMoveUnit(p,origin,key))){
+        DUEL.tacticSequence='started';
+        (yield window.roomPublicEvent?.(p,(yield origin.toUpperCase())+' '+mu.card.name+
         (swapped?' 與 '+(yield key.toUpperCase())+' '+swapped.card.name+' 換位':' 移至 '+(yield key.toUpperCase()))));
+      }
 
       (yield addLog('P'+p+' 佈陣移動至 '+(yield key.toUpperCase())+'。'));
       PENDING=null;
@@ -9964,7 +10037,7 @@ function clickSlot(p,key){return battleRun((function*(p,key){
   if(!u)return;
   var c=u.card;
   var ca=(yield tacticAttackAllowed(p,key))&&((yield attackTarget(p,key))||(yield slideAttacks(p,key)).length);
-  var cm=(p===DUEL.active&&DUEL.phIdx===3&&DUEL.tacticMode==='arrange'&&!st.shoeAttackStarted&&(DUEL.tacticDeployDone||!(yield canStandardSummon(p))));
+  var cm=(DUEL.tacticSequence!=='finished'&&p===DUEL.active&&DUEL.phIdx===3&&DUEL.tacticMode==='arrange'&&!st.shoeAttackStarted&&(DUEL.tacticDeployDone||!(yield canStandardSummon(p))));
   if(AI_ENABLED[p])return;
   if(ca&&(!cm||(yield confirm('使「'+c.name+'」進攻？取消則選擇佈陣移動。')))){
     const targets=(yield legalAttackPositions(p,key));
@@ -10039,14 +10112,14 @@ function isLegalPendingCell(p,key,pending=PENDING){return battleRun((function*()
     return true;
   }
   if(pending.type==='move'){
-    if(st.shoeAttackStarted)return false;
+    if(st.shoeAttackStarted||DUEL.tacticSequence==='finished')return false;
     if(DUEL.phIdx!==3||DUEL.tacticMode!=='arrange'||(!DUEL.tacticDeployDone&&(yield canStandardSummon(p))))return false;
     if(key===pending.from)return false;
     var moving=st.slots[pending.from];
     if(!moving||!(yield xlwCanMovePair(moving,st.slots[key]))||(yield battleIter([moving,st.slots[key]],"some",u=>{return battleRun((function*(){return ((yield hasBattleText(p,u,'妖精狙擊手 昆狄')));}).call(this));})))return false;
     const displaced=st.slots[key];
-    if(pending.from[0]==='b'&&(yield displaced?.enteredTurn)===DUEL.turn&&displaced.enteredFront&&!displaced.hasBeenRear)return false;
-    if(moving.enteredTurn===DUEL.turn&&moving.enteredFront&&!moving.hasBeenRear&&(yield key.charAt(0))==='b')return false;
+    if(pending.from[0]==='b'&&(yield enteredThisPlayerTurn(displaced))&&displaced.enteredFront&&!displaced.hasBeenRear)return false;
+    if((yield enteredThisPlayerTurn(moving))&&moving.enteredFront&&!moving.hasBeenRear&&(yield key.charAt(0))==='b')return false;
     return true;
   }
   if(pending.type==='tribute'){
@@ -10419,6 +10492,7 @@ function renderDuelBoard(){return battleRun((function*(){
   tb+(!AI_ENABLED[DUEL.active]?(yield (yield battleIter((yield plantGrowthOptions(DUEL.active)),"map",o=>{return battleRun((function*(){return ('<button onclick="growPlant('+DUEL.active+',&quot;'+o.slot+'&quot;,&quot;'+o.name+'&quot;)">'+(yield o.slot.toUpperCase())+' 成長為'+o.name+'</button>');}).call(this));})).join(''))+
   (yield (yield battleIter((yield princessOptions(DUEL.active)),"map",k=>{return battleRun((function*(){return ('<button onclick="princessGrowth('+DUEL.active+',&quot;'+k+'&quot;)">花公主 '+(yield k.toUpperCase())+'：使種子成長</button>');}).call(this));})).join(''))+
   (yield (yield battleIter((yield handUpgradeOptions(DUEL.active)),"map",o=>{return battleRun((function*(){return ('<button onclick="upgradeFromHand('+DUEL.active+',&quot;'+o.name+'&quot;,&quot;'+o.source+'&quot;,&quot;'+(o.zone||'hand')+'&quot;)">'+(o.zone==='grave'?'墓地':'')+o.source+'升級為'+o.name+'</button>');}).call(this));})).join(''))+
+  ((yield canFinishTacticSequence(DUEL.active))&&!AI_ENABLED[DUEL.active]?'<button onclick="finishTacticSequence(DUEL.active)">'+(DUEL.tacticMode==='attack'?'完成進攻宣告':'完成佈陣移動')+'</button>':'')+
   (yield fieldActionButtons(DUEL.active))+
   ((yield canShowBreakfast(DUEL.active))?'<button onclick="showBreakfast('+DUEL.active+')">展示最後的早餐並抽牌</button>':'')+
   ((yield canShowRoller(DUEL.active))?'<button onclick="showRoller('+DUEL.active+')">展示直排輪熊熊並上靶</button>':'')+
@@ -10446,7 +10520,7 @@ function renderDuelBoard(){return battleRun((function*(){
   ((yield DUEL._battleSequence?.multiWindow)&&!AI_ENABLED[DUEL.active]?'<button onclick="continueMultiBattle()">繼續下一場戰鬥</button>':'')+
   (DUEL.enemyAim?'<div class="xlw76-instruction" role="status">P'+(3-DUEL.enemyAim.player)+' 請點選己方紅框單位，決定對手這次進攻的位置。</div>':'')+
   (PENDING&&PENDING.p===DUEL.active?'<div class="xlw76-instruction" role="status">'+(PENDING.type==='rangedAttack'?'選擇進攻目標：點選敵方標示的位置':PENDING.type==='tribute'?'選擇祭品，還需 '+PENDING.need+' 個祭品（綠色框單位可選）':PENDING.type==='deploy'?'選擇入場位置：點選綠色框空位':PENDING.type==='token'?'召喚小旅人：點選綠色框空位':PENDING.type==='move'?'選擇移動位置：點選綠色框位置':'請選擇合法位置')+'　<button class="sec" onclick="PENDING=null;renderDuelBoard()">取消</button></div>':'')+
-  '<button class="gold" style="margin-top:4px" onclick="humanAdvancePhase()" '+(DUEL._battleSequence||DUEL._magicResponse||DUEL._summonResponse||DUEL.active!==1||AI_ENABLED[DUEL.active]?'disabled title="對手或 AI 回合不可操作"':'')+'>下一階段 ▶</button>'+
+  '<button class="gold" style="margin-top:4px" onclick="humanAdvancePhase()" '+(DUEL.phIdx===3&&!DUEL.tacticMode?'disabled title="請先選擇戰術進攻或佈陣"':DUEL._battleSequence||DUEL._magicResponse||DUEL._summonResponse||DUEL.active!==1||AI_ENABLED[DUEL.active]?'disabled title="對手或 AI 回合不可操作"':'')+'>下一階段 ▶</button>'+
   '<button class="sec" onclick="resetDuelSetup()">結束對局</button>'+
   
   '</div>';
@@ -10666,6 +10740,7 @@ function aiTakeTurn(){return battleRun((function*(){
         if(attacked){if(!DUEL.enemyAim)(yield setTimeout(aiTakeTurn,900));return;}
       }
 
+      if((yield canFinishTacticSequence(aiP))){(yield finishTacticSequence(aiP));return (yield setTimeout(aiTakeTurn,500));}
       // 若進攻模式完全沒有合法進攻，不能重複嘗試無效進攻。
       if(DUEL.phIdx===3&&DUEL.tacticMode==='attack'&&!(yield declaredTacticAttack(aiP))&&!(yield aiAttackCandidates()).length){
         (yield addLog('【AI 戰術錯誤】P'+aiP+' 已選進攻，但沒有任何合法進攻者；保留對局供診斷，不強制違規跳階段。'));
@@ -10827,6 +10902,9 @@ function forestTravelerCard(){return battleRun((function*(){
   const printed=(yield battleIter(CARDS,"find",c=>{return battleRun((function*(){return (c.name==='小旅人');}).call(this));}))||{race:'中立單位',variants:[{local_image:'XLW0000_小旅人.jpg',image_url:''}]};
   return {...printed,name:'小旅人',card_type:'單位卡',attack:1,star:1,tribute_cost:0,effect:printed.effect||'森林召喚的小旅人：攻擊力 1、星數 1。'};
 }).apply(this,arguments));}
+function enteredThisPlayerTurn(unit){return battleRun((function*(unit){
+  return !!unit&&unit.enteredTurn===DUEL.turn&&unit.enteredActive===DUEL.active;
+}).apply(this,arguments));}
 function enteringUnit(card,key,isToken){return battleRun((function*(card,key,isToken){
   let position=card.effect&&(yield card.effect.includes('此卡以橫放狀態入場'))?'rest':'up';
   return {
@@ -10899,11 +10977,11 @@ function aiDefensePositionScore(slots,threats){return battleRun((function*(slots
 function aiCanArrangeSwap(from,to){return battleRun((function*(from,to){
   var aiP=DUEL&&DUEL.active;
   var st=(yield getP(aiP)),unit=st.slots[from];
-  if(!unit||from===to||!(yield xlwCanMovePair(unit,st.slots[to]))||(yield battleIter([unit,st.slots[to]],"some",v=>{return battleRun((function*(){return ((yield hasBattleText(aiP,v,'妖精狙擊手 昆狄')));}).call(this));})))return false;
+  if(DUEL.tacticSequence==='finished'||!unit||from===to||!(yield xlwCanMovePair(unit,st.slots[to]))||(yield battleIter([unit,st.slots[to]],"some",v=>{return battleRun((function*(){return ((yield hasBattleText(aiP,v,'妖精狙擊手 昆狄')));}).call(this));})))return false;
   // 雙向換位都必須檢查限制：不能藉由交換繞過當回合前排入場的後排移動限制。
-  if((yield to.charAt(0))==='b'&&unit.enteredTurn===DUEL.turn&&unit.enteredFront&&!unit.hasBeenRear)return false;
+  if((yield to.charAt(0))==='b'&&(yield enteredThisPlayerTurn(unit))&&unit.enteredFront&&!unit.hasBeenRear)return false;
   var displaced=st.slots[to];
-  if(displaced&&(yield from.charAt(0))==='b'&&displaced.enteredTurn===DUEL.turn&&displaced.enteredFront&&!displaced.hasBeenRear)return false;
+  if(displaced&&(yield from.charAt(0))==='b'&&(yield enteredThisPlayerTurn(displaced))&&displaced.enteredFront&&!displaced.hasBeenRear)return false;
   // 不能移動正在進攻、橫置或其他非正常狀態的單位。
   if(unit.state!=='up'||(displaced&&displaced.state!=='up'))return false;
   return true;
@@ -10931,6 +11009,7 @@ function aiArrangeDefense(){return battleRun((function*(){
     return false;
   }
   if(!(yield paMoveUnit(aiP,best.from,best.to)))return false;
+  DUEL.tacticSequence='started';
   (yield xlwAiReason('佈陣',(yield best.from.toUpperCase())+' → '+(yield best.to.toUpperCase())+'；防守評分 '+base+' → '+best.score));
   (yield renderDuelBoard());
   return true;
@@ -13455,7 +13534,7 @@ paAbility('守護的斷臂雕像', { label: '轉正單位並換位', ai: p=>{ret
 paAbility('甜點推薦網紅', { label: '查看牌庫底', canUse: p =>{return battleRun((function*(){return ((yield getP(p)).deck.length > 0);}).call(this));}, ai: () =>{return battleRun((function*(){return (false);}).call(this));},
   run(ctx) {return battleRun((function*(ctx){
     const deck = (yield getP(ctx.owner)).deck, bottom = deck[deck.length - 1];
-    if ((yield confirm('牌庫底是「' + bottom.name + '」。放到牌庫頂？'))) (yield deck.unshift((yield deck.pop())));
+    if ((yield paMay(ctx.owner,'牌庫底是「' + bottom.name + '」。放到牌庫頂？',false))) (yield deck.unshift((yield deck.pop())));
   }).apply(this,arguments));} });
 const paCraft = c =>{return battleRun((function*(){return ((yield c.magic_types?.includes('工藝')));}).call(this));};
 const wildCard=paType('野人');
@@ -14895,7 +14974,7 @@ paOwnPhase('靈騷獸人','tactic_phase',ctx=>{return battleRun((function*(){
   const p=ctx.owner,source=ctx.sourceUnit,stamp=DUEL.turn+'|'+p;
   if(source.spiritTurn===stamp||!(yield paMay(p,'移動另一個獸人單位？')))return;
   const options=(u,k)=>{return battleRun((function*(){return ((yield battleIter((yield battleIter((yield battleIter(LANES_LR,"flatMap",l=>{return battleRun((function*(){return (['f'+l,'b'+l]);}).call(this));})),"filter",to=>{return battleRun((function*(){
-    const v=(yield getP(p)).slots[to],front=x=>{return battleRun((function*(){return ((yield x?.enteredTurn)===DUEL.turn&&x.enteredFront);}).call(this));};
+    const v=(yield getP(p)).slots[to],front=x=>{return battleRun((function*(){return ((yield enteredThisPlayerTurn(x))&&x.enteredFront);}).call(this));};
     return k!==to&&(yield xlwCanMovePair(u,v))&&!((yield front(u))&&to[0]==='b')&&!((yield front(v))&&k[0]==='b');
   }).call(this));})),"map",name=>{return battleRun((function*(){return ({name});}).call(this));})));}).call(this));};
   (yield paPick(ctx,{controller:'self',otherThanSource:true,filter:(c,u,q,k)=>{return battleRun((function*(){return ((yield isOrcUnit(c))&&(yield options(u,k)).length);}).call(this));}},(u,q,k)=>{return battleRun((function*(){

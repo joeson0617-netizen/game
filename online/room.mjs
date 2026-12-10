@@ -48,7 +48,7 @@ export function changeRoom(room,action,token,payload){
   }
   requireRule(player,'玩家身分不符');
   if(action==='state'){
-    if(room.phase==='battle'&&room.views?.[0]?.roomViewVersion!==19){
+    if(room.phase==='battle'&&room.views?.[0]?.roomViewVersion!==20){
       room.views=runBattle(room.players,room.seed,room.commands,room.firstPlayer);
       return true;
     }
@@ -88,7 +88,7 @@ export function changeRoom(room,action,token,payload){
   if(action==='play'){
     requireRule(room.phase==='battle'&&payload.revision===room.commands.length,'對戰已更新，請重新查看');
     const command={type:payload.type,player:room.players.indexOf(player)+1};
-    requireRule(['forest','advance','hand','cell','cancelPlacement','entryResponse','arrange','move','attackMode','nextBattle','redirect','pierceResponse','attack','slide','spell','magicResponse','effectTarget','choice','ability','finishTargets','skeleton','fusion','machineUpgrade'].includes(command.type),'無效的對戰操作');
+    requireRule(['forest','advance','hand','cell','cancelPlacement','entryResponse','arrange','move','attackMode','nextBattle','redirect','pierceResponse','attack','slide','spell','magicResponse','effectTarget','choice','ability','finishTargets','skeleton','fusion','machineUpgrade','finishTactic','fieldAction','showBreakfast'].includes(command.type),'無效的對戰操作');
     if(command.type==='attack'||command.type==='slide'){
       requireRule(typeof payload.from==='string'&&/^[fb][1-5]$/.test(payload.from)&&
         (typeof payload.target==='string'&&payload.target.length<=40||payload.target===null),'無效的進攻位置');
