@@ -610,7 +610,12 @@ body[data-card-scale="large"] .xlw35-dialog img{max-width:min(80vw,330px);max-he
 </style>
 <dialog id="roomDialog">
 <h2>線上對戰房間</h2><div id="roomControls"></div><p id="roomMessage" role="status"></p>
-<button class="sec" onclick="document.getElementById('roomDialog').close()">返回主頁</button>
+<button class="sec" onclick="if(roomView?.battle?.result||roomView?.phase==='closed')leaveFinishedRoom();else this.closest('dialog').close()">返回主頁</button>
+</dialog>
+<dialog id="roomEndConfirm" aria-labelledby="roomEndTitle">
+<h2 id="roomEndTitle"></h2><p id="roomEndStatus" role="status"></p>
+<button class="sec" autofocus onclick="this.closest('dialog').close()">取消</button>
+<button id="roomEndSubmit"></button>
 </dialog>
 <header id="gameHeader">
 <h1>星靈王XTCG非官方線上版</h1>
@@ -782,7 +787,7 @@ function actionHistory(logs){return battleRun((function*(logs){
   return html;
 }).apply(this,arguments));}
 function publicState(){return battleRun((function*(){
-  return {phase:PHASES[DUEL.phIdx],active:DUEL.active,turn:DUEL.turn,sides:(yield battleIter([1,2],"map",p=>{return battleRun((function*(){
+  return {phase:PHASES[DUEL.phIdx],active:DUEL.active,turn:DUEL.turn,countdown:!!DUEL.countdown,result:DUEL.gameResult,sides:(yield battleIter([1,2],"map",p=>{return battleRun((function*(){
     const s=(yield getP(p));
     return {counts:[s.hand.length,s.deck.length,s.grave.length,s.wheel.length,s.exile.length,s.extra.length,s.reward,s.energy],
       units:(yield Object.fromEntries((yield battleIter((yield Object.entries(s.slots)),"map",([slot,u])=>{return battleRun((function*(){return ([slot,{unit:u,state:u.state,grants:(yield (u.xlw46Enchantments||[]).slice()),
@@ -792,6 +797,7 @@ function publicState(){return battleRun((function*(){
 function recordStateChanges(before,after=publicState()){return battleRun((function*(){
   if(before.turn!==after.turn||before.active!==after.active||before.phase!==after.phase)
     (yield window.roomPublicEvent(after.active,'進入'+(yield after.phase.replace(/^[A-Z]+ /,''))));
+  if(after.countdown&&!before.countdown)(yield window.roomPublicEvent(after.active,'進入倒數階段'));
   const zones=['手牌','牌庫','墓地','轉盤區','除外區','額外區','獎勵','充能'];
   const poses={atk:'斜放進攻',rest:'橫放',up:'轉正'};
   for(const [i,side] of (yield after.sides.entries())){
@@ -810,6 +816,7 @@ function recordStateChanges(before,after=publicState()){return battleRun((functi
       if(values.length)(yield window.roomPublicEvent(i+1,(yield slot.toUpperCase())+' '+(yield fieldUnitName(now.unit))+' · '+(yield values.join('、'))));
     }
   }
+  if(after.result&&!before.result)(yield window.roomPublicEvent(after.result.winner,'獲勝 · '+after.result.reason));
 }).apply(this,arguments));}
 
 window.roomPublicEvent=function(player,message){return battleRun((function*(player,message){
@@ -1534,7 +1541,19 @@ function roomEndButton(view){return battleRun((function*(view){
   const battle=view.phase==='battle';
   button.textContent=battle?'認輸並結束對戰':'結束房間';
   button.onclick=()=>{return battleRun((function*(){
-    if((yield window.confirm(battle?'確定認輸並結束對戰？對手將獲勝。':'確定結束這個房間？')))(yield roomAction('endRoom'));
+    const dialog=(yield document.getElementById('roomEndConfirm')),submit=(yield document.getElementById('roomEndSubmit'));
+    const status=(yield document.getElementById('roomEndStatus'));
+    (yield document.getElementById('roomEndTitle')).textContent=battle?'確定認輸？':'確定結束房間？';
+    status.textContent=battle?'確認後對手將獲勝。':'雙方將離開等候狀態。';
+    dialog.dataset.battle=(yield String(battle));
+    submit.textContent=battle?'確認認輸':'確認結束房間';submit.disabled=false;
+    submit.onclick=async()=>{
+      if(roomBusy){status.textContent='上一個操作正在送出，請稍後再按確認。';return;}
+      submit.disabled=true;status.textContent='正在通知房間…';
+      const error=await roomAction('endRoom');
+      if(dialog.open){submit.disabled=false;status.textContent=error||'請確認目前房間狀態後重試。';}
+    };
+    (yield dialog.showModal());
   }).call(this));};
   return button;
 }).apply(this,arguments));}
@@ -1568,6 +1587,7 @@ async function roomAction(action,extra={}){
       const retry=document.createElement('button');
       retry.textContent='重新連線';retry.onclick=()=>restoreOnlineRoom();message.append(' ',retry);
     }
+    return message.textContent;
   }finally{
     if(reading&&roomReading===request)roomReading=false;
     if(!reading&&roomBusy===request){roomBusy=false;controls.removeAttribute('aria-busy');}
@@ -1745,6 +1765,8 @@ function renderOnlineRoom(){return battleRun((function*(){
   }
   let turnOrder=0;
   const me=v.players[v.seat];
+  const confirmation=(yield document.getElementById('roomEndConfirm'));
+  if(confirmation.open&&(v.phase==='closed'||(yield v.battle?.result)||confirmation.dataset.battle!==(yield String(v.phase==='battle'))))(yield confirmation.close());
   controls.innerHTML='<div class="room-session-bar"><span class="room-code">房間代碼 <strong>'+roomSession.code+'</strong></span></div>';
   const bar=controls.firstElementChild;
   if(v.phase==='closed'){
@@ -1849,11 +1871,15 @@ function renderOnlineRoom(){return battleRun((function*(){
       (yield controls.appendChild(history));
     }
     if(b.result){
+      (yield prompts.remove());(yield window.clearBattleCards?.());
+      const heading=(yield document.createElement('h3'));heading.textContent=b.result.winner===v.seat+1?'對局結束 · 我方獲勝':'對局結束 · 對手獲勝';
+      (yield controls.insertBefore(heading,bar.nextSibling));
+      (yield line(b.result.reason+' · P1 '+b.result.scores[0]+' 分／P2 '+b.result.scores[1]+' 分',heading.parentNode));
       const exit=(yield document.createElement('button'));exit.textContent='結束對戰';
       exit.onclick=leaveFinishedRoom;
-      (yield bar.appendChild(exit));
+      (yield bar.appendChild(exit));(yield document.getElementById('roomDialog')).scrollTop=0;
+      return;
     }
-    if(b.result)(yield line('對局結束 · P'+b.result.winner+' 獲勝 · P1 '+b.result.scores[0]+' 分／P2 '+b.result.scores[1]+' 分 · '+b.result.reason));
     (yield appendOpponentHand(controls,b.sides[1-v.seat].handCount));
     for(const i of [1-v.seat,v.seat]){
       if(i===v.seat){
@@ -1973,7 +1999,6 @@ function renderOnlineRoom(){return battleRun((function*(){
       (yield battleIter((yield events.slice(-(yield Math.min(strikes-roomStrikeCount,events.length)))),"forEach",(event,i)=>{return battleRun((function*(){return ((yield animateBattleStrike(event,controls,i)));}).call(this));}));
     }
     roomStrikeCount=strikes;
-    if(b.result)return;
     if((yield b.effectTargets?.length))(yield line('選擇效果目標：點選戰場上亮框的位置',responses));
     if((yield b.attacks?.length))(yield line(roomAttackPick?'點選要進攻的敵方單位，或改選另一名進攻者。':'點選己方直立單位，依你選的順序逐一宣告進攻。',responses));
     if(b.placement==='tribute')(yield line((yield Number.isInteger(b.tributeRemaining))?'選擇祭品，還需 '+b.tributeRemaining+' 個祭品':'請選擇祭品',responses));

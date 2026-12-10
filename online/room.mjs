@@ -43,7 +43,7 @@ export function changeRoom(room,action,token,payload){
   }
   requireRule(player,'玩家身分不符');
   if(action==='state'){
-    if(room.phase==='battle'&&room.views?.[0]?.roomViewVersion!==13){
+    if(room.phase==='battle'&&room.views?.[0]?.roomViewVersion!==14){
       room.views=runBattle(room.players,room.seed,room.commands,room.firstPlayer);
       return true;
     }
@@ -125,7 +125,9 @@ export function viewRoom(room,token){
   const seat=room.players.findIndex(p=>p.token===token);
   requireRule(seat>=0,'玩家身分不符');
   const current=room.views?.[seat];
-  const battle=room.concession?{...current,result:room.concession}:current;
+  const battle=room.concession?{...current,result:room.concession,publicHistory:[
+    ...(current.publicHistory||[]).slice(-99),{turn:current.turn,player:3-room.concession.winner,text:'認輸並結束對戰'}
+  ]}:current;
   return {seat,phase:room.phase,...(room.opening?{opening:room.opening}:{}),firstPlayer:room.firstPlayer||1,...(battle?{battle,revision:room.commands.length}:{}),players:room.players.map((p,i)=>({
     ready:p.ready,mullDone:p.mullDone,handCount:battle?battle.sides[i].handCount:p.hand?.length||0,
     ...(i===seat?{hand:battle?battle.hand:p.hand?.slice()||[]}:{}),

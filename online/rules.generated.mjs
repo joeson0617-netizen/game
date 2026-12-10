@@ -76,7 +76,7 @@ function actionHistory(logs){
   return html;
 }
 function publicState(){
-  return {phase:PHASES[DUEL.phIdx],active:DUEL.active,turn:DUEL.turn,sides:[1,2].map(p=>{
+  return {phase:PHASES[DUEL.phIdx],active:DUEL.active,turn:DUEL.turn,countdown:!!DUEL.countdown,result:DUEL.gameResult,sides:[1,2].map(p=>{
     const s=getP(p);
     return {counts:[s.hand.length,s.deck.length,s.grave.length,s.wheel.length,s.exile.length,s.extra.length,s.reward,s.energy],
       units:Object.fromEntries(Object.entries(s.slots).map(([slot,u])=>[slot,{unit:u,state:u.state,grants:(u.xlw46Enchantments||[]).slice(),
@@ -86,6 +86,7 @@ function publicState(){
 function recordStateChanges(before,after=publicState()){
   if(before.turn!==after.turn||before.active!==after.active||before.phase!==after.phase)
     window.roomPublicEvent(after.active,'進入'+after.phase.replace(/^[A-Z]+ /,''));
+  if(after.countdown&&!before.countdown)window.roomPublicEvent(after.active,'進入倒數階段');
   const zones=['手牌','牌庫','墓地','轉盤區','除外區','額外區','獎勵','充能'];
   const poses={atk:'斜放進攻',rest:'橫放',up:'轉正'};
   for(const [i,side] of after.sides.entries()){
@@ -104,6 +105,7 @@ function recordStateChanges(before,after=publicState()){
       if(values.length)window.roomPublicEvent(i+1,slot.toUpperCase()+' '+fieldUnitName(now.unit)+' · '+values.join('、'));
     }
   }
+  if(after.result&&!before.result)window.roomPublicEvent(after.result.winner,'獲勝 · '+after.result.reason);
 }
 
 window.roomPublicEvent=function(player,message){
@@ -830,7 +832,19 @@ function roomEndButton(view){
   const battle=view.phase==='battle';
   button.textContent=battle?'認輸並結束對戰':'結束房間';
   button.onclick=()=>{
-    if(window.confirm(battle?'確定認輸並結束對戰？對手將獲勝。':'確定結束這個房間？'))roomAction('endRoom');
+    const dialog=document.getElementById('roomEndConfirm'),submit=document.getElementById('roomEndSubmit');
+    const status=document.getElementById('roomEndStatus');
+    document.getElementById('roomEndTitle').textContent=battle?'確定認輸？':'確定結束房間？';
+    status.textContent=battle?'確認後對手將獲勝。':'雙方將離開等候狀態。';
+    dialog.dataset.battle=String(battle);
+    submit.textContent=battle?'確認認輸':'確認結束房間';submit.disabled=false;
+    submit.onclick=async()=>{
+      if(roomBusy){status.textContent='上一個操作正在送出，請稍後再按確認。';return;}
+      submit.disabled=true;status.textContent='正在通知房間…';
+      const error=await roomAction('endRoom');
+      if(dialog.open){submit.disabled=false;status.textContent=error||'請確認目前房間狀態後重試。';}
+    };
+    dialog.showModal();
   };
   return button;
 }
@@ -845,12 +859,12 @@ async function roomAction(action,extra={}){
   try{
     const response=await fetch('/api/room/'+session.code,{method:'POST',
       headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.token},
-      body:JSON.stringify({action,...extra}),cache:'no-store'});
+      body:JSON.stringify({action,...extra}),cache:'no-store',signal:AbortSignal.timeout(20000)});
     if(!response.headers.get('content-type')?.includes('application/json'))throw new Error('這個網址沒有回傳房間服務資料。請使用連線對戰啟動網址，或檢查網站的房間服務部署。');
     const view=await response.json();
     if(request!==roomRequest||roomSession!==session)return;
     if(!response.ok){
-      if(action==='create'||action==='join')sessionStorage.removeItem('xtcg-pending-room');
+      if(response.status===400&&(action==='create'||action==='join'))sessionStorage.removeItem('xtcg-pending-room');
       throw new Error(view.error||'房間操作失敗');
     }
     sessionStorage.removeItem('xtcg-pending-room');
@@ -859,11 +873,12 @@ async function roomAction(action,extra={}){
     renderOnlineRoom();
   }catch(e){
     if(request!==roomRequest||roomSession!==session)return;
-    message.textContent=e.message;
+    message.textContent=e.name==='TimeoutError'?'連線逾時，請重新連線。':e.message;
     if(!roomView&&(reading||sessionStorage.getItem('xtcg-pending-room'))){
       const retry=document.createElement('button');
-      retry.textContent='重新連線';retry.onclick=()=>roomAction('state');message.append(' ',retry);
+      retry.textContent='重新連線';retry.onclick=()=>restoreOnlineRoom();message.append(' ',retry);
     }
+    return message.textContent;
   }finally{
     if(reading&&roomReading===request)roomReading=false;
     if(!reading&&roomBusy===request){roomBusy=false;controls.removeAttribute('aria-busy');}
@@ -883,17 +898,23 @@ function enterOnlineRoom(create){
   if(!/^[A-Z2-9]{8}$/.test(code)){document.getElementById('roomMessage').textContent='請輸入八碼房間代碼';return;}
   roomSession={code,token:(!create&&localStorage.getItem('xtcg-room-seat-'+code))||onlineRandom(32)};
   localStorage.setItem('xtcg-room-seat-'+code,roomSession.token);
-  sessionStorage.setItem('xtcg-pending-room',JSON.stringify(roomSession));
+  sessionStorage.setItem('xtcg-pending-room',JSON.stringify({...roomSession,action:create?'create':'join'}));
   roomAction(create?'create':'join');
+}
+function restoreOnlineRoom(){
+  const pending=JSON.parse(sessionStorage.getItem('xtcg-pending-room')||'null');
+  const same=pending&&pending.code===roomSession.code&&pending.token===roomSession.token;
+  return roomAction(same&&['join','create'].includes(pending.action)?pending.action:'state');
 }
 function openOnlineRoom(){
   const dialog=document.getElementById('roomDialog');
   roomRequest++;roomReading=false;roomBusy=false;
   document.getElementById('roomControls').removeAttribute('aria-busy');
   document.getElementById('roomMessage').textContent='';
-  roomSession=JSON.parse(sessionStorage.getItem('xtcg-pending-room')||sessionStorage.getItem('xtcg-room')||localStorage.getItem('xtcg-last-room')||'null');roomRendered='';roomView=null;roomActionCount=null;roomTransferCount=null;roomStrikeCount=null;roomShuffleCounts=null;roomSawOpening=false;roomPicks.clear();
+  const saved=JSON.parse(sessionStorage.getItem('xtcg-pending-room')||sessionStorage.getItem('xtcg-room')||localStorage.getItem('xtcg-last-room')||'null');
+  roomSession=saved?{code:saved.code,token:saved.token}:null;roomRendered='';roomView=null;roomActionCount=null;roomTransferCount=null;roomStrikeCount=null;roomShuffleCounts=null;roomSawOpening=false;roomPicks.clear();
   dialog.showModal();renderOnlineRoom();
-  if(roomSession)roomAction('state');
+  if(roomSession)restoreOnlineRoom();
   clearInterval(roomPoll);
   roomPoll=setInterval(()=>{if(roomSession&&roomView)roomAction('state');},1000);
   dialog.onclose=()=>{
@@ -1035,12 +1056,15 @@ function renderOnlineRoom(){
   }
   let turnOrder=0;
   const me=v.players[v.seat];
-  controls.innerHTML='<p class="room-code">房間代碼 <strong>'+roomSession.code+'</strong></p>';
+  const confirmation=document.getElementById('roomEndConfirm');
+  if(confirmation.open&&(v.phase==='closed'||v.battle?.result||confirmation.dataset.battle!==String(v.phase==='battle')))confirmation.close();
+  controls.innerHTML='<div class="room-session-bar"><span class="room-code">房間代碼 <strong>'+roomSession.code+'</strong></span></div>';
+  const bar=controls.firstElementChild;
   if(v.phase==='closed'){
     const done=document.createElement('button');done.textContent='返回主頁';done.onclick=leaveFinishedRoom;
     controls.append('房間已結束。',done);return;
   }
-  if(!v.battle?.result)controls.appendChild(roomEndButton(v));
+  if(!v.battle?.result)bar.appendChild(roomEndButton(v));
   if(v.phase==='lobby'&&v.players.length===1){
     const invite=document.createElement('p');invite.textContent='把上方房間代碼傳給朋友，雙方選好牌組後點「準備完成」。';controls.appendChild(invite);
   }
@@ -1138,11 +1162,15 @@ function renderOnlineRoom(){
       controls.appendChild(history);
     }
     if(b.result){
+      prompts.remove();window.clearBattleCards?.();
+      const heading=document.createElement('h3');heading.textContent=b.result.winner===v.seat+1?'對局結束 · 我方獲勝':'對局結束 · 對手獲勝';
+      controls.insertBefore(heading,bar.nextSibling);
+      line(b.result.reason+' · P1 '+b.result.scores[0]+' 分／P2 '+b.result.scores[1]+' 分',heading.parentNode);
       const exit=document.createElement('button');exit.textContent='結束對戰';
       exit.onclick=leaveFinishedRoom;
-      controls.appendChild(exit);
+      bar.appendChild(exit);document.getElementById('roomDialog').scrollTop=0;
+      return;
     }
-    if(b.result)line('對局結束 · P'+b.result.winner+' 獲勝 · P1 '+b.result.scores[0]+' 分／P2 '+b.result.scores[1]+' 分 · '+b.result.reason);
     appendOpponentHand(controls,b.sides[1-v.seat].handCount);
     for(const i of [1-v.seat,v.seat]){
       if(i===v.seat){
@@ -1262,7 +1290,6 @@ function renderOnlineRoom(){
       events.slice(-Math.min(strikes-roomStrikeCount,events.length)).forEach((event,i)=>animateBattleStrike(event,controls,i));
     }
     roomStrikeCount=strikes;
-    if(b.result)return;
     if(b.effectTargets?.length)line('選擇效果目標：點選戰場上亮框的位置',responses);
     if(b.attacks?.length)line(roomAttackPick?'點選要進攻的敵方單位，或改選另一名進攻者。':'點選己方直立單位，依你選的順序逐一宣告進攻。',responses);
     if(b.placement==='tribute')line(Number.isInteger(b.tributeRemaining)?'選擇祭品，還需 '+b.tributeRemaining+' 個祭品':'請選擇祭品',responses);
@@ -15304,6 +15331,16 @@ function cardLocations(){
   return locations;
 }
 let lastLocations=cardLocations();
+const zoneLabels={deck:'牌庫',hand:'手牌',grave:'墓地',wheel:'轉盤區',exile:'除外區',extra:'額外區'};
+function recordPublicTransfer({from,to},count){
+  if(!from)return;
+  // Draws already have their own count-only entry. For other moves the
+  // endpoints are public even when the identity or pile order is private.
+  if(from.zone==='deck'&&to.zone==='hand'&&from.player===to.player)return;
+  const origin=zoneLabels[from.zone]||from.zone.toUpperCase();
+  const destination=(from.player===to.player?'':'對手的')+(zoneLabels[to.zone]||to.zone.toUpperCase());
+  window.roomPublicEvent(from.player,origin+' → '+destination+(to.zone==='wheel'?'（上靶）':'')+(count>1?' · '+count+' 張':''));
+}
 function recordTransfers(){
   const next=cardLocations(),batch=[];
   for(const [card,to] of next){
@@ -15316,6 +15353,12 @@ function recordTransfers(){
   // Several cards returning to a hidden pile must not disclose the order within that pile.
   const endpoints=m=>[m.from?.player,m.from?.zone,m.to.player,m.to.zone].join('/');
   batch.sort((a,b)=>endpoints(a).localeCompare(endpoints(b)));
+  for(let start=0;start<batch.length;){
+    let end=start+1;
+    while(end<batch.length&&endpoints(batch[start])===endpoints(batch[end]))end++;
+    recordPublicTransfer(batch[start],end-start);
+    start=end;
+  }
   transfers.push(...batch);
   transferCount+=batch.length;
   if(transfers.length>32)transfers.splice(0,transfers.length-32);
@@ -15507,7 +15550,7 @@ try{
 }catch(error){if(error!==pauseChoice)throw error;}
 return [1,2].map(p=>({
   result:DUEL.gameResult?{...DUEL.gameResult,scores:[calcScore(1).total,calcScore(2).total]}:null,
-  roomViewVersion:13,shuffleCounts:DUEL.shuffleCounts||[0,0],strikeCount:DUEL.strikeCount||0,strikes:DUEL.strikes||[],transferCount,transfers:visibleTransfers(p),publicHistory,cardActionCount:DUEL.publicCardActions?.length||0,cardActions:(DUEL.publicCardActions||[]).slice(-24),
+  roomViewVersion:14,shuffleCounts:DUEL.shuffleCounts||[0,0],strikeCount:DUEL.strikeCount||0,strikes:DUEL.strikes||[],transferCount,transfers:visibleTransfers(p),publicHistory,cardActionCount:DUEL.publicCardActions?.length||0,cardActions:(DUEL.publicCardActions||[]).slice(-24),
   active:DUEL.active,turn:DUEL.turn,phase:PHASES[DUEL.phIdx],reveals,countdown:DUEL.countdown,stars:DUEL.stars.slice(),
   ...(waiting?{waitingFor:waiting.player,choice:waiting.player===p?{message:waiting.message,options:waiting.options,...(waiting.names?{names:waiting.names}:{})}:null,
     forestSlots:[],handPlays:[],handSpells:[],canAdvance:false}:{
