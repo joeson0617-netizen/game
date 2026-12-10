@@ -1102,7 +1102,7 @@ function removeGrantedMagic(unit,p){return battleRun((function*(unit,p){
 // 第四十七階段：附加魔法的卡圖、資訊及長按預覽。
 function grantLabel(mod){return battleRun((function*(mod){
   const signed=n=>{return battleRun((function*(){return ((n>0?'+':'')+n);}).call(this));};
-  return (yield (yield battleIter([(yield Number.isFinite(mod.attack))?'攻'+(yield signed(mod.attack)):'',(yield Number.isFinite(mod.star))?'★'+(yield signed(mod.star)):'',...(mod.keywords||[]),mod.noSpellTarget?'不可被魔法指定':'',mod.spellResist?'敵方魔法抗性':''],"filter",Boolean)).join('・'));
+  return (yield (yield battleIter([(yield Number.isFinite(mod.attack))?'攻'+(yield signed(mod.attack)):'',(yield Number.isFinite(mod.star))?'★'+(yield signed(mod.star)):'',...(mod.keywords||[]),mod.noSpellTarget?'不可被魔法指定':'',mod.spellResist?'敵方魔法抗性':'',mod.tileName?'卡名：'+mod.tileName:''],"filter",Boolean)).join('・'));
 }).apply(this,arguments));}
 function attachTimedSpell(unit,card,owner,label){return battleRun((function*(unit,card,owner,label){
   (yield (unit.xlw46Enchantments??=[]).push({card,name:card.name,owner,timed:true,label}));
@@ -1492,9 +1492,14 @@ function roomAttachments(unit){return battleRun((function*(unit){
 }).apply(this,arguments));}
 function choiceButton(label,cardName,select){return battleRun((function*(label,cardName,select){
   const button=(yield document.createElement('button'));button.type='button';(yield button.setAttribute('aria-label',label));
-  const card=cardName&&(yield battleIter(CARDS,"find",c=>{return battleRun((function*(){return (c.name===cardName);}).call(this));}));
-  if((yield card?.variants?.[0])){
-    const img=(yield document.createElement('img'));img.alt='';img.src=(yield mobileImg(card.variants[0].local_image));(yield button.appendChild(img));
+  const names=[cardName,...(yield battleIter((yield label.split(' → ')),"map",part=>{return battleRun((function*(){return ((yield (yield part.replace(/^[fb][1-5]\s+/i,'')).replace(/\s+[fb][1-5]$/i,'')));}).call(this));}))];
+  const cards=(yield battleIter((yield battleIter([...new Set(names)],"map",name=>{return battleRun((function*(){return ((yield battleIter(CARDS,"find",c=>{return battleRun((function*(){return (c.name===name);}).call(this));})));}).call(this));})),"filter",c=>{return battleRun((function*(){return ((yield c?.variants?.[0]));}).call(this));}));
+  if(cards.length){
+    for(const card of cards){
+      const img=(yield document.createElement('img'));img.alt='';img.src=(yield mobileImg(card.variants[0].local_image));(yield button.appendChild(img));
+    }
+  }else if((yield /^對手手牌 \d+$/.test(label))){
+    const back=(yield document.createElement('span'));back.className='room-backs';back.innerHTML='<i></i>';(yield button.appendChild(back));
   }
   const caption=(yield document.createElement('span'));caption.textContent=label;(yield button.appendChild(caption));button.onclick=select;return button;
 }).apply(this,arguments));}
@@ -1748,7 +1753,7 @@ function renderOnlineRoom(){return battleRun((function*(){
       (yield action((option.zone==='extra'?'額外區召喚 ':'墓地打出 ')+option.name,{type:'skeleton',index}));
     if(b.canFinishTargets)(yield action('完成目標選擇',{type:'finishTargets'}));
     if((yield b.pierceResponses?.length)){
-      (yield line('貫穿即將進攻後排',responses));
+      (yield line(b.betweenBattles?'下一場戰鬥前可使用魔法':'貫穿即將進攻後排',responses));
       for(const response of b.pierceResponses)(yield action(response,{type:'pierceResponse',response}));
     }
     for(const response of b.magicResponses||[])(yield action(response,{type:'magicResponse',response}));
@@ -6636,7 +6641,7 @@ function resolveAllBattles(){return battleRun((function*(){
   (yield resumeBattleSequence());
 }).apply(this,arguments));}
 // 第四十九階段：貫穿前後兩次戰鬥之間的回應視窗。
-// 僅提供已具備可靠效果結算的「削弱藥水」與放棄回應；其他反制卡不會被假裝結算。
+// 兩戰間沿用防守階段的施法時機，等候選目標與反制完成，再重查下一戰。
 function chooseSneakBeforePierce(p,unit,canPierce){return battleRun((function*(p,unit,canPierce){
   if(AI_ENABLED[p])return true;
   const message=unit.card.name+(canPierce?' 可發動偷襲或貫穿':' 可發動偷襲');
@@ -6660,7 +6665,7 @@ function xlw78PierceOptions(p,w){return battleRun((function*(p,w){
 function castPierceSpell(p,name){return battleRun((function*(p,name){
   const w=(yield DUEL?._battleSequence?.pierceWindow);
   if(!w||!(yield (yield xlw78PierceOptions(p,w)).includes(name)))return false;
-  if(name==='削弱藥水'&&(yield isLegalEffectTarget(DUEL._battleSequence.attacker,w.attackerSlot,{owner:p,sourceCard:(yield battleIter((yield getP(p)).hand,"find",c=>{return battleRun((function*(){return (c.name===name);}).call(this));}))})))return (yield xlw49CastDefensePotion(p));
+  if(!w.betweenBattles&&name==='削弱藥水'&&(yield isLegalEffectTarget(DUEL._battleSequence.attacker,w.attackerSlot,{owner:p,sourceCard:(yield battleIter((yield getP(p)).hand,"find",c=>{return battleRun((function*(){return (c.name===name);}).call(this));}))})))return (yield xlw49CastDefensePotion(p));
   return (yield xlw52BeginMagic(p,(yield battleIter((yield getP(p)).hand,"findIndex",c=>{return battleRun((function*(){return (c.name===name);}).call(this));}))));
 }).apply(this,arguments));}
 function xlw50AutoPassAI(){return battleRun((function*(){
@@ -6675,7 +6680,7 @@ function xlw50AutoPassAI(){return battleRun((function*(){
     const options=(yield xlw78PierceOptions(p,w));
     if(defender&&(yield options.includes('削弱藥水'))&&(yield isLegalEffectTarget(seq.attacker,w.attackerSlot,{owner:p,sourceCard:(yield battleIter((yield getP(p)).hand,"find",c=>{return battleRun((function*(){return (c.name==='削弱藥水');}).call(this));}))}))&&(yield xlwEffectiveAttack(w.attackerUnit))>=(yield xlwEffectiveAttack(defender)))
       return (yield xlw49CastDefensePotion(p));
-    const other=(yield battleIter((yield getP(p)).hand,"find",c=>{return battleRun((function*(){return (c.name!=='削弱藥水'&&(yield options.includes(c.name))&&(yield aiShouldCast(p,c)));}).call(this));}));
+    const other=(yield battleIter((yield getP(p)).hand,"find",c=>{return battleRun((function*(){return ((w.betweenBattles||c.name!=='削弱藥水')&&(yield options.includes(c.name))&&(yield aiShouldCast(p,c)));}).call(this));}));
     if(other)return (yield castPierceSpell(p,other.name));
     (yield xlw49PassResponse(p));
   }).call(this));},200));
@@ -6711,10 +6716,11 @@ function xlw49FinishPierceWindow(){return battleRun((function*(){
   var seq=DUEL&&DUEL._battleSequence,w=seq&&seq.pierceWindow;
   if(!w||DUEL._magicResponse)return;
   seq.pierceWindow=null;
+  if(w.betweenBattles){(yield setTimeout(resumeBattleSequence,0));return;}
   var au=(yield getP(seq.attacker)).slots[w.attackerSlot],du=(yield getP(seq.defender)).slots[w.backSlot];
   if(!au||au!==w.attackerUnit||!(yield xlw46HasEffect(au,'貫穿'))||!du||!(yield attackTarget(seq.attacker,w.attackerSlot,w.backSlot,'atk'))){
     (yield addLog('貫穿後續戰鬥條件已改變，取消後續戰鬥。'));
-    if(au===w.attackerUnit)(yield restUnit(au));
+    if(au===w.attackerUnit&&au.state==='atk')(yield restUnit(au));
     (yield renderDuelBoard());(yield setTimeout(resumeBattleSequence,0));return;
   }
   var aSt=(yield getP(seq.attacker));
@@ -6956,6 +6962,14 @@ function resumeBattleSequence(){return battleRun((function*(){
           (AI_ENABLED[seq.attacker]||(yield confirm('發動負能量喵，使橫放的單位視為偷襲成功兩次？')));
         if(enhanced||b.attacker.card.name==='厭世喵'){(yield recordSneakSuccess(seq,b,enhanced?2:1));return;}
       }
+    }
+    const next=(yield battleIter((yield seq.lanes.slice(seq.index)),"find",k=>{return battleRun((function*(){
+      const unit=(yield getP(seq.attacker)).slots[k];
+      return (yield unit?.state)==='atk'&&(yield attackTarget(seq.attacker,k,unit.trophyAim||(yield currentAttackPosition(seq.attacker,k)),'atk'));
+    }).call(this));}));
+    if(next){
+      seq.pierceWindow={betweenBattles:true,attackerSlot:next,attackerUnit:(yield getP(seq.attacker)).slots[next],passed:{1:false,2:false},priority:seq.defender};
+      (yield xlw50AutoPassAI());(yield renderDuelBoard());return;
     }
   }
   if(!(yield xlwBattleEffectsSettled()))return;
@@ -9742,7 +9756,7 @@ function renderDuelBoard(){return battleRun((function*(){
   var decisions=(!AI_ENABLED[DUEL.active]?(yield (yield battleIter((yield mainUnitOptions(DUEL.active)),"map",o=>{return battleRun((function*(){return ('<button onclick="useMainUnitAbility('+DUEL.active+',&quot;'+o.slot+'&quot;,'+(yield escAttr((yield JSON.stringify(o.part))))+')">'+(yield o.slot.toUpperCase())+' '+o.label+'</button>');}).call(this));})).join('')):'')+(yield xlw53ResponseHtml())+(EFFECT_TARGET_PICKER?'<div style="padding:8px;border:1px solid #facc15;color:#fde68a;border-radius:6px;font-size:12px">請點選金色標示的效果目標</div>'+(EFFECT_TARGET_PICKER.rule.allowCancel===false?'':'<button class="sec" onclick="cancelEffectTargetSelection()">完成選擇</button>'):'')+
   (!DUEL._magicResponse&&(yield DUEL._battleSequence?.pierceWindow)&&!DUEL._battleSequence.pierceWindow.casting?(yield (function(){return battleRun((function*(){
     var seq=DUEL._battleSequence,w=seq.pierceWindow;
-    var msg='<div style="padding:8px;border:2px solid #fbbf24;border-radius:8px;background:#38240b;color:#fff;font-size:12px"><b>⚔ 貫穿：第二次戰鬥前回應</b><div>目前回應權：P'+w.priority+'。雙方連續放棄後才結算後排戰鬥。</div>';
+    var msg='<div style="padding:8px;border:2px solid #fbbf24;border-radius:8px;background:#38240b;color:#fff;font-size:12px"><b>'+(w.betweenBattles?'下一場戰鬥前回應':'貫穿：進攻後排前回應')+'</b><div>目前回應權：P'+w.priority+'。雙方放棄後繼續戰鬥。</div>';
     (yield battleIter([1,2],"forEach",function(p){return battleRun((function*(p){
       msg+='<div style="margin-top:5px">P'+p+'：'+(w.priority===p?(AI_ENABLED[p]?'AI 思考中':'輪到回應'):(w.passed[p]?'已放棄':'等待對手'))+'</div>';
       if(!AI_ENABLED[p]&&w.priority===p){
