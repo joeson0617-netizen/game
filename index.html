@@ -628,13 +628,54 @@ body[data-card-scale="large"] .xlw35-dialog img{max-width:min(80vw,330px);max-he
 .room-phase-bar .room-card-actions{margin-top:4px}
 .room-card-actions summary{padding:5px;color:#f2d698;cursor:pointer}
 .room-card-actions button{margin:3px}
+.room-inspected-card{display:none}
+.room-desktop-zone{display:none}
 @media(min-width:900px){
-  #roomDialog:has(.room-arena){width:min(96vw,1020px)}
-  #roomControls:has(.room-arena){display:grid;grid-template-columns:minmax(155px,1fr) minmax(0,3.4fr);gap:4px 16px}
+  #roomDialog:has(.room-arena){width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;border:0;border-radius:0;padding:8px 14px;box-sizing:border-box;background:radial-gradient(ellipse at center,#201726,#080710 75%)}
+  #roomControls:has(.room-arena){display:grid;grid-template-columns:clamp(195px,18vw,280px) minmax(0,1fr);gap:4px 14px;align-items:start}
   #roomControls:has(.room-arena)>*{grid-column:2}
-  #roomControls:has(.room-arena)>.room-reference{grid-column:1;grid-row:2/span 4;align-self:start}
+  #roomControls:has(.room-arena)>.room-reference{grid-column:1;grid-row:2/span 6;align-self:stretch;padding:10px;border:1px solid #765943;border-radius:10px;background:#100e17}
   #roomControls:has(.room-arena)>.room-session-bar{grid-row:1;grid-column:1/-1}
+  .room-inspected-card{display:grid;gap:5px;margin-bottom:10px}
+  .room-inspected-card img{height:clamp(160px,29vh,350px)}
+  .room-inspected-card .md-insp-txt{height:auto;max-height:20vh}
+  .room-arena{display:grid;grid-template-columns:minmax(110px,15%) minmax(0,1fr) minmax(110px,15%);gap:4px 8px;padding:8px 10px;border:2px solid #977346;border-radius:14px;background:linear-gradient(150deg,#382b24,#112030 33%,#161a29 68%,#392926);box-shadow:inset 0 0 0 2px #ffe3b00d,0 8px 20px #0006}
+  .room-arena>*{grid-column:1/-1}
+  .room-arena>.room-hidden-hand{grid-row:2;margin:0}
+  .room-player-hud{padding:3px 12px;background:linear-gradient(110deg,#271d28,#131421);border:1px solid #795346;border-radius:8px}
+  .room-player-hud[data-side="opponent"]{grid-row:1}
+  .room-player-hud[data-side="self"]{grid-row:6;border-color:#4985a3}
+  .room-player-hud strong{color:#f4cd8c;font-size:16px}
+  .room-arena>.room-grid{grid-column:2;padding:0;border:none;background:none}
+  .room-grid[data-side="opponent"]{grid-row:3}
+  .room-grid[data-side="self"]{grid-row:5}
+  .room-arena>.room-star-lines{grid-column:2;grid-row:4;margin:0}
+  .room-arena>.room-zones{display:contents}
+  .room-arena .room-zones>*{align-self:stretch;align-content:center;border:1px solid #8b7051;border-radius:8px;background:linear-gradient(145deg,#25202d,#0d1521);font-size:13px}
+  .room-arena .room-zones>.room-zone-rail{display:grid;grid-template:repeat(2,minmax(0,1fr))/repeat(2,minmax(0,1fr));gap:4px;min-width:0;background:none;border:0;padding:0;align-content:stretch}
+  .room-desktop-zone{display:block}
+  .room-arena .room-zone-rail>*{grid-area:var(--room-cell);background:linear-gradient(150deg,#28212d,#111b2a)}
+  .room-arena .room-zone-rail>[data-zone-kind="forest"]{background:radial-gradient(ellipse at top,#394c39,#12242b);color:#ddebcf}
+  .room-arena .room-zone-rail>[data-zone-kind="deck"]{background:repeating-linear-gradient(45deg,#192441 0 5px,#202d48 5px 6px);color:#eee1c2}
+  .room-arena .room-zone-rail details[open]{z-index:4}
+  .room-zone-rail[data-edge="left"]{grid-column:1}
+  .room-zone-rail[data-edge="right"]{grid-column:3}
+  .room-zones[data-side="opponent"]>.room-zone-rail{grid-row:3}
+  .room-zones[data-side="self"]>.room-zone-rail{grid-row:5}
+  .room-zone-rail details,.room-zone-rail>div{position:relative;align-content:center;padding:4px}
+  .room-zone-rail ul{position:absolute;z-index:10;left:0;top:100%;width:max-content;max-width:200px;padding:8px;background:#141a2c;border:1px solid #ad8d64}
+  .room-zone-rail[data-edge="right"] ul{left:auto;right:0}
+  .room-arena .room-grid .room-cell{height:clamp(48px,8.4vh,100px);border-radius:7px;text-align:center}
+  .room-arena .room-cell:not([data-state]){align-content:center;background:linear-gradient(150deg,#182333,#0c1322);border-color:#77644e}
+  .room-hand{justify-content:safe center;gap:2px;padding:5px 0;background:linear-gradient(0deg,#231b2a,transparent);border-bottom:1px solid #67503b}
+  .room-hand .room-card{width:clamp(58px,5.3vw,82px);height:clamp(74px,10.5vh,108px)}
+  .room-hand .room-card:hover,.room-hand .room-card:focus-visible{border-color:#ffda99;box-shadow:0 0 8px #ecc07888}
+  .room-phase-bar{text-align:center}
+  .room-hand-caption{text-align:center;margin:1px}
 }
+@media(max-width:899px){.room-zone-rail{display:contents}}
+.room-zone-rail>div,.room-zone-rail>details{min-width:0;border:1px solid #485674;border-radius:5px;color:#d1deeb;text-align:center;font-size:12px;padding:3px}
+.room-zone-rail>details[open]{grid-column:1/-1}
 </style>
 <dialog id="roomDialog">
 <h2>線上對戰房間</h2><div id="roomControls"></div><p id="roomMessage" role="status"></p>
@@ -1726,6 +1767,30 @@ function notifyBattleStrike(seq,from,to,lane){return battleRun((function*(seq,fr
   }else if((yield document.body?.dataset?.screen)==='duel')(yield animateBattleStrike(event));
 }).apply(this,arguments));}
 
+function mountRoomInspector(controls,reference){return battleRun((function*(controls,reference){
+  const previous=controls.dataset.inspectedCard;
+  const panel=(yield document.createElement('section'));panel.className='room-inspected-card';
+  (yield panel.setAttribute('aria-label','卡牌詳情'));
+  panel.innerHTML='<img class="md-insp-img" alt=""><strong class="md-insp-title"></strong><div class="md-insp-stat"></div><div class="md-insp-txt"></div>';
+  (yield reference.prepend(panel));
+  function show(name){return battleRun((function*(name){
+    const card=(yield battleIter(DEFAULT_CARDS,"find",c=>{return battleRun((function*(){return (c.name===name);}).call(this));}));
+    if(!card||panel.dataset.name===name)return;
+    controls.dataset.inspectedCard=name;panel.dataset.name=name;
+    const [image,title,stat,description]=panel.children;
+    image.src=(yield mobileImg(card.variants[0].local_image));image.alt=card.name;
+    title.textContent=card.name;stat.textContent=(yield (yield battleIter([card.race,card.card_type,card.base_code],"filter",Boolean)).join(' · '));
+    description.textContent=(card.effect||'無效果')+(card.ruling?'\n\n'+(yield displayRuling(card)):'');
+  }).apply(this,arguments));}
+  const cards=(yield Array.from((yield controls.querySelectorAll('[data-room-card]'))));
+  const first=(yield battleIter(cards,"find",el=>{return battleRun((function*(){return (el.dataset.roomCard===previous);}).call(this));}))||(yield controls.querySelector('.room-hand [data-room-card]'))||cards[0];
+  if(first)(yield show(first.dataset.roomCard));else panel.hidden=true;
+  function inspect(event){return battleRun((function*(event){
+    if(!(yield matchMedia('(min-width:900px)')).matches)return;
+    const el=(yield event.target.closest('[data-room-card]'));if(el)(yield show(el.dataset.roomCard));
+  }).apply(this,arguments));}
+  controls.onpointerover=inspect;controls.onfocusin=inspect;
+}).apply(this,arguments));}
 function roomTransferAnchor(controls,end,seat,name){return battleRun((function*(controls,end,seat,name){
   if(!end)return null;
   const {player,zone}=end;
@@ -1921,11 +1986,16 @@ function renderOnlineRoom(){return battleRun((function*(){
         (yield arena.appendChild(stars));
       }
       const info=(yield document.createDocumentFragment());
-      const s=b.sides[i],hud=(yield document.createElement('div')),identity=(yield document.createElement('strong'));
+      const sideName=i===v.seat?'self':'opponent';
+      const s=b.sides[i],hud=(yield document.createElement('div')),identity=(yield document.createElement('strong'));hud.dataset.side=sideName;
       hud.className='room-player-hud';identity.textContent=(i===v.seat?'我方':'對手')+' P'+(i+1)+' · '+s.score+' 分';
       (yield hud.append(identity,(yield document.createTextNode('獎勵 '+s.reward+'　充能 '+s.energy))));(yield info.appendChild(hud));
       if(s.field)(yield line('場地 · '+s.field,info));
       const zones=(yield document.createElement('div'));zones.className='room-zones';(yield zones.setAttribute('aria-label',(i===v.seat?'我方':'對手')+'區域'));
+      zones.dataset.side=sideName;
+      const rails=(yield battleIter(['left','right'],"map",edge=>{return battleRun((function*(){
+        const rail=(yield document.createElement('div'));rail.className='room-zone-rail';rail.dataset.edge=edge;(yield zones.appendChild(rail));return rail;
+      }).call(this));}));
       const grave=(yield battleIter(s.grave,"map",c=>{return battleRun((function*(){return ({name:c.name,label:c.name+(c.count>1?'（計 '+c.count+' 張）':'')});}).call(this));}));
       for(const [key,label,count,cards] of [
         ['grave','墓地',grave.length,grave],['exile','除外區',s.exile.length,s.exile],
@@ -1943,8 +2013,31 @@ function renderOnlineRoom(){return battleRun((function*(){
           if(!cards.length)list.textContent='空';
           (yield zone.appendChild(list));
         }
-        (yield zones.appendChild(zone));
+        (yield placeZone(zone,key));
       }
+      // Match the local board from each viewer's perspective.
+      function placeZone(zone,key){return battleRun((function*(zone,key){
+        const shape=i===v.seat?
+          {extra:[0,1,1],field:[0,1,2],wheel:[0,2,1],forest:[0,2,2],grave:[1,1,1],exile:[1,1,2],deck:[1,2,1]}:
+          {deck:[0,1,2],exile:[0,2,1],grave:[0,2,2],forest:[1,1,1],wheel:[1,1,2],field:[1,2,1],extra:[1,2,2]};
+        const [edge,row,column]=shape[key];zone.dataset.zoneKind=key;(yield zone.style.setProperty('--room-cell',row+' / '+column));
+        (yield rails[edge].appendChild(zone));
+      }).apply(this,arguments));}
+      const field=(yield document.createElement('div'));field.className='room-desktop-zone';field.textContent=s.field||'場地 · 空';
+      if(s.field)field.dataset.roomCard=s.field;(yield placeZone(field,'field'));
+      const forest=(yield document.createElement(i===v.seat&&b.forestSlots.length?'details':'div'));
+      forest.className='room-desktop-zone';
+      if(forest.tagName==='DETAILS'){
+        forest.dataset.roomZone=i+'-forest';forest.open=(yield openZones.has(forest.dataset.roomZone));
+        const title=(yield document.createElement('summary'));title.textContent='森林 · 小旅人';(yield forest.appendChild(title));
+        const slots=(yield document.createElement('ul'));
+        for(const slot of b.forestSlots){
+          const li=(yield document.createElement('li')),pick=(yield document.createElement('button'));pick.textContent='召喚至 '+(yield slot.toUpperCase());
+          pick.onclick=()=>{return battleRun((function*(){return ((yield play({type:'forest',slot})));}).call(this));};(yield li.appendChild(pick));(yield slots.appendChild(li));
+        }
+        (yield forest.appendChild(slots));
+      }else forest.textContent='森林 · 小旅人';
+      (yield placeZone(forest,'forest'));
       (yield info.appendChild(zones));
       for(const [slot,u] of (yield Object.entries(s.slots)))if((yield u.materials?.length)){
         const parts=(yield document.createElement('details')),heading=(yield document.createElement('summary'));
@@ -1958,7 +2051,7 @@ function renderOnlineRoom(){return battleRun((function*(){
         (yield info.appendChild(parts));
       }
       if(i!==v.seat)(yield arena.appendChild(info));
-      const grid=(yield document.createElement('div'));grid.className='room-grid';grid.dataset.player=i+1;(yield arena.appendChild(grid));
+      const grid=(yield document.createElement('div'));grid.className='room-grid';grid.dataset.side=sideName;grid.dataset.player=i+1;(yield arena.appendChild(grid));
       for(const row of (i===v.seat?['f','b']:['b','f']))for(const lane of (v.seat===0?[5,4,3,2,1]:[1,2,3,4,5])){
         const slot=row+lane,u=s.slots[slot],key=(yield slot.toUpperCase()),side=i+1;
         let data,label=key;
@@ -2020,6 +2113,7 @@ function renderOnlineRoom(){return battleRun((function*(){
       const unit=(yield b.handPlays?.includes(index)),spell=(yield b.handSpells?.includes(index));
       (yield tile(hand,'room-card',name,name,unit?{type:'hand',index}:spell?{type:'spell',index}:null,(unit?'打出 ':spell?'施放 ':'')+name));
     }
+    (yield mountRoomInspector(controls,reference));
     (yield playRoomTransfers(controls,v.seat,moves));
     const shuffles=b.shuffleCounts||[0,0];
     if(roomShuffleCounts&&motionSpeed!=='off'&&!(yield matchMedia('(prefers-reduced-motion: reduce)')).matches){
