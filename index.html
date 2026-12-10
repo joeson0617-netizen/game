@@ -589,7 +589,7 @@ body[data-card-scale="large"] .xlw35-dialog img{max-width:min(80vw,330px);max-he
 <li><b>防守</b>　應對上回合敵方宣告的進攻，依序結算戰鬥。</li>
 <li><b>召喚</b>　進行一次標準打出。先看手牌單位的祭品或入場條件，也可選擇森林的小旅人。</li>
 <li><b>戰術</b>　先手第一回合跳過此階段。其餘回合選擇佈陣或進攻。佈陣先標準打出免祭品單位或小旅人，再調整隊形；進攻則逐一選擇有合法目標的直立單位，至少宣告一次。開始移動或宣告後，想使用一般魔法時，先按「完成佈陣移動」或「完成進攻宣告」，本階段便不能再追加一般移動或進攻。</li>
-<li><b>結束</b>　處理結束效果、手牌上限、倒數與提早結束。通常以結算時分數較高的一方獲勝，平手由後手獲勝。</li>
+<li><b>結束</b>　進入時自動發動符合條件的「結束階段時」效果。若需要選目標或決定是否發動，先完成選擇；按「下一階段」後再檢查手牌上限、倒數與提早結束。</li>
 </ol></details>
 <details><summary>卡牌、區域與回應</summary>
 <p>單位放在各戰線的前排或後排。能進攻的直立單位可由前排或後排出擊。使用魔法時先看卡面時機，對方有機會回應；放棄回應後開始結算。</p>
@@ -954,6 +954,27 @@ function actionHistory(logs){return battleRun((function*(logs){
       (yield xlw71Escape((yield (yield msg.replace(/^P[12][ ：]+/,'')).replace(/P([12])/g,(_,p)=>{return battleRun((function*(){return ((yield side(p)));}).call(this));}))))+'</span></div>';
   }
   return html;
+}).apply(this,arguments));}
+const zoneLabels={deck:'牌庫',hand:'手牌',grave:'墓地',wheel:'轉盤區',exile:'除外區',extra:'額外區',field:'場地'};
+function recordPublicTransfer({from,to},count){return battleRun((function*(){
+  if(!from)return;
+  // Draws already have their own count-only entry. For other moves the
+  // endpoints are public even when the identity or pile order is private.
+  if(from.zone==='deck'&&to.zone==='hand'&&from.player===to.player)return;
+  const origin=zoneLabels[from.zone]||(yield from.zone.toUpperCase());
+  const destination=(from.player===to.player?'':'對手的')+(zoneLabels[to.zone]||(yield to.zone.toUpperCase()));
+  (yield window.roomPublicEvent(from.player,origin+' → '+destination+(to.zone==='wheel'?'（上靶）':'')+(count>1?' · '+count+' 張':'')));
+}).apply(this,arguments));}
+function recordPublicTransfers(batch){return battleRun((function*(batch){
+  // Several cards returning to a hidden pile must not disclose the order within that pile.
+  const endpoints=m=>{return battleRun((function*(){return ((yield [(yield m.from?.player),(yield m.from?.zone),m.to.player,m.to.zone].join('/')));}).call(this));};
+  (yield batch.sort((a,b)=>{return battleRun((function*(){return ((yield (yield endpoints(a)).localeCompare((yield endpoints(b)))));}).call(this));}));
+  for(let start=0;start<batch.length;){
+    let end=start+1;
+    while(end<batch.length&&(yield endpoints(batch[start]))===(yield endpoints(batch[end])))end++;
+    (yield recordPublicTransfer(batch[start],end-start));
+    start=end;
+  }
 }).apply(this,arguments));}
 function publicState(){return battleRun((function*(){
   return {phase:PHASES[DUEL.phIdx],active:DUEL.active,turn:DUEL.turn,countdown:!!DUEL.countdown,result:DUEL.gameResult,sides:(yield battleIter([1,2],"map",p=>{return battleRun((function*(){
@@ -1604,7 +1625,7 @@ function createGeneratedDeck(){return battleRun((function*(){
   STORE.cur=id;(yield saveStore());
 }).apply(this,arguments));}
 function newDeck(){return battleRun((function*(){
-  var n=(yield prompt('新牌組名稱：','新牌組 '+((yield Object.keys(STORE.list)).length+1)));
+  var n=(yield prompt('新牌組名稱：','新牌組 '+((yield Object.keys(STORE.list)).length+1))?.trim());
   if(!n)return;
   var id='d'+(yield Date.now());
   STORE.list[id]={name:(yield n.trim()),race:(yield curDeck()).race||'勇者公會',cards:{}};
@@ -1612,8 +1633,8 @@ function newDeck(){return battleRun((function*(){
 }).apply(this,arguments));}
 
 function renameDeck(){return battleRun((function*(){
-  var n=(yield prompt('修改名稱：',(yield curDeck()).name));
-  if(n){(yield curDeck()).name=(yield n.trim());(yield saveStore())}
+  const name=(yield prompt('修改名稱：',(yield curDeck()).name)?.trim());
+  if(name){(yield curDeck()).name=name;(yield saveStore())}
 }).apply(this,arguments));}
 
 function delDeck(){return battleRun((function*(){
@@ -2148,27 +2169,14 @@ function renderOnlineRoom(){return battleRun((function*(){
     function slideLabel(move){return battleRun((function*(move){
       return (yield move.from.toUpperCase())+' → '+(yield move.to.toUpperCase())+(move.target?' · 進攻 '+(yield move.target.toUpperCase()):move.opponentChooses?' · 對手指定進攻位置':' · 進攻受阻');
     }).apply(this,arguments));}
-    function chooseCardAction(name,options){return battleRun((function*(name,options){
-      const menu=(yield document.createElement('dialog'));
-      menu.className='room-card-menu';(yield menu.setAttribute('aria-label',name+'的操作'));
-      const title=(yield document.createElement('h3'));title.textContent=name;(yield menu.appendChild(title));
-      for(const {label,data} of [...options,{label:'取消'}]){
-        const button=(yield document.createElement('button'));button.type='button';button.textContent=label;
-        button.onclick=()=>{return battleRun((function*(){
-          (yield menu.close());
-          if(data&&(yield roomView?.revision)===v.revision)(yield play(data));
-        }).call(this));};
-        (yield menu.appendChild(button));
-      }
-      (yield menu.addEventListener('close',()=>{return battleRun((function*(){return ((yield menu.remove()));}).call(this));},{once:true}));
-      (yield controls.appendChild(menu));(yield menu.showModal());
-    }).apply(this,arguments));}
     function tile(parent,className,name,label,data,accessible,artId,options=[]){return battleRun((function*(){
       const el=(yield document.createElement(data||options.length?'button':'div'));
       el.className=className;
       if(options.length){
         accessible=name+'的操作';el.type='button';(yield el.setAttribute('aria-haspopup','dialog'));
-        el.onclick=()=>{return battleRun((function*(){return ((yield chooseCardAction(name,options)));}).call(this));};
+        el.onclick=()=>{return battleRun((function*(){return ((yield showUnitActionMenu(controls,name,options,data=>{return battleRun((function*(){
+          if((yield roomView?.revision)===v.revision)(yield play(data));
+        }).call(this));})));}).call(this));};
       }else if(data){el.type='button';el.onclick=()=>{return battleRun((function*(){return ((yield play(data)));}).call(this));};}
       if(accessible)(yield el.setAttribute('aria-label',accessible));
       if(name){
@@ -2606,7 +2614,7 @@ function selectDeckZone(zone){return battleRun((function*(zone){
 function renderDeckUI(){return battleRun((function*(){
   (yield document.getElementById('selDeck')).innerHTML=(yield (yield battleIter((yield Object.keys(STORE.list)),"map",function(id){return battleRun((function*(id){
     var d=STORE.list[id],tot=(yield battleIter((yield Object.values(d.cards)),"reduce",function(a,b){return battleRun((function*(a,b){return a+b}).apply(this,arguments));},0));
-    return '<option value="'+id+'"'+(id===STORE.cur?' selected':'')+'>'+d.name+' ('+d.race+'·'+tot+')</option>';
+    return '<option value="'+id+'"'+(id===STORE.cur?' selected':'')+'>'+(yield xlw71Escape(d.name))+' ('+(yield xlw71Escape(d.race))+'·'+tot+')</option>';
   }).apply(this,arguments));})).join(''));
 
   (yield document.getElementById('selDeclRace')).value=(yield curDeck()).race;
@@ -2625,7 +2633,7 @@ function renderDeckUI(){return battleRun((function*(){
     }
   }).apply(this,arguments));}));
 
-  var w=(yield battleIter((yield validateOfficialDeck(STORE.cur)),"map",message=>{return battleRun((function*(){return ('• '+(yield escAttr(message)));}).call(this));}));
+  var w=(yield battleIter((yield validateOfficialDeck(STORE.cur)),"map",message=>{return battleRun((function*(){return ('• '+(yield xlw71Escape(message)));}).call(this));}));
 
   const list=(yield document.getElementById('deckList')),zone=list.dataset.zone||'main';
   function zoneButton(key,title){return battleRun((function*(key,title){
@@ -2697,7 +2705,7 @@ function importDeck(){return battleRun((function*(){
     if((yield t.indexOf('#'))===0){
       var rm=(yield t.match(/宣告種族[:：]\s*([^\s|]+)/));
       if(rm)rc=rm[1];
-      var mm=(yield t.match(/^#\s*([^|]+)/));
+      var mm=(yield t.match(/^#\s*(.*?)\s*\|\s*宣告種族[:：][^|]*$/))||(yield t.match(/^#\s*([^|]+)/));
       if(mm)nm=(yield mm[1].trim());
       return;
     }
@@ -3084,7 +3092,7 @@ function renderDuelSetup(){return battleRun((function*(){
   if(DUEL){(yield renderDuelBoard());return}
   var opts=(yield (yield battleIter((yield Object.keys(STORE.list)),"map",function(id){return battleRun((function*(id){
     var d=STORE.list[id];
-    return '<option value="'+id+'">'+d.name+' ('+d.race+')</option>';
+    return '<option value="'+id+'">'+(yield xlw71Escape(d.name))+' ('+(yield xlw71Escape(d.race))+')</option>';
   }).apply(this,arguments));})).join(''));
   (yield document.getElementById('duelArea')).innerHTML=
     '<section class="duel-setup" aria-labelledby="duelSetupTitle">'+
@@ -6813,7 +6821,18 @@ function humanAdvancePhase(){return battleRun((function*(){
   if(!DUEL||DUEL._magicResponse||DUEL.active!==1||AI_ENABLED[DUEL.active])return;
   if((yield confirmPhaseAdvance(PHASES[DUEL.phIdx])))(yield advancePhase());
 }).apply(this,arguments));}
-function advancePhase(){return battleRun((function*(){
+function startEndPhaseEffects(p){return battleRun((function*(p){
+  DUEL.endEffectsStarted=true;
+  (yield emitCardEvent('end_phase',{player:p,detail:{stage:'start'}}));
+}).apply(this,arguments));}
+function enterEndPhase(p,deferEndEffects){return battleRun((function*(p,deferEndEffects){
+  DUEL.phIdx=4;
+  DUEL.endEffectsStarted=false;
+  (yield addLog('進入結束階段。'));
+  (yield renderDuelBoard());
+  if(!deferEndEffects)(yield startEndPhaseEffects(p));
+}).apply(this,arguments));}
+function advancePhase(deferEndEffects=false){return battleRun((function*(){
   if(!DUEL||DUEL.gameResult)return;
   if((yield DUEL?.enemyAim)||(yield PENDING?.type)==='rangedAttack')return;
   if(DUEL.fusionPhase)return (yield addLog('請先完成機械合體階段。'));
@@ -6842,8 +6861,8 @@ function advancePhase(){return battleRun((function*(){
     if(!(yield getP(p)).keepTactic&&((DUEL.turn===1&&p===(DUEL.firstPlayer||1))||(DUEL.countdown&&(yield battleIter((yield DUEL.stars.slice(0,4)),"every",function(x){return battleRun((function*(x){return x;}).apply(this,arguments));}))))){
       (yield offerSailorUpgrade(p));
       (yield endTravelerVirus(p));
-      DUEL.phIdx=4;
       (yield addLog('依規則跳過戰術階段。'));
+      (yield enterEndPhase(p,deferEndEffects));
     }else{
       DUEL.phIdx=3;
       DUEL.tacticMode=null;
@@ -6865,11 +6884,15 @@ function advancePhase(){return battleRun((function*(){
     (yield offerSailorUpgrade(p));
     (yield endTravelerVirus(p));
     (yield resolvePopulationLimit(p));
-    DUEL.phIdx=4;
-    (yield addLog('進入結束階段。'));
+    (yield enterEndPhase(p,deferEndEffects));
   }else if(DUEL.phIdx===4){
-    DUEL._endPhaseOwner=p;
-    (yield emitCardEvent('end_phase',{player:p,detail:{stage:'start'}}));
+    if(DUEL.endPhaseSteps||EFFECT_TARGET_PICKER||EFFECT_ENGINE.resolving)return;
+    if(DUEL.endEffectsStarted)(yield runEndPhase(p));
+    else{
+      // Rooms already inside the end phase under the previous timing finish their recorded turn normally.
+      DUEL._endPhaseOwner=p;
+      (yield startEndPhaseEffects(p));
+    }
   }
   (yield renderDuelBoard());
 }).apply(this,arguments));}
@@ -9979,7 +10002,39 @@ function playAfterGoatTribute(p,key,card,chosen,fromHand=true,payment=[]){return
   }).apply(this,arguments));}
   (yield next());
 }).apply(this,arguments));}
-function clickSlot(p,key){return battleRun((function*(p,key){
+function showUnitActionMenu(parent,name,options,select){return battleRun((function*(parent,name,options,select){
+  const menu=(yield document.createElement('dialog'));
+  menu.className='room-card-menu';(yield menu.setAttribute('aria-label',name+'的操作'));
+  const title=(yield document.createElement('h3'));title.textContent=name;(yield menu.appendChild(title));
+  for(const {label,data} of [...options,{label:'取消'}]){
+    const button=(yield document.createElement('button'));button.type='button';button.textContent=label;
+    button.onclick=()=>{return battleRun((function*(){
+      (yield menu.close());
+      if(data)(yield select(data));
+    }).call(this));};
+    (yield menu.appendChild(button));
+  }
+  (yield menu.addEventListener('close',()=>{return battleRun((function*(){return ((yield menu.remove()));}).call(this));},{once:true}));
+  (yield parent.appendChild(menu));(yield menu.showModal());
+}).apply(this,arguments));}
+function activateBoardSlot(p,key){return battleRun((function*(p,key){
+  if(AI_ENABLED[p]||!(yield canSelectMainAction(p,true)))return (yield clickSlot(p,key));
+  const unit=(yield getP(p)).slots[key];
+  if(!unit)return (yield clickSlot(p,key));
+  const options=(yield battleIter((yield battleIter((yield mainUnitOptions(p)),"filter",o=>{return battleRun((function*(){return (o.slot===key);}).call(this));})),"map",o=>{return battleRun((function*(){return ({label:o.label,data:{type:'ability',part:o.part}});}).call(this));}));
+  const move={type:'move',p,from:key};
+  const canMove=(yield battleIter(LANES_LR,"some",lane=>{return battleRun((function*(){return ((yield isLegalPendingCell(p,'f'+lane,move))||(yield isLegalPendingCell(p,'b'+lane,move)));}).call(this));}));
+  const canAttack=(yield tacticAttackAllowed(p,key))&&((yield legalAttackPositions(p,key)).length||(yield slideAttacks(p,key)).length);
+  if(!options.length&&!(canMove&&canAttack))return (yield clickSlot(p,key));
+  if(canMove)(yield options.push({label:'佈陣移動',data:{type:'move'}}));
+  if(canAttack)(yield options.push({label:'宣告進攻',data:{type:'attack'}}));
+  (yield showUnitActionMenu((yield document.getElementById('duelArea')),unit.card.name,options,data=>{return battleRun((function*(){
+    if((yield getP(p)).slots[key]!==unit||!(yield canSelectMainAction(p,true)))return;
+    if(data.type==='ability')(yield useMainUnitAbility(p,key,data.part));
+    else (yield clickSlot(p,key,data.type));
+  }).call(this));}));
+}).apply(this,arguments));}
+function clickSlot(p,key,intent=null){return battleRun((function*(){
   if((yield DUEL?.gameResult))return;
   if(DUEL&&DUEL._summonResponse)return (yield alert('請先完成單位入場回應。'));
   if(EFFECT_TARGET_PICKER){(yield clickEffectTarget(p,key));return;}
@@ -10155,7 +10210,7 @@ function clickSlot(p,key){return battleRun((function*(p,key){
   var ca=(yield tacticAttackAllowed(p,key))&&((yield attackTarget(p,key))||(yield slideAttacks(p,key)).length);
   var cm=(DUEL.tacticSequence!=='finished'&&p===DUEL.active&&DUEL.phIdx===3&&DUEL.tacticMode==='arrange'&&!st.shoeAttackStarted&&(DUEL.tacticDeployDone||!(yield canStandardSummon(p))));
   if(AI_ENABLED[p])return;
-  if(ca&&(!cm||(yield confirm('使「'+c.name+'」進攻？取消則選擇佈陣移動。')))){
+  if(ca&&intent!=='move'&&(intent==='attack'||!cm||(yield confirm('使「'+c.name+'」進攻？取消則選擇佈陣移動。')))){
     const targets=(yield legalAttackPositions(p,key));
     const slides=(yield slideAttacks(p,key));
     if((yield battleIter(targets,"some",t=>{return battleRun((function*(){return ((yield laneTrophy(t)));}).call(this));}))&&!slides.length){
@@ -10261,7 +10316,7 @@ function render3DSide(p){return battleRun((function*(p){
       var enemyTarget=DUEL.enemyAim?p!==DUEL.active&&(yield (yield legalAttackPositions(DUEL.active,DUEL.enemyAim.from)).includes(k)):attackTurn&&p!==DUEL.active&&
         ((yield PENDING?.type)==='rangedAttack'?(yield (yield legalAttackPositions(DUEL.active,PENDING.from)).includes(k)):
         (yield battleIter((yield Object.keys((yield getP(DUEL.active)).slots)),"some",from=>{return battleRun((function*(){return ((yield tacticAttackAllowed(DUEL.active,from))&&(yield (yield legalAttackPositions(DUEL.active,from)).includes(k)));}).call(this));})));
-      return '<div data-unit-slot="'+k+'" data-player="'+p+'" class="md-cell'+pc+sc+targetClass+(ownAttack?' xlw36-attacker':'')+(enemyTarget?' xlw36-target':'')+(legal?' hl':'')+(legal&&PENDING&&PENDING.type==='tribute'?' xlw76-tribute':'')+(isT&&!legal?' dim-target':'')+'" onmouseover="setInsp(\''+(yield escAttr(u.card.name))+'\')" onclick="clickSlot('+p+',\''+k+'\')">'+
+      return '<div data-unit-slot="'+k+'" data-player="'+p+'" class="md-cell'+pc+sc+targetClass+(ownAttack?' xlw36-attacker':'')+(enemyTarget?' xlw36-target':'')+(legal?' hl':'')+(legal&&PENDING&&PENDING.type==='tribute'?' xlw76-tribute':'')+(isT&&!legal?' dim-target':'')+'" onmouseover="setInsp(\''+(yield escAttr(u.card.name))+'\')" onclick="activateBoardSlot('+p+',\''+k+'\')">'+
       '<img src="'+(yield mobileImg(v.local_image))+'" onerror="this.onerror=null;this.src=\'data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%22250%22%20height%3D%22350%22%3E%3Crect%20width%3D%22100%25%22%20height%3D%22100%25%22%20fill%3D%22%2318243c%22/%3E%3Ctext%20x%3D%2250%25%22%20y%3D%2250%25%22%20fill%3D%22white%22%20font-size%3D%2220%22%20text-anchor%3D%22middle%22%3E%E5%8D%A1%E5%9C%96%E6%9C%AA%E6%94%B6%E9%8C%84%3C/text%3E%3C/svg%3E\'">'+
       '<div class="md-stat-pill"><span class="'+((yield xlwEffectiveAttack(u))!==((yield Number(u.card.attack))||0)?'xlw77-changed':'')+'">攻'+(yield xlwEffectiveAttack(u))+'</span> / <span class="'+((yield xlwEffectiveStar(u,p))!==((yield Number(u.card.star))||0)?'xlw77-changed':'')+'">★'+(yield xlwEffectiveStar(u,p))+'</span></div>'+(yield xlw47EnchantMarkup(u))+'</div>';
     }).apply(this,arguments));})).join(''));
@@ -10310,7 +10365,7 @@ function renderHud(p){return battleRun((function*(p){
 
   return '<div class="md-hud p'+p+'">'+
     '<div><b>P'+p+' · '+st.race+'</b>'+
-    '<span style="font-size:11px;color:#cbd5e1">('+st.name+')</span></div>'+
+    '<span style="font-size:11px;color:#cbd5e1">('+(yield xlw71Escape(st.name))+')</span></div>'+
     '<div style="display:flex;gap:10px;align-items:center">'+
     '<span style="font-size:11px">獎勵:<b>'+st.reward+'</b></span>'+
     '<span style="font-size:11px">充能:<b>'+st.energy+'</b></span>'+
@@ -10375,6 +10430,7 @@ function boardCardPositions(board){return battleRun((function*(board){
     for(const cell of (yield board.querySelectorAll('[data-player="'+player+'"][data-unit-slot]'))){
       const key=cell.dataset.unitSlot,unit=side.slots[key];
       (yield place(unit.card.fusionBase||unit.card,player,key,cell,true));
+      for(const part of unit.card.fusionMaterials||[])(yield place(part.card,player,key,cell,true));
       for(const item of unit.xlw46Enchantments||[])(yield place(item.card,player,key,cell,true));
     }
   }
@@ -10393,6 +10449,14 @@ function animateCardTransfers(){return battleRun((function*(){
   const board=(yield document.getElementById('duelArea'));
   if(!board.querySelector)return;
   const next=(yield boardCardPositions(board));
+  if(previousBoardGame===DUEL){
+    const moves=[];
+    for(const [card,to] of next){
+      const from=(yield previousBoardCards.get(card));
+      if(from&&to&&(from.zone!==to.zone||from.player!==to.player))(yield moves.push({from,to}));
+    }
+    if(moves.length)(yield recordPublicTransfers(moves));
+  }
   const enabled=previousBoardGame===DUEL&&motionSpeed!=='off'&&!(yield window.matchMedia('(prefers-reduced-motion: reduce)')).matches;
   if(!enabled)for(const flight of (yield flyingCards.values()))(yield flight.animation.cancel());
   let order=0;
@@ -10667,9 +10731,13 @@ function renderDuelBoard(){return battleRun((function*(){
 
   (yield positionLocalHistory());
   const historyList=(yield document.getElementById('localHistory')?.querySelector?.('.md-log'));
-  if(historyList&&historyOffset)historyList.scrollTop=historyOffset;
   (yield animateBoardOrientations());
+  const lastEvent=(yield DUEL.publicHistory?.[0]);
   (yield animateCardTransfers());
+  if(historyList){
+    if(lastEvent!==(yield DUEL.publicHistory?.[0]))historyList.innerHTML=(yield actionHistory(DUEL.publicHistory||[]));
+    if(historyOffset)historyList.scrollTop=historyOffset;
+  }
   if(INSP_CARD)(yield setInsp(INSP_CARD.name));
 }).apply(this,arguments));}
 
@@ -16843,10 +16911,9 @@ function mobileBattleScroll(direction){
     var enchant=node.closest&&node.closest('.xlw47-enchants');
     var slot=node.closest&&node.closest('.md-cell');
     if(slot&&slot.querySelector('img')){
-      var call=slot.getAttribute('onclick')||'';
-      var m=call.match(/clickSlot\((\d+),\s*'([fb][1-5])'\)/);
-      if(m&&DUEL){
-        const player=Number(m[1]),key=m[2],unit=getP(player).slots[key];
+      const player=Number(slot.dataset.player),key=slot.dataset.unitSlot;
+      if(DUEL&&(player===1||player===2)&&key){
+        const unit=getP(player).slots[key];
         if(unit)return {unit,player,key,entry:enchant?unit.xlw46Enchantments?.at(-1):null};
       }
     }

@@ -47,9 +47,10 @@ export function changeRoom(room,action,token,payload){
     return;
   }
   requireRule(player,'玩家身分不符');
+  if(room.phase==='battle'&&room.views?.[0]?.roomViewVersion!==21)room.legacyEndCommands??=room.commands.length;
   if(action==='state'){
-    if(room.phase==='battle'&&room.views?.[0]?.roomViewVersion!==20){
-      room.views=runBattle(room.players,room.seed,room.commands,room.firstPlayer);
+    if(room.phase==='battle'&&room.views?.[0]?.roomViewVersion!==21){
+      room.views=runBattle(room.players,room.seed,room.commands,room.firstPlayer,room.legacyEndCommands);
       return true;
     }
     return;
@@ -112,7 +113,7 @@ export function changeRoom(room,action,token,payload){
       requireRule(typeof payload.response==='string'&&payload.response.length<=20,'無效的回應');command.response=payload.response;
     }
     const commands=[...room.commands,command];
-    room.views=runBattle(room.players,room.seed,commands,room.firstPlayer);
+    room.views=runBattle(room.players,room.seed,commands,room.firstPlayer,room.legacyEndCommands);
     room.commands=commands;
     return;
   }
@@ -128,7 +129,7 @@ export function changeRoom(room,action,token,payload){
   player.mullDone=true;
   if(room.players.every(p=>p.mullDone)){
     room.seed=crypto.getRandomValues(new Uint32Array(1))[0];room.commands=[];
-    room.views=runBattle(room.players,room.seed,room.commands,room.firstPlayer);room.phase='battle';
+    room.views=runBattle(room.players,room.seed,room.commands,room.firstPlayer,room.legacyEndCommands);room.phase='battle';
   }
 }
 
