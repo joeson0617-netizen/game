@@ -989,6 +989,30 @@ function notifyBattleStrike(seq,from,to,lane){
   }else if(document.body?.dataset?.screen==='duel')animateBattleStrike(event);
 }
 
+function mountRoomInspector(controls,reference){
+  const previous=controls.dataset.inspectedCard;
+  const panel=document.createElement('section');panel.className='room-inspected-card';
+  panel.setAttribute('aria-label','卡牌詳情');
+  panel.innerHTML='<img class="md-insp-img" alt=""><strong class="md-insp-title"></strong><div class="md-insp-stat"></div><div class="md-insp-txt"></div>';
+  reference.prepend(panel);
+  function show(name){
+    const card=DEFAULT_CARDS.find(c=>c.name===name);
+    if(!card||panel.dataset.name===name)return;
+    controls.dataset.inspectedCard=name;panel.dataset.name=name;
+    const [image,title,stat,description]=panel.children;
+    image.src=mobileImg(card.variants[0].local_image);image.alt=card.name;
+    title.textContent=card.name;stat.textContent=[card.race,card.card_type,card.base_code].filter(Boolean).join(' · ');
+    description.textContent=(card.effect||'無效果')+(card.ruling?'\n\n'+displayRuling(card):'');
+  }
+  const cards=Array.from(controls.querySelectorAll('[data-room-card]'));
+  const first=cards.find(el=>el.dataset.roomCard===previous)||controls.querySelector('.room-hand [data-room-card]')||cards[0];
+  if(first)show(first.dataset.roomCard);else panel.hidden=true;
+  function inspect(event){
+    if(!matchMedia('(min-width:900px)').matches)return;
+    const el=event.target.closest('[data-room-card]');if(el)show(el.dataset.roomCard);
+  }
+  controls.onpointerover=inspect;controls.onfocusin=inspect;
+}
 function roomTransferAnchor(controls,end,seat,name){
   if(!end)return null;
   const {player,zone}=end;
@@ -1141,6 +1165,8 @@ function renderOnlineRoom(){
       }
       const span=document.createElement('span');span.textContent=label;el.appendChild(span);parent.appendChild(el);return el;
     }
+    const reference=document.createElement('aside');reference.className='room-reference';
+    reference.setAttribute('aria-label','對戰紀錄');
     if(b.publicHistory?.length){
       const history=document.createElement('details'),summary=document.createElement('summary'),list=document.createElement('ol');
       history.dataset.roomZone='history';history.className='room-history';history.open=openZones.has('history');
@@ -1150,16 +1176,16 @@ function renderOnlineRoom(){
         who.textContent='第 '+event.turn+' 回合 · '+(event.player===v.seat+1?'我方':'對手');
         row.append(who,document.createTextNode(' '+event.text));list.appendChild(row);
       }
-      history.appendChild(list);controls.appendChild(history);
-      if(historyBottom!==null)list.scrollTop=list.scrollHeight-historyBottom;
+      history.appendChild(list);reference.appendChild(history);
     }
     if(b.reveals?.length){
       const history=document.createElement('details'),summary=document.createElement('summary');
+      history.dataset.roomZone='reveals';history.open=openZones.has('reveals');
       summary.textContent='最近展示 · '+b.reveals.at(-1).name;history.appendChild(summary);
       for(const event of b.reveals){
         const entry=document.createElement('p');entry.textContent='第 '+event.turn+' 回合 · P'+event.player+' 展示 '+event.name;history.appendChild(entry);
       }
-      controls.appendChild(history);
+      reference.appendChild(history);
     }
     if(b.result){
       prompts.remove();window.clearBattleCards?.();
@@ -1168,22 +1194,29 @@ function renderOnlineRoom(){
       line(b.result.reason+' · P1 '+b.result.scores[0]+' 分／P2 '+b.result.scores[1]+' 分',heading.parentNode);
       const exit=document.createElement('button');exit.textContent='結束對戰';
       exit.onclick=leaveFinishedRoom;
-      bar.appendChild(exit);document.getElementById('roomDialog').scrollTop=0;
+      bar.appendChild(exit);controls.appendChild(reference);document.getElementById('roomDialog').scrollTop=0;
       return;
     }
-    appendOpponentHand(controls,b.sides[1-v.seat].handCount);
+    const arena=document.createElement('section');arena.className='room-arena';arena.setAttribute('aria-label','對戰戰場');controls.appendChild(arena);
+    appendOpponentHand(arena,b.sides[1-v.seat].handCount);
     for(const i of [1-v.seat,v.seat]){
       if(i===v.seat){
         const stars=document.createElement('div');stars.className='room-star-lines';stars.setAttribute('aria-label','星星戰線');
         for(const lane of (v.seat===0?[5,4,3,2,1]:[1,2,3,4,5])){
           const star=document.createElement('span');star.dataset.starLane=lane;star.textContent='★ '+lane;star.classList.toggle('flipped',!!b.stars[5-lane]);stars.appendChild(star);
         }
-        controls.appendChild(stars);
+        arena.appendChild(stars);
       }
       const info=document.createDocumentFragment();
-      const s=b.sides[i];line((i===v.seat?'我方':'對手')+' P'+(i+1)+' · '+s.score+' 分 · 手牌 '+s.handCount+' · 獎勵 '+s.reward+' · 充能 '+s.energy,info);
-      if(s.field)line('場地 · '+s.field,info);
+      const sideName=i===v.seat?'self':'opponent';
+      const s=b.sides[i],hud=document.createElement('div'),identity=document.createElement('strong');hud.dataset.side=sideName;
+      hud.className='room-player-hud';identity.textContent=(i===v.seat?'我方':'對手')+' P'+(i+1)+' · '+s.score+' 分';
+      hud.append(identity,document.createTextNode('獎勵 '+s.reward+'　充能 '+s.energy));info.appendChild(hud);
       const zones=document.createElement('div');zones.className='room-zones';zones.setAttribute('aria-label',(i===v.seat?'我方':'對手')+'區域');
+      zones.dataset.side=sideName;
+      const rails=['left','right'].map(edge=>{
+        const rail=document.createElement('div');rail.className='room-zone-rail';rail.dataset.edge=edge;zones.appendChild(rail);return rail;
+      });
       const grave=s.grave.map(c=>({name:c.name,label:c.name+(c.count>1?'（計 '+c.count+' 張）':'')}));
       for(const [key,label,count,cards] of [
         ['grave','墓地',grave.length,grave],['exile','除外區',s.exile.length,s.exile],
@@ -1201,8 +1234,31 @@ function renderOnlineRoom(){
           if(!cards.length)list.textContent='空';
           zone.appendChild(list);
         }
-        zones.appendChild(zone);
+        placeZone(zone,key);
       }
+      // Match the local board from each viewer's perspective.
+      function placeZone(zone,key){
+        const shape=i===v.seat?
+          {extra:[0,1,1],field:[0,1,2],wheel:[0,2,1],forest:[0,2,2],grave:[1,1,1],exile:[1,1,2],deck:[1,2,1]}:
+          {deck:[0,1,2],exile:[0,2,1],grave:[0,2,2],forest:[1,1,1],wheel:[1,1,2],field:[1,2,1],extra:[1,2,2]};
+        const [edge,row,column]=shape[key];zone.dataset.zoneKind=key;zone.style.setProperty('--room-cell',row+' / '+column);
+        rails[edge].appendChild(zone);
+      }
+      const field=document.createElement('div');field.className=s.field?'room-field-occupied':'room-desktop-zone';field.dataset.roomZone=i+'-field';field.textContent=s.field?'場地 · '+s.field:'場地 · 空';
+      if(s.field)field.dataset.roomCard=s.field;placeZone(field,'field');
+      const forest=document.createElement(i===v.seat&&b.forestSlots.length?'details':'div');
+      forest.className='room-desktop-zone';
+      if(forest.tagName==='DETAILS'){
+        forest.dataset.roomZone=i+'-forest';forest.open=openZones.has(forest.dataset.roomZone);
+        const title=document.createElement('summary');title.textContent='森林 · 小旅人';forest.appendChild(title);
+        const slots=document.createElement('ul');
+        for(const slot of b.forestSlots){
+          const li=document.createElement('li'),pick=document.createElement('button');pick.textContent='召喚至 '+slot.toUpperCase();
+          pick.onclick=()=>play({type:'forest',slot});li.appendChild(pick);slots.appendChild(li);
+        }
+        forest.appendChild(slots);
+      }else forest.textContent='森林 · 小旅人';
+      placeZone(forest,'forest');
       info.appendChild(zones);
       for(const [slot,u] of Object.entries(s.slots))if(u.materials?.length){
         const parts=document.createElement('details'),heading=document.createElement('summary');
@@ -1215,8 +1271,8 @@ function renderOnlineRoom(){
         }
         info.appendChild(parts);
       }
-      if(i!==v.seat)controls.appendChild(info);
-      const grid=document.createElement('div');grid.className='room-grid';grid.dataset.player=i+1;controls.appendChild(grid);
+      if(i!==v.seat)arena.appendChild(info);
+      const grid=document.createElement('div');grid.className='room-grid';grid.dataset.side=sideName;grid.dataset.player=i+1;arena.appendChild(grid);
       for(const row of (i===v.seat?['f','b']:['b','f']))for(const lane of (v.seat===0?[5,4,3,2,1]:[1,2,3,4,5])){
         const slot=row+lane,u=s.slots[slot],key=slot.toUpperCase(),side=i+1;
         let data,label=key;
@@ -1264,18 +1320,21 @@ function renderOnlineRoom(){
         }
         cell.title=data?label:cell.getAttribute('aria-label');
       }
-      if(i===v.seat)controls.appendChild(info);
+      if(i===v.seat)arena.appendChild(info);
     }
     const phaseBar=document.createElement('div');
     if(!b.result){
       phaseBar.className='room-phase-bar';phaseBar.innerHTML=phaseStrip(b.turn,b.active,v.seat+1,b.phase);controls.appendChild(phaseBar);
     }
-    line('我方手牌');
+    const handCaption=document.createElement('strong');handCaption.className='room-hand-caption';handCaption.textContent='我方手牌 · '+b.hand.length+' 張';controls.appendChild(handCaption);
     const hand=document.createElement('div');hand.className='room-hand';controls.appendChild(hand);
+    controls.appendChild(reference);
+    if(historyBottom!==null){const list=reference.querySelector('ol');if(list)list.scrollTop=list.scrollHeight-historyBottom;}
     for(const [index,name] of b.hand.entries()){
       const unit=b.handPlays?.includes(index),spell=b.handSpells?.includes(index);
       tile(hand,'room-card',name,name,unit?{type:'hand',index}:spell?{type:'spell',index}:null,(unit?'打出 ':spell?'施放 ':'')+name);
     }
+    mountRoomInspector(controls,reference);
     playRoomTransfers(controls,v.seat,moves);
     const shuffles=b.shuffleCounts||[0,0];
     if(roomShuffleCounts&&motionSpeed!=='off'&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
@@ -1293,9 +1352,19 @@ function renderOnlineRoom(){
     if(b.effectTargets?.length)line('選擇效果目標：點選戰場上亮框的位置',responses);
     if(b.attacks?.length)line(roomAttackPick?'點選要進攻的敵方單位，或改選另一名進攻者。':'點選己方直立單位，依你選的順序逐一宣告進攻。',responses);
     if(b.placement==='tribute')line(Number.isInteger(b.tributeRemaining)?'選擇祭品，還需 '+b.tributeRemaining+' 個祭品':'請選擇祭品',responses);
+    let cardActions=phaseBar;
+    const optionalCount=(b.abilities?.length||0)+(b.machineUpgrades?.length||0)+(b.skeletonPlays?.length||0);
+    if(!b.waitingFor&&optionalCount>2){
+      cardActions=document.createElement('details');cardActions.className='room-card-actions';cardActions.dataset.roomZone='card-actions';
+      cardActions.open=openZones.has('card-actions');
+      const summary=document.createElement('summary');summary.textContent='可用卡牌效果（'+optionalCount+'）';
+      cardActions.appendChild(summary);phaseBar.appendChild(cardActions);
+    }
     function action(label,data){
       const button=document.createElement('button');button.type='button';button.textContent=label;
-      const parent=['arrange','attackMode','fusion'].includes(data.type)?phaseBar:['choice','ability','redirect','finishTargets','magicResponse','entryResponse','pierceResponse','nextBattle'].includes(data.type)?responses:controls;
+      let parent=phaseBar;
+      if(['ability','machineUpgrade','skeleton'].includes(data.type))parent=cardActions;
+      if(['choice','redirect','finishTargets','magicResponse','entryResponse','pierceResponse','nextBattle'].includes(data.type))parent=responses;
       button.onclick=()=>roomAction('play',{...data,revision:v.revision});parent.appendChild(button);
     }
     if(b.waitingFor){
@@ -1321,7 +1390,7 @@ function renderOnlineRoom(){
     for(const response of b.magicResponses||[])action(response,{type:'magicResponse',response});
     if(b.canArrange)action('選擇戰術佈陣',{type:'arrange'});
     if(b.canAttackMode)action('選擇戰術進攻',{type:'attackMode'});
-    for(const {from,target} of b.attacks||[])if(b.moveSources?.includes(from)||b.attacks.some(a=>a.from===from&&a.target!==target))
+    for(const {from,target} of b.attacks||[])if(b.moveSources?.includes(from))
       action(target?from.toUpperCase()+' 進攻 '+target.toUpperCase():from.toUpperCase()+' 宣告進攻（對手指定）',{type:'attack',from,target});
     if(b.slides?.length){
       const select=document.createElement('select');select.setAttribute('aria-label','滑行路線');
@@ -1329,9 +1398,9 @@ function renderOnlineRoom(){
         const label=move.from.toUpperCase()+' → '+move.to.toUpperCase()+(move.target?' · 進攻 '+move.target.toUpperCase():move.opponentChooses?' · 對手指定進攻位置':' · 進攻受阻');
         select.add(new Option(label,index));
       }
-      controls.appendChild(select);
+      phaseBar.appendChild(select);
       const button=document.createElement('button');button.type='button';button.textContent='滑行';
-      button.onclick=()=>play({type:'slide',...b.slides[Number(select.value)]});controls.appendChild(button);
+      button.onclick=()=>play({type:'slide',...b.slides[Number(select.value)]});phaseBar.appendChild(button);
     }
     if(b.canCancelPlacement)action('取消選擇',{type:'cancelPlacement'});
     for(const response of b.entryResponses||[])action(response,{type:'entryResponse',response});
@@ -9097,7 +9166,8 @@ function render3DSide(p){
   }
 
   var exB='<div data-player="'+p+'" data-zone="extra" class="md-cell'+pc+'" onclick="openZone('+p+',\'extra\')">額外區<b>'+st.extra.length+'</b></div>';
-  var fdB=st.fieldCard?'<div class="md-cell xlw38-field" onclick="openField('+p+')"><img src="'+mobileImg(st.fieldCard.variants[0].local_image)+'" alt="場地卡"><div class="xlw38-field-label">場地</div></div>':'<div class="md-cell'+pc+'" onclick="openField('+p+')">場地<b>空</b></div>';
+  var fdB='<div data-player="'+p+'" data-zone="field" class="md-cell'+pc+(st.fieldCard?' xlw38-field':'')+'" onclick="openField('+p+')">'+
+    (st.fieldCard?'<img src="'+mobileImg(st.fieldCard.variants[0].local_image)+'" alt="場地卡"><div class="xlw38-field-label">場地</div>':'場地<b>空</b>')+'</div>';
   var spB='<div data-player="'+p+'" data-zone="wheel" class="md-cell'+pc+'" onclick="openZone('+p+',\'wheel\')">特色區<span>能'+st.energy+'/盤'+st.wheel.length+'</span></div>';
   var foB='<div class="md-cell xlw37-forest'+pc+'" onclick="summonTraveler('+p+')">森林<b>∞</b><br>+小旅人</div>';
   var grB='<div data-player="'+p+'" data-zone="grave" class="md-cell'+pc+'" onclick="openZone('+p+',\'grave\')">墓地<b>'+st.grave.length+'</b></div>';
@@ -9192,6 +9262,7 @@ function boardCardPositions(board){
   }
   for(const player of [1,2]){
     const side=getP(player);
+    if(side.fieldCard)place(side.fieldCard,player,'field',board.querySelector('[data-zone="field"][data-player="'+player+'"]'),true);
     for(const zone of ['deck','grave','wheel','extra','exile']){
       const node=board.querySelector('[data-zone="'+zone+'"][data-player="'+player+'"]');
       for(const card of side[zone]||[])place(card,player,zone,node,zone==='grave');
@@ -9252,7 +9323,7 @@ function animateCardTransfers(){
     const to=next.get(card);
     const top=to?.node.renderedUnit?.card;
     const ownHand=to?.zone==='hand'&&to.player===1&&to.node.hasAttribute('data-hand-index');
-    if(ownHand||top&&printedDuelCard(top.fusionBase||top)===card){
+    if(ownHand||to?.zone==='field'||top&&printedDuelCard(top.fusionBase||top)===card){
       flight.face=to.node.querySelector(':scope > img');
       if(flight.face)flight.face.style.visibility='hidden';
     }
@@ -15321,6 +15392,7 @@ function cardLocations(){
   }
   for(const p of [1,2]){
     const side=getP(p);
+    if(side.fieldCard)place(side.fieldCard,p,'field');
     for(const zone of ['deck','hand','grave','exile','wheel','extra'])
       for(const card of side[zone])place(card,p,zone);
     for(const [slot,u] of Object.entries(side.slots)){
@@ -15331,7 +15403,7 @@ function cardLocations(){
   return locations;
 }
 let lastLocations=cardLocations();
-const zoneLabels={deck:'牌庫',hand:'手牌',grave:'墓地',wheel:'轉盤區',exile:'除外區',extra:'額外區'};
+const zoneLabels={deck:'牌庫',hand:'手牌',grave:'墓地',wheel:'轉盤區',exile:'除外區',extra:'額外區',field:'場地'};
 function recordPublicTransfer({from,to},count){
   if(!from)return;
   // Draws already have their own count-only entry. For other moves the
@@ -15365,7 +15437,7 @@ function recordTransfers(){
   lastLocations=next;
 }
 function visibleTransfers(viewer){
-  const face=end=>end&&(/^[fb][1-5]$/.test(end.zone)||end.zone==='grave'||end.zone==='hand'&&end.player===viewer);
+  const face=end=>end&&(/^[fb][1-5]$/.test(end.zone)||end.zone==='field'||end.zone==='grave'||end.zone==='hand'&&end.player===viewer);
   return transfers.map(({from,to,name})=>({from,to,...((!from||face(from))&&face(to)?{name}:{})}));
 }
 const pauseChoice=Symbol('room choice');
@@ -15550,7 +15622,7 @@ try{
 }catch(error){if(error!==pauseChoice)throw error;}
 return [1,2].map(p=>({
   result:DUEL.gameResult?{...DUEL.gameResult,scores:[calcScore(1).total,calcScore(2).total]}:null,
-  roomViewVersion:15,shuffleCounts:DUEL.shuffleCounts||[0,0],strikeCount:DUEL.strikeCount||0,strikes:DUEL.strikes||[],transferCount,transfers:visibleTransfers(p),publicHistory,cardActionCount:DUEL.publicCardActions?.length||0,cardActions:(DUEL.publicCardActions||[]).slice(-24),
+  roomViewVersion:16,shuffleCounts:DUEL.shuffleCounts||[0,0],strikeCount:DUEL.strikeCount||0,strikes:DUEL.strikes||[],transferCount,transfers:visibleTransfers(p),publicHistory,cardActionCount:DUEL.publicCardActions?.length||0,cardActions:(DUEL.publicCardActions||[]).slice(-24),
   active:DUEL.active,turn:DUEL.turn,phase:PHASES[DUEL.phIdx],reveals,countdown:DUEL.countdown,stars:DUEL.stars.slice(),
   ...(waiting?{waitingFor:waiting.player,choice:waiting.player===p?{message:waiting.message,options:waiting.options,...(waiting.names?{names:waiting.names}:{})}:null,
     forestSlots:[],handPlays:[],handSpells:[],canAdvance:false}:{
