@@ -43,13 +43,16 @@ export function changeRoom(room,action,token,payload){
   if(action==='join'){
     if(player)return;
     requireRule(room.phase==='lobby'&&room.players.length<2,'房間已滿或對戰已開始');
-    room.players.push({token,ready:false,mullDone:false});
+    const name=payload.displayName??'';
+    requireRule(typeof name==='string'&&name.length<=24&&!/[\p{Cc}\p{Bidi_Control}]/u.test(name),'房間暱稱最多 24 個字元，請使用單行文字');
+    const displayName=name.trim();
+    room.players.push({token,ready:false,mullDone:false,...(displayName?{displayName}:{})});
     return;
   }
   requireRule(player,'玩家身分不符');
   if(room.phase==='battle'&&(room.views?.[0]?.roomViewVersion??0)<21)room.legacyEndCommands??=room.commands.length;
   if(action==='state'){
-    if(room.phase==='battle'&&room.views?.[0]?.roomViewVersion!==22){
+    if(room.phase==='battle'&&room.views?.[0]?.roomViewVersion!==28){
       room.views=runBattle(room.players,room.seed,room.commands,room.firstPlayer,room.legacyEndCommands);
       return true;
     }
@@ -141,7 +144,7 @@ export function viewRoom(room,token){
     ...(current.publicHistory||[]).slice(-99),{turn:current.turn,player:3-room.concession.winner,text:'認輸並結束對戰'}
   ]}:current;
   return {seat,phase:room.phase,...(room.opening?{opening:room.opening}:{}),firstPlayer:room.firstPlayer||1,...(battle?{battle,revision:room.commands.length}:{}),players:room.players.map((p,i)=>({
-    ready:p.ready,mullDone:p.mullDone,handCount:battle?battle.sides[i].handCount:p.hand?.length||0,
+    ready:p.ready,mullDone:p.mullDone,...(p.displayName?{displayName:p.displayName}:{}),handCount:battle?battle.sides[i].handCount:p.hand?.length||0,
     ...(i===seat?{hand:battle?battle.hand:p.hand?.slice()||[]}:{}),
     ...(i===seat&&!battle&&p.hand?.some(name=>p.artChoices?.[name])?{handArt:p.hand.map(name=>p.artChoices[name]||null)}:{}),
   }))};
