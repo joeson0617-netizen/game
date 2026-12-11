@@ -27,6 +27,14 @@ export function buildDeck(deck){
   return {deck:main,extra,hand:[],artChoices};
 }
 
+function needsBattleViewRefresh(views){
+  return !Array.isArray(views)||views.length!==2||views.some(view=>
+    view?.roomViewVersion!==30||!Array.isArray(view.sides)||view.sides.length!==2||
+    view.sides.some(side=>!Number.isSafeInteger(side?.wheelCount)||side.wheelCount<0||
+      !Array.isArray(side.wheel)||side.wheel.length!==side.wheelCount||
+      side.wheel.some(card=>!card||typeof card.name!=='string'||!card.name)));
+}
+
 function shuffle(cards){
   const random=new Uint32Array(1);
   for(let n=cards.length;n>1;n--){
@@ -52,7 +60,7 @@ export function changeRoom(room,action,token,payload){
   requireRule(player,'玩家身分不符');
   if(room.phase==='battle'&&(room.views?.[0]?.roomViewVersion??0)<21)room.legacyEndCommands??=room.commands.length;
   if(action==='state'){
-    if(room.phase==='battle'&&room.views?.[0]?.roomViewVersion!==28){
+    if(room.phase==='battle'&&needsBattleViewRefresh(room.views)){
       room.views=runBattle(room.players,room.seed,room.commands,room.firstPlayer,room.legacyEndCommands);
       return true;
     }

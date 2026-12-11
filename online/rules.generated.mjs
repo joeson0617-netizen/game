@@ -1113,7 +1113,7 @@ function publicWheel(cards){
 function unitStatusText(u){
   if(!u)return '';
   const parts=[];
-  if(u.irrigation!=null)parts.push('灌溉 '+u.irrigation);
+  if(u.irrigation>0)parts.push('灌溉 '+u.irrigation);
   if(u.passengerLimit!=null)parts.push('乘客 '+(u.passengers||0)+'／'+u.passengerLimit);
   if(u.captives?.length)parts.push('被綁架 '+u.captives.length+' 張');
   if(u.card.fusionMaterials?.length)parts.push('合體素材 '+u.card.fusionMaterials.map(m=>m.card.name+(m.stat==='star'?'（星數）':m.stat==='attack'?'（攻擊力）':'')).join('、'));
@@ -1410,7 +1410,9 @@ function renderOnlineRoom(){
       ]){
         if(key==='wheel'){
           const button=document.createElement('button');button.type='button';
-          button.dataset.roomZone=i+'-wheel';button.textContent='轉盤區 '+count;
+          button.dataset.roomZone=i+'-wheel';button.textContent='轉盤區 '+count+' 張';
+          button.setAttribute('aria-haspopup','dialog');button.setAttribute('aria-controls','wheelViewer');
+          const hint=document.createElement('small');hint.className='room-zone-action';hint.textContent='查看卡片';button.appendChild(hint);
           button.onclick=()=>openWheelViewer(i+1,true);
           placeZone(button,key);continue;
         }
@@ -1546,9 +1548,11 @@ function renderOnlineRoom(){
             if(value!==original)stat.dataset.change=value>original?'up':'down';
             stats.appendChild(stat);
           }
-          const water=document.createElement('small');
-          water.className='room-irrigation';water.textContent='💧'+(u.irrigation??0);
-          water.setAttribute('aria-label','灌溉 '+(u.irrigation??0));cell.appendChild(water);
+          if(u.irrigation>0){
+            const water=document.createElement('small');
+            water.className='room-irrigation';water.textContent='💧'+u.irrigation;
+            water.setAttribute('aria-label','灌溉 '+u.irrigation);cell.appendChild(water);
+          }
           if(u.captives?.length&&!data&&!options.length){
             cell.tabIndex=0;cell.setAttribute('role','button');
             cell.onclick=()=>window.previewRoomCard(cell);
@@ -1619,7 +1623,11 @@ function renderOnlineRoom(){
       events.slice(-Math.min(strikes-roomStrikeCount,events.length)).forEach((event,i)=>animateBattleStrike(event,controls,i));
     }
     roomStrikeCount=strikes;
-    if(b.effectTargets?.length)line('選擇效果目標：點選戰場上亮框的位置',responses);
+    if(b.targetChooser||b.effectTargets?.length){
+      const status=document.createElement('p');status.setAttribute('role','status');
+      status.textContent=b.targetChooser&&b.targetChooser!==v.seat+1?'等待對手 '+playerLabel(b.targetChooser-1)+' 選擇效果目標':'輪到你選擇效果目標，請點選戰場上亮框的位置';
+      responses.appendChild(status);
+    }
     if(b.attacks?.length)line(roomAttackPick?'點選進攻目標，或改選另一名進攻者。':'點選己方直立單位，依你選的順序逐一宣告進攻。',responses);
     if(b.placement==='tribute')line(Number.isInteger(b.tributeRemaining)?'選擇祭品，還需 '+b.tributeRemaining+' 個祭品':'請選擇祭品',responses);
     let cardActions=phaseBar;
@@ -16082,7 +16090,7 @@ try{
 }catch(error){if(error!==pauseChoice)throw error;}
 return [1,2].map(p=>({
   result:DUEL.gameResult?{...DUEL.gameResult,scores:[calcScore(1).total,calcScore(2).total]}:null,
-  roomViewVersion:28,shuffleCounts:DUEL.shuffleCounts||[0,0],strikeCount:DUEL.strikeCount||0,strikes:DUEL.strikes||[],transferCount,transfers:visibleTransfers(p),publicHistory,cardActionCount:DUEL.publicCardActions?.length||0,cardActions:(DUEL.publicCardActions||[]).slice(-24),
+  roomViewVersion:30,shuffleCounts:DUEL.shuffleCounts||[0,0],strikeCount:DUEL.strikeCount||0,strikes:DUEL.strikes||[],transferCount,transfers:visibleTransfers(p),publicHistory,cardActionCount:DUEL.publicCardActions?.length||0,cardActions:(DUEL.publicCardActions||[]).slice(-24),
   active:DUEL.active,turn:DUEL.turn,phase:PHASES[DUEL.phIdx],reveals,countdown:DUEL.countdown,stars:DUEL.stars.slice(),trophies:(DUEL.trophies||[]).map(({id,lane,irrigation})=>({id,lane,irrigation})),
   ...(waiting?{waitingFor:waiting.player,choice:waiting.player===p?{message:waiting.message,options:waiting.options,...(waiting.names?{names:waiting.names}:{})}:null,
     forestSlots:[],handPlays:[],handSpells:[],canAdvance:false}:{
@@ -16095,6 +16103,7 @@ return [1,2].map(p=>({
   handPlays:handPlays(p),moveSources:moveSources(p),canCancelPlacement:canCancelPlacement(p),pendingCells:pendingCells(p),placement:PENDING?.p===p?PENDING.type:null,
   ...(PENDING?.p===p&&PENDING.type==='tribute'?{tributeRemaining:PENDING.need}:{}),
   handSpells:handSpells(p),magicResponses:magicResponses(p),pierceResponses:pierceResponses(p),effectTargets:effectChoices(p),
+  ...(EFFECT_TARGET_PICKER?{targetChooser:EFFECT_TARGET_PICKER.rule.chooser||EFFECT_TARGET_PICKER.rule.owner}:{}),
   declaredSpell:DUEL._magicResponse?.card.name||null,
   ...(DUEL._summonResponse&&!DUEL._magicResponse?{unitEntry:{
     player:DUEL._summonResponse.enemy,slot:DUEL._summonResponse.key,name:fieldUnitName(DUEL._summonResponse.unit)

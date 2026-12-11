@@ -573,6 +573,7 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>img{scale:1.08}
 #xlw35Preview .preview-captives figure img{width:100%;height:90px;object-fit:contain}
 .room-player-hud strong{min-width:0;overflow-wrap:anywhere}
 .room-star-lines button{display:block;width:100%;min-height:26px;line-height:1.2;padding:2px;font-size:12px}
+[data-zone-kind="wheel"] .room-zone-action{display:block;margin-top:2px;font-size:11px;font-weight:normal;line-height:1.2;color:#cde9f7}
 #wheelViewer{width:min(560px,92vw);max-height:85dvh;overflow:auto;background:#111827;color:#f8fafc;border:1px solid #b69666;border-radius:12px;padding:12px;box-sizing:border-box}
 #wheelViewer::backdrop{background:#050914ce}
 #wheelViewer header{display:flex;align-items:center;justify-content:space-between;gap:10px}
@@ -588,7 +589,7 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>img{scale:1.08}
 <body data-screen="home">
 <dialog id="wheelViewer" aria-labelledby="wheelTitle">
   <header><h2 id="wheelTitle"></h2><form method="dialog"><button type="submit">關閉</button></form></header>
-  <p class="wheel-message"></p><div class="wheel-cards"></div><figure hidden><img alt=""><figcaption></figcaption></figure>
+  <p class="wheel-message" role="status"></p><button type="button" class="wheel-retry" hidden>重新讀取</button><div class="wheel-cards"></div><figure hidden><img alt=""><figcaption></figcaption></figure>
 </dialog>
 <main id="starHome">
 <div class="home-orbit" aria-hidden="true"></div>
@@ -2021,7 +2022,7 @@ function publicWheel(cards){return battleRun((function*(cards){
 function unitStatusText(u){return battleRun((function*(u){
   if(!u)return '';
   const parts=[];
-  if(u.irrigation!=null)(yield parts.push('灌溉 '+u.irrigation));
+  if(u.irrigation>0)(yield parts.push('灌溉 '+u.irrigation));
   if(u.passengerLimit!=null)(yield parts.push('乘客 '+(u.passengers||0)+'／'+u.passengerLimit));
   if((yield u.captives?.length))(yield parts.push('被綁架 '+u.captives.length+' 張'));
   if((yield u.card.fusionMaterials?.length))(yield parts.push('合體素材 '+(yield (yield battleIter(u.card.fusionMaterials,"map",m=>{return battleRun((function*(){return (m.card.name+(m.stat==='star'?'（星數）':m.stat==='attack'?'（攻擊力）':''));}).call(this));})).join('、'))));
@@ -2318,7 +2319,9 @@ function renderOnlineRoom(){return battleRun((function*(){
       ]){
         if(key==='wheel'){
           const button=(yield document.createElement('button'));button.type='button';
-          button.dataset.roomZone=i+'-wheel';button.textContent='轉盤區 '+count;
+          button.dataset.roomZone=i+'-wheel';button.textContent='轉盤區 '+count+' 張';
+          (yield button.setAttribute('aria-haspopup','dialog'));(yield button.setAttribute('aria-controls','wheelViewer'));
+          const hint=(yield document.createElement('small'));hint.className='room-zone-action';hint.textContent='查看卡片';(yield button.appendChild(hint));
           button.onclick=()=>{return battleRun((function*(){return ((yield openWheelViewer(i+1,true)));}).call(this));};
           (yield placeZone(button,key));continue;
         }
@@ -2454,9 +2457,11 @@ function renderOnlineRoom(){return battleRun((function*(){
             if(value!==original)stat.dataset.change=value>original?'up':'down';
             (yield stats.appendChild(stat));
           }
-          const water=(yield document.createElement('small'));
-          water.className='room-irrigation';water.textContent='💧'+(u.irrigation??0);
-          (yield water.setAttribute('aria-label','灌溉 '+(u.irrigation??0)));(yield cell.appendChild(water));
+          if(u.irrigation>0){
+            const water=(yield document.createElement('small'));
+            water.className='room-irrigation';water.textContent='💧'+u.irrigation;
+            (yield water.setAttribute('aria-label','灌溉 '+u.irrigation));(yield cell.appendChild(water));
+          }
           if((yield u.captives?.length)&&!data&&!options.length){
             cell.tabIndex=0;(yield cell.setAttribute('role','button'));
             cell.onclick=()=>{return battleRun((function*(){return ((yield window.previewRoomCard(cell)));}).call(this));};
@@ -2527,7 +2532,11 @@ function renderOnlineRoom(){return battleRun((function*(){
       (yield battleIter((yield events.slice(-(yield Math.min(strikes-roomStrikeCount,events.length)))),"forEach",(event,i)=>{return battleRun((function*(){return ((yield animateBattleStrike(event,controls,i)));}).call(this));}));
     }
     roomStrikeCount=strikes;
-    if((yield b.effectTargets?.length))(yield line('選擇效果目標：點選戰場上亮框的位置',responses));
+    if(b.targetChooser||(yield b.effectTargets?.length)){
+      const status=(yield document.createElement('p'));(yield status.setAttribute('role','status'));
+      status.textContent=b.targetChooser&&b.targetChooser!==v.seat+1?'等待對手 '+(yield playerLabel(b.targetChooser-1))+' 選擇效果目標':'輪到你選擇效果目標，請點選戰場上亮框的位置';
+      (yield responses.appendChild(status));
+    }
     if((yield b.attacks?.length))(yield line(roomAttackPick?'點選進攻目標，或改選另一名進攻者。':'點選己方直立單位，依你選的順序逐一宣告進攻。',responses));
     if(b.placement==='tribute')(yield line((yield Number.isInteger(b.tributeRemaining))?'選擇祭品，還需 '+b.tributeRemaining+' 個祭品':'請選擇祭品',responses));
     let cardActions=phaseBar;
@@ -17032,23 +17041,32 @@ function mobileBattleScroll(direction){
 <script>
 document.addEventListener('DOMContentLoaded',()=>{
   const dialog=document.getElementById('wheelViewer'),grid=dialog.querySelector('.wheel-cards'),figure=dialog.querySelector('figure');
+  const message=dialog.querySelector('.wheel-message'),retry=dialog.querySelector('.wheel-retry');
   let viewing=null,signature='';
   function refresh(){
-    if(!viewing)return;
+    if(!viewing)return false;
     const {player,online,session}=viewing;
-    if(online?(roomSession?.code!==session||!roomView?.battle):DUEL!==session){dialog.close();return;}
-    const side=online?roomView.battle.sides[player-1]:getP(player);
-    const cards=online?side.wheel:publicWheel(side.wheel);
-    const count=online?side.wheelCount:cards.length;
-    const names=cards?.map(c=>[c.name,c.artId||'']);
-    const next=JSON.stringify([count,names]);
-    if(next===signature)return;
+    if(online?(roomSession?.code!==session||!roomView?.battle):DUEL!==session){dialog.close();return false;}
+    const side=online?roomView.battle.sides?.[player-1]:getP(player);
+    const cards=Array.isArray(side?.wheel)?(online?side.wheel:publicWheel(side.wheel)):null;
+    const count=online?side?.wheelCount:cards?.length;
+    const validCount=Number.isSafeInteger(count)&&count>=0;
+    const complete=validCount&&!!cards&&cards.length===count&&cards.every(c=>c&&typeof c.name==='string'&&c.name.length>0);
+    const names=complete?cards.map(c=>[c.name,c.artId||'']):null;
+    const next=JSON.stringify([count,names,!!viewing.loading,viewing.error||'']);
+    if(next===signature)return complete;
     signature=next;
-    dialog.querySelector('h2').textContent='P'+player+' 轉盤區（'+count+' 張）';
-    const previous=grid.querySelector('[aria-pressed="true"]')?.dataset.key;
+    dialog.querySelector('h2').textContent='P'+player+' 轉盤區'+(validCount?'（'+count+' 張）':'');
+    const previous=viewing.selected;
     grid.replaceChildren();figure.hidden=true;
-    dialog.querySelector('.wheel-message').textContent=count===0?'轉盤區目前沒有卡牌。':cards?.length!==count?'房間只傳回張數，目前無法顯示卡圖。':'點選卡牌查看大圖';
-    for(const c of cards||[]){
+    retry.hidden=!online||complete;retry.disabled=!!viewing.loading;
+    dialog.setAttribute('aria-busy',String(!complete&&!!viewing.loading));
+    if(!complete){
+      message.textContent=viewing.loading?'正在讀取轉盤卡片…':viewing.error?'讀取未完成：'+viewing.error:'尚未收到完整的轉盤卡片資料，請重新讀取。';
+      return false;
+    }
+    message.textContent=count===0?'轉盤區目前沒有卡牌。':'點選卡牌查看大圖';
+    for(const c of cards){
       const card=online?roomPrintedCard(c.name,c.artId):c;
       const button=document.createElement('button');button.type='button';button.dataset.key=JSON.stringify([c.name,c.artId||'']);
       const src=card?.variants?.[0]?.local_image;
@@ -17056,7 +17074,7 @@ document.addEventListener('DOMContentLoaded',()=>{
       button.append(document.createTextNode(c.name));button.setAttribute('aria-pressed','false');
       button.onclick=()=>{
         grid.querySelector('[aria-pressed="true"]')?.setAttribute('aria-pressed','false');
-        button.setAttribute('aria-pressed','true');
+        button.setAttribute('aria-pressed','true');viewing.selected=button.dataset.key;
         const image=figure.querySelector('img');image.hidden=!src;
         const caption=figure.querySelector('figcaption');
         caption.textContent=c.name;
@@ -17069,11 +17087,27 @@ document.addEventListener('DOMContentLoaded',()=>{
       };
       grid.appendChild(button);
     }
-    if(previous)Array.from(grid.children).find(b=>b.dataset.key===previous)?.click();
+    (Array.from(grid.children).find(b=>b.dataset.key===previous)||grid.firstElementChild)?.click();
+    return true;
   }
+  async function reload(){
+    const current=viewing;
+    if(!current?.online||current.loading)return;
+    current.loading=true;current.error='';refresh();
+    try{
+      const error=await roomAction('state');
+      if(viewing===current)current.error=error||'';
+    }catch(error){
+      if(viewing===current)current.error='暫時無法讀取，請稍後重試。';
+    }finally{
+      if(viewing===current){current.loading=false;refresh();}
+    }
+  }
+  retry.onclick=reload;
   window.openWheelViewer=(player,online)=>{
     viewing={player,online,session:online?roomSession.code:DUEL};signature='';
-    dialog.showModal();refresh();
+    if(!dialog.open)dialog.showModal();
+    if(!refresh()&&online)reload();
   };
   window.refreshWheelViewer=refresh;
   dialog.addEventListener('close',()=>{viewing=null;signature='';});
