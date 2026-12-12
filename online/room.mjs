@@ -29,7 +29,8 @@ export function buildDeck(deck){
 
 function needsBattleViewRefresh(views){
   return !Array.isArray(views)||views.length!==2||views.some(view=>
-    view?.roomViewVersion!==32||!Array.isArray(view.sides)||view.sides.length!==2||
+    view?.roomViewVersion!==33||!Array.isArray(view.handDrops)||!Array.isArray(view.moveDrops)||
+    !Array.isArray(view.sides)||view.sides.length!==2||
     view.sides.some(side=>!Number.isSafeInteger(side?.wheelCount)||side.wheelCount<0||
       !Array.isArray(side.wheel)||side.wheel.length!==side.wheelCount||
       side.wheel.some(card=>!card||typeof card.name!=='string'||!card.name)));
@@ -101,7 +102,13 @@ export function changeRoom(room,action,token,payload){
   if(action==='play'){
     requireRule(room.phase==='battle'&&payload.revision===room.commands.length,'對戰已更新，請重新查看');
     const command={type:payload.type,player:room.players.indexOf(player)+1};
-    requireRule(['forest','advance','hand','cell','cancelPlacement','entryResponse','arrange','move','attackMode','nextBattle','redirect','pierceResponse','attack','slide','spell','magicResponse','effectTarget','choice','ability','finishTargets','skeleton','fusion','machineUpgrade','finishTactic','fieldAction','showBreakfast','boardAction'].includes(command.type),'無效的對戰操作');
+    requireRule(['forest','advance','hand','dropHand','cell','cancelPlacement','entryResponse','arrange','move','moveTo','attackMode','nextBattle','redirect','pierceResponse','attack','slide','spell','magicResponse','effectTarget','choice','ability','finishTargets','skeleton','fusion','machineUpgrade','finishTactic','fieldAction','showBreakfast','boardAction'].includes(command.type),'無效的對戰操作');
+    if(command.type==='dropHand'||command.type==='moveTo')
+      requireRule(payload.side===undefined||payload.side===command.player,'只能拖曳至己方戰場');
+    if(command.type==='moveTo'){
+      requireRule(typeof payload.from==='string'&&/^[fb][1-5]$/.test(payload.from),'無效的移動起點');
+      command.from=payload.from;
+    }
     if(command.type==='attack'||command.type==='slide'){
       requireRule(typeof payload.from==='string'&&/^[fb][1-5]$/.test(payload.from)&&
         (typeof payload.target==='string'&&payload.target.length<=40||payload.target===null),'無效的進攻位置');
@@ -111,14 +118,14 @@ export function changeRoom(room,action,token,payload){
         command.to=payload.to;
       }
     }
-    if(['forest','move','cell','effectTarget','machineUpgrade','redirect'].includes(command.type)){
+    if(['forest','move','moveTo','dropHand','cell','effectTarget','machineUpgrade','redirect'].includes(command.type)){
       requireRule(typeof payload.slot==='string'&&/^[fb][1-5]$/.test(payload.slot),'無效的位置');
       command.slot=payload.slot;
     }
     if(command.type==='cell'||command.type==='effectTarget'){
       requireRule(payload.side===1||payload.side===2,'無效的戰場');command.side=payload.side;
     }
-    if(['hand','spell','choice','ability','skeleton','boardAction'].includes(command.type)){
+    if(['hand','dropHand','spell','choice','ability','skeleton','boardAction'].includes(command.type)){
       requireRule(Number.isSafeInteger(payload.index)&&payload.index>=0,'無效的手牌');command.index=payload.index;
     }
     if(['entryResponse','magicResponse','pierceResponse'].includes(command.type)){
@@ -149,7 +156,7 @@ export function viewRoom(room,token){
   const seat=room.players.findIndex(p=>p.token===token);
   requireRule(seat>=0,'玩家身分不符');
   const current=room.views?.[seat];
-  const battle=room.concession?{...current,result:room.concession,publicHistory:[
+  const battle=room.concession?{...current,result:room.concession,handDrops:[],moveDrops:[],publicHistory:[
     ...(current.publicHistory||[]).slice(-99),{turn:current.turn,player:3-room.concession.winner,text:'認輸並結束對戰'}
   ]}:current;
   return {seat,phase:room.phase,...(room.opening?{opening:room.opening}:{}),firstPlayer:room.firstPlayer||1,...(battle?{battle,revision:room.commands.length}:{}),players:room.players.map((p,i)=>({
