@@ -1577,7 +1577,7 @@ function renderOnlineRoom(){
         if(u?.attachments?.length){
           cell.insertAdjacentHTML('beforeend',xlw47EnchantMarkup({xlw46Enchantments:roomAttachments(u)}));
         }
-        cell.title=(row==='f'?'前排 ':'後排 ')+lane+' · '+(u?caption+(state?' · '+state:''):key)+(data?' · '+label:'');
+        cell.title=(row==='f'?'前排 ':'後排 ')+lane+' · '+(u?caption+(state?' · '+state:''):key)+(data?' · '+label:'')+(u?.materials?.length?' · 雙擊查看合體素材':'');
       }
       if(i===v.seat)arena.appendChild(info);
     }
@@ -9582,9 +9582,9 @@ function render3DSide(p){
       var enemyTarget=DUEL.enemyAim?p!==DUEL.active&&legalAttackPositions(DUEL.active,DUEL.enemyAim.from).includes(k):attackTurn&&p!==DUEL.active&&
         (PENDING?.type==='rangedAttack'?legalAttackPositions(DUEL.active,PENDING.from).includes(k):
         Object.keys(getP(DUEL.active).slots).some(from=>tacticAttackAllowed(DUEL.active,from)&&legalAttackPositions(DUEL.active,from).includes(k)));
-      return '<div data-unit-slot="'+k+'" data-player="'+p+'" class="md-cell'+pc+sc+targetClass+(ownAttack?' xlw36-attacker':'')+(enemyTarget?' xlw36-target':'')+(legal?' hl':'')+(legal&&PENDING&&PENDING.type==='tribute'?' xlw76-tribute':'')+(isT&&!legal?' dim-target':'')+'" onmouseover="setInsp(\''+escAttr(u.card.name)+'\')" onclick="activateBoardSlot('+p+',\''+k+'\')">'+
+      return '<div data-unit-slot="'+k+'" data-player="'+p+'" class="md-cell'+pc+sc+targetClass+(ownAttack?' xlw36-attacker':'')+(enemyTarget?' xlw36-target':'')+(legal?' hl':'')+(legal&&PENDING&&PENDING.type==='tribute'?' xlw76-tribute':'')+(isT&&!legal?' dim-target':'')+'"'+(u.card.fusionMaterials?.length?' title="雙擊查看合體素材"':'')+' onmouseover="setInsp(\''+escAttr(u.card.name)+'\')" onclick="activateBoardSlot('+p+',\''+k+'\')">'+
       '<img src="'+mobileImg(v.local_image)+'" onerror="this.onerror=null;this.src=\'data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%22250%22%20height%3D%22350%22%3E%3Crect%20width%3D%22100%25%22%20height%3D%22100%25%22%20fill%3D%22%2318243c%22/%3E%3Ctext%20x%3D%2250%25%22%20y%3D%2250%25%22%20fill%3D%22white%22%20font-size%3D%2220%22%20text-anchor%3D%22middle%22%3E%E5%8D%A1%E5%9C%96%E6%9C%AA%E6%94%B6%E9%8C%84%3C/text%3E%3C/svg%3E\'">'+
-      '<div class="md-stat-pill"><span class="'+(xlwEffectiveAttack(u)!==(Number(u.card.attack)||0)?'xlw77-changed':'')+'">攻'+xlwEffectiveAttack(u)+'</span> / <span class="'+(xlwEffectiveStar(u,p)!==(Number(u.card.star)||0)?'xlw77-changed':'')+'">★'+xlwEffectiveStar(u,p)+'</span></div>'+xlw47EnchantMarkup(u)+'</div>';
+      '<div class="md-stat-pill"><span class="'+(xlwEffectiveAttack(u)!==(Number(u.card.attack)||0)?'xlw77-changed':'')+'">攻'+xlwEffectiveAttack(u)+'</span> / <span class="'+(xlwEffectiveStar(u,p)!==(Number(u.card.star)||0)?'xlw77-changed':'')+'">★'+xlwEffectiveStar(u,p)+'</span></div>'+xlw47EnchantMarkup(u)+(u.irrigation>0?'<small class="md-irrigation" aria-label="灌溉 '+u.irrigation+'">💧'+u.irrigation+'</small>':'')+'</div>';
     }).join('');
   }
 
@@ -16090,7 +16090,7 @@ try{
 }catch(error){if(error!==pauseChoice)throw error;}
 return [1,2].map(p=>({
   result:DUEL.gameResult?{...DUEL.gameResult,scores:[calcScore(1).total,calcScore(2).total]}:null,
-  roomViewVersion:30,shuffleCounts:DUEL.shuffleCounts||[0,0],strikeCount:DUEL.strikeCount||0,strikes:DUEL.strikes||[],transferCount,transfers:visibleTransfers(p),publicHistory,cardActionCount:DUEL.publicCardActions?.length||0,cardActions:(DUEL.publicCardActions||[]).slice(-24),
+  roomViewVersion:31,shuffleCounts:DUEL.shuffleCounts||[0,0],strikeCount:DUEL.strikeCount||0,strikes:DUEL.strikes||[],transferCount,transfers:visibleTransfers(p),publicHistory,cardActionCount:DUEL.publicCardActions?.length||0,cardActions:(DUEL.publicCardActions||[]).slice(-24),
   active:DUEL.active,turn:DUEL.turn,phase:PHASES[DUEL.phIdx],reveals,countdown:DUEL.countdown,stars:DUEL.stars.slice(),trophies:(DUEL.trophies||[]).map(({id,lane,irrigation})=>({id,lane,irrigation})),
   ...(waiting?{waitingFor:waiting.player,choice:waiting.player===p?{message:waiting.message,options:waiting.options,...(waiting.names?{names:waiting.names}:{})}:null,
     forestSlots:[],handPlays:[],handSpells:[],canAdvance:false}:{
@@ -16137,7 +16137,7 @@ return [1,2].map(p=>({
           ...(alternateArt(u.card)?{artId:alternateArt(u.card)}:{}),
           ...(u.card.taurusOriginal?{textSuppressed:true}:{}),
           ...(u.paMods?.some(m=>m.tileName)?{printedName:(u.card.taurusOriginal||u.card).name}:{}),
-          ...(u.card.fusionMaterials?.length?{materials:u.card.fusionMaterials.map(m=>({name:(m.card.taurusOriginal||m.card).name,stat:m.stat}))}:{}),
+          ...(u.card.fusionMaterials?.length?{materials:u.card.fusionMaterials.map(m=>({name:(m.card.taurusOriginal||m.card).name,stat:m.stat,...(alternateArt(m.card)?{artId:alternateArt(m.card)}:{})}))}:{}),
           ...(u.irrigation!=null?{irrigation:u.irrigation}:{}),
           ...(u.captives?.length?{captives:u.captives.map(({card,owner})=>({name:card.name,owner,...(alternateArt(card)?{artId:alternateArt(card)}:{})}))}:{}),
           ...(unitStatusText(u)?{status:unitStatusText(u)}:{}),attachments:(u.xlw46Enchantments||[]).map(e=>e.name),

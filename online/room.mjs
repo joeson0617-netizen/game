@@ -29,7 +29,7 @@ export function buildDeck(deck){
 
 function needsBattleViewRefresh(views){
   return !Array.isArray(views)||views.length!==2||views.some(view=>
-    view?.roomViewVersion!==30||!Array.isArray(view.sides)||view.sides.length!==2||
+    view?.roomViewVersion!==31||!Array.isArray(view.sides)||view.sides.length!==2||
     view.sides.some(side=>!Number.isSafeInteger(side?.wheelCount)||side.wheelCount<0||
       !Array.isArray(side.wheel)||side.wheel.length!==side.wheelCount||
       side.wheel.some(card=>!card||typeof card.name!=='string'||!card.name)));

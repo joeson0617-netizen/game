@@ -566,11 +566,23 @@ body[data-card-scale="compact"] :is(.md-cell,.md-hcard)>img{scale:.85}
 body[data-card-scale="large"] :is(.md-cell,.md-hcard)>img{scale:1.08}
 .room-grid .room-unit-stats{display:flex;justify-content:center;gap:.45em;color:#fff;font-variant-numeric:tabular-nums}
 .room-unit-stats [data-change="up"]{color:#86efac}.room-unit-stats [data-change="down"]{color:#fda4a5}
-.room-cell .room-irrigation{position:absolute;top:1px;left:1px;border-radius:4px;padding:1px 3px;background:#081629e8;color:#cbf1ff;font:bold clamp(8px,1.8vw,12px)/1.2 sans-serif;pointer-events:none}
-#xlw35Preview .preview-captives{display:flex;flex-wrap:wrap;gap:6px}
-#xlw35Preview .preview-captives h4{width:100%;margin:5px 0}
-#xlw35Preview .preview-captives figure{width:86px;margin:0;font-size:12px}
-#xlw35Preview .preview-captives figure img{width:100%;height:90px;object-fit:contain}
+.md-cell .md-irrigation,.room-cell .room-irrigation{position:absolute;top:1px;left:1px;border-radius:4px;padding:1px 3px;background:#081629e8;color:#cbf1ff;font:bold clamp(8px,1.8vw,12px)/1.2 sans-serif;pointer-events:none}
+.md-cell .md-irrigation{z-index:4;white-space:nowrap;line-height:1.2}
+#xlw35Preview .preview-captives{margin:8px 0 12px;padding:8px;border:1px solid #7c735e;border-radius:8px;background:#0c1423}
+#xlw35Preview .preview-captives h4{margin:0 0 6px;font-size:14px;color:#f9d68a}
+#xlw35Preview .preview-captives p{margin:0 0 6px;color:#d5c9a8;font-size:12px}
+#xlw35Preview .preview-captives-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));gap:6px}
+#xlw35Preview .preview-captives-grid button{min-width:0;max-width:100%;padding:4px;color:#f8fafc;background:#1b283a;border:1px solid #54647b;border-radius:6px;touch-action:manipulation;white-space:normal;overflow-wrap:anywhere;font-size:12px;line-height:1.35}
+#xlw35Preview .preview-captives-grid button[aria-pressed="true"]{border-color:#f5ce83;outline:1px solid #f5ce83;background:#3b3022}
+#xlw35Preview .preview-captives-grid img{width:100%;height:clamp(62px,15dvh,112px);max-width:100%;max-height:none;object-fit:contain;margin:0 auto 3px}
+#xlw35Preview .preview-captives-grid small{display:block;color:#d5c9a8;font-size:11px}
+#xlw35Preview .preview-fusion{margin:8px 0 12px;padding:8px;border:1px solid #7c735e;border-radius:8px;background:#0c1423}
+#xlw35Preview .preview-fusion h4{margin:0 0 6px;font-size:14px;color:#f9d68a}
+#xlw35Preview .preview-fusion-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));gap:6px}
+#xlw35Preview .preview-fusion-grid button{min-width:0;max-width:100%;padding:4px;color:#f8fafc;background:#1b283a;border:1px solid #54647b;border-radius:6px;touch-action:manipulation;white-space:normal;overflow-wrap:anywhere;font-size:12px;line-height:1.35}
+#xlw35Preview .preview-fusion-grid button[aria-pressed="true"]{border-color:#f5ce83;outline:1px solid #f5ce83;background:#3b3022}
+#xlw35Preview .preview-fusion-grid img{width:100%;height:clamp(62px,15dvh,112px);max-width:100%;max-height:none;object-fit:contain;margin:0 auto 3px}
+#xlw35Preview .preview-fusion-grid small{display:block;color:#d5c9a8;font-size:11px}
 .room-player-hud strong{min-width:0;overflow-wrap:anywhere}
 .room-star-lines button{display:block;width:100%;min-height:26px;line-height:1.2;padding:2px;font-size:12px}
 [data-zone-kind="wheel"] .room-zone-action{display:block;margin-top:2px;font-size:11px;font-weight:normal;line-height:1.2;color:#cde9f7}
@@ -2486,7 +2498,7 @@ function renderOnlineRoom(){return battleRun((function*(){
         if((yield u?.attachments?.length)){
           (yield cell.insertAdjacentHTML('beforeend',(yield xlw47EnchantMarkup({xlw46Enchantments:(yield roomAttachments(u))}))));
         }
-        cell.title=(row==='f'?'前排 ':'後排 ')+lane+' · '+(u?caption+(state?' · '+state:''):key)+(data?' · '+label:'');
+        cell.title=(row==='f'?'前排 ':'後排 ')+lane+' · '+(u?caption+(state?' · '+state:''):key)+(data?' · '+label:'')+((yield u?.materials?.length)?' · 雙擊查看合體素材':'');
       }
       if(i===v.seat)(yield arena.appendChild(info));
     }
@@ -10467,9 +10479,9 @@ function render3DSide(p){return battleRun((function*(p){
       var enemyTarget=DUEL.enemyAim?p!==DUEL.active&&(yield (yield legalAttackPositions(DUEL.active,DUEL.enemyAim.from)).includes(k)):attackTurn&&p!==DUEL.active&&
         ((yield PENDING?.type)==='rangedAttack'?(yield (yield legalAttackPositions(DUEL.active,PENDING.from)).includes(k)):
         (yield battleIter((yield Object.keys((yield getP(DUEL.active)).slots)),"some",from=>{return battleRun((function*(){return ((yield tacticAttackAllowed(DUEL.active,from))&&(yield (yield legalAttackPositions(DUEL.active,from)).includes(k)));}).call(this));})));
-      return '<div data-unit-slot="'+k+'" data-player="'+p+'" class="md-cell'+pc+sc+targetClass+(ownAttack?' xlw36-attacker':'')+(enemyTarget?' xlw36-target':'')+(legal?' hl':'')+(legal&&PENDING&&PENDING.type==='tribute'?' xlw76-tribute':'')+(isT&&!legal?' dim-target':'')+'" onmouseover="setInsp(\''+(yield escAttr(u.card.name))+'\')" onclick="activateBoardSlot('+p+',\''+k+'\')">'+
+      return '<div data-unit-slot="'+k+'" data-player="'+p+'" class="md-cell'+pc+sc+targetClass+(ownAttack?' xlw36-attacker':'')+(enemyTarget?' xlw36-target':'')+(legal?' hl':'')+(legal&&PENDING&&PENDING.type==='tribute'?' xlw76-tribute':'')+(isT&&!legal?' dim-target':'')+'"'+((yield u.card.fusionMaterials?.length)?' title="雙擊查看合體素材"':'')+' onmouseover="setInsp(\''+(yield escAttr(u.card.name))+'\')" onclick="activateBoardSlot('+p+',\''+k+'\')">'+
       '<img src="'+(yield mobileImg(v.local_image))+'" onerror="this.onerror=null;this.src=\'data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%22250%22%20height%3D%22350%22%3E%3Crect%20width%3D%22100%25%22%20height%3D%22100%25%22%20fill%3D%22%2318243c%22/%3E%3Ctext%20x%3D%2250%25%22%20y%3D%2250%25%22%20fill%3D%22white%22%20font-size%3D%2220%22%20text-anchor%3D%22middle%22%3E%E5%8D%A1%E5%9C%96%E6%9C%AA%E6%94%B6%E9%8C%84%3C/text%3E%3C/svg%3E\'">'+
-      '<div class="md-stat-pill"><span class="'+((yield xlwEffectiveAttack(u))!==((yield Number(u.card.attack))||0)?'xlw77-changed':'')+'">攻'+(yield xlwEffectiveAttack(u))+'</span> / <span class="'+((yield xlwEffectiveStar(u,p))!==((yield Number(u.card.star))||0)?'xlw77-changed':'')+'">★'+(yield xlwEffectiveStar(u,p))+'</span></div>'+(yield xlw47EnchantMarkup(u))+'</div>';
+      '<div class="md-stat-pill"><span class="'+((yield xlwEffectiveAttack(u))!==((yield Number(u.card.attack))||0)?'xlw77-changed':'')+'">攻'+(yield xlwEffectiveAttack(u))+'</span> / <span class="'+((yield xlwEffectiveStar(u,p))!==((yield Number(u.card.star))||0)?'xlw77-changed':'')+'">★'+(yield xlwEffectiveStar(u,p))+'</span></div>'+(yield xlw47EnchantMarkup(u))+(u.irrigation>0?'<small class="md-irrigation" aria-label="灌溉 '+u.irrigation+'">💧'+u.irrigation+'</small>':'')+'</div>';
     }).apply(this,arguments));})).join(''));
   }).apply(this,arguments));}
 
@@ -17132,7 +17144,7 @@ document.addEventListener('DOMContentLoaded',()=>{
       const side=online.closest('.room-grid')?.dataset.player;
       const unit=side&&roomView?.battle?.sides[Number(side)-1]?.slots[online.dataset.slot];
       const attachments=roomAttachments(unit);
-      return card?{card,online:true,side,key:online.dataset.slot,fieldId:unit?.fieldId,status:unit?.status,captives:unit?.captives,fieldSide:online.dataset.zoneKind==='field'?Number(online.dataset.roomZone[0]):null,attachments,fieldName:unit?.name,textSuppressed:!!unit?.textSuppressed,
+      return card?{card,online:true,side,key:online.dataset.slot,fieldId:unit?.fieldId,status:unit?.status,captives:unit?.captives,materials:unit?.materials,fieldSide:online.dataset.zoneKind==='field'?Number(online.dataset.roomZone[0]):null,attachments,fieldName:unit?.name,textSuppressed:!!unit?.textSuppressed,
         entry:node.closest('.xlw47-enchants')?attachments.at(-1):null}:null;
     }
     var area=document.getElementById('duelArea');
@@ -17157,41 +17169,87 @@ document.addEventListener('DOMContentLoaded',()=>{
   let current=null;
   function close(){current=null;var p=document.getElementById('xlw35Preview');if(p){p.classList.remove('xlw35-open');p.setAttribute('aria-hidden','true')}}
   window.previewRoomCard=el=>{const target=cardAt(el);if(target)show(target);};
+  function fusionParts(target){
+    if(target.unit)return (target.unit.card.fusionMaterials||[]).map(m=>{
+      const card=printedDuelCard(m.card);
+      return {name:card.name,stat:m.stat,card};
+    });
+    return (target.materials||[]).map(m=>({...m,card:roomPrintedCard(m.name,m.artId)}));
+  }
+  function captiveParts(target){
+    if(target.unit)return (target.unit.captives||[]).map(c=>({name:c.card.name,owner:c.owner,card:c.card}));
+    return (target.captives||[]).map(c=>({...c,card:roomPrintedCard(c.name,c.artId)}));
+  }
+  function captiveSignature(parts){
+    return JSON.stringify(parts.map(c=>[c.name,c.owner,c.artId||c.card?.variants?.[0]?.card_id||'']));
+  }
   function show(target){
     current=target;
     const unit=target.unit,entries=target.online?target.attachments:unit?.xlw46Enchantments||[];
     if(unit&&(!DUEL||getP(target.player).slots[target.key]!==unit))return close();
     if(target.entry&&!entries.includes(target.entry))target.entry=null;
-    const c=target.entry?.card||unit?.card?.taurusOriginal||unit?.card||target.card;
+    const parts=fusionParts(target),captives=captiveParts(target);
+    const signature=captiveSignature(captives);
+    if(target.captiveSignature!==signature||!captives[target.captiveIndex])target.captiveIndex=null;
+    target.captiveSignature=signature;
+    if(!parts[target.materialIndex])target.materialIndex=null;
+    const material=target.materialIndex!=null?parts[target.materialIndex]:null;
+    const captive=target.captiveIndex!=null?captives[target.captiveIndex]:null;
+    const main=unit?.card?.taurusOriginal||unit?.card||target.card;
+    const base=main?.fusionBase||main;
+    const c=target.entry?.card||(captive?(captive.card||{name:captive.name}):material?(material.card||{name:material.name}):main);
+    const viewingBase=!target.entry&&!material&&!captive;
     if(!c)return;
     var p=document.getElementById('xlw35Preview');if(!p)return;
     (target.online?document.getElementById('roomDialog'):document.body).appendChild(p);
     var v=c.variants&&c.variants[0];
     var image=(typeof mobileImg==='function'&&v)?mobileImg(v.local_image):'';
-    p.querySelector('.xlw35-content').innerHTML='<h3>'+esc(c.name)+'</h3><img src="'+esc(image)+'" alt="'+esc(c.name)+'"><div>'+esc(c.race)+' · '+esc(c.card_type)+' · 攻 '+esc(c.attack)+' · ★ '+esc(c.star)+'</div><hr><div class="xlw35-text">'+esc(c.effect||'無效果文字')+(c.ruling?'\n\n【判例】'+esc(displayRuling(c)):'')+'</div>';
+    p.querySelector('.xlw35-content').innerHTML='<h3>'+esc(c.name)+'</h3>'+(image?'<img src="'+esc(image)+'" alt="'+esc(c.name)+'">':'<p>卡圖未收錄</p>')+'<div>'+esc(c.race)+' · '+esc(c.card_type)+' · 攻 '+esc(c.attack)+' · ★ '+esc(c.star)+'</div><hr><div class="xlw35-text">'+esc(c.effect||'無效果文字')+(c.ruling?'\n\n【判例】'+esc(displayRuling(c)):'')+'</div>';
     p.classList.add('xlw35-open');p.setAttribute('aria-hidden','false');
     const field=target.fieldSide!=null&&roomView?.battle?.sides[target.fieldSide];
     const details=unit?unitStatusText(unit):field?[['場地下方',field.fieldContents],['車站收容',field.stationContents]].filter(([,cards])=>cards?.length).map(([label,cards])=>label+' '+cards.length+' 張 · '+cards.join('、')).join('／'):target.status;
-    if(!target.entry&&details){const status=document.createElement('p');status.textContent=details;p.querySelector('.xlw35-text').before(status);}
-    if(!target.entry&&target.captives?.length){
+    if(viewingBase&&details){const status=document.createElement('p');status.textContent=details;p.querySelector('.xlw35-text').before(status);}
+    if(captives.length){
       const group=document.createElement('section');group.className='preview-captives';group.setAttribute('aria-label','被綁架的卡牌');
-      const title=document.createElement('h4');title.textContent='被綁架的卡牌（'+target.captives.length+'）';group.appendChild(title);
-      for(const captive of target.captives){
-        const item=document.createElement('figure'),caption=document.createElement('figcaption');
-        const art=roomPrintedCard(captive.name,captive.artId)?.variants?.[0];
-        if(art){const img=document.createElement('img');img.src=mobileImg(art.local_image);img.alt=captive.name;item.appendChild(img);}
-        caption.textContent=captive.name+' · P'+captive.owner;item.appendChild(caption);group.appendChild(item);
+      const title=document.createElement('h4');title.textContent='被綁架的卡牌（'+captives.length+' 張）';group.appendChild(title);
+      const note=document.createElement('p');note.textContent='點卡圖查看完整卡面。被綁架期間不視為單位，也沒有單位效果。';group.appendChild(note);
+      const grid=document.createElement('div');grid.className='preview-captives-grid';group.appendChild(grid);
+      for(const [index,part] of [{name:base?.name||main?.name,card:base},...captives].entries()){
+        const captiveIndex=index===0?null:index-1;
+        const button=document.createElement('button');button.type='button';button.dataset.captiveIndex=String(index);
+        button.setAttribute('aria-pressed',String(!target.entry&&!material&&target.captiveIndex===captiveIndex));
+        const art=part.card?.variants?.[0];
+        if(art){const img=document.createElement('img');img.src=mobileImg(art.local_image);img.alt=part.name;button.appendChild(img);}
+        const name=document.createElement('span');name.textContent=part.name;button.appendChild(name);
+        const label=document.createElement('small');label.textContent=index===0?'綁架單位':'被綁架 '+index+' · 持有者 P'+part.owner;button.appendChild(label);
+        button.onclick=()=>show({...target,entry:null,materialIndex:null,captiveIndex});grid.appendChild(button);
       }
-      p.querySelector('.xlw35-text').before(group);
+      p.querySelector('h3').after(group);
     }
     const currentName=unit?fieldUnitName(unit):target.fieldName;
-    if(!target.entry&&currentName&&currentName!==c.name){
+    if(viewingBase&&currentName&&currentName!==c.name){
       const name=document.createElement('div');name.textContent='目前場上卡名：'+currentName;
       p.querySelector('h3').after(name);
     }
-    if(!target.entry&&(target.textSuppressed||unit?.card.taurusOriginal)){
+    if(viewingBase&&(target.textSuppressed||unit?.card.taurusOriginal)){
       const status=document.createElement('strong');status.textContent='卡面效果失效，持續至此單位離場。';
       p.querySelector('.xlw35-text').before(status);
+    }
+    if(parts.length){
+      const group=document.createElement('section');group.className='preview-fusion';group.setAttribute('aria-label','合體素材');
+      const title=document.createElement('h4');title.textContent='合體單位 · 素材 '+parts.length+' 張（點卡圖查看完整卡面）';group.appendChild(title);
+      const grid=document.createElement('div');grid.className='preview-fusion-grid';group.appendChild(grid);
+      for(const [index,part] of [{name:base?.name||main?.name,card:base},...parts].entries()){
+        const materialIndex=index===0?null:index-1;
+        const button=document.createElement('button');button.type='button';button.dataset.fusionIndex=String(index);
+        button.setAttribute('aria-pressed',String(!target.entry&&!captive&&target.materialIndex===materialIndex));
+        const src=part.card?.variants?.[0]?.local_image;
+        if(src){const img=document.createElement('img');img.src=mobileImg(src);img.alt=part.name;button.appendChild(img);}
+        const name=document.createElement('span');name.textContent=part.name;button.appendChild(name);
+        const label=document.createElement('small');label.textContent=index===0?'主體單位':'素材 '+index+(part.stat==='star'?' · 露出星數':part.stat==='attack'?' · 露出攻擊力':'');button.appendChild(label);
+        button.onclick=()=>show({...target,entry:null,materialIndex,captiveIndex:null});grid.appendChild(button);
+      }
+      p.querySelector('h3').after(group);
     }
     if(target.pile?.length>1){
       const select=document.createElement('select');select.setAttribute('aria-label','選擇額外區卡牌');
@@ -17204,8 +17262,8 @@ document.addEventListener('DOMContentLoaded',()=>{
       for(const [i,entry] of [null,...entries].entries()){
         const button=document.createElement('button');button.type='button';
         button.textContent=entry?'附加 '+i+' · '+entry.name:'單位 · '+(unit?.card||target.card).name;
-        button.setAttribute('aria-pressed',String(entry===(target.entry||null)));
-        button.onclick=()=>show({...target,entry});nav.appendChild(button);
+        button.setAttribute('aria-pressed',String(!material&&!captive&&entry===(target.entry||null)));
+        button.onclick=()=>show({...target,entry,materialIndex:null,captiveIndex:null});nav.appendChild(button);
       }
       p.querySelector('.xlw35-content').prepend(nav);
     }
@@ -17215,7 +17273,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     if(e.button!==0||e.sourceCapabilities?.firesTouchEvents)return;
     const target=cardAt(e.target);if(!target)return;
     cancel();active=target;startX=e.clientX;startY=e.clientY;
-    timer=setTimeout(()=>{if(active){blockClickUntil=Date.now()+1200;show(active);active=null;}timer=null;},520);
+    timer=setTimeout(()=>{if(active){clearFusionClick();blockClickUntil=Date.now()+1200;show(active);active=null;}timer=null;},520);
   });
   document.addEventListener('mousemove',e=>{if(timer&&(Math.abs(e.clientX-startX)>12||Math.abs(e.clientY-startY)>12))cancel();});
   document.addEventListener('mouseup',cancel);
@@ -17263,7 +17321,49 @@ document.addEventListener('DOMContentLoaded',()=>{
     pendingTap=tap;tap.timer=setTimeout(()=>finishTap(tap),300);
   },{passive:false});
   document.addEventListener('click',function(e){if(Date.now()<blockClickUntil&&e.target.closest?.('#duelArea .md-cell,#duelArea .md-hcard,#roomControls [data-room-card]')){e.preventDefault();e.stopPropagation();e.stopImmediatePropagation()}},true);
-  document.addEventListener('contextmenu',function(e){var c=cardAt(e.target);if(c){e.preventDefault();if(finger||e.pointerType==="touch"||e.sourceCapabilities?.firesTouchEvents)return;show(c)}},true);
+  // Delay a physical single click for a unit with fusion materials or captives. A double click only inspects.
+  let pendingFusionClick=null;
+  function fusionClickTarget(node){
+    const target=cardAt(node);
+    if(!target||target.entry||(!fusionParts(target).length&&!captiveParts(target).length))return null;
+    if(target.online)return target.side&&target.key?{target,session:roomSession,revision:roomView.revision}:null;
+    return target.unit?{target,session:DUEL}:null;
+  }
+  function sameFusionClick(a,b){
+    if(!a||!b||a.session!==b.session||a.target.online!==b.target.online||a.target.key!==b.target.key)return false;
+    return a.target.online?a.target.side===b.target.side&&a.target.fieldId===b.target.fieldId:
+      a.target.player===b.target.player&&a.target.unit===b.target.unit;
+  }
+  function fusionClickCell(tap){
+    const t=tap.target;
+    if(t.online){
+      if(roomSession!==tap.session||roomView?.revision!==tap.revision)return null;
+      return document.querySelector('#roomControls .room-grid[data-player="'+t.side+'"] [data-slot="'+t.key+'"]');
+    }
+    if(DUEL!==tap.session||getP(t.player).slots[t.key]!==t.unit)return null;
+    return document.querySelector('#duelArea [data-player="'+t.player+'"][data-unit-slot="'+t.key+'"]');
+  }
+  function clearFusionClick(){
+    if(pendingFusionClick)clearTimeout(pendingFusionClick.timer);
+    pendingFusionClick=null;
+  }
+  document.addEventListener('click',function(e){
+    if(e.detail===0||e.button!==0||e.sourceCapabilities?.firesTouchEvents)return;
+    const tap=fusionClickTarget(e.target);
+    if(!tap){clearFusionClick();return;}
+    e.preventDefault();e.stopImmediatePropagation();
+    if(sameFusionClick(pendingFusionClick,tap)){
+      clearFusionClick();cancel();show(tap.target);return;
+    }
+    clearFusionClick();pendingFusionClick=tap;
+    tap.timer=setTimeout(()=>{
+      if(pendingFusionClick!==tap)return;
+      pendingFusionClick=null;
+      const cell=fusionClickCell(tap);
+      if(cell&&sameFusionClick(tap,fusionClickTarget(cell)))cell.click();
+    },400);
+  },true);
+  document.addEventListener('contextmenu',function(e){var c=cardAt(e.target);if(c){e.preventDefault();if(finger||e.pointerType==="touch"||e.sourceCapabilities?.firesTouchEvents)return;clearFusionClick();show(c)}},true);
   document.addEventListener('keydown',function(e){if(e.key==='Escape'&&current){e.preventDefault();close();}});
   document.addEventListener('DOMContentLoaded',function(){
     var div=document.createElement('div');div.id='xlw35Preview';div.setAttribute('aria-hidden','true');div.innerHTML='<div class="xlw35-dialog" role="dialog" aria-label="卡牌放大預覽"><button class="xlw35-close" type="button" aria-label="關閉">×</button><div class="xlw35-content"></div></div>';
@@ -17274,10 +17374,10 @@ document.addEventListener('DOMContentLoaded',()=>{
       if(!unit||unit.fieldId!==current.fieldId||(unit.printedName||unit.name)!==current.card.name)return close();
       const old=current.attachments,next=roomAttachments(unit);
       const samePrint=(a,b)=>a&&b&&a.name===b.name&&a.card?.artId===b.card?.artId;
-      if(JSON.stringify(current.captives)===JSON.stringify(unit.captives)&&current.status===unit.status&&current.fieldName===unit.name&&current.textSuppressed===!!unit.textSuppressed&&next.length===old.length&&next.every((e,i)=>samePrint(e,old[i])))return;
+      if(current.captiveSignature===captiveSignature(captiveParts({...current,captives:unit.captives}))&&JSON.stringify(current.materials)===JSON.stringify(unit.materials)&&current.status===unit.status&&current.fieldName===unit.name&&current.textSuppressed===!!unit.textSuppressed&&next.length===old.length&&next.every((e,i)=>samePrint(e,old[i])))return;
       const index=old.indexOf(current.entry);
       const entry=samePrint(next[index],current.entry)?next[index]:next.find(e=>samePrint(e,current.entry));
-      show({...current,captives:unit.captives,attachments:next,entry,status:unit.status,fieldName:unit.name,textSuppressed:!!unit.textSuppressed});
+      show({...current,captives:unit.captives,materials:unit.materials,attachments:next,entry,materialIndex:JSON.stringify(current.materials)===JSON.stringify(unit.materials)?current.materialIndex:null,status:unit.status,fieldName:unit.name,textSuppressed:!!unit.textSuppressed});
     }).observe(document.getElementById('roomControls'),{childList:true,subtree:true});
     new MutationObserver(()=>{if(current?.unit)show(current)}).observe(document.getElementById('duelArea'),{childList:true,subtree:true});
   });
