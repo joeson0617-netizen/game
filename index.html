@@ -21103,12 +21103,57 @@ function rollOpeningRps(random=Math.random){
   #firstLesson .ft-stage .ft-mini{max-width:88px}
   #firstLesson .ft-index button{min-height:42px;padding-block:4px}
 }
+#firstLesson .ft-top h2{margin-right:auto;white-space:nowrap}
+#firstLesson .ft-top button{white-space:nowrap}
+#firstLesson button.ft-lab-btn{background:#153e50;color:#adfff1;border-color:#4da49d}
+#firstLesson.ft-training .ft-lab-btn{background:#243650;border-color:#58759b;color:#f3e1b3}
+#firstLesson .ft-missions{display:grid;gap:12px;max-width:500px;margin:auto}
+#firstLesson .ft-mission{display:grid;grid-template-columns:56px 1fr auto;align-items:center;gap:15px;text-align:left;
+  padding:12px 16px 12px 12px;background:linear-gradient(105deg,#223d59,#14233e);border:1px solid #526e93;border-radius:14px}
+#firstLesson .ft-mission:hover{border-color:var(--aqua)}
+#firstLesson .ft-mission .ft-art{width:100%;border:1px solid #9a92a1}
+#firstLesson .ft-mission b{display:block;font-size:19px;margin-bottom:5px}
+#firstLesson .ft-mission small{color:#c8d9ee;font:400 15px/1.4 system-ui}
+#firstLesson .ft-mission em{font:600 14px system-ui;color:var(--aqua);letter-spacing:.04em}
+#firstLesson .ft-review{display:flex;align-items:center;justify-content:space-between;background:#192b45;padding:12px 16px}
+#firstLesson .ft-review span{color:var(--gold)}
+#firstLesson .ft-delta{font-weight:650;color:var(--aqua);margin-top:8px;font-size:16px}
+#firstLesson.ft-training .ft-index [aria-current]{border-color:transparent;background:none}
+#firstLesson .ft-training-note{font-size:12px;color:var(--aqua);margin-left:auto}
+@media(max-width:815px){
+  #firstLesson .ft-top{padding-inline:8px;gap:4px}
+  #firstLesson .ft-top button{font-size:14px;padding-inline:9px}
+  #firstLesson .ft-top .ft-exit{width:36px;font-size:22px}
+  #firstLesson .ft-top h2{letter-spacing:0;gap:4px}
+  #firstLesson .ft-mission{grid-template-columns:48px 1fr auto;gap:10px;padding:9px}
+  #firstLesson .ft-mission b{font-size:17px;margin-bottom:2px}
+  #firstLesson .ft-mission small{font-size:14px}
+  #firstLesson .ft-missions{gap:9px}
+  #firstLesson .ft-mission em{font-size:12px}
+  #firstLesson .ft-delta{font-size:14px}
+}
+@media(max-width:380px){
+  #firstLesson .ft-top h2:before{display:none}
+  #firstLesson .ft-top button{padding-inline:7px}
+  #firstLesson .ft-top .ft-exit{width:32px}
+}
+@media(max-width:340px){
+  #firstLesson .ft-top h2{font-size:15px}
+  #firstLesson .ft-top button{padding-inline:5px;font-size:13px}
+}
+@media(max-height:690px){
+  #firstLesson.ft-training .ft-btns{margin-top:6px}
+  #firstLesson .ft-delta{margin-top:4px}
+  #firstLesson .ft-join{gap:6px;padding-top:6px}
+  #firstLesson .ft-join button{min-height:42px}
+}
 </style>
 <dialog id="firstLesson" aria-labelledby="ft-title">
   <div class="ft-top">
     <h2 id="ft-title">新手教學</h2>
     <button type="button" class="ft-push ft-menu-btn" data-ft="menu" aria-expanded="false" aria-controls="ft-index">課程</button>
-    <button type="button" class="ft-quiet ft-push" data-ft="rules">查規則</button>
+    <button type="button" class="ft-lab-btn" data-ft="lab" aria-pressed="false">實戰練習</button>
+    <button type="button" class="ft-quiet" data-ft="rules">查規則</button>
     <button type="button" class="ft-quiet ft-exit" data-ft="exit" aria-label="離開教學">×</button>
   </div>
   <nav class="ft-index" id="ft-index" aria-label="選擇教學章節"></nav>
@@ -21187,7 +21232,7 @@ document.addEventListener('DOMContentLoaded',()=>{
           content=art(n).replace('ft-art','ft-art ft-'+pose)+'<small'+(key in changes?' class="ft-change"':'')+'>攻'+atk+' ★'+c.star+'</small>';
           if(ages[key]){
             content+='<span class="ft-age">'+ages[key]+'</span>';
-            label+='，'+ages[key]+'入場';
+            label+=ages[key]==='祭品'?'，已選祭品，可入場':'，'+ages[key]+'入場';
           }
         }else if(opts==='place'){
           style+=' ft-entry';
@@ -21342,7 +21387,7 @@ document.addEventListener('DOMContentLoaded',()=>{
       step('④ 戰術階段　BT','佈陣可以再補一個免祭品單位並調整隊形。進攻則要宣告至少一次合法進攻。兩者只能選一個。這回合想多留一個單位，該選哪個？',
         ()=>stage(3,ledger([['我方','見習劍士 ★ 3'],['對手','野人 ★ 3'],['本回合目標','增加單位數']])),
         'arrange','選「佈陣階段」增加單位數。',tactics,{attack:'進攻也合法。若想多放一個單位，這回合要選佈陣。'}),
-      step('佈陣，再補一個單位','佈陣時還要再做一次標準打出。可以用免祭品單位或森林小旅人。這次想補上前 4 又保留所有手牌，該選誰？',
+      step('佈陣，再補一個單位','佈陣時，只要還能打出，就要再放一個免祭品單位或森林小旅人。這次想補上前 4 又保留所有手牌，該選誰？',
         ()=>stage(3,rack([aunt,giant,child],'quiz')+caption('左、中是手牌　·　右邊來自森林')),
         'q2','選最右邊的森林小旅人。',[],{q0:'新手村阿姨免祭品，但會用掉一張手牌。',q1:'石巨人需要祭品，不能用這次佈陣的標準打出。'}),
       step('⑤ 結束階段　EP','你讓小旅人站上前 4，保留隊形後進入結束階段。此時會自動發動符合條件的結束效果。處理好選項，該按哪個按鈕交棒？',
@@ -21371,7 +21416,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     {id:'arrange',title:'佈陣與移動',steps:[
       step('第二回合，選擇佈陣','對手已放好野人和小旅人，沒有進攻。你抽 2 張，打出前 1 的新手村阿姨後進入戰術。佈陣能再放一個單位，進攻則能挑起戰鬥。這回合先佈陣。',
         layout,'arrange','選「佈陣階段」來增加場上單位。',tactics,{attack:'只能二選一。這回合練習多放一個單位，下回合再進攻。'}),
-      step('點森林，找小旅人','佈陣要先再做一次標準打出，只能用免祭品單位或森林小旅人。小旅人有 1 攻、1 星，森林供應無限，也不消耗手牌。',
+      step('點森林，找小旅人','先用免祭品單位或森林小旅人再做一次標準打出。確實無法打出時，才可直接移動。這次點森林，保留手牌。',
         layout,'forest','請點森林。正式戰場中它在我方左下方。',forest),
       step('小旅人也要先放前排','從森林召喚也一樣。前 3 雖然有人，但其他戰線的前排還有空格，所以不能放後 3。請點前 4 的黃色框框。',
         ()=>board({ours:deploying,theirs:threat,phase:3,marks:entryMarks(deploying)})+caption('森林　小旅人　攻 1　★ 1'),'pf4','看中央的 ★ 4，在它正下方點「前 4」。'),
@@ -21392,19 +21437,19 @@ document.addEventListener('DOMContentLoaded',()=>{
         {pf4:'第 4 線沒有目標。空戰線不能直接打玩家。',pf3:'前 3 只有 1 攻，會輸給野人。用後 3 的劍士更安全。'}),
       step('再派另一位進攻','向左轉 45° 斜放表示已宣告進攻，戰鬥還沒結算。請點另一條戰線上亮起的直立單位。一般先打敵方前排，敵前空時才打後排。',
         ()=>board({ours:line,theirs:third,phase:3,poses:marked(lead),lit:[other()]}),'other','點另一名尚未斜放的劍士或阿姨。'),
-      step('完成兩次宣告','按「完成進攻宣告」。只要曾斜放進攻，即使目標消失、所有進攻者都轉正，仍可結束。每個單位每回合只能進攻一次，卡片另有說明時例外。',
+      step('完成兩次宣告','按「完成進攻宣告」鎖定攻勢。若先前已斜放，即使目標離場、所有進攻者轉正，仍可完成宣告。除非效果允許，進攻過的單位本回合不能再攻。',
         ()=>board({ours:line,theirs:third,phase:3,poses:marked('pf1','pb3')}),'next','按「完成進攻宣告」。',follow('完成進攻宣告')),
-      quiz('哪條戰線先結算？','你結束回合後，對手抽牌，進入對手的防守階段。依戰線 1 到 5 結算，同一線先前排再後排。和你剛才先點誰無關。',
+      quiz('哪條戰線先結算？','鎖定後仍可用符合時機的魔法。實戰要按「下一階段」進入結束，再按一次換人。這裡快轉到對手防守，依戰線 1 到 5 結算，同線先前排再後排。',
         ()=>board({ours:line,theirs:third,...enemyTurn,poses:marked('pf1','pb3')}),
         [['第 3 線','先看中央戰線號碼。這張圖的第 1 線在右邊，會先打。'],['第 1 線']],'從編號最小的戰線開始。'),
-      step('看戰鬥結果','阿姨和劍士都贏了！野人進墓地，小旅人回森林。我方進攻者橫放，仍能防守和計分。下回合不會自動轉正，要靠效果轉正才能再進攻。',
+      step('看戰鬥結果','野人進墓地，小旅人回森林。橫放仍能防守、計分，下回合不會自動轉正。若用手中的「起來重打」，只有前排阿姨轉正，後排劍士仍橫放。',
         ()=>board({ours:line,theirs:reinforcements,...enemyTurn,poses:{pf1:'rest',pb3:'rest'}}),'next','從直立向左轉 90° 就是橫放。需要靠效果轉正才能再次進攻。',follow('練習防守'))
     ]},
     {id:'magic',title:'防守與魔法回應',steps:[
-      step('防守練習，救下小旅人','換一個獨立盤面。你抽牌後，敵方野人正斜放進攻。先別按「下一階段」，請點手牌中的削弱藥水。這張牌只能在我方防守階段用。',
+      step('防守練習，救下小旅人','這課借用首席勇者預組沒有的削弱藥水和法術保護。野人正斜放進攻。先別按「下一階段」，請點只能在我方防守階段用的削弱藥水。',
         ()=>board(defending)+rack([boost,weaken],'削弱藥水'),'card-削弱藥水','點削弱藥水。振奮藥水需要等到我方主要階段。',[],{'card-振奮藥水':'這是防守階段。振奮藥水要等到我方的召喚或戰術階段。'}),
-      step('把削弱藥水用在野人身上','魔法發動後先讓對手回應。對手放棄，現在直接結算。請點斜放的敵方野人，讓它的攻擊力降低 3 點，直到本回合結束。',
-        ()=>board({...defending,marks:{ef3:'threat'}})+caption('削弱藥水　選擇 1 個目標'),'ef3','點上半部中間斜放的敵人。別削弱自己的小旅人。',[],{pf3:'你點到自己人了。請選上方正要進攻的野人。'}),
+      step('把削弱藥水用在野人身上','魔法發動後先讓對手回應。對手放棄就直接結算。兩個金框都能點，別選成自己人。請點斜放的敵方野人，讓它本回合減少 3 攻。',
+        ()=>board({...defending,marks:{ef3:'place',pf3:'place'}})+caption('削弱藥水　選擇 1 個目標'),'ef3','點上半部中間斜放的敵人。別削弱自己的小旅人。',[],{pf3:'你點到自己人了。請選上方正要進攻的野人。'}),
       step('野人剩下 0 攻，開始戰鬥','野人從 3 攻降到 0 攻，但星數仍是 3。此刻按「下一階段」開始比較攻擊力。通常較高的一方贏，同攻時由進攻方贏。',
         ()=>board({...defending,changes:{ef3:0}})+caption('削弱藥水　野人攻擊力 3 → 0'),'next','小旅人的 1 攻已經高過野人的 0 攻。',next),
       quiz('如果雙方都是 3 攻呢？','剛才小旅人成功守住，野人被破壞。再想一個例子，兩個 3 攻單位交戰，雙方都沒有其他效果，哪一方獲勝？',
@@ -21416,7 +21461,7 @@ document.addEventListener('DOMContentLoaded',()=>{
         ()=>rack([boost,counter,protect])+caption('我方施法　→　對方反制　→　我方回應'),
         'protect','選「法術保護」來抵銷對手的反制。',[['pass','放棄回應'],['protect','法術保護（消耗）']],{pass:'放棄也合法，但會讓藥水無效。這次試著保住藥水。'}),
       step('藥水生效，點選見習劍士','最後發動的魔法先結算。法術保護使反制無效，原本的振奮藥水就能結算。點己方劍士，完成指定目標。',
-        ()=>board({ours:{f3:sword},theirs:{f3:wild},marks:{pf3:'place'}}),'pf3','點下半部前 3 的劍士。',[],{ef3:'這樣會幫野人變強，改點下面的劍士。'}),
+        ()=>board({ours:{f3:sword},theirs:{f3:wild},marks:{pf3:'place',ef3:'place'}}),'pf3','點下半部前 3 的劍士。',[],{ef3:'這樣會幫野人變強，改點下面的劍士。'}),
       step('對照變動後的數字','劍士變成 7 攻，星數仍是 3。振奮藥水的加成持續到下個回合結束。正式對戰時，附加的卡片會露在該單位下方。',
         ()=>board({ours:{f3:sword},theirs:{f3:wild},changes:{pf3:7}})+caption('振奮藥水　見習劍士攻擊力 4 → 7'),
         'next','同一張單位的攻擊力和星數可以分開變動。',follow('練習打出大單位'))
@@ -21426,8 +21471,8 @@ document.addEventListener('DOMContentLoaded',()=>{
         ()=>board({ours:{f3:child},theirs:hostile})+rack([giant],giant),'card-石巨人','點下方手牌的石巨人。'),
       step('用小旅人當祭品','先點我方前 3 的小旅人。小旅人離場會回到森林，一般單位作為祭品通常會進入墓地。選完祭品後才決定新單位的位置。',
         ()=>board({ours:{f3:child},theirs:hostile,marks:{pf3:'move'}})+caption('石巨人　還需 1 個祭品'),'pf3','選己方前 3 的小旅人。敵方單位不能當這張牌的祭品。'),
-      step('讓石巨人站上前 3','小旅人提供了祭品，原本的格子可以再用。點第 3 線的黃色框框，讓石巨人正對兩名敵人。',
-        ()=>board({theirs:hostile,marks:entryMarks()})+caption('準備入場　石巨人　攻 4　★ 4'),'pf3','請點中央 ★ 3 正下方的空格。'),
+      step('讓石巨人站上前 3','選好祭品後，小旅人暫時還在場上。再點一次黃色框框「前 3」，確認讓石巨人取代牠。選定位置前還能取消。',
+        ()=>board({ours:{f3:child},theirs:hostile,marks:entryMarks(),ages:{pf3:'祭品'}})+caption('已選小旅人為祭品　·　石巨人準備入場'),'pf3','請點中央 ★ 3 正下方的空格。'),
       step('選進攻，打開後排','場上從 1 星換成 4 星，增加 3 分。召喚後進入戰術，選擇進攻階段，試試貫穿能做什麼。',
         ()=>board(duel),'attack','先選進攻階段，再派石巨人進攻。',tactics),
       step('點石巨人宣告進攻','一般地面單位要先打同線前排。敵前 3 是野人，後 3 是小旅人。點自己的石巨人，先瞄準野人。',
@@ -21485,6 +21530,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   let lesson=0,index=0,lead='pf1',completed=new Set(),finished=false,volatile=false,updated=false;
   const other=()=>lead==='pf1'?'pb3':'pf1';
   const progress=()=>chapters[lesson].steps[index];
+  const bookmarks={};
   function load(){
     try{
       // The original seven chapters were stored by position. From now on keep
@@ -21497,6 +21543,11 @@ document.addEventListener('DOMContentLoaded',()=>{
       const at=resolve(value.lesson);
       if(!chapters[at]?.steps[value.index])return;
       lesson=at;index=value.index;
+      for(const ch of chapters){
+        const n=value.bookmarks?.[ch.id];
+        if(Number.isInteger(n)&&ch.steps[n])bookmarks[ch.id]=n;
+      }
+      bookmarks[chapters[at].id]=index;
       lead=value.lead==='pb3'?'pb3':'pf1';
       completed=new Set(value.done.map(resolve).filter(k=>k>=0));
       finished=value.finished===true&&completed.size===chapters.length;
@@ -21507,8 +21558,9 @@ document.addEventListener('DOMContentLoaded',()=>{
     }catch{}
   }
   function save(){
+    bookmarks[chapters[lesson].id]=index;
     try{
-      localStorage.setItem(storageKey,JSON.stringify({lesson:chapters[lesson].id,index,lead,done:[...completed].map(n=>chapters[n].id),finished}));
+      localStorage.setItem(storageKey,JSON.stringify({lesson:chapters[lesson].id,index,lead,bookmarks,done:[...completed].map(n=>chapters[n].id),finished}));
       volatile=false;
     }catch{volatile=true;}
   }
@@ -21521,15 +21573,246 @@ document.addEventListener('DOMContentLoaded',()=>{
     menu.textContent=show?'返回':'課程';
     menu.setAttribute('aria-expanded',String(show));
   }
+    // Isolated exercises. Position, scores and available choices are checked against
+  // runBattle in verify-practice-branches.mjs. No live duel or deck is created.
+  const practice=(()=>{
+    const toggleButton=el('[data-ft=lab]');
+    const storeKey='xtcg-training-v1';
+    const catalog=new Map();
+    const cardKey=(ch,s)=>ch.id+'/'+s.title;
+    for(const ch of chapters)for(const s of ch.steps){
+      if(/^q\d$/.test(s.answer)||ch.id==='review')catalog.set(cardKey(ch,s),s);
+    }
+    const ids=['guard','strike','pierce'];
+    const labels=['救下小旅人','誰該出擊？','擋住貫穿'];
+    const achieved=new Set(),mistakes=new Set();
+    let temporary=false;
+    try{
+      const data=JSON.parse(localStorage.getItem(storeKey)||'{}');
+      if(Array.isArray(data.wins))for(const id of ids)if(data.wins.includes(id))achieved.add(id);
+      if(Array.isArray(data.retry))for(const id of data.retry)if(catalog.has(id))mistakes.add(id);
+    }catch{}
+    function savePractice(){
+      try{
+        localStorage.setItem(storeKey,JSON.stringify({wins:[...achieved],retry:[...mistakes]}));
+        temporary=false;
+      }catch{temporary=true;}
+    }
+    function remember(n,i,k){
+      const ch=chapters[n],s=ch.steps[i],id=cardKey(ch,s);
+      if(!catalog.has(id)||mistakes.has(id))return;
+      // Exploring a diagram or tapping a valid alternate position isn't a wrong quiz answer.
+      if(/^q\d$/.test(k)||ch.id==='review'&&/^p[fb][1-5]$/.test(k)){
+        mistakes.add(id);savePractice();
+      }
+    }
+    let page=null,stack=[];
+    function mode(on){
+      root.classList.toggle('ft-training',on);
+      toggleButton.textContent=on?'回教學':'實戰練習';
+      toggleButton.setAttribute('aria-pressed',String(on));
+    }
+    function leave(){
+      stack=[];page=null;mode(false);back.textContent='‹ 上一步';
+    }
+    function toggle(){
+      if(page){paint('已回到原本的教學進度。');return;}
+      browse(false);mode(true);list();
+    }
+    function show(view){
+      if(page)stack.push(page);
+      page=view;display();
+    }
+    function display(){
+      const {tag,title,copy,content,buttons=[],help,note,counter=''}=page;
+      head.innerHTML='<div class="ft-kicker">'+tag+'<span>'+counter+'</span></div><h3 tabindex="-1">'+title+'</h3><p>'+copy+'</p>';
+      scene.innerHTML=content+(buttons.length?'<div class="ft-btns">'+buttons.map(([k,t,style])=>btn(k,t,style)).join('')+'</div>':'');
+      back.disabled=false;
+      back.textContent=stack.length?'‹ 上一步':page.home?'‹ 回教學':'‹ 練習總覽';
+      el('[data-ft=front-practice]').hidden=true;
+      hint.hidden=!help;
+      feedback(note||'這是練習盤面，隨時能退回上一步。');
+      el('.ft-scroll').scrollTop=0;
+      el('.ft-head h3').focus({preventScroll:true});
+    }
+    function list(){
+      stack=[];page=null;
+      const about=['選擇防守魔法、應對反制並指定目標','決定進攻人選，比較戰後分數','比較第一戰前和兩戰之間的施法時機'];
+      const tiles=ids.map((id,i)=>btn('start-'+id,art([child,sword,giant][i])+
+        '<span><b>'+labels[i]+'</b><small>'+about[i]+'</small></span><em>'+(achieved.has(id)?'✓ 達標':'0'+(i+1))+'</em>','ft-mission')).join('');
+      show({home:true,tag:'實戰練習',counter:achieved.size+' / 3 達標',title:'換你做決定',
+        copy:'三個獨立盤面，可以嘗試不同打法。你的課程進度、牌組和戰績都不會改變。',
+        content:'<div class="ft-missions">'+tiles+btn('retry-list','錯題複習 <span>'+mistakes.size+' 題</span>','ft-review')+'</div>',
+        note:temporary?'本次練習紀錄只能暫存。':'達標後也可以重玩。按「回教學」接著上課。',
+        choose(k){
+          if(k==='retry-list'){
+            if(mistakes.size)return reviewOne();
+            feedback('還沒有錯題。課程中答錯的測驗會收在這裡。');
+          }
+        }
+      });
+    }
+    function reviewOne(){
+      const id=mistakes.values().next().value,s=catalog.get(id);
+      // A reviewed question is removed only after it is solved here.
+      page=null;stack=[];
+      show({tag:'錯題複習',counter:'還有 '+mistakes.size+' 題',title:s.title,copy:s.copy,
+        content:s.draw(),buttons:s.buttons,help:s.help,highlight:[].concat(s.answer),
+        note:'再想一次。答對後這一題會從清單移除。',review:true,
+        choose(k,b){
+          if(![].concat(s.answer).includes(k))return feedback(wrong(s,k,b),'retry');
+          mistakes.delete(id);savePractice();
+          const answer=b.getAttribute('aria-label')||b.textContent;
+          page=null;
+          show({tag:'錯題複習',title:mistakes.size?'答對了！':'錯題全部練完了！',
+            copy:s.help,content:history('剛才的選擇',[['題目',s.title],['答案',esc(answer)]]),
+            buttons:mistakes.size?[['more','下一題','ft-go'],['list','返回練習']]:[['list','返回練習'],['resume','回教學','ft-go']],
+            review:true,choose(k){if(k==='more')reviewOne();},note:'不影響原本的課程進度。'});
+        }
+      });
+    }
+    const marksFor=keys=>Object.fromEntries(keys.map(k=>[k,'place']));
+    function result(i,success,title,copy,position,prior,again,extra=[]){
+      if(success){achieved.add(ids[i]);savePractice();}
+      const scores=[position.ours,position.theirs].map(side=>Object.values(side).reduce((n,name)=>n+Number(cards.get(name).star),0));
+      show({tag:labels[i],counter:success?'✓ 達成目標':'再試另一種打法',title,copy,
+        content:board({...position,phase:1,turn:'戰鬥結果'})+
+          '<div class="ft-delta">我方 '+prior[0]+' → '+scores[0]+' 分　·　對手 '+prior[1]+' → '+scores[1]+' 分</div>',
+        buttons:[['again-case','重試本關'],...extra,[i===2?'list':'start-'+ids[i+1],i===2?'練習總覽':'下一關','ft-go']],
+        choose(k){
+          if(k==='again-case')start(again);
+          if(k==='no-counter')start(()=>guard(true));
+        },
+        note:'按「上一步」可以改變剛才的選擇。'});
+    }
+    function guard(noCounter=false){
+      const run=noCounter?()=>guard(true):guard;
+      const finish=reason=>{
+        const win=reason==='saved';
+        const copy={
+          saved:'野人從 3 攻降到 0 攻，輸給 1 攻的小旅人。野人進墓地，你守住了 1 星。',
+          passed:'你保留了手牌。野人 3 攻打贏 1 攻的小旅人，牠回到森林，野人橫放。',
+          blocked:'魔法反制使削弱藥水無效。野人仍有 3 攻，小旅人戰敗回森林。試試用法術保護回應。',
+          own:'你把自己的小旅人從 1 攻降到 −2 攻。牠戰敗回森林。金框代表可以選，記得先分清敵我。'
+        };
+        result(0,win,win?'成功救下小旅人':'小旅人回森林',copy[reason],
+          win?{ours:{f3:child},theirs:{}}:{ours:{},theirs:{f3:wild},poses:{ef3:'rest'}},[1,3],run,
+          [[noCounter?'start-guard':'no-counter',noCounter?'對手反制':'對手不反制']]);
+      };
+      const target=()=>show({tag:'防守練習',title:'藥水該用在誰身上？',counter:'選擇目標',
+        copy:(noCounter?'對手放棄回應，直接結算藥水。':'法術保護先結算，抵銷魔法反制。')+'請點一個金框單位，讓它在本回合減少 3 攻。',
+        content:board({...defending,marks:marksFor(['ef3','pf3'])}),
+        help:'要降低敵人的攻擊力，點上半部斜放的野人。',highlight:['ef3'],
+        choose(k){if(k==='ef3'||k==='pf3')finish(k==='ef3'?'saved':'own');else feedback('請點金框內的單位。','retry');}});
+      show({tag:'01　防守與回應',counter:noCounter?'對手放棄':'對手會反制',title:'能守住這 1 星嗎？',
+        copy:'敵方野人正要進攻。你有「削弱藥水」和「法術保護」。前者能減少 3 攻，後者可以保護你施放的魔法。',
+        content:board(defending),buttons:[['pass','保留手牌'],['cast',weaken]],
+        help:'野人有 3 攻。先用削弱藥水，等對方決定是否反制。',highlight:['cast'],
+        choose(k){
+          if(k==='pass')finish('passed');
+          if(k==='cast'){
+            if(noCounter)return target();
+            show({tag:'01　防守與回應',title:'對方發動了魔法反制',counter:'輪到你回應',
+              copy:'現在還沒選藥水的目標。對方想讓藥水無效，你可以打出法術保護，也可以放棄回應。',
+              content:rack([weaken,counter,protect])+caption('我方施法　→　對方反制　→　我方回應'),
+              buttons:[['pass','放棄回應'],['protect','法術保護（消耗）']],help:'想保住藥水，用法術保護抵銷反制。',highlight:['protect'],
+              choose(k){if(k==='pass')finish('blocked');if(k==='protect')target();}});
+          }
+        }});
+    }
+    function strike(picks=[]){
+      const choices=['pf1','pf3','pb3'],available=choices.filter(k=>!picks.includes(k));
+      const poses=Object.fromEntries(picks.map(k=>[k,'slope']));
+      show({tag:'02　自由進攻',counter:'已宣告 '+picks.length+' 個',title:'守住 7 分，讓對手只剩 2 分',
+        copy:'點自己的單位逐一斜放，至少選一個。雙方這次都不用魔法。完成宣告後，快轉到對手防守，看哪些單位留下。',
+        content:board({ours:line,theirs:third,phase:3,poses,turn:'宣告進攻',lit:available}),
+        buttons:[['fight','完成進攻宣告','ft-go']],help:'派前 1 的阿姨和後 3 的劍士。前 3 的小旅人只有 1 攻，別讓牠先去碰 3 攻的野人。',
+        highlight:['pf1','pb3'].filter(k=>!picks.includes(k)),
+        note:'按「上一步」可在練習中撤回最近的選擇。',
+        choose(k){
+          if(available.includes(k))return strike([...picks,k]);
+          if(k!=='fight')return feedback(picks.includes(k)?'這個單位已斜放，不能重複宣告。':k==='pf4'?'第 4 線沒有合法目標。':'請點己方有合法目標的直立單位。','retry');
+          if(!picks.length)return feedback('選了進攻，至少要有一個單位宣告進攻。','retry');
+          const ours={...line},theirs={...third},rest={};
+          const first=picks.includes('pf1'),weak=picks.includes('pf3'),strong=picks.includes('pb3');
+          if(first){delete theirs.f1;rest.pf1='rest';}
+          if(weak)delete ours.f3;
+          if(strong){delete theirs.f3;rest.pb3='rest';}
+          const best=first&&!weak&&strong;
+          const recap=(first?'阿姨打贏小旅人。':'第 1 線未出擊，敵方保留 1 星。')+
+            (weak?(strong?'前排先打，':'')+'小旅人輸給野人，我方少 1 星。':'')+
+            (strong?'後排劍士以 4 攻擊敗 3 攻的野人。':'後排劍士沒出擊，野人仍有 3 星。');
+          result(1,best,best?'兩線都贏，沒有損失星數':weak?'小旅人戰敗，少了 1 分':'還能再打贏一條戰線',recap,
+            {ours,theirs,poses:rest},[7,6],strike);
+        }});
+    }
+    function pierce(){
+      // This exercise uses the defending player's perspective.
+      const ours={f1:child,f3:wild,f5:child,b3:child};
+      const theirs={f1:child,f3:giant,f4:child};
+      const after={...ours};delete after.f3;
+      const position={ours,theirs,phase:1,poses:{ef3:'slope'}};
+      function resolve(timing){
+        const early=timing==='early',late=timing==='late';
+        const survivors={...after},attackers={...theirs};
+        if(early)delete attackers.f3;else delete survivors.b3;
+        result(2,early,early?'第一戰就擋住了石巨人':late?'同攻，後排仍然戰敗':'貫穿打穿了第 3 線',
+          early?'石巨人從 4 攻降到 1 攻，打不贏 3 攻的野人。石巨人進墓地，後排不用再戰。':
+          late?'藥水讓石巨人剩 1 攻。後排小旅人也是 1 攻，同攻時進攻方獲勝。試試第一戰前就用藥水。':
+          '野人戰敗後，石巨人仍有 4 攻，接著打贏後排的 1 攻小旅人。兩個單位離場，共少了 4 星。',
+          {ours:early?ours:survivors,theirs:attackers,poses:early?{}:{ef3:'rest'},changes:late?{ef3:1}:{}},[6,6],pierce);
+      }
+      show({tag:'03　貫穿與時機',counter:'第一戰前',title:'用一張藥水保住第 3 線',
+        copy:'你在防守。石巨人有 4 攻和貫穿，可能一路打到後排。你有一張削弱藥水，能讓單位減少 3 攻。對手不反制。',
+        content:board(position),buttons:[['wait','先不使用'],['cast',weaken]],help:'現在把 4 攻降到 1 攻，前排的野人就能贏。',highlight:['cast'],
+        choose(k){
+          if(k==='cast')show({tag:'03　貫穿與時機',counter:'練習指定目標',title:'找出這次的進攻者',
+            copy:'藥水已通過回應。這次練習指定正在進攻的石巨人，使它減少 3 攻。請點上半部斜放的單位。',
+            content:board({...position,lit:['ef3']}),help:'點敵方前 3 的石巨人。',highlight:['ef3'],
+            choose(k){if(k==='ef3')resolve('early');else feedback('這次只練習削弱石巨人。','retry');}});
+          if(k==='wait')show({tag:'03　貫穿與時機',counter:'兩戰之間',title:'野人戰敗，後排面臨貫穿',
+            copy:'石巨人保持斜放，下一個目標是我方後 3 的小旅人。現在還有一次用藥水的機會，能救下牠嗎？',
+            content:board({...position,ours:after,marks:{pb3:'threat'},turn:'貫穿回應'}),
+            buttons:[['pass','放棄回應'],['cast',weaken]],help:'4 減 3 剩 1。想一想，雙方同攻時誰贏？',
+            choose(k){if(k==='pass'||k==='cast')resolve(k==='pass'?'pass':'late');}});
+        }});
+    }
+    function start(run){
+      stack=[];page=null;run();
+    }
+    function click(k,button){
+      if(k==='prev'){
+        if(stack.length){page=stack.pop();display();}
+        else if(!page.home)list();
+        else toggle();
+        return;
+      }
+      if(k==='resume')return toggle();
+      if(k==='list')return list();
+      if(k.startsWith('start-')){
+        const id=k.slice(6);
+        if(ids.includes(id))start({guard,strike,pierce}[id]);
+        return;
+      }
+      if(k==='hint'){
+        for(const b of scene.querySelectorAll('button'))b.classList.toggle('ft-hinted',!!page.highlight?.includes(b.dataset.ft));
+        feedback(page.help);return;
+      }
+      page.choose?.(k,button);
+    }
+    return {active:()=>!!page,click,remember,toggle,leave};
+  })();
+
   function drawIndex(){
     nav.innerHTML='<div class="ft-stat">已完成 '+completed.size+' / '+chapters.length+' 課<div class="ft-rail">'+
       chapters.map((_,n)=>'<i class="'+(completed.has(n)?'ft-lit':'')+'"></i>').join('')+'</div></div>'+
-      chapters.map((c,n)=>btn('chapter-'+n,'<em>'+(completed.has(n)?'✓':String(n+1).padStart(2,'0'))+'</em>'+c.title,completed.has(n)?'ft-done':'','第 '+(n+1)+' 課 '+c.title+(completed.has(n)?'，已完成':''))).join('')+
+      chapters.map((c,n)=>btn('chapter-'+n,'<em>'+(completed.has(n)?'✓':String(n+1).padStart(2,'0'))+'</em>'+c.title+(!completed.has(n)&&bookmarks[c.id]?'<span class="ft-training-note">接續</span>':''),completed.has(n)?'ft-done':'','第 '+(n+1)+' 課 '+c.title+(completed.has(n)?'，已完成':''))).join('')+
       '<div class="ft-about">固定練習盤面，不影響牌組和戰績。'+(volatile?'目前只能暫存進度。':'離開後可在這台裝置接著學。')+'</div>';
     if(!finished)el('[data-ft="chapter-'+lesson+'"]').setAttribute('aria-current','step');
   }
   function paint(note=''){
     browse(false);
+    practice.leave();
     drawIndex();
     back.disabled=index===0&&!finished&&!completed.has(lesson-1);hint.hidden=finished;
     el('[data-ft=front-practice]').hidden=!finished;
@@ -21538,8 +21821,8 @@ document.addEventListener('DOMContentLoaded',()=>{
       head.innerHTML='<div class="ft-kicker">全部課程完成<span>'+completed.size+' / '+chapters.length+'</span></div>'+
         '<h3 tabindex="-1">準備好迎接第一場對戰了！</h3><p>先看階段，確認能做的事，再決定要保留哪些單位。遇到陌生的牌，手機連點兩下、電腦按右鍵就能看大圖。</p>';
       scene.innerHTML='<div class="ft-emblem" aria-hidden="true">✦</div><div class="ft-big">新手教學完成</div>'+
-        caption(DUEL?'你還有進行中的對戰，可以回到戰場。':'下一步可先和簡單電腦玩一局。牌組和難度都可以再改。')+
-        '<div class="ft-join">'+btn('solo',DUEL?'回到原對局':'前往簡單電腦對戰','ft-go')+btn('build','前往牌組構成')+
+        caption(DUEL?'你還有進行中的對戰，可以回到戰場。':'試試實戰練習，或挑戰簡單電腦。對戰時可按「新手提示」。')+
+        '<div class="ft-join">'+btn('solo',DUEL?'回到原對局':'前往簡單電腦對戰','ft-go')+btn('lab-start','實戰練習與錯題複習','ft-lab-btn')+btn('build','前往牌組構成')+
         btn('again','從第一課重練','ft-quiet')+'</div>';
       feedback('隨時可以選課複習。');
     }else{
@@ -21586,6 +21869,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   },true);
   root.addEventListener('cancel',e=>{
     if(root.classList.contains('ft-browse')){e.preventDefault();browse(false);menu.focus();}
+    else if(practice.active()){e.preventDefault();practice.toggle();}
   });
   function goPlay(){
     root.close();
@@ -21633,7 +21917,12 @@ document.addEventListener('DOMContentLoaded',()=>{
       guide.addEventListener('close',()=>{guideStart.hidden=false;guideClose.textContent='返回主頁';},{once:true});
       guide.showModal();guide.scrollTop=0;return;
     }
-    if(key.startsWith('chapter-')){visit(Number(key.slice(8)));return;}
+    if(key.startsWith('chapter-')){
+      const n=Number(key.slice(8)),pos=completed.has(n)?0:bookmarks[chapters[n].id]||0;
+      visit(n,pos,pos?'已接續這一課的上次進度。':'');return;
+    }
+    if(key==='lab'||key==='lab-start'){practice.toggle();return;}
+    if(practice.active()){practice.click(key,button);return;}
     if(key==='prev'){
       if(index===0&&!finished&&completed.has(lesson-1))visit(lesson-1,chapters[lesson-1].steps.length-1);
       else visit(lesson,finished?index:Math.max(0,index-1));
@@ -21644,7 +21933,7 @@ document.addEventListener('DOMContentLoaded',()=>{
         const review=chapters.findIndex(ch=>ch.id==='review');
         visit(review,chapters[review].steps.indexOf(frontPractice[0]));
       }
-      if(key==='again'){completed.clear();lead='pf1';visit(0);}
+      if(key==='again'){completed.clear();for(const id of Object.keys(bookmarks))delete bookmarks[id];lead='pf1';visit(0);}
       if(key==='solo')goPlay();
       if(key==='build'){root.close();setMode('build');}
       return;
@@ -21661,10 +21950,157 @@ document.addEventListener('DOMContentLoaded',()=>{
     if(s.answer==='pb3'&&key==='pf3'){
       visit(lesson,index-1,'已取消移動，劍士留在原位。');return;
     }
-    if(!accepts(key)){feedback(wrong(s,key,button),'retry');return;}
+    if(!accepts(key)){
+      practice.remember(lesson,index,key);
+      feedback(wrong(s,key,button),'retry');return;
+    }
     if(chapters[lesson].id==='attack'&&Array.isArray(expected))lead=key;
     pass();
   });
+});
+</script>
+
+<style>
+#soloCoachOpen{display:none}
+body[data-screen="duel"] :is(#gameHeader,#modalBody) #soloCoachOpen:not([hidden]){
+  display:inline-flex!important;align-items:center;justify-content:center;gap:6px;flex:0 0 auto;
+  min-height:32px;padding:6px 12px!important;border-radius:20px;border:1px solid #66bdc5;color:#bcfaf5;
+  background:linear-gradient(145deg,#114557,#152846);font:700 13px/1.25 system-ui,sans-serif;white-space:nowrap
+}
+#gameHeader #soloCoachOpen{margin-left:auto}
+#modalBody #soloCoachOpen{margin-top:12px}
+#modalBody .panel #soloCoachOpen{margin-left:6px}
+#soloCoachOpen::before{content:'✧';color:#8cebe7;font-size:15px;line-height:1}
+#soloCoach{
+  box-sizing:border-box;width:min(390px,94vw);max-height:88vh;max-height:88dvh;overflow:auto;overscroll-behavior:contain;
+  border:1px solid #588697;border-radius:18px;background:radial-gradient(ellipse at 100% 0,#1b4352,transparent 58%),#101c33;
+  color:#ecf6ff;margin:auto;padding:clamp(16px,5vw,24px);box-shadow:0 20px 60px #010915a8;text-align:left;
+  font:normal 16px/1.55 system-ui,sans-serif
+}
+#soloCoach::backdrop{background:#020b1db5}
+#soloCoach .coach-head{display:flex;align-items:center;justify-content:space-between;color:#9dece9;font-size:13px;font-weight:700;letter-spacing:.06em}
+#soloCoach h2{margin:10px 0 6px;font-size:21px;line-height:1.4;color:#ffdc96;font-weight:800}
+#soloCoach p{margin:0;font-size:16px;line-height:1.65;color:#f1f5ff}
+#soloCoach .coach-note{margin:14px 0 18px;padding:12px 14px;border-left:3px solid #6fc9ce;border-radius:4px 10px 10px 4px;background:#22354e;color:#d5e7fd;font-size:14px}
+#soloCoach button{width:100%;min-height:44px;border:1px solid #8cced6;border-radius:10px;background:#18556b;color:#efffff;font:bold 15px system-ui,sans-serif}
+#soloCoach button:hover,#soloCoachOpen:hover{filter:brightness(1.2)}
+</style>
+<button type="button" id="soloCoachOpen" aria-label="新手提示" aria-controls="soloCoach" aria-haspopup="dialog" hidden>新手提示</button>
+<dialog id="soloCoach" aria-labelledby="coachTitle" aria-describedby="coachStep coachNote">
+  <div class="coach-head"><span>✧ 新手提示</span><span id="coachPhase"></span></div>
+  <div aria-live="polite" aria-atomic="true">
+    <h2 id="coachTitle"></h2>
+    <p id="coachStep"></p>
+    <p id="coachNote" class="coach-note"></p>
+  </div>
+  <form method="dialog"><button type="submit" autofocus>知道了，繼續操作</button></form>
+</dialog>
+<script>
+document.addEventListener('DOMContentLoaded',()=>{
+  if(typeof HTMLDialogElement==='undefined'||typeof MutationObserver==='undefined')return;
+  const id=s=>document.getElementById(s);
+  const button=id('soloCoachOpen'),dialog=id('soloCoach'),area=id('duelArea'),header=id('gameHeader');
+  const modal=id('modal'),body=id('modalBody'),room=id('roomDialog');
+  const has=selector=>!!area.querySelector(selector);
+  const position=slot=>(slot[0]==='f'?'前 ':'後 ')+slot[1];
+  function cells(selector){
+    return Array.from(area.querySelectorAll('.md-cell[data-player="1"][data-unit-slot]'+selector),el=>position(el.dataset.unitSlot));
+  }
+  function deploy(arrange){
+    const forest=has('.xlw37-forest[data-player="1"][onclick]');
+    const quick=area.querySelector('.xlw-hand-p1 .hand-ready[data-can-drag="hand"]');
+    const unit=quick&&DUEL.p1.hand[quick.dataset.handIndex];
+    const hand=unit?'點手牌的「'+unit.name+'」，再選黃色框框。':'先找手牌中亮起的'+(arrange?'免祭品':'')+'單位。';
+    const path=forest?'想保留手牌？點左下「森林」召喚小旅人。':arrange?'若無法標準打出，可直接調整隊形或按「下一階段」。':'若確實不能標準打出，可以按「下一階段」。';
+    return [arrange?'先補一個單位，再移動':'先完成一次標準打出',hand+path,arrange?
+      '佈陣這次只能標準打出免祭品單位或小旅人。有可用的前排空格時，通常要先放前排。':
+      '魔法不算標準打出。單位卡右上紅星表示祭品需求，下方的星數才計入分數。'];
+  }
+  // Use only the human player's cards and the choices already displayed on the board.
+  // No simulation, calls to rule actions, or changes to the ongoing duel.
+  function advice(d){
+    if(!d.firstPlayer)return d.opening.winner===1?
+      ['你贏了猜拳','選「先手」先放單位，或選「後手」看對手的部署再應對。','先手第一回合通常跳過戰術。最後雙方總分相同，由後手獲勝。']:
+      ['電腦已選好順序','按「開始調度」，看看起始手牌有哪些單位。','先手第一回合通常跳過戰術。最後雙方總分相同，由後手獲勝。'];
+    if(!d.p1.mullDone)return ['先留能上場的單位','點一下想換掉的牌，再點可取消。選好按「確認調度」。不選就能全部保留。','開局只有一次換牌機會。可先留免祭品單位，右上紅星多的牌往往要等幾回合才好用。'];
+    if(d.entryPick)return ['選擇效果指定的位置','先看戰場上方的要求，再點'+(d.entryPick.side===1?'我方':'對手')+'戰場亮框的位置。','這是卡牌效果要求的位置，可能與一般召喚的位置不同。'];
+    if(EFFECT_TARGET_PICKER)return ['選完目標才能繼續','看效果要求哪一方的單位，再點符合條件的亮框目標。','先確認效果是強化還是削弱。有些效果也能選到自己人。'];
+    const wait=['等電腦處理','先看「雙方行動紀錄」。輪到你選擇時，畫面會顯示可用操作。','電腦行動時也可能輪到你回應。看到回應選項就先處理，再繼續對戰。'];
+    if(d._magicResponse)return d._magicResponse.priority===1?
+      ['輪到你回應魔法','在回應區挑一個要發動的效果。想留牌就按「放棄回應」。','魔法先讓對方回應。沒有回應就直接結算，有反制則由最後發動的效果先處理。']:wait;
+    if(d._summonResponse)return d._summonResponse.enemy===1?
+      ['對方有單位入場','看入場回應區的選項，決定是否使用效果。不使用就按「放棄回應」。','這次是對入場作出回應。等它處理完，才會繼續原來的階段。']:wait;
+    if(d.enemyAim)return d.enemyAim.player===2?
+      ['替對手決定進攻目標','點選我方紅框單位，決定由誰迎戰。','可以先比較攻擊力，再考慮哪些單位的星數值得保住。']:wait;
+    const battle=d._battleSequence;
+    if(battle?.pierceWindow&&!battle.pierceWindow.casting)return battle.pierceWindow.priority===1?
+      ['下一場戰鬥前的機會','先看接下來要交戰的雙方，再選可用的魔法或「放棄回應」。','有貫穿的單位可能繼續攻擊後排。兩場戰鬥之間仍有機會用符合時機的魔法。']:wait;
+    if(battle?.multiWindow&&d.active===1)return ['還有戰鬥要處理','準備好後，按「繼續下一場戰鬥」。','先看敵方還有哪些斜放中的單位。'];
+    if(d.active!==1)return wait;
+    if(d.fusionPhase)return ['先完成機械合體','依畫面的合體選項處理完畢，再繼續原本階段。','若不清楚卡片效果，手機連點兩下卡片，電腦按右鍵可看大圖。'];
+    if(PENDING?.p===1){
+      if(PENDING.type==='tribute')return ['還需 '+PENDING.need+' 個祭品','點場上的綠框單位作為祭品。選好後，再決定新單位的位置。','先比較獻祭前後的星數。小旅人當祭品會回森林。'];
+      if(PENDING.type==='token'||PENDING.type==='deploy'){
+        const open=cells('.hl');
+        return ['點黃色框框入場',open.length?'可選位置有 '+open.join('、')+'。點其中一格放下單位。':'依盤面提示點選合法位置。','通常要先放滿整排前排，才可以放後排。靠近中間星星的是前排。'];
+      }
+      if(PENDING.type==='move')return ['移動或取消','點亮框位置移動，或再點一次原單位取消。','本回合剛進入前排的單位通常不能移到後排。可以先調整上回合就已在場的單位。'];
+      if(PENDING.type==='rangedAttack')return ['選擇進攻目標',PENDING.first?'要加第二個目標就點另一個標示位置，只攻一次就點原位置。':'點敵方標示的位置，指定這次要進攻的目標。','一般先比較攻擊力。沒有其他效果時，同攻由進攻方獲勝。'];
+    }
+    if(battle||EFFECT_ENGINE.resolving)return ['正在結算效果','有選項時先依提示完成選擇，沒有選項時等結算完成。','雙方行動紀錄可以查看上一個效果改變了什麼。'];
+    if(d.phIdx===0)return ['先看抽到的牌','回合開始通常自動抽 2 張。接著如果有敵人進攻，就會進入防守。','沒有敵人進攻時，通常直接進入召喚階段。'];
+    if(d.phIdx===1)return ['看看誰正被進攻','沿敵方斜放的單位往我方看。想用防守魔法就先用，準備好再按「下一階段」進行戰鬥。','一般戰鬥比攻擊力，同攻時進攻方勝。敵人比你高，或與你同攻時，尤其要留意。'];
+    if(d.phIdx===2){
+      if(!d.stdSummonDone)return deploy(false);
+      const skip=!d.p1.keepTactic&&((d.turn===1&&d.firstPlayer===1)||(d.countdown&&d.stars.slice(0,4).every(Boolean)));
+      return ['已完成標準打出','確認是否還要用主要階段的魔法，準備好就按「下一階段」。',skip?'先手第一回合及倒數最後一回合通常跳過戰術，直接到結束階段。':'接下來要選佈陣或進攻。先比較同一條戰線上雙方的攻擊力。'];
+    }
+    if(d.phIdx===3){
+      if(d.tacticSequence==='finished')return ['戰術操作已完成','有其他可用的效果可先處理，接著按「下一階段」。','宣告進攻後，要到對方防守階段才會進行戰鬥。'];
+      if(!d.tacticMode){
+        const canAttack=has('.md-phase-wheel button[onclick*="selectTactic"][onclick*="attack"]:enabled');
+        return canAttack?['佈陣還是進攻？','想多補一個單位、調整隊形，就選佈陣。想攻擊對手的單位，就選進攻。','本次只能選一項。進攻前先比較攻擊力，別忘了後排的直立單位也能出擊。']:
+          ['目前沒有合法進攻目標','要繼續就選「佈陣階段」，補上免祭品單位或小旅人。','直立的單位也需要合法目標才能宣告進攻。'];
+      }
+      if(d.tacticMode==='arrange'){
+        if(!d.tacticDeployDone)return deploy(true);
+        return ['可以調整隊形了','點自己的單位，再點亮框位置。想維持原位可直接按「下一階段」。','本回合剛放到前排的單位通常不能退到後排。其他可以移動的單位，可調到更有利的戰線。'];
+      }
+      const legal=cells('.xlw36-attacker'),done=d.tacticDeclaration===d.turn+'|1';
+      return [done?'已宣告進攻':'至少要宣告一次進攻',
+        (legal.length?'可點綠框的 '+legal.join('、')+' 逐一進攻。':'')+(done?'不再進攻就按「下一階段」。':'選自己的直立單位，若有多個目標，再選要進攻的位置。'),
+        '宣告順序由你決定。斜放表示已進攻，等到對手防守才戰鬥。'];
+    }
+    const excess=d.p1.hand.length-10;
+    return ['準備結束這回合','先處理結束階段效果，再按「下一階段」交棒。「結束對局」會離開整場比賽。',
+      excess>0?'目前手牌超過上限 '+excess+' 張。結算時依提示選多出的牌除外。':
+      d.countdown||!d.p1.deck.length?'倒數從第 5 線依序翻到第 1 線。倒數期間不能宣告提早結束。':'符合條件時，可選擇宣告提早結束。宣告後還要再次檢查條件，並比較總分。'];
+  }
+  function update(){
+    const d=DUEL;
+    const phase=!d.firstPlayer?'猜拳':!d.p1.mullDone?'手牌調度':['抽牌','防守','召喚','戰術','結束'][d.phIdx]+'階段';
+    const info=[phase,...advice(d)];
+    ['coachPhase','coachTitle','coachStep','coachNote'].forEach((key,i)=>{
+      if(id(key).textContent!==info[i])id(key).textContent=info[i];
+    });
+  }
+  function sync(){
+    const playing=document.body.dataset.screen==='duel'&&!room.open&&DUEL?.aiDifficulty==='easy'&&!DUEL.gameResult&&AI_ENABLED[2]&&!AI_ENABLED[1];
+    const opening=playing&&(!DUEL.firstPlayer||!DUEL.p1.mullDone);
+    const host=opening?body.firstElementChild:header;
+    button.hidden=!playing||!host;
+    if(button.hidden){if(dialog.open)dialog.close();return;}
+    if(button.parentNode!==host)host.append(button);
+    if(dialog.open)update();
+  }
+  button.addEventListener('click',()=>{update();dialog.showModal();dialog.scrollTop=0;});
+  dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close();});
+  const observer=new MutationObserver(sync);
+  for(const node of [area,body])observer.observe(node,{childList:true});
+  observer.observe(document.body,{attributes:true,attributeFilter:['data-screen']});
+  observer.observe(room,{attributes:true,attributeFilter:['open']});
+  observer.observe(modal,{attributes:true,attributeFilter:['style']});
+  sync();
 });
 </script>
 
