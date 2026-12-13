@@ -2723,12 +2723,10 @@ function aiArenaOpponent(playerId){
 function aiSetupOpponent(playerId,id,level=document.getElementById('aiDifficulty')?.value||'normal'){
   if(playableRaces().includes(id))return aiBuildRaceDeck(id,level,level==='hard'?STORE.list[playerId]:null);
   if(!AI_ENABLED[1])return null;
-  const forced=id==='@arena'||id==='@matchup'?aiArenaOpponent(playerId):
+  const preset=level==='easy'&&XLW41_PRESET_DECKS.find(d=>d.id===id);
+  if(preset)return copyStarterDeck(preset);
+  return id==='@arena'||id==='@matchup'?aiArenaOpponent(playerId):
     id.startsWith('@arena:')?aiArenaDeck(id.slice(7)):STORE.list[id];
-  if(!forced||level!=='easy')return forced;
-  // A simulation can supply a full deck. Keep its main without editing the original.
-  const main=new Set(CARDS.filter(c=>!c.is_extra_card).map(c=>c.name));
-  return {...forced,cards:Object.fromEntries(Object.entries(forced.cards).filter(([name])=>main.has(name)))};
 }
 function renderDuelSetup(){
   window.syncBattleMusic?.();
@@ -2766,8 +2764,9 @@ function updateDuelSetupHint(){
   if(node.textContent)return;
   const level=document.getElementById('aiDifficulty').value;
   if(level==='easy'){
-    const source=opponent.presetName?'以「'+opponent.presetName+'」為主':'以同族單位搭配預組中立牌';
-    node.textContent='簡單電腦'+source+'，只帶 20 張主牌，不帶額外牌。';
+    const source=opponent.presetName?'使用完整預組「'+opponent.presetName+'」':'以同族單位搭配預組中立牌';
+    const count=CARDS.reduce((n,c)=>n+(c.is_extra_card?opponent.cards[c.name]||0:0),0);
+    node.textContent='簡單電腦'+source+'，20 張主牌、'+count+' 張額外牌。';
   }else node.textContent=level==='hard'?
     '困難模式會依你的牌組配牌，並查看你的手牌、牌庫順序和所有區域來決定行動。':
     '電腦會依所選種族自行組牌。';
@@ -2828,17 +2827,21 @@ function aiScoutDeck(deck,byName){
 // For races without a printed starter, keep a small playable theme and fill
 // the remaining slots with neutral cards from the built-in starters.
 const AI_BEGINNER_UNITS={
-  植物園:['澆花少女','水槍小童','樵夫','宮廷蕨侍女','狂暴子蕨'],
   歡樂島:['導遊姐姐','沒花鹿','綠繡眼','刈包','西南季風'],
   山羊族:['紅山羊','藍山羊','旅人騎羊','羊商人','魔法山羊']
 };
 const AI_BEGINNER_NEUTRALS=['野人','莉茲','觀光阿姨','彩虹維修員','石巨人','鬧鐘人','劇毒蜘蛛',
   '振奮藥水','削弱藥水','起來重打','招魂','山羊術','盾牌人偶','肌肉魔法','魔法反制'];
-// These three effects require 這個痛苦 or 金幣小魔 in the extra zone.
-// Their replacements are from the other 勇者公會 starter.
-const AI_BEGINNER_SWAPS=new Map([['這個怪物','公平勇者'],['小魔隊長','見習劍士'],['貪婪的誘餌','振奮藥水']]);
 function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound){
   if(!playableRaces().includes(race))return null;
+  if(level==='easy'){
+    // Use an isolated copy of the complete printed starter, including its own extra cards.
+    const starters=XLW41_PRESET_DECKS.filter(d=>d.race===race);
+    if(starters.length){
+      const preset=starters[round%starters.length];
+      return {...copyStarterDeck(preset),presetName:preset.name};
+    }
+  }
   const byName=new Map();
   for(const card of CARDS)byName.set(card.name,card);
   const hard=level==='hard',s=aiScoutDeck(hard?playerDeck:null,byName);
@@ -2856,15 +2859,7 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound){
     return true;
   }
   if(level==='easy'){
-    // Never read a player's edited or deleted copy from STORE.
-    const starters=XLW41_PRESET_DECKS.filter(d=>d.race===race);
-    if(starters.length){
-      const preset=starters[round%starters.length];
-      deck.presetName=preset.name;
-      for(const [name,copies] of Object.entries(preset.cards))add(AI_BEGINNER_SWAPS.get(name)||name,copies);
-    }else{
-      for(const name of AI_BEGINNER_UNITS[race]||[])add(name);
-    }
+    for(const name of AI_BEGINNER_UNITS[race]||[])add(name);
     // Also cover an older local card catalog missing one of the starter cards.
     if(!Object.keys(deck.cards).some(n=>byName.get(n).race===race)){
       const unit=CARDS.find(c=>c.race===race&&!c.is_extra_card&&c.card_type==='單位卡'&&
@@ -2874,7 +2869,7 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound){
     for(const name of AI_BEGINNER_NEUTRALS){if(main===20)break;add(name);}
     if(main<20)for(const preset of XLW41_PRESET_DECKS){
       if(main===20)break;
-      for(const name of Object.keys(preset.cards))add(AI_BEGINNER_SWAPS.get(name)||name);
+      for(const name of Object.keys(preset.cards))add(name);
     }
     if(main===20)return validateOfficialDeck(deck).length?null:deck;
   }
@@ -12481,11 +12476,15 @@ function aiAttack(){
 
 /* 首批五副起始牌組及後續推薦牌組，保留玩家自建牌組及編輯結果。 */
 var XLW41_PRESET_DECKS=[{"id":"official_seed_1","name":"嚴陣以待的妖精王國","race":"妖精","cards":{"妖精女王 梅瑟琳":1,"盾牌妖精":1,"妖精戰士長 葛登":1,"妖精女孩 小英":1,"妖精司令 艾文":1,"風流妖精":1,"奇異妖精":1,"淨化老妖精":1,"妖精預言家":1,"守墓黑妖精 薩德":1,"妖精同胞情":1,"壯壯妖精":1,"黑妖精獄卒":1,"削弱藥水":1,"招魂":1,"山羊術":1,"盾牌人偶":1,"魔法反制":1,"睡眠反擊拳":1,"魔抗鐵拳":1}},{"id":"official_seed_2","name":"席捲世界的戰爭狂潮","race":"獸人","cards":{"扎克":1,"背刺獸人":1,"菜刀哥":1,"破甲獸人":1,"突擊獸人":1,"女獸人 卡煞":1,"獸人王 加爾帝":1,"盾牌獸人":1,"獸人挑戰者":1,"獸人弓箭手":1,"死靈法師獸人 莫亞":1,"符咒獸人":1,"阿庫瑪的戰錘":1,"獸人血戰幫 嗜血獸人":1,"傳說武器 戰斧牛排":1,"符咒獸人的符咒帽":1,"法術保護":1,"魔法反制":1,"終極無效化":1,"魔抗鐵拳":1}},{"id":"official_seed_3","name":"舉世聞名的高價藝術","race":"藝術品","cards":{"萌娜麗莎的大笑":1,"大鵰 像":1,"沉思的男人":1,"梵老爹":1,"向日葵小妹":1,"拿波崙":1,"頸部痠痛的女人":1,"番茄之子":1,"尿尿小男童":1,"星空":1,"牆壁上的香蕉":1,"哭泣的女人":1,"觀光阿姨":1,"地震術":1,"削弱藥水":1,"以小博大":1,"和平巨人":1,"盾牌人偶":1,"法術保護":1,"法力回收壺":1}},{"id":"official_seed_4","name":"我們已知用火......","race":"進化野人","cards":{"學會做盾牌的野人":1,"學會滑板的野人":1,"學不會維修的野人":1,"吃了毒蘑菇的野人":1,"學會投資的野人":1,"學會投擲的野人":1,"巨大野人":1,"學會做長矛的野人":1,"學會戰術的野人":1,"智慧野人":1,"超級賽野人":1,"寶寶野人":1,"女野人":1,"超級賽野人II":1,"削弱藥水":1,"招魂":1,"山羊術":1,"魔法反制":1,"法力回收壺":1,"終極無效化":1}},{"id":"official_seed_5","name":"森林湧現出海量小旅人!!","race":"特殊旅人","cards":{"金白藍旅人":1,"機械旅人":1,"惡魔旅人":1,"旅店常客":1,"胖旅人":1,"多頭機械旅人":1,"黃金旅人":1,"魔法旅人":1,"討拍旅人":1,"派對旅人":1,"大大術":1,"觀光樂園":1,"樹葉旅人":1,"觀光阿姨":1,"塗毒":1,"以小博大":1,"招魂":1,"山羊術":1,"盾牌人偶":1,"法力回收壺":1}}];
-// 依實體推薦牌表收錄主牌。妖怪村莊依指定改用土蜘蛛，額外區留給玩家自行補滿。
+// 只有勇者公會兩副及植物園預組預載指定的額外牌。妖怪村莊依指定改用土蜘蛛。
+const guildPresetExtras={
+  official_seed_7:{'這個痛苦':3,'雙弓勇者':1,'大劍勇者':1},
+  official_seed_8:{'金幣小魔':3}
+};
 XLW41_PRESET_DECKS.push(
   {"id":"official_seed_6","name":"妖怪村莊・土蜘蛛版（推薦調整）","race":"妖怪村莊","cards":{"雨傘妖怪":1,"嘴裂的女孩":1,"九尾妖狐":1,"藍小鬼棒子":1,"紅小鬼棒子":1,"武士繪":1,"雪女":1,"座敷童子":1,"土蜘蛛":1,"劇毒蜘蛛":1,"觀光阿姨":1,"石巨人":1,"鬧鐘人":1,"恐怖的井":1,"削弱藥水":1,"塗毒":1,"和平巨人":1,"招魂":1,"山羊術":1,"魔法反制":1}},
-  {"id":"official_seed_7","name":"勇者公會・首席勇者（官方推薦）","race":"勇者公會","cards":{"首席勇者":1,"絕望勇者":1,"聖女勇者":1,"這個怪物":1,"見習弓箭手":1,"見習劍士":1,"青龍":1,"見習魔法師":1,"新手村阿姨":1,"彩虹維修員":1,"石巨人":1,"重睡計畫":1,"光榮回歸":1,"好戰者任務看板":1,"振奮藥水":1,"山羊術":1,"魔抗鐵拳":1,"肌肉魔法":1,"起來重打":1,"魔法反制":1}},
-  {"id":"official_seed_8","name":"勇者公會・公平勇者（官方推薦）","race":"勇者公會","cards":{"公平勇者":1,"小魔隊長":1,"前魔族四天王 病魔":1,"魔族四天王 墮落狂魔":1,"魔族四天王 水妖":1,"魔族四天王 戰鬼":1,"卷法小魔":1,"寶箱怪":1,"揹著牢籠的巨魔":1,"魔族四天王 賢者":1,"公平之力":1,"守護寶藏":1,"貪婪的誘餌":1,"地震術":1,"削弱藥水":1,"以小博大":1,"招魂":1,"和平巨人":1,"魔法反制":1,"睡眠反擊拳":1}},
+  {"id":"official_seed_7","name":"勇者公會・首席勇者（官方推薦）","race":"勇者公會","cards":{"首席勇者":1,"絕望勇者":1,"聖女勇者":1,"這個怪物":1,"見習弓箭手":1,"見習劍士":1,"青龍":1,"見習魔法師":1,"新手村阿姨":1,"彩虹維修員":1,"石巨人":1,"重睡計畫":1,"光榮回歸":1,"好戰者任務看板":1,"振奮藥水":1,"山羊術":1,"魔抗鐵拳":1,"肌肉魔法":1,"起來重打":1,"魔法反制":1,...guildPresetExtras.official_seed_7}},
+  {"id":"official_seed_8","name":"勇者公會・公平勇者（官方推薦）","race":"勇者公會","cards":{"公平勇者":1,"小魔隊長":1,"前魔族四天王 病魔":1,"魔族四天王 墮落狂魔":1,"魔族四天王 水妖":1,"魔族四天王 戰鬼":1,"卷法小魔":1,"寶箱怪":1,"揹著牢籠的巨魔":1,"魔族四天王 賢者":1,"公平之力":1,"守護寶藏":1,"貪婪的誘餌":1,"地震術":1,"削弱藥水":1,"以小博大":1,"招魂":1,"和平巨人":1,"魔法反制":1,"睡眠反擊拳":1,...guildPresetExtras.official_seed_8}},
   {"id":"official_seed_9","name":"發電獸・官方推薦","race":"發電獸","cards":{"燃煤發電獸":1,"太陽能發電獸":1,"天然氣發電獸":1,"水力發電獸":1,"燃油發電獸":1,"用愛發電獸":1,"風力發電獸":2,"核能發電獸":1,"地熱發電獸":1,"彩虹維修員":1,"莉茲":1,"觀光阿姨":1,"永續能源世界":1,"電容量備載":1,"振奮藥水":1,"削弱藥水":1,"招魂":1,"山羊術":1,"魔法反制":1}},
   {"id":"official_seed_10","name":"虛擬世界・亡靈醫院（官方推薦）","race":"虛擬世界","cards":{"迷你骨灰":1,"小骨灰":1,"中骨灰":1,"大骨灰":1,"老骨灰":1,"亡靈醫院院長":1,"亡靈護士":1,"亡靈護士長":1,"復活的亡靈蘑菇":1,"誤診的亡靈醫生":1,"亡靈病患兄弟":1,"莉茲":1,"觀光阿姨":1,"亡靈醫院":1,"地震術":1,"塗毒":1,"和平巨人":1,"招魂":1,"山羊術":1,"魔法反制":1}},
   {"id":"official_seed_11","name":"機械軍團・官方推薦","race":"機械軍團","cards":{"X-200":1,"機械美杜莎":1,"抗性機器人":1,"人口安全局審查員":1,"磁鐵哥":1,"重組小兵":1,"機械蟲":1,"機械師 瑪琪":1,"噪音機器人":1,"彩虹維修員":1,"莉茲":1,"壞掉的機器人":1,"拆解":1,"熱水":1,"地震術":1,"你看不到我":1,"招魂":1,"山羊術":1,"法術保護":1,"魔法反制":1}},
@@ -12496,20 +12495,43 @@ XLW41_PRESET_DECKS.push(
   {"id":"official_seed_16","name":"喵喵賊・官方推薦","race":"喵喵賊","cards":{"靴喵":1,"驚喜喵":1,"虎老大":1,"綠喵":1,"導遊喵":1,"老喵":1,"保喵":1,"騎士喵":1,"彩虹維修員":1,"莉茲":1,"野人":1,"觀光阿姨":1,"雇傭兵":1,"補喵網":1,"振奮藥水":1,"削弱藥水":1,"起來重打":1,"和平巨人":1,"山羊術":1,"法術保護":1}},
   {"id":"official_seed_17","name":"蒸汽世界・官方推薦","race":"蒸汽世界","cards":{"蒸汽滑行兵":1,"蒸汽盾牌兵":1,"蒸汽機器人":1,"末日醫生 烏鴉":1,"蒸汽半械人":1,"蒸汽火砲兵":1,"指揮官 貝莉可可":1,"蒸汽旅客":1,"水管工人":1,"深海潛水員":1,"彩虹維修員":1,"觀光阿姨":1,"蒸汽大砲":1,"裝備升級":1,"振奮藥水":1,"肌肉魔法":1,"起來重打":1,"招魂":1,"山羊術":1,"法術保護":1}},
   {"id":"official_seed_18","name":"骷髏人・官方推薦","race":"骷髏人","cards":{"小骷":1,"大骷":1,"骷髏法師 古爾":1,"骷髏拳擊手":1,"瘟疫使者":1,"擲骨者":1,"老骷":1,"火把骷髏 小哀妮":1,"炸骷":1,"骷髏頭":1,"莉茲":1,"觀光阿姨":1,"邪降儀式":1,"死亡馬車":1,"地震術":1,"塗毒":1,"以小博大":1,"招魂":1,"山羊術":1,"魔法反制":1}},
-  {"id":"official_seed_19","name":"碳碳族・官方推薦","race":"碳碳族","cards":{"綠碳子":1,"吹碳子":1,"吸管接龍":1,"一雙免洗筷":1,"旅人電動車":1,"節能補充員":1,"大樹":1,"旅人噴碳車":1,"彩虹維修員":1,"觀光阿姨":1,"莉茲":1,"碳中和":1,"碳交易所":1,"溫室效應":1,"碳足跡減少":1,"振奮藥水":1,"削弱藥水":1,"招魂":1,"山羊術":1,"魔法反制":1}}
+  {"id":"official_seed_19","name":"碳碳族・官方推薦","race":"碳碳族","cards":{"綠碳子":1,"吹碳子":1,"吸管接龍":1,"一雙免洗筷":1,"旅人電動車":1,"節能補充員":1,"大樹":1,"旅人噴碳車":1,"彩虹維修員":1,"觀光阿姨":1,"莉茲":1,"碳中和":1,"碳交易所":1,"溫室效應":1,"碳足跡減少":1,"振奮藥水":1,"削弱藥水":1,"招魂":1,"山羊術":1,"魔法反制":1}},
+  {id:'official_seed_20',name:'植物園・官方推薦',race:'植物園',
+    artChoices:{'種子繁殖員':'20205'}, // 預組限定 SR
+    cards:{
+      '小農夫':1,'養分水球':1,'種子繁殖員':1,'施肥者':1,'樵夫':1,'水槍小童':1,'花仙女':1,'胖胖仙人掌':1,'自動灑水器':1,
+      '彩虹維修員':1,'彈弓小童':1,'觀光阿姨':1,'人口安全局局員':1,
+      '地震術':1,'削弱藥水':1,'盾牌人偶':1,'招魂':1,'法力回收壺':1,'魔法反制':1,'法術保護':1,
+      '林小木':1,'林中木':1,'林大木':1,'花苞子':3,'迷你仙人掌':2,'小蕨士':1,'聖誕紅姬':1,'魔法種子':6
+    }}
 );
+function copyStarterDeck(p){
+  return {name:p.name,race:p.race,cards:{...p.cards},...(p.artChoices?{artChoices:{...p.artChoices}}:{})};
+}
 function xlw41InstallPresetDecks(){
   if(!STORE||!STORE.list)return;
-  var changed=false;
+  const migrateGuild=!STORE.guildPresetExtrasInstalled;
+  var changed=migrateGuild;
   var onlyBlank=Object.keys(STORE.list).length===1 && !!STORE.list.d1 &&
     !Object.keys(STORE.list.d1.cards||{}).length && STORE.list.d1.name==='預設牌組 1';
   XLW41_PRESET_DECKS.forEach(function(p){
-    if(!STORE.list[p.id]){
+    const savedDeck=STORE.list[p.id],additions=guildPresetExtras[p.id];
+    if(!savedDeck){
       // 已由使用者自行建立同名牌組時，不重複新增。
       var exists=Object.keys(STORE.list).some(function(k){return STORE.list[k].name===p.name});
-      if(!exists){STORE.list[p.id]={name:p.name,race:p.race,cards:Object.assign({},p.cards)};changed=true;}
+      if(!exists){
+        STORE.list[p.id]=copyStarterDeck(p);
+        changed=true;
+      }
+    }else if(migrateGuild&&additions&&savedDeck.name===p.name&&savedDeck.race===p.race){
+      // Upgrade only a matching old starter. Never refill cards deliberately removed later.
+      const main=Object.keys(p.cards).filter(name=>!Object.hasOwn(additions,name));
+      if(Object.keys(savedDeck.cards||{}).length===main.length&&main.every(name=>savedDeck.cards[name]===p.cards[name])){
+        Object.assign(savedDeck.cards,additions);
+      }
     }
   });
+  if(migrateGuild)STORE.guildPresetExtrasInstalled=true;
   if(onlyBlank && STORE.list.official_seed_1){
     delete STORE.list.d1;
     STORE.cur='official_seed_1';changed=true;
