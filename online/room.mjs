@@ -17,7 +17,7 @@ export function buildDeck(deck){
     const c=Object.hasOwn(catalog.cards,name)&&catalog.cards[name];
     requireRule(c&&!c.banned&&Number.isSafeInteger(n)&&n>0&&n<=c.limit,'卡牌或張數不合法');
     requireRule(deck.race===c.race||catalog.neutral.includes(c.race),'卡牌種族不符');
-    if(c.god)gods+=n;
+    if(c.god&&!(c.extra&&c.godLimitExempt))gods+=n;
     if(!c.extra){cost+=c.cost*n;if(c.race===deck.race)own+=n;}
     const dest=c.extra?extra:main;
     for(let i=0;i<n;i++)dest.push(name);
@@ -34,7 +34,7 @@ export function buildDeck(deck){
 
 function needsBattleViewRefresh(views){
   return !Array.isArray(views)||views.length!==2||views.some(view=>
-    view?.roomViewVersion!==35||!Array.isArray(view.handDrops)||!Array.isArray(view.moveDrops)||
+    view?.roomViewVersion!==36||!Array.isArray(view.handDrops)||!Array.isArray(view.moveDrops)||
     !Array.isArray(view.sides)||view.sides.length!==2||
     view.sides.some(side=>!Number.isSafeInteger(side?.wheelCount)||side.wheelCount<0||
       !Array.isArray(side.wheel)||side.wheel.length!==side.wheelCount||
@@ -67,9 +67,10 @@ export function changeRoom(room,action,token,payload){
   if(room.phase==='battle'&&(room.views?.[0]?.roomViewVersion??0)<21)room.legacyEndCommands??=room.commands.length;
   if(room.phase==='battle'&&(room.views?.[0]?.roomViewVersion??0)<32)room.legacyEnvyCommands??=room.commands.length;
   if(room.phase==='battle'&&(room.views?.[0]?.roomViewVersion??0)<35)room.legacyGraveCommands??=room.commands.length;
+  if(room.phase==='battle'&&(room.views?.[0]?.roomViewVersion??0)<36)room.legacyDeclarationCommands??=room.commands.length;
   if(action==='state'){
     if(room.phase==='battle'&&needsBattleViewRefresh(room.views)){
-      room.views=runBattle(room.players,room.seed,room.commands,room.firstPlayer,room.legacyEndCommands,room.legacyEnvyCommands,room.legacyGraveCommands);
+      room.views=runBattle(room.players,room.seed,room.commands,room.firstPlayer,room.legacyEndCommands,room.legacyEnvyCommands,room.legacyGraveCommands,room.legacyDeclarationCommands);
       return true;
     }
     return;
@@ -138,7 +139,7 @@ export function changeRoom(room,action,token,payload){
       requireRule(typeof payload.response==='string'&&payload.response.length<=20,'無效的回應');command.response=payload.response;
     }
     const commands=[...room.commands,command];
-    room.views=runBattle(room.players,room.seed,commands,room.firstPlayer,room.legacyEndCommands,room.legacyEnvyCommands,room.legacyGraveCommands);
+    room.views=runBattle(room.players,room.seed,commands,room.firstPlayer,room.legacyEndCommands,room.legacyEnvyCommands,room.legacyGraveCommands,room.legacyDeclarationCommands);
     room.commands=commands;
     return;
   }
