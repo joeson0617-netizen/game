@@ -693,24 +693,25 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>img{scale:1.08}
 </style>
 <dialog id="playGuide" aria-labelledby="guideHeading">
 <h2 id="guideHeading">遊戲規則與教學</h2>
+<button type="button" id="guidePractice" hidden>跟著操作新手教學</button>
 <details open><summary>第一次對戰</summary><ol>
-<li>想先練一場，請選「進入決鬥戰場」，挑選雙方牌組與電腦難度。選「依我方種族自選牌組」時，電腦會根據你宣告的種族準備對局。想自己組牌，可在「牌組構成」查看合法性。</li>
+<li>第一次玩，可以先跟著「新手教學」練習。準備好後，選「進入決鬥戰場」，挑自己的牌組、AI 種族和電腦難度。電腦會自行組牌。想自己組牌，可在「牌組構成」查看合法性。</li>
 <li>與朋友對戰時，一人建立房間，另一人輸入同一組房間代碼。暫時離開可按「返回主頁」，之後用同一瀏覽器開啟線上房間會回到原座位。要結束對戰則按「認輸並結束對戰」。</li>
 <li>雙方準備好後自動猜拳，平手重猜。勝者選先手或後手，再由先手先確認四張起始手牌的調度。</li>
-<li>輪到你召喚時，選擇手牌單位與合法位置，或從森林召喚小旅人。手機連點同一張卡牌或附加魔法兩下可查看詳情，電腦可按右鍵查看。</li>
+<li>輪到你召喚時，點手牌單位或森林的小旅人，再點黃色框框入場。手機連點同一張卡牌或附加魔法兩下可查看詳情，電腦可按右鍵查看。</li>
 <li>免祭品、可直接入場的手牌可以往上拖到亮框。佈陣時可把單位拖到己方亮框移動或換位，進攻時拖到敵方紅框指定目標。放在其他位置或按 Esc 就會取消。需要先選祭品、選擇特殊入場方式或由對手指定目標時，請點選卡牌依提示操作。</li>
 </ol></details>
 <details><summary>怎麼組牌和調度？</summary>
-<p>主牌組剛好 20 張，至少 1 張屬於宣告種族，其他牌只能用該種族或中立牌。通常同名牌限 1 張，異圖也算同名。特殊上限依卡面及組牌檢查。神族卡合計最多 1 張。額外區與配件不占主牌組張數。</p>
+<p>主牌組剛好 20 張，至少 1 張屬於宣告種族，其他牌只能用該種族或中立牌。通常同名牌限 1 張，異圖也算同名。特殊上限依卡面及組牌檢查。神族卡通常合計最多 1 張，額外區的「雙面幻影 雙子座 平子」不占名額。額外區與配件不占主牌組張數。</p>
 <p>魔法卡的法力值合計最多 15 點，只用於組牌，對戰時不需支付法力。點選圖鑑可查看卡面、詳細效果和裁定。</p>
 <p>各抽 4 張，每人可調度一次。點選任意張要換的牌，再點一次即可取消。按「確認調度」後，先把選中的牌放旁邊，從牌庫補足相同張數，再將原牌洗回。要保留全部，請在沒有選牌時確認。雙方都完成後才開始第一回合。</p>
 </details>
 <details><summary>一回合怎麼走？</summary><ol>
 <li><b>抽牌</b>　通常從牌庫抽兩張。不足兩張時盡量抽。</li>
-<li><b>防守</b>　先手第一回合跳過。應對上回合敵方宣告的進攻，依序結算戰鬥。即使沒有戰鬥，仍可留意防守階段的魔法和效果。</li>
+<li><b>防守</b>　有敵方進攻者時，可以用防守魔法或效果應對，再依序結算戰鬥。沒有敵方進攻者就跳過防守。</li>
 <li><b>召喚</b>　進行一次標準打出。先看手牌單位的祭品或入場條件，也可選擇森林的小旅人。</li>
 <li><b>戰術</b>　先手第一回合跳過此階段。其餘回合選擇佈陣或進攻。佈陣先標準打出免祭品單位或小旅人，再調整隊形；進攻則逐一選擇有合法目標的直立單位，至少宣告一次。開始移動或宣告後，想使用一般魔法時，先按「完成佈陣移動」或「完成進攻宣告」，本階段便不能再追加一般移動或進攻。</li>
-<li><b>結束</b>　進入時自動發動符合條件的「結束階段時」效果。依提示完成選擇，按「下一階段」再檢查手牌、倒數及提早結束。通常手牌超過 10 張時，要將多出的牌棄到墓地。</li>
+<li><b>結束</b>　進入時自動發動符合條件的「結束階段時」效果。依提示完成選擇，按「下一階段」再檢查手牌、倒數及提早結束。手牌超過 10 張時，選擇多出的牌除外。</li>
 </ol></details>
 <details><summary>打出、召喚與祭品</summary>
 <p>場上有 5 條戰線，各有前後兩格。召喚階段須完成一次標準打出。依卡牌的祭品數，先選己方可獻祭的單位。獻祭效果和祭品去向依卡文處理，再選入場位置。通常前排滿了才可放後排，特殊入場和滿場例外請看亮框與提示。</p>
@@ -737,7 +738,7 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>img{scale:1.08}
 </details>
 <details><summary>怎麼判斷誰快贏了？</summary>
 <p>總分合計場上單位的目前星數、場地卡星數與獎勵分，再計入卡片效果。舉例來說，兩個單位分別有 3 星和 5 星，場地有 1 星，另有 2 點獎勵，合計 11 分。留意有些加分只在最終計分時生效。</p>
-<p>結束階段檢查到當前玩家牌庫已空時，遊戲進入倒數。倒數期間不能再宣告提早結束，最後一回合不能進攻。留意戰場的倒數提示與翻面的星星戰線，雙方合計五個回合結束時計分。</p>
+<p>結束階段檢查到當前玩家牌庫已空時，遊戲進入倒數。倒數期間不能再宣告提早結束，最後一回合通常跳過戰術階段。留意戰場的倒數提示與翻面的星星戰線，雙方合計五個回合結束時計分。</p>
 <p>在自己的結束階段，分數達到 20 分，或場上單位比對手多至少 4 個，就可以選一項條件宣告提早結束。要撐到自己下次主要階段開始前，仍符合當初宣告的那項條件，才會進入結算。結算時比雙方分數，平手由後手獲勝。</p>
 </details>
 <details><summary>依問題查閱官方規則</summary>
@@ -19587,5 +19588,621 @@ function rollOpeningRps(random=Math.random){
   return {moves:[moves[a],moves[b]],winner:(a-b+3)%3===1?1:2,rounds};
 }
 </script>
+<style>
+#starHome nav>[data-battle-mode="practice"]{
+  grid-column:1/-1;background:linear-gradient(110deg,#12304b,#154362,#16354d);
+  border-color:#68cbc8;color:#c1fff8;gap:.7em
+}
+#starHome nav>[data-battle-mode="practice"]::before{content:"✧" / "";font-size:1.2em;line-height:1}
+#starHome nav>[data-battle-mode="practice"]::after{content:"›" / "";font-size:1.35em;line-height:1}
+#guidePractice{width:100%;color:#152038;border:1px solid #fae3a1;background:linear-gradient(110deg,#ffdfa5,#e0b273);font-size:16px;padding:11px;margin-bottom:14px}
+@media(max-width:670px) and (max-height:700px){
+  body[data-screen=home] #starHome{padding-block:14px}
+  #starHome .home-orbit{width:clamp(84px,20dvh,150px)}
+  #starHome nav{margin:15px 0;gap:7px}
+}
+#firstLesson{
+  --ink:#edf4ff;--faint:#adc1db;--gold:#ffe2a2;--aqua:#7ce5df;--line:#344763;
+  margin:auto;border:1px solid #556b89;border-radius:19px;overflow:hidden;padding:0;
+  background:#101c33;color:var(--ink);font:16px/1.5 system-ui,"Microsoft JhengHei",sans-serif;
+  width:min(1060px,96vw);height:min(786px,96dvh);max-width:100vw;max-height:100dvh;
+  box-shadow:0 28px 120px #010714c7;text-align:left;user-select:none;-webkit-user-select:none;
+  -webkit-touch-callout:none;touch-action:manipulation
+}
+#firstLesson::backdrop{background:#030a18d9;backdrop-filter:blur(7px)}
+#firstLesson[open]{display:grid;grid-template-columns:244px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+#firstLesson button{cursor:pointer;font-weight:600;font-family:inherit;font-size:15px;line-height:1.32;
+  letter-spacing:.012em;min-height:42px;border-radius:10px;padding:9px 14px;color:var(--ink);
+  background:#203352;border:1px solid #465e82;touch-action:manipulation;box-shadow:none}
+#firstLesson button:disabled{opacity:.45;cursor:default}
+#firstLesson button:focus-visible{outline:3px solid white;outline-offset:2px}
+#firstLesson button:not(:disabled):active{filter:brightness(1.3)}
+#firstLesson .ft-top{grid-column:1/-1;display:flex;align-items:center;gap:10px;padding:11px 18px;background:#0d182d;border-bottom:1px solid var(--line)}
+#firstLesson .ft-top h2{font-weight:700;font-size:19px;letter-spacing:.08em;color:var(--gold);display:flex;align-items:center;gap:8px}
+#firstLesson .ft-top h2:before{content:"✦" / "";color:var(--aqua);font-size:23px}
+#firstLesson .ft-push{margin-left:auto}
+#firstLesson .ft-quiet{background:transparent;border-color:transparent;color:#c2d3ed;padding:8px}
+#firstLesson .ft-quiet:hover{background:#1e304b}
+#firstLesson .ft-small{font-size:13px;color:var(--faint)}
+#firstLesson .ft-exit{width:42px;font-size:24px;line-height:1}
+#firstLesson .ft-menu-btn{display:none}
+#firstLesson .ft-index{display:flex;flex-direction:column;gap:5px;padding:19px 14px;overflow:auto;border-right:1px solid var(--line);background:#101c33}
+#firstLesson .ft-stat{padding:4px 8px 14px;display:flex;flex-direction:column;gap:8px;color:#c9d6e9;font-size:14px}
+#firstLesson .ft-rail{display:flex;gap:4px;padding:2px 0}
+#firstLesson .ft-rail i{height:4px;border-radius:3px;flex:1;background:#344966}
+#firstLesson .ft-rail i.ft-lit{background:var(--aqua)}
+#firstLesson .ft-index button{display:flex;align-items:center;gap:11px;padding:14px 9px;color:#cfdaec;background:none;text-align:left;border:1px solid transparent}
+#firstLesson .ft-index button:hover{background:#192e49}
+#firstLesson .ft-index button[aria-current]{border-color:#476680;color:white;background:linear-gradient(95deg,#1d3c50,#1e2d4b)}
+#firstLesson .ft-index em{font:650 13px/1 system-ui;color:#afc4e2;border-radius:50%;border:1px solid #415975;width:30px;height:30px;display:grid;place-items:center}
+#firstLesson .ft-index [aria-current] em{background:var(--gold);border-color:transparent;color:#17243b}
+#firstLesson .ft-index button.ft-done em{background:#173f46;border-color:#318877;color:#8ff4d4}
+#firstLesson .ft-index .ft-about{margin-top:auto;padding:12px 8px;color:var(--faint);font-size:13px}
+#firstLesson .ft-page{
+  min-width:0;min-height:0;display:grid;grid-template-rows:minmax(0,1fr) auto;
+  background:radial-gradient(ellipse at 45% 32%,#21395b,transparent 70%),linear-gradient(160deg,#101d36,#0a1529)}
+#firstLesson .ft-scroll{min-height:0;display:flex;flex-direction:column;overflow:auto;overscroll-behavior:contain;padding:22px clamp(16px,3vw,42px) 15px}
+#firstLesson .ft-head{flex:none;width:100%;max-width:665px;margin:0 auto}
+#firstLesson .ft-kicker{font-size:14px;color:var(--aqua);font-weight:650;display:flex;align-items:center;gap:4px;letter-spacing:.05em}
+#firstLesson .ft-kicker span{margin-left:auto;color:#c5d3e7;letter-spacing:0;font-variant-numeric:tabular-nums}
+#firstLesson .ft-head h3{font-size:clamp(22px,2.5vw,29px);line-height:1.32;letter-spacing:.025em;margin:11px 0 7px;color:#fff5d9;outline:none}
+#firstLesson .ft-head p{font-size:16px;line-height:1.65;color:#dce6f7;text-wrap:pretty}
+#firstLesson b{color:var(--gold);font-weight:700}
+#firstLesson .ft-scene{margin:auto;flex:none;width:100%;padding:14px 0 6px;max-width:635px;text-align:center}
+#firstLesson .ft-bottom{padding:10px 20px;border-top:1px solid var(--line);display:flex;gap:10px;align-items:center;background:#0f1b31}
+#firstLesson .ft-msg{flex:1;font-size:14px;color:var(--aqua);text-align:center;text-wrap:pretty}
+#firstLesson .ft-msg[data-tone=retry]{color:#ffcbac}
+#firstLesson .ft-bottom button{flex-shrink:0}
+#firstLesson .ft-btns{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin:14px auto 0;max-width:550px}
+#firstLesson .ft-btns button{flex:1 1 105px;max-width:330px;min-height:48px;font-size:16px}
+#firstLesson button.ft-go{background:linear-gradient(110deg,#f7d99a,#ffebb5 46%,#e9bb74);border-color:#f5d899;color:#222a40}
+#firstLesson .ft-hinted{box-shadow:0 0 0 3px #8ffbec,0 0 18px #74e9d360!important}
+#firstLesson .ft-showcase{display:flex;align-items:center;gap:clamp(14px,4vw,45px);margin:auto;justify-content:center;text-align:left;padding-bottom:10px}
+#firstLesson .ft-showcase>div:not(.ft-art){display:grid;gap:clamp(8px,2dvh,18px);max-width:274px;flex:1}
+#firstLesson .ft-showcase .ft-art{width:min(42%,29dvh,212px);border:2px solid #f2cd84;border-radius:13px;box-shadow:0 8px 24px #050b1ca8,0 0 55px #f6c46924}
+#firstLesson .ft-art{position:relative;display:grid;place-items:center;aspect-ratio:260/357;min-width:0;
+  border-radius:7px;overflow:hidden;background:linear-gradient(145deg,#445374,#222d46);color:#e6f3ff;font-size:13px;line-height:1.3}
+#firstLesson .ft-art img{position:absolute;width:100%;height:100%;inset:0;object-fit:cover;pointer-events:none}
+#firstLesson .ft-showcase h4{font-size:21px;color:var(--gold)}
+#firstLesson .ft-fact{font-size:15px;color:#d0dbef;border-left:2px solid #466084;padding-left:12px}
+#firstLesson .ft-fact strong{display:block;font-size:18px;color:var(--aqua);margin-bottom:1px}
+#firstLesson .ft-caption{font-size:14px;color:var(--faint);margin:8px 0}
+#firstLesson .ft-hands{display:flex;justify-content:center;align-items:stretch;gap:7px;width:100%;margin:10px auto 0}
+#firstLesson .ft-mini{display:flex;flex-direction:column;text-align:center;align-items:center;gap:4px;min-width:0;
+  flex:1 1 0;max-width:114px;padding:4px 3px 5px;background:#12213b;border:1px solid #455776;border-radius:9px;color:#eff4fd;font-size:13px;font-weight:600;line-height:1.3}
+#firstLesson button.ft-mini{font-size:14px;padding:5px;max-width:122px}
+#firstLesson .ft-mini .ft-art{width:100%}
+#firstLesson .ft-mini.ft-mark{border-color:#eada8d;background:#433626}
+#firstLesson .ft-mini.ft-mark small{color:#ffebae}
+#firstLesson .ft-mini small{color:#adcbef;font-size:12px}
+#firstLesson .ft-choose button.ft-mini{max-width:155px;font-size:16px;border-color:#71b9ce}
+#firstLesson .ft-choose .ft-mini small{font-size:14px}
+#firstLesson .ft-choose button.ft-mini:hover{border-color:var(--gold);background:#213c56}
+#firstLesson .ft-strip .ft-mini{max-width:90px}
+#firstLesson .ft-arena{max-width:482px;margin:auto}
+#firstLesson .ft-mat{display:grid;grid-template-columns:1.6em repeat(5,minmax(0,1fr));gap:5px;padding:8px;
+  border:1px solid #556887;border-radius:13px;background:linear-gradient(#331f32d9,#16253c 42%,#101e36 57%,#132e46);box-shadow:0 10px 26px #010a1644}
+#firstLesson .ft-row{color:#abcded;font-size:13px;align-self:center;line-height:1.4}
+#firstLesson .ft-row.foe{color:#f8b9b1}
+#firstLesson .ft-cell{min-height:0;height:clamp(52px,9.2dvh,78px);padding:0;
+  background:#0d17299c;position:relative;display:grid;place-items:center;overflow:hidden;
+  border:1px solid #486787;border-radius:7px;font-size:12px;color:#8099bd}
+#firstLesson .ft-cell.foe{border-color:#885765;color:#c1919e}
+#firstLesson .ft-cell.ft-move{outline:2px solid #63efbf;outline-offset:-2px;color:#b4fbe6}
+#firstLesson .ft-cell.ft-place{outline:2px solid #f5d565;outline-offset:-2px;color:#fff0a9;background:#504026}
+#firstLesson .ft-cell.ft-threat{outline:2px solid #ff8989;outline-offset:-2px}
+#firstLesson .ft-cell .ft-art{position:absolute;height:100%;border-radius:4px;font-size:10px}
+#firstLesson .ft-cell .ft-slope{transform:rotate(34deg) scale(.9)}
+#firstLesson .ft-cell .ft-rest{transform:rotate(90deg) scale(.88)}
+#firstLesson .ft-cell small{position:absolute;bottom:1px;left:50%;transform:translateX(-50%);white-space:nowrap;
+  font:700 12px/1.3 system-ui;color:#fff4d6;letter-spacing:0;background:#08101cee;border:1px solid #95805b;border-radius:6px;padding:0 4px}
+#firstLesson .ft-cell small.ft-change{color:#69f7d8}
+#firstLesson .ft-lane{color:var(--gold);background:#433047;border:1px solid #93704b;border-radius:4px;font:600 13px/1.45 system-ui}
+#firstLesson .ft-line{display:flex;align-items:center;justify-content:space-between;color:#c8defb;gap:5px;font-size:13px;margin:0 auto 6px}
+#firstLesson .ft-line span{color:#ffc5bd}
+#firstLesson .ft-phases{display:flex;gap:4px;margin-top:7px;font-size:13px}
+#firstLesson .ft-phases span{flex:1;border-radius:6px;background:#1d2d49;color:#9bafd1;padding:4px 1px}
+#firstLesson .ft-phases .ft-on{font-weight:700;color:#222c42;background:#ffe1a5}
+/* Give the hand and instructions their full height. Only the four rows of the
+   practice board shrink on shorter screens. Keep a tappable minimum. */
+@supports selector(:has(*)){
+  #firstLesson .ft-scene:has(>.ft-arena){flex:1 1 0;min-height:0;display:flex;flex-direction:column;align-items:center}
+  #firstLesson .ft-scene:has(>.ft-arena)>*{width:100%;flex:none}
+  #firstLesson .ft-scene>.ft-arena:first-child{flex:0 1 auto;display:flex;flex-direction:column;min-height:298px;margin-block:auto 0}
+  #firstLesson .ft-scene:has(>.ft-arena)>:last-child{margin-bottom:auto}
+  #firstLesson .ft-line,#firstLesson .ft-phases{flex:none;width:100%}
+  #firstLesson .ft-mat{grid-template-rows:1fr 1fr auto 1fr 1fr;height:clamp(255px,44dvh,370px);min-height:236px}
+  #firstLesson .ft-mat .ft-cell{height:auto;min-height:44px}
+  #firstLesson .ft-arena+.ft-hands .ft-mini{max-width:74px;font-size:13px;gap:2px;padding:3px}
+  #firstLesson .ft-arena+.ft-hands small{white-space:nowrap;font-size:11px}
+}
+#firstLesson .ft-forest{background:#12403e;color:#a7f6cd;border-color:#438879}
+#firstLesson .ft-forest small{font-size:12px;color:inherit}
+#firstLesson .ft-ledger{margin:auto;max-width:470px;border:1px solid #61749a;border-radius:15px;padding:18px;background:#0e1b32}
+#firstLesson .ft-ledger p{display:flex;justify-content:space-between;align-items:center;padding:10px 0;gap:10px;border-bottom:1px solid #2e4260}
+#firstLesson .ft-ledger p:last-child{border-bottom:0}
+#firstLesson .ft-ledger strong{color:var(--aqua);font-size:18px}
+#firstLesson .ft-big{font-size:clamp(21px,3vw,28px);color:var(--gold);margin:8px 0}
+#firstLesson .ft-vs{display:flex;align-items:center;justify-content:space-around;gap:8px}
+#firstLesson .ft-vs strong{display:block;font-size:clamp(27px,5vw,44px);color:#f5ddb4}
+#firstLesson .ft-stars{display:flex;gap:7px;justify-content:center;margin:18px 0}
+#firstLesson .ft-stars span{flex:1;max-width:75px;padding:19px 0;border-radius:10px;border:1px solid #edc577;background:#513d34;font-size:19px;color:#ffecac}
+#firstLesson .ft-stars .ft-flip{background:#1e304a;color:#9bb1cb;border-color:#526989}
+#firstLesson .ft-emblem{height:110px;width:110px;border:1px double #d6ad6d;border-radius:50%;margin:0 auto 15px;display:grid;place-items:center;font:74px/1 Georgia;color:#ffe6a4;box-shadow:0 0 30px #80dcfa30,inset 0 0 30px #80dcfa33}
+#firstLesson .ft-join{max-width:430px;margin:0 auto;display:grid;gap:10px;padding-top:16px}
+#firstLesson .ft-join button{min-height:50px}
+#firstLesson button.ft-target{border-color:#8af7ef;box-shadow:0 0 0 1px #79d0d188,0 0 18px #50bcb526;color:#b3fffa}
+#firstLesson [hidden]{display:none!important}
+@media(min-width:816px) and (max-height:820px){
+  #firstLesson .ft-scroll{padding-block:12px 6px}
+  #firstLesson .ft-top,#firstLesson .ft-bottom{padding-block:6px}
+  #firstLesson .ft-head h3{font-size:24px;margin:6px 0 4px}
+  #firstLesson .ft-head p{line-height:1.5}
+  #firstLesson .ft-scene{padding-block:8px 3px}
+}
+@media(max-width:815px){
+  #firstLesson[open]{grid-template-columns:100%;width:100vw;height:100dvh;border:0;border-radius:0;
+    padding:max(0px,env(safe-area-inset-top)) 0 env(safe-area-inset-bottom)}
+  #firstLesson .ft-top{padding:5px 10px;gap:5px}
+  #firstLesson .ft-top h2{font-size:17px;letter-spacing:.03em}
+  #firstLesson .ft-menu-btn{display:inline-flex;align-items:center}
+  #firstLesson .ft-index{display:none;padding:12px max(14px,6vw)}
+  #firstLesson.ft-browse .ft-index{display:flex}
+  #firstLesson.ft-browse .ft-page{display:none}
+  #firstLesson .ft-index button{padding:10px}
+  #firstLesson .ft-scroll{padding:12px clamp(10px,3.7vw,24px) 8px}
+  #firstLesson .ft-head h3{font-size:clamp(19px,5.4vw,24px);margin:6px 0 4px}
+  #firstLesson .ft-head p{font-size:15px;line-height:1.5}
+  #firstLesson .ft-head .ft-kicker{font-size:13px}
+  #firstLesson .ft-scene{padding-top:11px}
+  #firstLesson .ft-showcase h4{font-size:18px}
+  #firstLesson .ft-fact{font-size:14px;padding-left:8px}
+  #firstLesson .ft-fact strong{font-size:16px}
+  #firstLesson .ft-hands{gap:4px}
+  #firstLesson button.ft-mini,#firstLesson .ft-mini{padding:3px 2px;font-size:12px;gap:2px}
+  #firstLesson .ft-mini small{font-size:11px}
+  #firstLesson .ft-btns{gap:7px;margin-top:10px}
+  #firstLesson .ft-btns button{font-size:15px;padding:9px 5px;min-height:44px;flex-basis:78px}
+  #firstLesson .ft-mat{padding:6px;gap:4px;grid-template-columns:1.1em repeat(5,minmax(0,1fr))}
+  #firstLesson .ft-cell{height:clamp(45px,8.6dvh,72px)}
+  #firstLesson .ft-phases{margin-top:5px}
+  #firstLesson .ft-bottom{padding:6px 9px;gap:5px}
+  #firstLesson .ft-msg{font-size:13px}
+  #firstLesson .ft-bottom button{font-size:14px;padding:7px}
+  #firstLesson .ft-line{font-size:12px}
+  #firstLesson .ft-row{font-size:12px}
+  #firstLesson .ft-arena+.ft-hands .ft-mini{max-width:63px;font-size:12px;padding:3px 2px}
+  #firstLesson .ft-arena+.ft-hands .ft-mini small{font-size:11px;letter-spacing:0}
+  #firstLesson .ft-mat{min-height:229px}
+  #firstLesson .ft-scene>.ft-arena:first-child{min-height:286px}
+}
+@media(max-height:710px){
+  #firstLesson .ft-cell{height:46px}
+  #firstLesson .ft-top{padding-block:3px}
+  #firstLesson .ft-scroll{padding-block:8px}
+  #firstLesson .ft-head h3{margin:4px 0}
+  #firstLesson .ft-scene{padding-top:7px}
+  #firstLesson .ft-hands{margin-top:7px}
+  #firstLesson .ft-mini{max-width:85px}
+  #firstLesson .ft-arena+.ft-hands .ft-mini{max-width:56px}
+}
+@media(min-width:816px) and (max-height:755px){
+  #firstLesson .ft-scroll{padding-block:8px 4px}
+  #firstLesson .ft-scene{padding-block:6px 2px}
+  #firstLesson .ft-top,#firstLesson .ft-bottom{padding-block:4px}
+  #firstLesson .ft-head h3{font-size:22px;margin:4px 0 3px}
+  #firstLesson .ft-arena+.ft-hands{margin-top:7px}
+  #firstLesson .ft-arena+.ft-hands .ft-art{max-width:60px}
+}
+@media(max-width:815px) and (max-height:710px){
+  #firstLesson .ft-head p{font-size:14px}
+  #firstLesson .ft-emblem{width:75px;height:75px;font-size:52px;margin-bottom:8px}
+  #firstLesson .ft-arena+.ft-hands .ft-mini .ft-art{max-width:40px}
+}
+@media(max-width:815px) and (max-height:655px){
+  #firstLesson .ft-scroll{padding-block:5px}
+  #firstLesson .ft-scene>.ft-arena:first-child{min-height:270px}
+  #firstLesson .ft-mat{min-height:222px;padding-block:4px;row-gap:3px}
+  #firstLesson .ft-phases{margin-top:3px}
+  #firstLesson .ft-phases span{padding-block:1px}
+  #firstLesson .ft-line{margin-bottom:3px}
+}
+</style>
+<dialog id="firstLesson" aria-labelledby="ft-title">
+  <div class="ft-top">
+    <h2 id="ft-title">新手教學</h2>
+    <button type="button" class="ft-push ft-menu-btn" data-ft="menu" aria-expanded="false" aria-controls="ft-index">課程</button>
+    <button type="button" class="ft-quiet ft-push" data-ft="rules">查規則</button>
+    <button type="button" class="ft-quiet ft-exit" data-ft="exit" aria-label="離開教學">×</button>
+  </div>
+  <nav class="ft-index" id="ft-index" aria-label="選擇教學章節"></nav>
+  <div class="ft-page">
+    <div class="ft-scroll">
+      <div class="ft-head"></div>
+      <div class="ft-scene"></div>
+    </div>
+    <div class="ft-bottom">
+      <button type="button" data-ft="prev" class="ft-quiet">‹ 上一步</button>
+      <div class="ft-msg" role="status" aria-live="polite"></div>
+      <button type="button" data-ft="hint">提示</button>
+    </div>
+  </div>
+</dialog>
+<script>
+document.addEventListener('DOMContentLoaded',()=>{
+  // Each frame is a deterministic teaching example. It never borrows a live duel or writes a deck.
+  const root=document.getElementById('firstLesson'),guide=document.getElementById('playGuide');
+  const el=selector=>root.querySelector(selector);
+  const scene=el('.ft-scene'),head=el('.ft-head'),nav=el('.ft-index'),msg=el('.ft-msg');
+  const menu=el('[data-ft=menu]'),back=el('[data-ft=prev]'),hint=el('[data-ft=hint]');
+  const storageKey='xtcg-first-lesson-v1';
+  const esc=xlw71Escape;
+  const units=['見習劍士','野人','小旅人','新手村阿姨','石巨人','青龍','見習弓箭手'];
+  const spells=['振奮藥水','削弱藥水','魔法反制','法術保護','起來重打'];
+  const [sword,wild,child,aunt,giant,dragon,bow]=units;
+  const [boost,weaken,counter,protect,ready]=spells;
+  const cards=new Map(DEFAULT_CARDS.filter(c=>units.includes(c.name)||spells.includes(c.name)).map(c=>[c.name,c]));
+  function art(name){
+    const variants=cards.get(name).variants;
+    const v=(name===giant?variants.find(v=>v.rarity==='SSR'):variants.find(v=>v.rarity==='普卡'))||variants[0];
+    return '<div class="ft-art"><span aria-hidden="true">'+name+'</span><img draggable="false" alt="" src="'+esc(mobileImg(v.local_image))+'"></div>';
+  }
+  function btn(key,text,style='',label=''){
+    return '<button type="button" data-ft="'+key+'" class="'+style+'"'+(label?' aria-label="'+esc(label)+'"':'')+'>'+text+'</button>';
+  }
+  function focusCard(name,facts){
+    return '<div class="ft-showcase">'+art(name)+'<div><h4>'+name+'</h4>'+facts.map(([title,body])=>'<div class="ft-fact"><strong>'+title+'</strong>'+body+'</div>').join('')+'</div></div>';
+  }
+  function rack(names,mode='',marked='',short=false){
+    return '<div class="ft-hands'+(short?' ft-strip':mode==='quiz'?' ft-choose':'')+'">'+names.map((n,i)=>{
+      const c=cards.get(n);
+      const stats=c.card_type==='魔法卡'?(short?'魔法 '+c.mana_cost:'魔法 · '+c.mana_cost+' 點'):'攻'+c.attack+' ★'+c.star;
+      const selected=marked===n;
+      const text=art(n)+'<span>'+n+'</span><small>'+(selected?'✓ 換掉':stats)+'</small>';
+      if(!mode)return '<div class="ft-mini">'+text+'</div>';
+      return btn(mode==='quiz'?'q'+i:'card-'+n,text,'ft-mini'+(selected?' ft-mark':mode===n?' ft-target':''),n+(selected?'，已選調度':'，'+stats));
+    }).join('')+'</div>';
+  }
+  const caption=t=>'<div class="ft-caption">'+t+'</div>';
+  const ledger=rows=>'<div class="ft-ledger">'+rows.map(([a,b])=>'<p>'+a+'<strong>'+b+'</strong></p>').join('')+'</div>';
+  const vs=(a,b,c,d)=>'<div class="ft-ledger ft-vs"><div>'+a+'<strong>'+b+'</strong></div>對<div>'+c+'<strong>'+d+'</strong></div></div>';
+  const phaseNames=['抽牌','防守','召喚','戰術','結束'];
+  function phases(index){
+    return '<div class="ft-phases">'+phaseNames.map((n,i)=>'<span'+(i===index?' class="ft-on" aria-current="step"':'')+'>'+n+'</span>').join('')+'</div>';
+  }
+  const board=({ours={},theirs={},phase=2,turn='你的回合',marks={},lit=[],poses={},changes={}}={})=>{
+    const lanes=[5,4,3,2,1];
+    const total=side=>Object.values(side).reduce((s,n)=>s+Number(cards.get(n).star),0);
+    const row=(enemy,rank)=>{
+      const front=rank==='f',owner=enemy?'敵':'我',pos=front?'前':'後';
+      return '<div class="ft-row '+(enemy?'foe':'')+'">'+owner+pos+'</div>'+lanes.map(l=>{
+        const slot=rank+l,key=(enemy?'e':'p')+slot,n=(enemy?theirs:ours)[slot];
+        const opts=marks[key]||'',pose=poses[key]||'';
+        let style='ft-cell'+(enemy?' foe':'')+(opts?' ft-'+opts:'');
+        let label=owner+'方'+pos+'排 '+l+' '+(n||'空位');
+        let content=pos+l;
+        if(n){
+          const c=cards.get(n),atk=changes[key]??c.attack;
+          label+='，攻擊力 '+atk+'，'+c.star+' 星，'+(pose==='slope'?'斜放':pose==='rest'?'橫放':'直立');
+          content=art(n).replace('ft-art','ft-art ft-'+pose)+'<small'+(key in changes?' class="ft-change"':'')+'>攻'+atk+' ★'+c.star+'</small>';
+        }
+        if(lit.includes(key))style+=' ft-target';
+        return btn(key,content,style,label);
+      }).join('');
+    };
+    return '<div class="ft-arena"><div class="ft-line"><span>對手 '+total(theirs)+' 分</span><b>'+turn+'</b>我方 '+total(ours)+' 分</div><div class="ft-mat">'+
+      row(true,'b')+row(true,'f')+'<div></div>'+lanes.map(n=>'<div class="ft-lane">★ '+n+'</div>').join('')+
+      row(false,'f')+row(false,'b')+'</div>'+phases(phase)+'</div>';
+  };
+  const front=(...blocked)=>Object.fromEntries([1,2,3,4,5].filter(i=>!blocked.includes(i)).map(i=>['pf'+i,'place']));
+  const inHand=[dragon,sword,aunt,boost];
+  const drawn=[bow,sword,aunt,boost,giant,ready];
+  const threat={f3:wild,f1:child},reinforcements={f5:child,f2:child},third={...threat,...reinforcements};
+  const deploying={f3:sword,f1:aunt};
+  const arranged={...deploying,f4:child};
+  const moved={b3:sword,f1:aunt,f4:child};
+  const line={...moved,f3:child};
+  const defending={ours:{f3:child},theirs:{f3:wild},phase:1,poses:{ef3:'slope'}};
+  const hostile={f3:wild,b3:child};
+  const duel={ours:{f3:giant},theirs:hostile,phase:3};
+  const closeCombat={pf3:'slope'};
+  const enemyTurn={phase:1,turn:'對手防守'};
+  const tactics=[['arrange','佈陣階段'],['attack','進攻階段']];
+  const next=[['next','下一階段 ▸']];
+  const forest=[['forest','森林　∞ 小旅人']];
+  const weight=()=>ledger([['宣告種族','勇者公會'],['主牌組','20 / 20 張'],['魔法法力合計','15 / 15 點'],['額外區','0 張']]);
+  const cardsOnTable=()=>board({ours:line,theirs:third,phase:3,turn:'第 3 回合'});
+  const layout=()=>board({ours:deploying,theirs:threat,phase:3,turn:'第 2 回合'});
+  const trace=()=>board({ours:arranged,theirs:threat,phase:3,lit:['pf3']});
+  const marked=(a,b)=>({[a]:'slope',...(b?{[b]:'slope'}:{})});
+  const magicTable=()=>board({ours:{f3:sword},theirs:{f3:wild}});
+  const scoreExample=()=>ledger([['見習劍士','★ 3'],['石巨人','★ 4'],['獎勵','＋ 2'],['場地','0']]);
+  const follow=(label='繼續')=>[['next',label]];
+  const step=(title,copy,draw,answer,help,buttons=[],wrong={})=>({title,copy,draw,answer,help,buttons,wrong});
+  const quiz=(title,copy,draw,answers,help)=>{
+    const winner=answers.findIndex(a=>a.length===1);
+    return step(title,copy,draw,'q'+winner,help,answers.map(([text],i)=>['q'+i,text]),
+      Object.fromEntries(answers.map((a,i)=>['q'+i,a[1]])));
+  };
+  // Each lesson starts from its own complete snapshot. Chapters 2–4 share a story.
+  const chapters=[
+    {title:'看懂卡牌與分數',steps:[
+      quiz('這位劍士能幫你拿幾分？','歡迎來到星靈王！遊戲結束時，總分高的人獲勝。假如你場上只有這位劍士，也沒有其他加分，你能得幾分？',
+        ()=>focusCard(sword,[['上方 4 ・ 攻擊力','戰鬥時拿來和對手比較。'],['下方 ★ 3 ・ 星數','留在場上就能為你計分。']]),
+        [['4 分','4 是攻擊力。看下方金色星星裡的數字。'],['3 分'],['7 分','攻擊力用來打贏戰鬥，計分時只加星數。']],'找卡片最下方的金色星星。'),
+      step('哪一張能直接上場？','見習劍士值 3 分。右上紅星告訴你要獻出幾個己方單位，這些單位叫「祭品」。假設你場上還沒有單位，請點選能直接打出的牌。',
+        ()=>rack([sword,giant],'quiz')+caption('見習劍士免祭品　·　石巨人需要 1 個祭品'),
+        'q0','選擇右上沒有祭品需求的單位。',[],{q1:'石巨人右上有紅星 1，要先有一個能獻祭的單位。'}),
+      quiz('打出魔法要扣幾點法力？','魔法卡能改變戰況。組牌時全副魔法加起來最多 15 點。對戰時只要符合卡文與時機，無須支付法力。',
+        ()=>focusCard(boost,[['法力值 1','只在檢查牌組時使用。'],['我方主要階段','輪到你召喚或選戰術時使用。']]),
+        [['1 點','卡面上的 1 是這張牌佔用的組牌額度。'],['15 點','15 是組牌上限，對局中沒有法力條。'],['0 點']],'法力值只影響組牌。'),
+      quiz('剛抽到的牌會去哪裡？','從牌庫抽到的牌，先留在自己手上。要打出哪一張，由你決定。之後看到「墓地」或「除外」時，記得它們是兩個不同的區域。',
+        ()=>ledger([['牌庫','還沒抽的牌'],['手牌','手上可選的牌'],['墓地','通常收戰敗的單位'],['除外區','被移出遊戲的牌']]),
+        [['墓地','單位戰敗被破壞時，通常才會送去墓地。'],['手牌'],['除外區','除外的牌會另外放置，不能直接拿來出牌。']],'想想自己拿在手裡的牌叫什麼。'),
+      step('先用現成的 20 張牌','選一個種族，配上同族與中立牌，主牌正好 20 張，至少 1 張是該族。先跟著勇者公會的預組練習，額外卡不算在這 20 張。',
+        weight,'deck','點下面的勇者公會預組。教學不會改動你的收藏。',[['deck','勇者公會・首席勇者']])
+    ]},
+    {title:'調度與第一次召喚',steps:[
+      step('猜拳贏了，先試試先手','遊戲會自動猜拳，平手重猜。這次示範你獲勝，請選先手。先手先打出單位，後手在最終同分時獲勝。',
+        ()=>vs('你','布','對手','石頭')+caption('本次練習固定由你選擇先後手。'),'first','選「選擇先手」，這局先練習召喚。',[['first','選擇先手'],['second','選擇後手']],{second:'後手也能玩。這次先練習先手第一回合。'}),
+      step('把難出的青龍換掉','一開始抽 4 張牌。調度是開局唯一一次換牌機會。青龍要 2 個祭品，現在很難打出，請點青龍。',
+        ()=>rack(inHand,'青龍'),'card-青龍','選最左邊的青龍。其他三張先留著。'),
+      step('確認只換這一張','再點一次青龍可取消。確認後會先補抽 1 張，再將青龍洗回牌庫。也可以一張都不選，保留全部。',
+        ()=>rack(inHand,'open',dragon),'confirm','請按「確認調度」。',[['confirm','確認調度']]),
+      step('從手牌選見習劍士','青龍換成了見習弓箭手。再自動抽 2 張，共 6 張。沒有敵人進攻，跳過防守。點見習劍士開始召喚。',
+        ()=>board({turn:'第 1 回合'})+rack(drawn,sword,'',true),'card-見習劍士','下方是你的手牌。點攻 4、★3 的見習劍士。'),
+      step('點黃色框框，放在前 3','上方兩排是對手，下方兩排是你。中間五顆星代表五條戰線。一般先放前排，前排滿了才放後排。請點中間的「前 3」。',
+        ()=>board({marks:front(),turn:'選擇入場位置'})+caption('已選　見習劍士　攻 4　★ 3'),'pf3','中央星星下方第一排，從左數第三格。'),
+      step('完成第一次標準打出','劍士直立入場，我方有 3 分了！召喚階段通常要從手牌打出 1 個單位，或從森林召喚 1 個小旅人。按「下一階段」。',
+        ()=>board({ours:{f3:sword},turn:'第 1 回合'}),'next','看藍框中的劍士。完成一次標準打出就能前進。',next),
+      step('換對手行動','先手第一回合跳過戰術。進入結束階段會自動處理「結束階段時」的效果，再按「下一階段」交棒。手牌超過 10 張就要選多出的牌除外。',
+        ()=>board({ours:{f3:sword},phase:4,turn:'第 1 回合'}),'next','點「下一階段」結束你的回合。',next)
+    ]},
+    {title:'佈陣與移動',steps:[
+      step('第二回合，選擇佈陣','對手已放好野人和小旅人，沒有進攻。你抽 2 張，打出前 1 的新手村阿姨後進入戰術。佈陣能再放一個單位，進攻則能挑起戰鬥。這回合先佈陣。',
+        layout,'arrange','選「佈陣階段」來增加場上單位。',tactics,{attack:'只能二選一。這回合練習多放一個單位，下回合再進攻。'}),
+      step('點森林，找小旅人','佈陣要先再做一次標準打出，只能用免祭品單位或森林小旅人。小旅人有 1 攻、1 星，森林供應無限，也不消耗手牌。',
+        layout,'forest','請點森林。正式戰場中它在我方左下方。',forest),
+      step('把小旅人放到前 4','點選前排第 4 戰線的黃色框框。已經有人站的位置不能再放單位。',
+        ()=>board({ours:deploying,theirs:threat,phase:3,marks:front(1,3)})+caption('森林　小旅人　攻 1　★ 1'),'pf4','看中央的 ★ 4，在它正下方點「前 4」。'),
+      step('點自己的劍士準備移動','現在能調整隊形。見習劍士是上一回合進場的，可以退到後排。本回合才從前排入場的單位，通常只能在前排移動。',
+        trace,'pf3','點第 3 線前排、攻 4 的見習劍士。'),
+      step('把劍士移到後 3','再點原本的劍士可以取消移動。這次請點它正下方的「後 3」。後排直立單位一樣可以主動進攻。',
+        ()=>board({ours:arranged,theirs:threat,phase:3,marks:{pb3:'move'},lit:['pf3']}),'pb3','點見習劍士正下方的空格。'),
+      step('鎖定這次佈陣','劍士站到後排了。一般佈陣可以移到空格，也能和可移動的己方單位換位。按「完成佈陣移動」後，本階段不能再追加一般移動。',
+        ()=>board({ours:moved,theirs:threat,phase:3}),'next','點「完成佈陣移動」。',follow('完成佈陣移動')),
+      step('確認隊形，結束回合','完成移動後仍可使用符合時機的魔法。這裡略過施法，前往結束階段。這次練習會快轉到下個己方回合。',
+        ()=>board({ours:moved,theirs:threat,phase:3}),'next','按「下一階段」前往結束階段。',next)
+    ]},
+    {title:'兩條戰線一起進攻',steps:[
+      step('第三回合，選擇進攻','對手在前 5 和前 2 補了小旅人，沒有進攻。你已在劍士前方召喚小旅人。趁劍士能打贏野人，選「進攻階段」。要宣告至少一次合法進攻。',
+        cardsOnTable,'attack','選「進攻階段」。',tactics,{arrange:'佈陣能多放一個單位。這次我們要抓住兩線都能獲勝的機會。'}),
+      step('先派哪一位？你決定','點前 1 的阿姨，或後 3 的劍士。兩者都能打贏同一戰線的敵人。宣告順序自由，請逐一點選。先不要讓弱小的旅人出手。',
+        ()=>board({ours:line,theirs:third,phase:3,lit:['pf1','pb3']}),['pf1','pb3'],'攻 2 打攻 1，或由後排攻 4 打攻 3。兩種順序都可以。',[],
+        {pf4:'第 4 線沒有目標。空戰線不能直接打玩家。',pf3:'前 3 只有 1 攻，會輸給野人。用後 3 的劍士更安全。'}),
+      step('再派另一位進攻','斜放表示已宣告，戰鬥還沒結算。請點另一條戰線上亮起的直立單位。一般先打敵方前排，敵前空時才打後排。',
+        ()=>board({ours:line,theirs:third,phase:3,poses:marked(lead),lit:[other()]}),'other','點另一名尚未斜放的劍士或阿姨。'),
+      step('完成兩次宣告','兩名單位都斜放了。前 3 的小旅人可以留在原地。按「完成進攻宣告」，確定不再追加一般進攻。',
+        ()=>board({ours:line,theirs:third,phase:3,poses:marked('pf1','pb3')}),'next','按「完成進攻宣告」。',follow('完成進攻宣告')),
+      quiz('哪條戰線先結算？','你結束回合後，對手抽牌，進入對手的防守階段。依戰線 1 到 5 結算，同一線先前排再後排。和你剛才先點誰無關。',
+        ()=>board({ours:line,theirs:third,...enemyTurn,poses:marked('pf1','pb3')}),
+        [['第 3 線','先看中央戰線號碼。第 1 線在右邊，會先打。'],['第 1 線']],'從編號最小的戰線開始。'),
+      step('看戰鬥結果','阿姨和劍士都贏了！野人進墓地，小旅人回森林。我方進攻者橫放，仍能防守和計分。下回合不會自動轉正，要靠效果轉正才能再進攻。',
+        ()=>board({ours:line,theirs:reinforcements,...enemyTurn,poses:{pf1:'rest',pb3:'rest'}}),'next','橫放後要靠效果轉正，才能再次進攻。',follow('練習防守'))
+    ]},
+    {title:'防守與魔法回應',steps:[
+      step('防守練習，救下小旅人','換一個獨立盤面。你抽牌後，敵方野人正斜放進攻。先別按「下一階段」，請點手牌中的削弱藥水。這張牌只能在我方防守階段用。',
+        ()=>board(defending)+rack([boost,weaken],'削弱藥水'),'card-削弱藥水','點削弱藥水。振奮藥水需要等到我方主要階段。',[],{'card-振奮藥水':'這是防守階段。振奮藥水要等到我方的召喚或戰術階段。'}),
+      step('把削弱藥水用在野人身上','魔法發動後先讓對手回應。對手放棄，現在直接結算。請點斜放的敵方野人，讓它的攻擊力降低 3 點，直到本回合結束。',
+        ()=>board({...defending,marks:{ef3:'threat'}})+caption('削弱藥水　選擇 1 個目標'),'ef3','點上半部中間斜放的敵人。別削弱自己的小旅人。',[],{pf3:'你點到自己人了。請選上方正要進攻的野人。'}),
+      step('野人剩下 0 攻，開始戰鬥','野人從 3 攻降到 0 攻，但星數仍是 3。此刻按「下一階段」開始比較攻擊力。通常較高的一方贏，同攻時由進攻方贏。',
+        ()=>board({...defending,changes:{ef3:0}})+caption('削弱藥水　野人攻擊力 3 → 0'),'next','小旅人的 1 攻已經高過野人的 0 攻。',next),
+      quiz('如果雙方都是 3 攻呢？','剛才小旅人成功守住，野人被破壞。再想一個例子，兩個 3 攻單位交戰，雙方都沒有其他效果，哪一方獲勝？',
+        ()=>vs('進攻方','3 攻','防守方','3 攻'),
+        [['進攻方'],['防守方','比的是攻擊力，雙方同攻時，進攻方佔優。'],['一起被破壞','一般同攻時只會有防守方戰敗。']],'同攻時由主動進攻的一方獲勝。'),
+      step('新情境，試著強化劍士','現在是我方主要階段，也就是召喚或戰術階段。點振奮藥水，打算為見習劍士增加 3 點攻擊力。',
+        ()=>magicTable()+rack([boost,protect],boost),'card-振奮藥水','這回先用振奮藥水，留下法術保護以備不時之需。'),
+      step('對手反制了，怎麼辦？','對方用魔法反制阻止你的振奮藥水。這時你有合法回應，遊戲才會再問你。選擇法術保護的消耗效果，讓反制無效。',
+        ()=>rack([boost,counter,protect])+caption('我方施法　→　對方反制　→　我方回應'),
+        'protect','選「法術保護」來抵銷對手的反制。',[['pass','放棄回應'],['protect','法術保護（消耗）']],{pass:'放棄也合法，但會讓藥水無效。這次試著保住藥水。'}),
+      step('藥水生效，點選見習劍士','最後發動的魔法先結算。法術保護使反制無效，原本的振奮藥水就能結算。點己方劍士，完成指定目標。',
+        ()=>board({ours:{f3:sword},theirs:{f3:wild},marks:{pf3:'place'}}),'pf3','點下半部前 3 的劍士。',[],{ef3:'這樣會幫野人變強，改點下面的劍士。'}),
+      step('對照變動後的數字','劍士變成 7 攻，星數仍是 3。振奮藥水的加成持續到下個回合結束。正式對戰時，附加的卡片會露在該單位下方。',
+        ()=>board({ours:{f3:sword},theirs:{f3:wild},changes:{pf3:7}})+caption('振奮藥水　見習劍士攻擊力 4 → 7'),
+        'next','同一張單位的攻擊力和星數可以分開變動。',follow('練習打出大單位'))
+    ]},
+    {title:'祭品與貫穿',steps:[
+      step('選擇需要祭品的石巨人','另一個練習盤面。對手第 3 線前後都有單位。石巨人有 4 攻、4 星與貫穿，右上紅星 1 表示需要 1 個祭品。請點石巨人。',
+        ()=>board({ours:{f3:child},theirs:hostile})+rack([giant],giant),'card-石巨人','點下方手牌的石巨人。'),
+      step('用小旅人當祭品','先點我方前 3 的小旅人。小旅人離場會回到森林，一般單位作為祭品通常會進入墓地。選完祭品後才決定新單位的位置。',
+        ()=>board({ours:{f3:child},theirs:hostile,marks:{pf3:'move'}})+caption('石巨人　還需 1 個祭品'),'pf3','選己方前 3 的小旅人。敵方單位不能當這張牌的祭品。'),
+      step('讓石巨人站上前 3','小旅人提供了祭品，原本的格子可以再用。點第 3 線的黃色框框，讓石巨人正對兩名敵人。',
+        ()=>board({theirs:hostile,marks:front()})+caption('準備入場　石巨人　攻 4　★ 4'),'pf3','請點中央 ★ 3 正下方的空格。'),
+      step('選進攻，打開後排','場上從 1 星換成 4 星，增加 3 分。召喚後進入戰術，選擇進攻階段，試試貫穿能做什麼。',
+        ()=>board(duel),'attack','先選進攻階段，再派石巨人進攻。',tactics),
+      step('點石巨人宣告進攻','一般地面單位要先打同線前排。敵前 3 是野人，後 3 是小旅人。點自己的石巨人，先瞄準野人。',
+        ()=>board({...duel,lit:['pf3']}),'pf3','點下方前 3 的石巨人。'),
+      step('第一戰獲勝，還能繼續','對手防守時，石巨人打贏野人。橫放前，同線後方還有合法目標，貫穿讓它保持斜放，繼續攻擊後排。兩戰之間仍能使用符合時機的魔法。',
+        ()=>board({...duel,...enemyTurn,theirs:{b3:child},poses:closeCombat,marks:{eb3:'threat'}})+'<div class="ft-caption">野人進入墓地　·　下一個目標是後 3</div>',
+        'next','兩場戰鬥之間可以使用符合時機的魔法。這次假設雙方都不施法。',follow('看第二場戰鬥')),
+      step('貫穿完成，石巨人橫放','小旅人戰敗後回森林。這條戰線沒有下一個敵人，石巨人橫放。擊敗兩個單位並不自動獲得兩分，獎勵要看卡牌效果。',
+        ()=>board({ours:{f3:giant},...enemyTurn,poses:{pf3:'rest'}}),'next','橫放的石巨人仍為你保留 4 星。',follow('練習計分'))
+    ]},
+    {title:'倒數與勝負',steps:[
+      quiz('還有幾分才能宣告？','還沒進入倒數時，自己的結束階段可選擇宣告提早結束。通常有兩個條件，分數至少 20 分，或場上單位比對手多至少 4 個。目前你有 18 分，雙方各 5 個單位。',
+        ()=>ledger([['你的分數','18 分'],['你的單位','5 個'],['對方的單位','5 個']]),
+        [['0 分','雙方單位一樣多，分數還沒到 20。'],['2 分'],['4 分','多 4 個是看單位數量。分數只差 20 減 18。']],'用 20 減去現在的 18 分。'),
+      quiz('宣告過了，就贏了嗎？','你在結束階段以 20 分宣告。對手有一回合能阻止你。到你下次主要階段開始前只剩 19 分，原本宣告的條件還成立嗎？',
+        ()=>ledger([['宣告條件','至少 20 分'],['重新檢查','19 分']]),
+        [['立即獲勝','宣告時不會立刻獲勝。必須再檢查同一個條件。'],['繼續對戰']],'要在檢查時仍有 20 分，才會提早結算。'),
+      step('牌庫空了，開始倒數','在結束階段發現當前玩家牌庫空了，從這回合起，每次結束依序翻一條星星戰線。雙方合計 5 回合，從 5 翻到 1。倒數中不能宣告提早結束。',
+        ()=>'<div class="ft-stars">'+[5,4,3,2,1].map(n=>'<span class="'+(n>1?'ft-flip':'')+'">'+(n>1?'✓ ':'★ ')+n+'</span>').join('')+'</div>'+caption('已經翻了 4 條，最後一回合通常跳過戰術。'),
+        'next','第 1 號戰線翻面時進入最終計分。',follow('翻最後一條戰線')),
+      quiz('算算你的總分','加總你還留在場上的單位星數、場地星數和獎勵，再處理額外計分效果。這次沒有特殊加分，你的總分是多少？',
+        scoreExample,[['7 分','別忘了再加上 2 分獎勵。'],['9 分'],['10 分','加的是 3 星和 4 星，再加 2 分獎勵。']],'把 3、4 和 2 相加。'),
+      quiz('雙方都是 9 分，誰贏？','你算對了！一般結束和提早結束都要比較總分，高分者獲勝。假設這一局你是先手，對手是後手，雙方同分。',
+        ()=>vs('你・先手','9 分','對手・後手','9 分'),
+        [['我方','先手先出牌，後手有同分獲勝的優勢。'],['對手'],['平局','平手時由後手獲勝。']],'這一局後出牌的人是對手。')
+    ]}
+  ];
+  let lesson=0,index=0,lead='pf1',completed=new Set(),finished=false,volatile=false;
+  const other=()=>lead==='pf1'?'pb3':'pf1';
+  const progress=()=>chapters[lesson].steps[index];
+  function load(){
+    try{
+      const value=JSON.parse(localStorage.getItem(storageKey)||'null');
+      if(!value||!Number.isInteger(value.lesson)||!Number.isInteger(value.index)||
+        !chapters[value.lesson]?.steps[value.index]||!Array.isArray(value.done))return;
+      lesson=value.lesson;index=value.index;
+      lead=value.lead==='pb3'?'pb3':'pf1';
+      completed=new Set(value.done.filter(k=>Number.isInteger(k)&&chapters[k]));
+      finished=value.finished===true&&completed.size===chapters.length;
+    }catch{}
+  }
+  function save(){
+    try{
+      localStorage.setItem(storageKey,JSON.stringify({lesson,index,lead,done:[...completed],finished}));
+      volatile=false;
+    }catch{volatile=true;}
+  }
+  function feedback(text='',tone=''){
+    msg.dataset.tone=tone;
+    msg.textContent=text;
+  }
+  function browse(show){
+    root.classList.toggle('ft-browse',show);
+    menu.textContent=show?'返回':'課程';
+    menu.setAttribute('aria-expanded',String(show));
+  }
+  function drawIndex(){
+    nav.innerHTML='<div class="ft-stat">已完成 '+completed.size+' / '+chapters.length+' 課<div class="ft-rail">'+
+      chapters.map((_,n)=>'<i class="'+(completed.has(n)?'ft-lit':'')+'"></i>').join('')+'</div></div>'+
+      chapters.map((c,n)=>btn('chapter-'+n,'<em>'+(completed.has(n)?'✓':String(n+1).padStart(2,'0'))+'</em>'+c.title,completed.has(n)?'ft-done':'','第 '+(n+1)+' 課 '+c.title+(completed.has(n)?'，已完成':''))).join('')+
+      '<div class="ft-about">固定練習盤面，不影響牌組和戰績。'+(volatile?'目前只能暫存進度。':'離開後可在這台裝置接著學。')+'</div>';
+    if(!finished)el('[data-ft="chapter-'+lesson+'"]').setAttribute('aria-current','step');
+  }
+  function paint(note=''){
+    browse(false);
+    drawIndex();
+    back.disabled=index===0&&!finished&&!completed.has(lesson-1);hint.hidden=finished;
+    const ch=chapters[lesson],s=progress();
+    if(finished){
+      head.innerHTML='<div class="ft-kicker">全部課程完成<span>7 / 7</span></div>'+
+        '<h3 tabindex="-1">準備好迎接第一場對戰了！</h3><p>同分由後手獲勝。記住，能留下來的星數很重要。遇到陌生的牌，手機連點兩下，電腦按右鍵就能看大圖。</p>';
+      scene.innerHTML='<div class="ft-emblem" aria-hidden="true">✦</div><div class="ft-big">新手教學完成</div>'+
+        caption(DUEL?'你還有進行中的對戰，可以回到戰場。':'下一步可先和簡單電腦玩一局。牌組和難度都可以再改。')+
+        '<div class="ft-join">'+btn('solo',DUEL?'回到原對局':'前往簡單電腦對戰','ft-go')+btn('build','前往牌組構成')+
+        btn('again','從第一課重練','ft-quiet')+'</div>';
+      feedback('隨時可以選課複習。');
+    }else{
+      head.innerHTML='<div class="ft-kicker">第 '+(lesson+1)+' 課　'+ch.title+'<span>'+ (index+1)+' / '+ch.steps.length+'</span></div>'+
+        '<div class="ft-rail" aria-hidden="true">'+ch.steps.map((_,i)=>'<i class="'+(i<=index?'ft-lit':'')+'"></i>').join('')+'</div>'+
+        '<h3 tabindex="-1">'+s.title+'</h3><p>'+s.copy+'</p>';
+      scene.innerHTML=s.draw()+(s.buttons.length?'<div class="ft-btns">'+s.buttons.map(([key,label])=>btn(key,label,s.buttons.length===1?(key==='forest'?'ft-forest':'ft-go'):'')).join('')+'</div>':'');
+      feedback(note||(s.answer[0]==='q'?'選一個答案，答錯可以再試。':'跟著提示點選，隨時可以重試。'));
+    }
+    el('.ft-scroll').scrollTop=0;
+    el('.ft-head h3').focus({preventScroll:true});
+  }
+  function visit(n,pos=0,note=''){
+    lesson=n;index=pos;finished=false;save();paint(note);
+  }
+  function pass(){
+    const s=progress();
+    if(index+1<chapters[lesson].steps.length){
+      visit(lesson,index+1,s.answer[0]==='q'?'答對了！':'');
+      return;
+    }
+    completed.add(lesson);
+    if(completed.size===chapters.length){
+      finished=true;save();paint();return;
+    }
+    let n=(lesson+1)%chapters.length;
+    while(completed.has(n))n=(n+1)%chapters.length;
+    visit(n,0,'第 '+(lesson+1)+' 課完成！');
+  }
+  function open(){
+    if(guide.open)guide.close();
+    if(!root.open)root.showModal();
+    paint(index&&!finished?'上次練習到這一步。':'');
+  }
+  const guideStart=document.getElementById('guidePractice');
+  const guideClose=guide.querySelector('form button');
+  guideStart.hidden=false;
+  guideStart.addEventListener('click',open);
+  registerBattleMode('practice','新手教學',open);
+  load();
+  root.addEventListener('error',e=>{
+    if(e.target.tagName==='IMG')e.target.hidden=true;
+  },true);
+  root.addEventListener('cancel',e=>{
+    if(root.classList.contains('ft-browse')){e.preventDefault();browse(false);menu.focus();}
+  });
+  function goPlay(){
+    root.close();
+    setMode('duel');
+    if(DUEL)return;
+    const player=document.getElementById('dP1');
+    const preferred='official_seed_7';
+    const usePreset=STORE.list[preferred]?.race==='勇者公會'&&!validateOfficialDeck(preferred).length;
+    const pick=usePreset?preferred:Object.keys(STORE.list).find(id=>!validateOfficialDeck(id).length);
+    if(pick)player.value=pick;
+    document.getElementById('aiDifficulty').value='easy';
+    updateDuelSetupHint();
+  }
+  function wrong(s,key,button){
+    if(s.wrong[key])return s.wrong[key];
+    if(key.startsWith('card-')&&s.answer==='confirm')return '這次只換青龍，請確認調度。';
+    if(key.startsWith('card-'))return '這次先選「'+s.answer.slice(5)+'」。';
+    if(/^[ep][fb][1-5]$/.test(key)){
+      if(key.startsWith('e')&&s.answer!=='ef3')return '上半部是對手的戰場。'+s.help;
+      if(key.startsWith('pb')&&scene.querySelectorAll('.ft-place').length>1)return '前排還有空格，現在要先放前排。';
+      if(key.startsWith('pf')&&button.classList.contains('ft-place'))return '這格也能入場。為了接下來的練習，'+s.help;
+      if(key===lead&&s.answer==='other')return '這位已經斜放。選另一位直立單位。';
+    }
+    return s.help;
+  }
+  root.addEventListener('click',event=>{
+    const button=event.target.closest('button[data-ft]');
+    if(!button||!root.contains(button)||button.disabled)return;
+    const key=button.dataset.ft;
+    if(key==='exit'){root.close();return;}
+    if(key==='menu'){browse(!root.classList.contains('ft-browse'));return;}
+    if(key==='rules'){
+      guideStart.hidden=true;guideClose.textContent='返回教學';
+      guide.addEventListener('close',()=>{guideStart.hidden=false;guideClose.textContent='返回主頁';},{once:true});
+      guide.showModal();guide.scrollTop=0;return;
+    }
+    if(key.startsWith('chapter-')){visit(Number(key.slice(8)));return;}
+    if(key==='prev'){
+      if(index===0&&!finished&&completed.has(lesson-1))visit(lesson-1,chapters[lesson-1].steps.length-1);
+      else visit(lesson,finished?index:Math.max(0,index-1));
+      return;
+    }
+    if(finished){
+      if(key==='again'){completed.clear();lead='pf1';visit(0);}
+      if(key==='solo')goPlay();
+      if(key==='build'){root.close();setMode('build');}
+      return;
+    }
+    const s=progress(),expected=s.answer==='other'?other():s.answer;
+    const accepts=x=>Array.isArray(expected)?expected.includes(x):expected===x;
+    if(key==='hint'){
+      for(const b of scene.querySelectorAll('button'))b.classList.toggle('ft-hinted',accepts(b.dataset.ft));
+      feedback(s.help);return;
+    }
+    if(s.answer==='confirm'&&key==='card-青龍'){
+      visit(lesson,index-1,'已取消調度，可以再點青龍。');return;
+    }
+    if(s.answer==='pb3'&&key==='pf3'){
+      visit(lesson,index-1,'已取消移動，劍士留在原位。');return;
+    }
+    if(!accepts(key)){feedback(wrong(s,key,button),'retry');return;}
+    if(Array.isArray(expected))lead=key;
+    pass();
+  });
+});
+</script>
+
 </body>
 </html>
