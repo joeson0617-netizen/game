@@ -34,7 +34,7 @@ export function buildDeck(deck){
 
 function needsBattleViewRefresh(views){
   return !Array.isArray(views)||views.length!==2||views.some(view=>
-    view?.roomViewVersion!==38||!Array.isArray(view.handDrops)||!Array.isArray(view.moveDrops)||
+    view?.roomViewVersion!==39||!Array.isArray(view.handDrops)||!Array.isArray(view.moveDrops)||
     !Array.isArray(view.sides)||view.sides.length!==2||
     view.sides.some(side=>!Number.isSafeInteger(side?.wheelCount)||side.wheelCount<0||
       !Array.isArray(side.wheel)||side.wheel.length!==side.wheelCount||
@@ -70,9 +70,10 @@ export function changeRoom(room,action,token,payload){
   if(room.phase==='battle'&&(room.views?.[0]?.roomViewVersion??0)<36)room.legacyDeclarationCommands??=room.commands.length;
   if(room.phase==='battle'&&(room.views?.[0]?.roomViewVersion??0)<37)room.legacyRulingCommands??=room.commands.length;
   if(room.phase==='battle'&&(room.views?.[0]?.roomViewVersion??0)<38)room.legacyExtraChoiceCommands??=room.commands.length;
+  if(room.phase==='battle'&&(room.views?.[0]?.roomViewVersion??0)<39)room.legacyAttackResetCommands??=room.commands.length;
   if(action==='state'){
     if(room.phase==='battle'&&needsBattleViewRefresh(room.views)){
-      room.views=runBattle(room.players,room.seed,room.commands,room.firstPlayer,room.legacyEndCommands,room.legacyEnvyCommands,room.legacyGraveCommands,room.legacyDeclarationCommands,room.legacyRulingCommands,room.legacyExtraChoiceCommands);
+      room.views=runBattle(room.players,room.seed,room.commands,room.firstPlayer,room.legacyEndCommands,room.legacyEnvyCommands,room.legacyGraveCommands,room.legacyDeclarationCommands,room.legacyRulingCommands,room.legacyExtraChoiceCommands,room.legacyAttackResetCommands);
       return true;
     }
     return;
@@ -141,7 +142,7 @@ export function changeRoom(room,action,token,payload){
       requireRule(typeof payload.response==='string'&&payload.response.length<=20,'無效的回應');command.response=payload.response;
     }
     const commands=[...room.commands,command];
-    room.views=runBattle(room.players,room.seed,commands,room.firstPlayer,room.legacyEndCommands,room.legacyEnvyCommands,room.legacyGraveCommands,room.legacyDeclarationCommands,room.legacyRulingCommands,room.legacyExtraChoiceCommands);
+    room.views=runBattle(room.players,room.seed,commands,room.firstPlayer,room.legacyEndCommands,room.legacyEnvyCommands,room.legacyGraveCommands,room.legacyDeclarationCommands,room.legacyRulingCommands,room.legacyExtraChoiceCommands,room.legacyAttackResetCommands);
     room.commands=commands;
     return;
   }
