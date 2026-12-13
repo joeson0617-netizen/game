@@ -5,11 +5,15 @@ function requireRule(condition,message){
   if(!condition)throw new Error(message);
 }
 
+const cardName=label=>Object.hasOwn(catalog.aliases,label)?catalog.aliases[label]:label;
 export function buildDeck(deck){
   requireRule(deck&&catalog.races.includes(deck.race)&&deck.cards&&typeof deck.cards==='object'&&!Array.isArray(deck.cards),'牌組格式或宣告種族錯誤');
-  const main=[],extra=[];
+  const main=[],extra=[],seen=new Set();
   let cost=0,gods=0,own=0;
-  for(const [name,n] of Object.entries(deck.cards)){
+  for(const [label,n] of Object.entries(deck.cards)){
+    const name=cardName(label);
+    requireRule(!seen.has(name),'牌組不可用新舊卡名重複加入同一張卡');
+    seen.add(name);
     const c=Object.hasOwn(catalog.cards,name)&&catalog.cards[name];
     requireRule(c&&!c.banned&&Number.isSafeInteger(n)&&n>0&&n<=c.limit,'卡牌或張數不合法');
     requireRule(deck.race===c.race||catalog.neutral.includes(c.race),'卡牌種族不符');
@@ -20,8 +24,9 @@ export function buildDeck(deck){
   }
   requireRule(main.length===20&&own>0&&cost<=15&&gods<=1,'主牌組張數、宣告種族、法力值總和或神族限制不符');
   const artChoices={};
-  for(const name of Object.keys(deck.cards)){
-    const id=String(deck.artChoices?.[name]??'');
+  for(const label of Object.keys(deck.cards)){
+    const name=cardName(label);
+    const id=String(deck.artChoices?.[name]??deck.artChoices?.[label]??'');
     if(catalog.cards[name].alternateArt?.includes(id))artChoices[name]=id;
   }
   return {deck:main,extra,hand:[],artChoices};
@@ -29,7 +34,7 @@ export function buildDeck(deck){
 
 function needsBattleViewRefresh(views){
   return !Array.isArray(views)||views.length!==2||views.some(view=>
-    view?.roomViewVersion!==33||!Array.isArray(view.handDrops)||!Array.isArray(view.moveDrops)||
+    view?.roomViewVersion!==35||!Array.isArray(view.handDrops)||!Array.isArray(view.moveDrops)||
     !Array.isArray(view.sides)||view.sides.length!==2||
     view.sides.some(side=>!Number.isSafeInteger(side?.wheelCount)||side.wheelCount<0||
       !Array.isArray(side.wheel)||side.wheel.length!==side.wheelCount||
@@ -61,9 +66,10 @@ export function changeRoom(room,action,token,payload){
   requireRule(player,'玩家身分不符');
   if(room.phase==='battle'&&(room.views?.[0]?.roomViewVersion??0)<21)room.legacyEndCommands??=room.commands.length;
   if(room.phase==='battle'&&(room.views?.[0]?.roomViewVersion??0)<32)room.legacyEnvyCommands??=room.commands.length;
+  if(room.phase==='battle'&&(room.views?.[0]?.roomViewVersion??0)<35)room.legacyGraveCommands??=room.commands.length;
   if(action==='state'){
     if(room.phase==='battle'&&needsBattleViewRefresh(room.views)){
-      room.views=runBattle(room.players,room.seed,room.commands,room.firstPlayer,room.legacyEndCommands,room.legacyEnvyCommands);
+      room.views=runBattle(room.players,room.seed,room.commands,room.firstPlayer,room.legacyEndCommands,room.legacyEnvyCommands,room.legacyGraveCommands);
       return true;
     }
     return;
@@ -132,7 +138,7 @@ export function changeRoom(room,action,token,payload){
       requireRule(typeof payload.response==='string'&&payload.response.length<=20,'無效的回應');command.response=payload.response;
     }
     const commands=[...room.commands,command];
-    room.views=runBattle(room.players,room.seed,commands,room.firstPlayer,room.legacyEndCommands,room.legacyEnvyCommands);
+    room.views=runBattle(room.players,room.seed,commands,room.firstPlayer,room.legacyEndCommands,room.legacyEnvyCommands,room.legacyGraveCommands);
     room.commands=commands;
     return;
   }
@@ -161,7 +167,7 @@ export function viewRoom(room,token){
   ]}:current;
   return {seat,phase:room.phase,...(room.opening?{opening:room.opening}:{}),firstPlayer:room.firstPlayer||1,...(battle?{battle,revision:room.commands.length}:{}),players:room.players.map((p,i)=>({
     ready:p.ready,mullDone:p.mullDone,...(p.displayName?{displayName:p.displayName}:{}),handCount:battle?battle.sides[i].handCount:p.hand?.length||0,
-    ...(i===seat?{hand:battle?battle.hand:p.hand?.slice()||[]}:{}),
+    ...(i===seat?{hand:battle?battle.hand:p.hand?.map(cardName)||[]}:{}),
     ...(i===seat&&!battle&&p.hand?.some(name=>p.artChoices?.[name])?{handArt:p.hand.map(name=>p.artChoices[name]||null)}:{}),
   }))};
 }
