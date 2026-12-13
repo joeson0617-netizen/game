@@ -29,7 +29,9 @@ export function buildDeck(deck){
     const id=String(deck.artChoices?.[name]??deck.artChoices?.[label]??'');
     if(catalog.cards[name].alternateArt?.includes(id))artChoices[name]=id;
   }
-  return {deck:main,extra,hand:[],artChoices};
+  const travelerArt=deck.travelerArt;
+  return {deck:main,extra,hand:[],artChoices,
+    ...(catalog.travelerArtIds.includes(travelerArt)?{travelerArt}:{})};
 }
 
 function needsBattleViewRefresh(views){
