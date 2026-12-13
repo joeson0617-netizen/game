@@ -719,7 +719,8 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>img{scale:1.08}
 <li><b>結束</b>　進入時自動發動符合條件的「結束階段時」效果。依提示完成選擇，按「下一階段」再檢查手牌、倒數及提早結束。手牌超過 10 張時，選擇多出的牌除外。</li>
 </ol></details>
 <details><summary>打出、召喚與祭品</summary>
-<p>場上有 5 條戰線，各有前後兩格。召喚階段須完成一次標準打出。依卡牌的祭品數，先選己方可獻祭的單位。獻祭效果和祭品去向依卡文處理，再選入場位置。通常前排滿了才可放後排，特殊入場和滿場例外請看亮框與提示。</p>
+<p>場上有 5 條戰線，各有前後兩格。召喚階段須完成一次標準打出。依卡牌的祭品數，先選己方可獻祭的單位。獻祭效果和祭品去向依卡文處理，再選入場位置。</p>
+<p><b>本回合入場的單位要先放前排。</b>看我方全部 5 條戰線，只要前排還有可用空格，就要點前排的黃色框框。前排全滿才可放後排，從森林召喚的小旅人也一樣。特殊入場依卡牌效果與戰場提示處理。</p>
 <p>從森林召喚的小旅人原始攻擊力 1、星數 1，離場時回森林。要先保留高星單位時，可考慮用小旅人當祭品。「立即」在打出時生效，單純召喚不會觸發。</p>
 <p>本回合由前排入場的單位，一般佈陣時只能在前排移動。曾依效果移到後排的單位另計。禁錮會阻止移動和獻祭。卡面指定移到空格時，不能和占用該格的單位交換。</p>
 </details>
@@ -19737,6 +19738,10 @@ function rollOpeningRps(random=Math.random){
 #firstLesson .ft-cell.foe{border-color:#885765;color:#c1919e}
 #firstLesson .ft-cell.ft-move{outline:2px solid #63efbf;outline-offset:-2px;color:#b4fbe6}
 #firstLesson .ft-cell.ft-place{outline:2px solid #f5d565;outline-offset:-2px;color:#fff0a9;background:#504026}
+#firstLesson .ft-cell.ft-blocked{border-color:#eb9284;color:#ffd0c9;background:#452535}
+#firstLesson .ft-cell.ft-blocked::after{content:'×';position:absolute;right:3px;top:0;font-size:16px;color:#ffad97}
+#firstLesson .ft-cell .ft-age{position:absolute;top:1px;padding:1px 4px;border-radius:4px;font:700 11px/1.3 system-ui;white-space:nowrap;color:var(--gold);background:#101623f5}
+#firstLesson .ft-target .ft-age{color:var(--aqua)}
 #firstLesson .ft-cell.ft-threat{outline:2px solid #ff8989;outline-offset:-2px}
 #firstLesson .ft-cell .ft-art{position:absolute;height:100%;border-radius:4px;font-size:10px}
 #firstLesson .ft-cell .ft-slope{transform:rotate(34deg) scale(.9)}
@@ -19938,6 +19943,7 @@ function rollOpeningRps(random=Math.random){
       <button type="button" data-ft="prev" class="ft-quiet">‹ 上一步</button>
       <div class="ft-msg" role="status" aria-live="polite"></div>
       <button type="button" data-ft="hint">提示</button>
+      <button type="button" data-ft="front-practice" hidden>前排練習</button>
     </div>
   </div>
 </dialog>
@@ -19985,7 +19991,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     return '<div class="ft-phases">'+phaseNames.map((n,i)=>'<span'+(i===index?' class="ft-on" aria-current="step"':'')+'>'+
       (showCode?'<small>'+stageCodes[i]+'</small>':'')+n+'</span>').join('')+'</div>';
   }
-  const board=({ours={},theirs={},phase=2,turn='你的回合',marks={},lit=[],poses={},changes={}}={})=>{
+  const board=({ours={},theirs={},phase=2,turn='你的回合',marks={},lit=[],poses={},changes={},ages={}}={})=>{
     const lanes=[5,4,3,2,1];
     const total=side=>Object.values(side).reduce((s,n)=>s+Number(cards.get(n).star),0);
     const row=(enemy,rank)=>{
@@ -20000,6 +20006,13 @@ document.addEventListener('DOMContentLoaded',()=>{
           const c=cards.get(n),atk=changes[key]??c.attack;
           label+='，攻擊力 '+atk+'，'+c.star+' 星，'+(pose==='slope'?'斜放':pose==='rest'?'橫放':'直立');
           content=art(n).replace('ft-art','ft-art ft-'+pose)+'<small'+(key in changes?' class="ft-change"':'')+'>攻'+atk+' ★'+c.star+'</small>';
+          if(ages[key]){
+            content+='<span class="ft-age">'+ages[key]+'</span>';
+            label+='，'+ages[key]+'入場';
+          }
+        }else if(opts==='place'){
+          style+=' ft-entry';
+          label+='，可入場';
         }
         if(lit.includes(key))style+=' ft-target';
         return btn(key,content,style,label);
@@ -20009,7 +20022,12 @@ document.addEventListener('DOMContentLoaded',()=>{
       row(true,'b')+row(true,'f')+'<div></div>'+lanes.map(n=>'<div class="ft-lane">★ '+n+'</div>').join('')+
       row(false,'f')+row(false,'b')+'</div>'+phases(phase)+'</div>';
   };
-  const front=(...blocked)=>Object.fromEntries([1,2,3,4,5].filter(i=>!blocked.includes(i)).map(i=>['pf'+i,'place']));
+  // Ordinary entry in the practice scenes, without special card permissions.
+  function entryMarks(ours={}){
+    const open=row=>[1,2,3,4,5].map(i=>row+i).filter(slot=>!ours[slot]);
+    const front=open('f');
+    return Object.fromEntries((front.length?front:open('b')).map(slot=>['p'+slot,'place']));
+  }
   const inHand=[dragon,sword,aunt,boost];
   const drawn=[bow,sword,aunt,boost,giant,ready];
   const threat={f3:wild,f1:child},reinforcements={f5:child,f2:child},third={...threat,...reinforcements};
@@ -20028,7 +20046,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   const weight=()=>ledger([['宣告種族','勇者公會'],['主牌組','20 / 20 張'],['魔法法力合計','15 / 15 點'],['額外區','0 張']]);
   const cardsOnTable=()=>board({ours:line,theirs:third,phase:3,turn:'第 3 回合'});
   const layout=()=>board({ours:deploying,theirs:threat,phase:3,turn:'第 2 回合'});
-  const trace=()=>board({ours:arranged,theirs:threat,phase:3,lit:['pf3']});
+  const trace=()=>board({ours:arranged,theirs:threat,phase:3,lit:['pf3'],ages:{pf1:'本回合',pf3:'上回合',pf4:'本回合'}});
   const marked=(a,b)=>({[a]:'slope',...(b?{[b]:'slope'}:{})});
   const magicTable=()=>board({ours:{f3:sword},theirs:{f3:wild}});
   const scoreExample=()=>ledger([['見習劍士','★ 3'],['石巨人','★ 4'],['獎勵','＋ 2'],['場地','0']]);
@@ -20085,6 +20103,14 @@ document.addEventListener('DOMContentLoaded',()=>{
   const stage=(i,content)=>'<div class="ft-stage">'+phases(i,true)+content+'</div>';
   const history=(title,items)=>'<div class="ft-example"><div>'+title+'</div>'+items.map(([who,note])=>
     '<p><b class="'+(who==='對手'?'foe':'')+'">'+who+'</b>'+note+'</p>').join('')+'</div>';
+  const oneSpace={f1:aunt,f2:child,f3:sword,f5:child};
+  const fullFront={...oneSpace,f4:child};
+  const frontPractice=[
+    step('前排只剩一格，能放後排嗎？','前 3 已經有劍士，後 3 還是空的。沒有特殊效果時，從森林召喚的小旅人必須放在哪裡？',
+      ()=>board({ours:oneSpace,marks:entryMarks(oneSpace),turn:'前排 4 / 5'}),'pf4','前排還有一格，請點 ★ 4 下方的「前 4」。'),
+    step('前排全滿，這次能放後排','小旅人補上了前 4。下個回合，五個前排位置都有人。現在你可以把新單位放在任一個有黃色框框的後排空格。',
+      ()=>board({ours:fullFront,marks:entryMarks(fullFront),turn:'前排 5 / 5'}),Object.keys(entryMarks(fullFront)),'試試點劍士正下方的「後 3」。')
+  ];
   const chapters=[
     {id:'map',title:'認識對戰畫面',steps:[
       locate('先找自己的手牌','結算時，總分高的人獲勝。先用這張簡圖認路。上半部是對手，下半部是你。請點下方亮框中的「我的手牌」。',
@@ -20132,8 +20158,8 @@ document.addEventListener('DOMContentLoaded',()=>{
       step('③ 召喚階段　SM','小旅人戰敗回森林，野人橫放。現在要完成一次標準打出。可以從手牌打出單位，也能從森林召喚小旅人。請點免祭品的見習劍士。',
         ()=>stage(2,rack([sword,giant,boost],sword)+caption('只列出這次要比較的 3 張手牌')),
         'card-見習劍士','選擇 4 攻、3 星的見習劍士。',[],{'card-石巨人':'場上已經沒有可獻祭的單位，石巨人需要 1 個祭品。','card-振奮藥水':'這是魔法。即使成功施放，仍要完成一次標準打出。'}),
-      step('把劍士放上戰場','小旅人離場，前 3 空出來了。請點黃色框框中的「前 3」。這裡放好就接著練戰術，正式對戰記得按「下一階段」。',
-        ()=>board({theirs:{f3:wild},poses:{ef3:'rest'},marks:front(),turn:'第 2 回合'}),'pf3','點 ★ 3 正下方的前排格子。'),
+      step('本回合入場，先放前排','只要我方任一條戰線的前排還有可用空格，新入場的單位就必須先放前排。卡牌另有指示時例外。請點黃色框框「前 3」。',
+        ()=>board({theirs:{f3:wild},poses:{ef3:'rest'},marks:entryMarks(),turn:'第 2 回合'}),'pf3','點 ★ 3 正下方的前排格子。'),
       step('④ 戰術階段　BT','佈陣可以再補一個免祭品單位並調整隊形。進攻則要宣告至少一次合法進攻。兩者只能選一個。這回合想多留一個單位，該選哪個？',
         ()=>stage(3,ledger([['我方','見習劍士 ★ 3'],['對手','野人 ★ 3'],['本回合目標','增加單位數']])),
         'arrange','選「佈陣階段」增加單位數。',tactics,{attack:'進攻也合法。若想多放一個單位，這回合要選佈陣。'}),
@@ -20156,8 +20182,8 @@ document.addEventListener('DOMContentLoaded',()=>{
         ()=>rack(inHand,'open',dragon),'confirm','請按「確認調度」。',[['confirm','確認調度']]),
       step('從手牌選見習劍士','青龍換成了見習弓箭手。再自動抽 2 張，共 6 張。沒有敵人進攻，跳過防守。點見習劍士開始召喚。',
         ()=>board({turn:'第 1 回合'})+rack(drawn,sword,'',true),'card-見習劍士','下方是你的手牌。點攻 4、★3 的見習劍士。'),
-      step('點黃色框框，放在前 3','上方兩排是對手，下方兩排是你。中間五顆星代表五條戰線。一般先放前排，前排滿了才放後排。請點中間的「前 3」。',
-        ()=>board({marks:front(),turn:'選擇入場位置'})+caption('已選　見習劍士　攻 4　★ 3'),'pf3','中央星星下方第一排，從左數第三格。'),
+      step('前排還有空格，不能放後排','靠近星星的那一排是前排。這回合打出的劍士必須先站前排。可以試點「後 3」看原因，再點黃色框框「前 3」。',
+        ()=>board({marks:entryMarks(),turn:'選擇入場位置'})+caption('已選　見習劍士　攻 4　★ 3'),'pf3','中央星星下方第一排，從左數第三格。'),
       step('完成第一次標準打出','劍士直立入場，我方有 3 分了！召喚階段通常要從手牌打出 1 個單位，或從森林召喚 1 個小旅人。按「下一階段」。',
         ()=>board({ours:{f3:sword},turn:'第 1 回合'}),'next','看藍框中的劍士。完成一次標準打出就能前進。',next),
       step('換對手行動','先手第一回合跳過戰術。進入結束階段會自動處理「結束階段時」的效果，再按「下一階段」交棒。手牌超過 10 張就要選多出的牌除外。',
@@ -20168,11 +20194,11 @@ document.addEventListener('DOMContentLoaded',()=>{
         layout,'arrange','選「佈陣階段」來增加場上單位。',tactics,{attack:'只能二選一。這回合練習多放一個單位，下回合再進攻。'}),
       step('點森林，找小旅人','佈陣要先再做一次標準打出，只能用免祭品單位或森林小旅人。小旅人有 1 攻、1 星，森林供應無限，也不消耗手牌。',
         layout,'forest','請點森林。正式戰場中它在我方左下方。',forest),
-      step('把小旅人放到前 4','點選前排第 4 戰線的黃色框框。已經有人站的位置不能再放單位。',
-        ()=>board({ours:deploying,theirs:threat,phase:3,marks:front(1,3)})+caption('森林　小旅人　攻 1　★ 1'),'pf4','看中央的 ★ 4，在它正下方點「前 4」。'),
-      step('點自己的劍士準備移動','現在能調整隊形。見習劍士是上一回合進場的，可以退到後排。本回合才從前排入場的單位，通常只能在前排移動。',
-        trace,'pf3','點第 3 線前排、攻 4 的見習劍士。'),
-      step('把劍士移到後 3','再點原本的劍士可以取消移動。這次請點它正下方的「後 3」。後排直立單位一樣可以主動進攻。',
+      step('小旅人也要先放前排','從森林召喚也一樣。前 3 雖然有人，但其他戰線的前排還有空格，所以不能放後 3。請點前 4 的黃色框框。',
+        ()=>board({ours:deploying,theirs:threat,phase:3,marks:entryMarks(deploying)})+caption('森林　小旅人　攻 1　★ 1'),'pf4','看中央的 ★ 4，在它正下方點「前 4」。'),
+      step('剛入場，這回合不能退到後排','本回合從前排入場的單位，一般佈陣只能在前排移動，也不能靠換位退到後排。看卡片上方的標記，點上回合入場的劍士。',
+        trace,'pf3','點第 3 線前排、攻 4 的見習劍士。',[],{pf1:'阿姨本回合才入場，不能退到後排。請找「上回合」。',pf4:'小旅人本回合才入場，不能退到後排。請找「上回合」。'}),
+      step('把劍士移到後 3','劍士上回合就入場了，可以退到後排。請點正下方的「後 3」。再點劍士可取消移動。後排直立單位也能主動進攻。',
         ()=>board({ours:arranged,theirs:threat,phase:3,marks:{pb3:'move'},lit:['pf3']}),'pb3','點見習劍士正下方的空格。'),
       step('鎖定這次佈陣','劍士站到後排了。一般佈陣可以移到空格，也能和可移動的己方單位換位。按「完成佈陣移動」後，本階段不能再追加一般移動。',
         ()=>board({ours:moved,theirs:threat,phase:3}),'next','點「完成佈陣移動」。',follow('完成佈陣移動')),
@@ -20222,7 +20248,7 @@ document.addEventListener('DOMContentLoaded',()=>{
       step('用小旅人當祭品','先點我方前 3 的小旅人。小旅人離場會回到森林，一般單位作為祭品通常會進入墓地。選完祭品後才決定新單位的位置。',
         ()=>board({ours:{f3:child},theirs:hostile,marks:{pf3:'move'}})+caption('石巨人　還需 1 個祭品'),'pf3','選己方前 3 的小旅人。敵方單位不能當這張牌的祭品。'),
       step('讓石巨人站上前 3','小旅人提供了祭品，原本的格子可以再用。點第 3 線的黃色框框，讓石巨人正對兩名敵人。',
-        ()=>board({theirs:hostile,marks:front()})+caption('準備入場　石巨人　攻 4　★ 4'),'pf3','請點中央 ★ 3 正下方的空格。'),
+        ()=>board({theirs:hostile,marks:entryMarks()})+caption('準備入場　石巨人　攻 4　★ 4'),'pf3','請點中央 ★ 3 正下方的空格。'),
       step('選進攻，打開後排','場上從 1 星換成 4 星，增加 3 分。召喚後進入戰術，選擇進攻階段，試試貫穿能做什麼。',
         ()=>board(duel),'attack','先選進攻階段，再派石巨人進攻。',tactics),
       step('點石巨人宣告進攻','一般地面單位要先打同線前排。敵前 3 是野人，後 3 是小旅人。點自己的石巨人，先瞄準野人。',
@@ -20273,7 +20299,8 @@ document.addEventListener('DOMContentLoaded',()=>{
         [['派劍士進攻','4 攻打不贏 6 攻。劍士一旦戰敗離場，會少 3 分。'],['選佈陣，保留劍士']],'保留高星單位也能幫你贏。評估戰鬥前先比攻擊力。'),
       quiz('從主頁怎麼開始第一場？','想先和電腦練習，可以選自己的牌組、電腦種族與難度，電腦會自己組牌。下次回到主頁，要選哪個入口？',
         ()=>ledger([['牌組構成','組牌、換牌'],['全卡牌圖鑑','查卡片效果'],['線上房間','和朋友對戰']]),
-        [['線上房間','這裡是和其他玩家連線的地方。'],['進入決鬥戰場'],['牌組構成','這裡能調整牌組，實際開局請到決鬥戰場。']],'選「進入決鬥戰場」就能和電腦玩。')
+        [['線上房間','這裡是和其他玩家連線的地方。'],['進入決鬥戰場'],['牌組構成','這裡能調整牌組，實際開局請到決鬥戰場。']],'選「進入決鬥戰場」就能和電腦玩。'),
+      ...frontPractice
     ]}
   ];
   let lesson=0,index=0,lead='pf1',completed=new Set(),finished=false,volatile=false,updated=false;
@@ -20326,6 +20353,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     browse(false);
     drawIndex();
     back.disabled=index===0&&!finished&&!completed.has(lesson-1);hint.hidden=finished;
+    el('[data-ft=front-practice]').hidden=!finished;
     const ch=chapters[lesson],s=progress();
     if(finished){
       head.innerHTML='<div class="ft-kicker">全部課程完成<span>'+completed.size+' / '+chapters.length+'</span></div>'+
@@ -20405,8 +20433,12 @@ document.addEventListener('DOMContentLoaded',()=>{
     if(key.startsWith('card-'))return '這次先選「'+s.answer.slice(5)+'」。';
     if(/^[ep][fb][1-5]$/.test(key)){
       if(key.startsWith('e')&&s.answer!=='ef3')return '上半部是對手的戰場。'+s.help;
-      if(key.startsWith('pb')&&scene.querySelectorAll('.ft-place').length>1)return '前排還有空格，現在要先放前排。';
-      if(key.startsWith('pf')&&button.classList.contains('ft-place'))return '這格也能入場。為了接下來的練習，'+s.help;
+      if(key.startsWith('pb')&&scene.querySelector('.ft-entry[data-ft^="pf"]')){
+        button.classList.add('ft-blocked');
+        return '前排還有空格，不能放後排。請點前排的黃色框框。';
+      }
+      if(button.classList.contains('ft-entry'))return '這格也能入場。為了接下來的練習，'+s.help;
+      if(scene.querySelector('.ft-entry')&&button.querySelector('.ft-art'))return '這格已經有人了。'+s.help;
       if(key===lead&&s.answer==='other')return '這位已經斜放。選另一位直立單位。';
     }
     return s.help;
@@ -20429,6 +20461,10 @@ document.addEventListener('DOMContentLoaded',()=>{
       return;
     }
     if(finished){
+      if(key==='front-practice'){
+        const review=chapters.findIndex(ch=>ch.id==='review');
+        visit(review,chapters[review].steps.indexOf(frontPractice[0]));
+      }
       if(key==='again'){completed.clear();lead='pf1';visit(0);}
       if(key==='solo')goPlay();
       if(key==='build'){root.close();setMode('build');}
@@ -20447,7 +20483,7 @@ document.addEventListener('DOMContentLoaded',()=>{
       visit(lesson,index-1,'已取消移動，劍士留在原位。');return;
     }
     if(!accepts(key)){feedback(wrong(s,key,button),'retry');return;}
-    if(Array.isArray(expected))lead=key;
+    if(chapters[lesson].id==='attack'&&Array.isArray(expected))lead=key;
     pass();
   });
 });
