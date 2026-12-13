@@ -2685,9 +2685,12 @@ function aiArenaOpponent(playerId){
 function aiSetupOpponent(playerId,id,level=document.getElementById('aiDifficulty')?.value||'normal'){
   if(playableRaces().includes(id))return aiBuildRaceDeck(id,level,level==='hard'?STORE.list[playerId]:null);
   if(!AI_ENABLED[1])return null;
-  if(id==='@arena'||id==='@matchup')return aiArenaOpponent(playerId);
-  if(id.startsWith('@arena:'))return aiArenaDeck(id.slice(7));
-  return STORE.list[id];
+  const forced=id==='@arena'||id==='@matchup'?aiArenaOpponent(playerId):
+    id.startsWith('@arena:')?aiArenaDeck(id.slice(7)):STORE.list[id];
+  if(!forced||level!=='easy')return forced;
+  // A simulation can supply a full deck. Keep its main without editing the original.
+  const main=new Set(CARDS.filter(c=>!c.is_extra_card).map(c=>c.name));
+  return {...forced,cards:Object.fromEntries(Object.entries(forced.cards).filter(([name])=>main.has(name)))};
 }
 function renderDuelSetup(){
   window.syncBattleMusic?.();
@@ -2722,7 +2725,12 @@ function updateDuelSetupHint(){
   const opponent=aiSetupOpponent(a.value,b.value);
   var e1=validateOfficialDeck(a.value),e2=opponent?validateOfficialDeck(opponent):['沒有可用的合格牌組'];
   node.textContent=e1.length||e2.length?'目前選取的牌組無法開始對戰。\nP1：'+(e1.join('；')||'合格')+'\nP2：'+(e2.join('；')||'合格'):'';
-  if(!node.textContent)node.textContent=document.getElementById('aiDifficulty').value==='hard'?
+  if(node.textContent)return;
+  const level=document.getElementById('aiDifficulty').value;
+  if(level==='easy'){
+    const source=opponent.presetName?'以「'+opponent.presetName+'」為主':'以同族單位搭配預組中立牌';
+    node.textContent='簡單電腦'+source+'，只帶 20 張主牌，不帶額外牌。';
+  }else node.textContent=level==='hard'?
     '困難模式會依你的牌組配牌，並查看你的手牌、牌庫順序和所有區域來決定行動。':
     '電腦會依所選種族自行組牌。';
 }
@@ -2767,6 +2775,18 @@ function aiScoutDeck(deck,byName){
   }
   return count;
 }
+// For races without a printed starter, keep a small playable theme and fill
+// the remaining slots with neutral cards from the built-in starters.
+const AI_BEGINNER_UNITS={
+  植物園:['澆花少女','水槍小童','樵夫','宮廷蕨侍女','狂暴子蕨'],
+  歡樂島:['導遊姐姐','沒花鹿','綠繡眼','刈包','西南季風'],
+  山羊族:['紅山羊','藍山羊','旅人騎羊','羊商人','魔法山羊']
+};
+const AI_BEGINNER_NEUTRALS=['野人','莉茲','觀光阿姨','彩虹維修員','石巨人','鬧鐘人','劇毒蜘蛛',
+  '振奮藥水','削弱藥水','起來重打','招魂','山羊術','盾牌人偶','肌肉魔法','魔法反制'];
+// These three effects require 這個痛苦 or 金幣小魔 in the extra zone.
+// Their replacements are from the other 勇者公會 starter.
+const AI_BEGINNER_SWAPS=new Map([['這個怪物','公平勇者'],['小魔隊長','見習劍士'],['貪婪的誘餌','振奮藥水']]);
 function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound){
   if(!playableRaces().includes(race))return null;
   const byName=new Map();
@@ -2774,16 +2794,39 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound){
   const hard=level==='hard',s=aiScoutDeck(hard?playerDeck:null,byName);
   const deck={race,name:race+' · 電腦自組',cards:{}};
   let main=0,mana=0,god=false,spells=0,free=0;
-  function add(name){
+  function add(name,copies=1){
     const c=byName.get(name);
-    if(!c||deck.cards[name]||main>=20||c.is_extra_card||getCardLimit(c)<1||!isCardAllowed(c,race)||c.is_god_card&&god)return false;
-    const cost=Number(c.mana_cost)||0;
+    if(!c||deck.cards[name]||main+copies>20||c.is_extra_card||getCardLimit(c)<copies||!isCardAllowed(c,race)||c.is_god_card&&(god||copies>1))return false;
+    const cost=(Number(c.mana_cost)||0)*copies;
     if(cost+mana>15)return false;
-    deck.cards[name]=1;main++;mana+=cost;
+    deck.cards[name]=copies;main+=copies;mana+=cost;
     if(c.is_god_card)god=true;
-    if(isMagicCard(c))spells++;
-    if(c.card_type==='單位卡'&&Number(c.tribute_cost)===0)free++;
+    if(isMagicCard(c))spells+=copies;
+    if(c.card_type==='單位卡'&&Number(c.tribute_cost)===0)free+=copies;
     return true;
+  }
+  if(level==='easy'){
+    // Never read a player's edited or deleted copy from STORE.
+    const starters=XLW41_PRESET_DECKS.filter(d=>d.race===race);
+    if(starters.length){
+      const preset=starters[round%starters.length];
+      deck.presetName=preset.name;
+      for(const [name,copies] of Object.entries(preset.cards))add(AI_BEGINNER_SWAPS.get(name)||name,copies);
+    }else{
+      for(const name of AI_BEGINNER_UNITS[race]||[])add(name);
+    }
+    // Also cover an older local card catalog missing one of the starter cards.
+    if(!Object.keys(deck.cards).some(n=>byName.get(n).race===race)){
+      const unit=CARDS.find(c=>c.race===race&&!c.is_extra_card&&c.card_type==='單位卡'&&
+        Number(c.tribute_cost)===0&&!c.is_god_card&&getCardLimit(c)>0);
+      if(unit)add(unit.name);
+    }
+    for(const name of AI_BEGINNER_NEUTRALS){if(main===20)break;add(name);}
+    if(main<20)for(const preset of XLW41_PRESET_DECKS){
+      if(main===20)break;
+      for(const name of Object.keys(preset.cards))add(AI_BEGINNER_SWAPS.get(name)||name);
+    }
+    if(main===20)return validateOfficialDeck(deck).length?null:deck;
   }
   const plans=Object.values(AI_ARENA).filter(d=>d.race===race);
   const pick=hard&&race==='喵喵賊'?AI_ARENA.pack:hard&&race==='進化野人'?AI_ARENA.wild:
@@ -2808,8 +2851,7 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound){
   for(const n of ['盾牌人偶','削弱藥水'])add(n);
   let tailored=0;
   for(const n of counters)if(tailored<3&&main<18&&add(n))tailored++;
-  const staples=level==='easy'?['振奮藥水','招魂','睡眠反擊拳','魔法反制','石巨人','櫻花女武士']:
-    ['山羊術','魔法反制','睡眠反擊拳','地震術','馴羊使者 牡羊座','法力回收壺','以小博大','招魂','魔法炸彈客','櫻花女武士'];
+  const staples=['山羊術','魔法反制','睡眠反擊拳','地震術','馴羊使者 牡羊座','法力回收壺','以小博大','招魂','魔法炸彈客','櫻花女武士'];
   for(const n of [...core,...staples]){
     if(main===20)break;
     if(spells<7||!isMagicCard(byName.get(n)))add(n);
@@ -2819,7 +2861,7 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound){
     if(main===20)break;
     if(c.card_type==='單位卡'&&Number(c.tribute_cost)===0)add(c.name);
   }
-  completeExtraZone(deck);
+  if(level!=='easy')completeExtraZone(deck);
   return validateOfficialDeck(deck).length?null:deck;
 }
 function buildPState(deckOrId){

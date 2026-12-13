@@ -3804,9 +3804,12 @@ function aiArenaOpponent(playerId){return battleRun((function*(playerId){
 function aiSetupOpponent(playerId,id,level=document.getElementById('aiDifficulty')?.value||'normal'){return battleRun((function*(){
   if((yield (yield playableRaces()).includes(id)))return (yield aiBuildRaceDeck(id,level,level==='hard'?STORE.list[playerId]:null));
   if(!AI_ENABLED[1])return null;
-  if(id==='@arena'||id==='@matchup')return (yield aiArenaOpponent(playerId));
-  if((yield id.startsWith('@arena:')))return (yield aiArenaDeck((yield id.slice(7))));
-  return STORE.list[id];
+  const forced=id==='@arena'||id==='@matchup'?(yield aiArenaOpponent(playerId)):
+    (yield id.startsWith('@arena:'))?(yield aiArenaDeck((yield id.slice(7)))):STORE.list[id];
+  if(!forced||level!=='easy')return forced;
+  // A simulation can supply a full deck. Keep its main without editing the original.
+  const main=new Set((yield battleIter((yield battleIter(CARDS,"filter",c=>{return battleRun((function*(){return (!c.is_extra_card);}).call(this));})),"map",c=>{return battleRun((function*(){return (c.name);}).call(this));})));
+  return {...forced,cards:(yield Object.fromEntries((yield battleIter((yield Object.entries(forced.cards)),"filter",([name])=>{return battleRun((function*(){return ((yield main.has(name)));}).call(this));}))))};
 }).apply(this,arguments));}
 function renderDuelSetup(){return battleRun((function*(){
   (yield window.syncBattleMusic?.());
@@ -3841,7 +3844,12 @@ function updateDuelSetupHint(){return battleRun((function*(){
   const opponent=(yield aiSetupOpponent(a.value,b.value));
   var e1=(yield validateOfficialDeck(a.value)),e2=opponent?(yield validateOfficialDeck(opponent)):['沒有可用的合格牌組'];
   node.textContent=e1.length||e2.length?'目前選取的牌組無法開始對戰。\nP1：'+((yield e1.join('；'))||'合格')+'\nP2：'+((yield e2.join('；'))||'合格'):'';
-  if(!node.textContent)node.textContent=(yield document.getElementById('aiDifficulty')).value==='hard'?
+  if(node.textContent)return;
+  const level=(yield document.getElementById('aiDifficulty')).value;
+  if(level==='easy'){
+    const source=opponent.presetName?'以「'+opponent.presetName+'」為主':'以同族單位搭配預組中立牌';
+    node.textContent='簡單電腦'+source+'，只帶 20 張主牌，不帶額外牌。';
+  }else node.textContent=level==='hard'?
     '困難模式會依你的牌組配牌，並查看你的手牌、牌庫順序和所有區域來決定行動。':
     '電腦會依所選種族自行組牌。';
 }).apply(this,arguments));}
@@ -3886,6 +3894,18 @@ function aiScoutDeck(deck,byName){return battleRun((function*(deck,byName){
   }
   return count;
 }).apply(this,arguments));}
+// For races without a printed starter, keep a small playable theme and fill
+// the remaining slots with neutral cards from the built-in starters.
+const AI_BEGINNER_UNITS={
+  植物園:['澆花少女','水槍小童','樵夫','宮廷蕨侍女','狂暴子蕨'],
+  歡樂島:['導遊姐姐','沒花鹿','綠繡眼','刈包','西南季風'],
+  山羊族:['紅山羊','藍山羊','旅人騎羊','羊商人','魔法山羊']
+};
+const AI_BEGINNER_NEUTRALS=['野人','莉茲','觀光阿姨','彩虹維修員','石巨人','鬧鐘人','劇毒蜘蛛',
+  '振奮藥水','削弱藥水','起來重打','招魂','山羊術','盾牌人偶','肌肉魔法','魔法反制'];
+// These three effects require 這個痛苦 or 金幣小魔 in the extra zone.
+// Their replacements are from the other 勇者公會 starter.
+const AI_BEGINNER_SWAPS=new Map([['這個怪物','公平勇者'],['小魔隊長','見習劍士'],['貪婪的誘餌','振奮藥水']]);
 function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound){return battleRun((function*(){
   if(!(yield (yield playableRaces()).includes(race)))return null;
   const byName=new Map();
@@ -3893,17 +3913,40 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound){return battle
   const hard=level==='hard',s=(yield aiScoutDeck(hard?playerDeck:null,byName));
   const deck={race,name:race+' · 電腦自組',cards:{}};
   let main=0,mana=0,god=false,spells=0,free=0;
-  function add(name){return battleRun((function*(name){
+  function add(name,copies=1){return battleRun((function*(){
     const c=(yield byName.get(name));
-    if(!c||deck.cards[name]||main>=20||c.is_extra_card||(yield getCardLimit(c))<1||!(yield isCardAllowed(c,race))||c.is_god_card&&god)return false;
-    const cost=(yield Number(c.mana_cost))||0;
+    if(!c||deck.cards[name]||main+copies>20||c.is_extra_card||(yield getCardLimit(c))<copies||!(yield isCardAllowed(c,race))||c.is_god_card&&(god||copies>1))return false;
+    const cost=((yield Number(c.mana_cost))||0)*copies;
     if(cost+mana>15)return false;
-    deck.cards[name]=1;main++;mana+=cost;
+    deck.cards[name]=copies;main+=copies;mana+=cost;
     if(c.is_god_card)god=true;
-    if((yield isMagicCard(c)))spells++;
-    if(c.card_type==='單位卡'&&(yield Number(c.tribute_cost))===0)free++;
+    if((yield isMagicCard(c)))spells+=copies;
+    if(c.card_type==='單位卡'&&(yield Number(c.tribute_cost))===0)free+=copies;
     return true;
   }).apply(this,arguments));}
+  if(level==='easy'){
+    // Never read a player's edited or deleted copy from STORE.
+    const starters=(yield battleIter(XLW41_PRESET_DECKS,"filter",d=>{return battleRun((function*(){return (d.race===race);}).call(this));}));
+    if(starters.length){
+      const preset=starters[round%starters.length];
+      deck.presetName=preset.name;
+      for(const [name,copies] of (yield Object.entries(preset.cards)))(yield add((yield AI_BEGINNER_SWAPS.get(name))||name,copies));
+    }else{
+      for(const name of AI_BEGINNER_UNITS[race]||[])(yield add(name));
+    }
+    // Also cover an older local card catalog missing one of the starter cards.
+    if(!(yield battleIter((yield Object.keys(deck.cards)),"some",n=>{return battleRun((function*(){return ((yield byName.get(n)).race===race);}).call(this));}))){
+      const unit=(yield battleIter(CARDS,"find",c=>{return battleRun((function*(){return (c.race===race&&!c.is_extra_card&&c.card_type==='單位卡'&&
+        (yield Number(c.tribute_cost))===0&&!c.is_god_card&&(yield getCardLimit(c))>0);}).call(this));}));
+      if(unit)(yield add(unit.name));
+    }
+    for(const name of AI_BEGINNER_NEUTRALS){if(main===20)break;(yield add(name));}
+    if(main<20)for(const preset of XLW41_PRESET_DECKS){
+      if(main===20)break;
+      for(const name of (yield Object.keys(preset.cards)))(yield add((yield AI_BEGINNER_SWAPS.get(name))||name));
+    }
+    if(main===20)return (yield validateOfficialDeck(deck)).length?null:deck;
+  }
   const plans=(yield battleIter((yield Object.values(AI_ARENA)),"filter",d=>{return battleRun((function*(){return (d.race===race);}).call(this));}));
   const pick=hard&&race==='喵喵賊'?AI_ARENA.pack:hard&&race==='進化野人'?AI_ARENA.wild:
     hard&&race==='妖精'&&s.power>=2?AI_ARENA.aries:plans[round%plans.length];
@@ -3927,8 +3970,7 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound){return battle
   for(const n of ['盾牌人偶','削弱藥水'])(yield add(n));
   let tailored=0;
   for(const n of counters)if(tailored<3&&main<18&&(yield add(n)))tailored++;
-  const staples=level==='easy'?['振奮藥水','招魂','睡眠反擊拳','魔法反制','石巨人','櫻花女武士']:
-    ['山羊術','魔法反制','睡眠反擊拳','地震術','馴羊使者 牡羊座','法力回收壺','以小博大','招魂','魔法炸彈客','櫻花女武士'];
+  const staples=['山羊術','魔法反制','睡眠反擊拳','地震術','馴羊使者 牡羊座','法力回收壺','以小博大','招魂','魔法炸彈客','櫻花女武士'];
   for(const n of [...core,...staples]){
     if(main===20)break;
     if(spells<7||!(yield isMagicCard((yield byName.get(n)))))(yield add(n));
@@ -3938,7 +3980,7 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound){return battle
     if(main===20)break;
     if(c.card_type==='單位卡'&&(yield Number(c.tribute_cost))===0)(yield add(c.name));
   }
-  (yield completeExtraZone(deck));
+  if(level!=='easy')(yield completeExtraZone(deck));
   return (yield validateOfficialDeck(deck)).length?null:deck;
 }).apply(this,arguments));}
 function buildPState(deckOrId){return battleRun((function*(deckOrId){
