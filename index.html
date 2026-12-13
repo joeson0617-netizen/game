@@ -494,6 +494,23 @@ body[data-screen="home"] #gameHeader{display:none!important}
 #starHome nav>:nth-child(-n+2):before,#starHome nav>:nth-child(-n+2):after{content:"";width:7px;height:7px;transform:rotate(45deg);border:1px solid currentColor;opacity:.62}
 #starHome nav>:first-child{color:#271d2f;border-color:#ffe9a5;background:linear-gradient(100deg,#c69753,#ffdf98 50%,#cca15d);box-shadow:inset 0 1px #fff4c8,0 0 18px #ffc6642b}
 #starHome nav>*:is(:hover,:focus-visible){border-color:#e2f3ff;box-shadow:0 0 19px #a9c7ff55}
+#starHome #feedbackOpen{background:linear-gradient(112deg,#392b58,#302340);color:#f5dcff;border-color:#a48ac3}
+#starHome #feedbackOpen:is(:focus-visible,:hover){border-color:#ffd990}
+#feedbackOpen svg{width:1.12em;height:1.12em;flex:none}
+#homeSound{position:absolute;z-index:1;right:max(15px,env(safe-area-inset-right));top:max(14px,env(safe-area-inset-top));border-radius:24px;display:inline-flex;align-items:center;justify-content:center;min-height:42px;min-width:44px;gap:7px;padding:8px 12px;color:#ffdf9d;background:#132548dc;border:1px solid #63779b;font-size:13px;letter-spacing:.04em;box-shadow:0 2px 12px #070b212b}
+#homeSound svg{width:18px;height:18px}
+#homeSound .sound-bars{display:none;gap:3px;align-items:center;height:17px}
+#homeSound .sound-bars i{height:14px;width:3px;border-radius:3px;background:currentColor;animation:musicLevel .68s ease-in-out alternate infinite}
+#homeSound .sound-bars i:nth-child(2){animation-delay:-.47s;height:17px}
+#homeSound .sound-bars i:nth-child(3){animation-delay:-.29s;height:12px}
+#homeSound .sound-bars i:last-child{animation-delay:-.16s;height:9px}
+#homeSound[data-state="playing"]{color:#91efdf;border-color:#599caa}
+#homeSound[data-state="playing"] .sound-bars{display:flex}
+#homeSound[data-state="playing"] .play-label,#homeSound:not([data-state="muted"]) .off-line{display:none}
+#homeSound[data-state="muted"]{color:#b6c4db}
+@keyframes musicLevel{from{transform:scaleY(.3)}to{transform:scaleY(1)}}
+@media(prefers-reduced-motion:reduce){#homeSound .sound-bars i{animation:none}}
+@media(max-width:420px),(max-height:530px){#homeSound .play-label{display:none}#homeSound{padding-inline:10px}}
 #starHome footer{color:#afbdcf;letter-spacing:.12em;font-size:13px}
 @media(max-width:800px) and (orientation:portrait),(max-width:670px){
   body[data-screen="home"] #starHome{justify-items:center;padding:24px max(16px,6vw);text-align:center;background:radial-gradient(ellipse at 50% 25%,#2f477d 0,transparent 42%),linear-gradient(145deg,#080e22,#1c1c41 63%,#0b0d24)}
@@ -505,7 +522,15 @@ body[data-screen="home"] #gameHeader{display:none!important}
   #starHome nav{width:min(100%,440px);gap:9px;margin:22px 0 16px}
   #starHome nav>*{min-height:48px;padding:11px 3px;font-size:clamp(13px,3.9vw,17px);letter-spacing:.03em}
 }
-@media(max-height:530px){.home-orbit{display:none}#starHome nav{width:min(100%,490px)}#starHome{padding:12px 5vw}#starHome nav>*{min-height:36px;padding:7px 3px}}
+@media(min-width:801px) and (min-height:531px){body[data-screen="home"] #starHome{padding-block:clamp(20px,5dvh,84px)}}
+@media(max-height:530px){
+  .home-orbit{display:none}
+  body[data-screen="home"] #starHome{padding:10px 5vw}
+  #starHome h1{font-size:clamp(25px,8dvh,37px)}
+  #starHome h1 small{font-size:13px;margin-top:2px}
+  #starHome nav{width:min(100%,490px);margin:10px 0;gap:6px}
+  #starHome nav>*{min-height:36px;padding:6px 3px}
+}
 body[data-screen="catalog"] #viewBuild .right{display:none!important}
 body[data-screen="catalog"] #viewBuild .left{flex:1 1 100%!important}
 body:not([data-screen="catalog"]) #catalogDeck{display:none}
@@ -721,6 +746,10 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>img{scale:1.08}
   <p class="wheel-message" role="status"></p><button type="button" class="wheel-retry" hidden>重新讀取</button><div class="wheel-cards"></div><figure hidden><img alt=""><figcaption></figcaption></figure>
 </dialog>
 <main id="starHome">
+<button type="button" id="homeSound" data-state="ready" aria-label="播放背景音樂" title="播放背景音樂">
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M9 18V5l12-2v13M9 9l12-2"/><ellipse cx="6" cy="18" rx="3" ry="2.5" fill="currentColor"/><ellipse cx="18" cy="16" rx="3" ry="2.5" fill="currentColor"/><path class="off-line" d="M2 2l20 20" stroke-width="2.6"/></svg>
+<span class="play-label">播放音樂</span><span class="sound-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+</button>
 <div class="home-orbit" aria-hidden="true">
 <svg viewBox="0 0 400 400" fill="none" focusable="false">
   <defs>
@@ -742,6 +771,7 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>img{scale:1.08}
 <nav aria-label="遊戲主選單">
 <button data-battle-mode="room">開始遊戲 · 線上房間</button>
 <button data-battle-mode="solo">進入決鬥戰場</button>
+<button type="button" id="feedbackOpen" aria-haspopup="dialog"><svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-9l-6 4v-4H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"/><path d="M7 9h10M7 13h6"/></svg>問題回報</button>
 <button onclick="setMode('build')">牌組構成</button>
 <button onclick="setMode('catalog')">全卡牌圖鑑</button>
 <button onclick="document.getElementById('playGuide').showModal()">遊戲規則與教學</button>
@@ -830,6 +860,7 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>img{scale:1.08}
 <dialog id="gameSettings" style="margin:auto;background:#131e35;color:#f1f4fc;border:1px solid #bb9e67;border-radius:12px;padding:24px">
 <h2>遊戲設定</h2>
 <p><label>背景音樂音量 <input id="musicVolume" type="range" min="0" max="100" value="25"></label></p>
+<audio id="homeMusic" loop preload="none" src="./home-theme.wav"></audio>
 <audio id="battleMusic" loop preload="none" src="./battle-theme.wav"></audio><p><label>戰鬥音效音量 <input id="battleVolume" type="range" min="0" max="100" value="35"></label></p>
 <p><label>卡牌顯示大小 <select id="cardScale" onchange="setCardScale(this.value)"><option value="compact">小</option><option value="normal">標準</option><option value="large">大</option></select></label></p>
 <p><button type="button" id="toggleFullscreen" onclick="toggleGameFullscreen()">進入全螢幕</button> <span id="fullscreenStatus" role="status"></span></p>
@@ -20439,25 +20470,62 @@ document.addEventListener('DOMContentLoaded',()=>{
       phaseTimer=setTimeout(()=>{phaseNode?.remove();phaseNode=null;},ms);
     });
   };
-  const music=document.getElementById('battleMusic'),musicVolume=document.getElementById('musicVolume');
+  const battleMusic=document.getElementById('battleMusic'),homeMusic=document.getElementById('homeMusic');
+  const musicVolume=document.getElementById('musicVolume'),toggle=document.getElementById('homeSound');
   musicVolume.value=localStorage.getItem('xlw-music-volume')??25;
-  let playPending=false;
-  function syncBattleMusic(){
+  let lastLevel=Number(musicVolume.value)||25,unlocked=false,leaving=false;
+  const tracks=[homeMusic,battleMusic],pending=new Set();
+  function currentTrack(){
     const online=document.getElementById('roomDialog').open;
     const battle=online?roomView?.phase==='battle'&&!roomView.battle?.result:
-      document.body.dataset.screen==='duel'&&DUEL?.p1.mullDone&&DUEL.p2.mullDone&&!DUEL.gameResult;
-    music.volume=Number(musicVolume.value)/100;
-    if(!battle||!music.volume||document.hidden){
-      if(!music.paused)music.pause();
-      if(!battle&&music.currentTime)music.currentTime=0;
-    }else if(music.paused&&!playPending){
-      playPending=true;music.play().catch(()=>{}).finally(()=>{playPending=false;});
+      document.body.dataset.screen==='duel'&&DUEL?.p1?.mullDone&&DUEL?.p2?.mullDone&&!DUEL.gameResult;
+    return battle?battleMusic:homeMusic;
+  }
+  function showMusicState(){
+    const playing=homeMusic.paused===false&&!homeMusic.ended;
+    toggle.dataset.state=playing?'playing':Number(musicVolume.value)?'ready':'muted';
+    toggle.title=playing?'關閉背景音樂':'播放背景音樂';
+    toggle.setAttribute?.('aria-label',toggle.title);
+  }
+  function syncBattleMusic(){
+    const next=currentTrack(),volume=Number(musicVolume.value)/100;
+    for(const track of tracks){
+      track.volume=volume;
+      if(track!==next||!volume||document.hidden||leaving){
+        if(track.paused===false)track.pause();
+        if(track!==next&&track.currentTime)track.currentTime=0;
+      }
     }
+    if(unlocked&&volume&&!document.hidden&&!leaving&&next.paused&&!pending.has(next)){
+      pending.add(next);
+      // A rejected autoplay request can be retried by the next user gesture.
+      next.play().then(()=>{
+        if(next!==currentTrack()||!Number(musicVolume.value)||document.hidden||leaving)next.pause();
+      }).catch(()=>{}).finally(()=>{pending.delete(next);showMusicState();});
+    }
+    showMusicState();
+  }
+  function applyVolume(){
+    unlocked=true;
+    if(Number(musicVolume.value))lastLevel=Number(musicVolume.value);
+    localStorage.setItem('xlw-music-volume',musicVolume.value);syncBattleMusic();
   }
   window.syncBattleMusic=syncBattleMusic;
-  musicVolume.oninput=()=>{localStorage.setItem('xlw-music-volume',musicVolume.value);syncBattleMusic();};
+  musicVolume.oninput=applyVolume;
+  toggle.onclick=()=>{
+    musicVolume.value=homeMusic.paused?lastLevel:0;
+    applyVolume();
+  };
+  for(const event of ['playing','pause','error'])homeMusic.addEventListener?.(event,showMusicState);
   document.addEventListener('visibilitychange',syncBattleMusic);
-  document.addEventListener('click',syncBattleMusic);
+  document.addEventListener('click',()=>{unlocked=true;syncBattleMusic();});
+  document.addEventListener('keydown',e=>{
+    if(e.repeat||e.ctrlKey||e.metaKey||e.altKey||e.target===toggle)return;
+    if(!unlocked){unlocked=true;syncBattleMusic();}
+  });
+  window.addEventListener?.('pagehide',()=>{leaving=true;syncBattleMusic();});
+  window.addEventListener?.('pageshow',()=>{leaving=false;syncBattleMusic();});
+  showMusicState();
   const volume=document.getElementById('battleVolume');
   volume.value=localStorage.getItem('xlw-battle-volume')??35;
   volume.oninput=()=>localStorage.setItem('xlw-battle-volume',volume.value);
@@ -20509,8 +20577,246 @@ function rollOpeningRps(random=Math.random){
 }
 </script>
 <style>
+#feedbackDialog {
+  margin:auto;width:min(550px,94vw);max-width:94vw;max-height:92vh;max-height:92dvh;
+  padding:clamp(15px,4vw,26px);overflow:auto;overscroll-behavior:contain;
+  color:#eef4ff;color-scheme:dark;font:15px/1.5 system-ui,sans-serif;
+  background:radial-gradient(ellipse at 0 0,#24467288,transparent 48%),linear-gradient(155deg,#162440,#0c152b);
+  border:1px solid #758db8;border-radius:18px;box-shadow:0 20px 70px #0009,inset 0 1px #f1dcac40
+}
+#feedbackDialog::backdrop{background:#030918c4;backdrop-filter:blur(5px)}
+#feedbackDialog [hidden]{display:none!important}
+#feedbackDialog .fb-head,#feedbackDialog .fb-line{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#feedbackDialog h2{font-size:clamp(19px,5vw,23px);display:flex;align-items:center;gap:10px;color:#ffe2a4;letter-spacing:.045em}
+#feedbackDialog button{font:600 15px/1.4 system-ui,sans-serif;color:#deecff;background:#1d3152;border:1px solid #567598;border-radius:9px;padding:10px;min-height:44px}
+#feedbackDialog #feedbackClose{border-color:transparent;background:transparent;font:26px/1 system-ui;padding:0;width:42px;min-height:40px}
+#feedbackDialog #feedbackClose:hover{background:#263d5e}
+#feedbackDialog :is(button,input,textarea,select):focus-visible,#feedbackDialog .fb-switch input:focus-visible+span{outline:2px solid #94daff;outline-offset:2px}
+#feedbackDialog :disabled{opacity:.65;cursor:wait}
+#feedbackForm fieldset{display:grid;gap:14px;min-width:0;border:0;margin-top:12px}
+#feedbackDialog .fb-switch{display:grid;grid-template-columns:1fr 1fr;padding:4px;border:1px solid #3e5579;background:#091228;border-radius:12px}
+#feedbackDialog .fb-switch label{position:relative;cursor:pointer}
+#feedbackDialog .fb-switch input{position:absolute;width:1px;height:1px;min-height:0;opacity:0}
+#feedbackDialog .fb-switch span{display:block;text-align:center;color:#afc1df;padding:9px;border-radius:8px;font-weight:600}
+#feedbackDialog .fb-switch input:checked+span{background:linear-gradient(115deg,#305589,#233f6a);color:white;box-shadow:inset 0 0 0 1px #6086b8}
+#feedbackDialog .fb-pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:12px}
+#feedbackDialog .fb-field{display:grid;gap:5px;min-width:0;align-content:start}
+#feedbackDialog .fb-field label{font-weight:600;color:#dfebff}
+#feedbackDialog :is(small,.fb-count){font-size:13px;color:#b3c5e3;font-weight:400}
+#feedbackDialog :is(input[type=search],textarea,select){min-width:0;width:100%;font:16px/1.45 system-ui;color:#f4f8ff;background:#081226;padding:9px 11px;border-radius:8px;border:1px solid #455e82;user-select:text;-webkit-user-select:text}
+#feedbackDialog textarea{resize:vertical;min-height:65px}
+#feedbackDialog ::placeholder{color:#92a7c8;opacity:.92}
+#feedbackDialog .fb-actions{display:grid;grid-template-columns:1fr 1.45fr;gap:10px}
+#feedbackDialog :is(#feedbackSubmit,#feedbackDone){color:#291c14;border-color:#ffe1a4;background:linear-gradient(110deg,#d6a45e,#ffe0a0 60%,#edbf73)}
+#feedbackMatches{display:grid;gap:5px;max-height:180px;overflow:auto;overscroll-behavior:contain}
+#feedbackDialog #feedbackMatches button{display:flex;align-items:center;gap:9px;text-align:left;padding:5px 8px;color:#eff6ff;font-size:14px;overflow-wrap:anywhere}
+#feedbackMatches img{width:31px;height:44px;object-fit:contain;flex:none}
+#feedbackMatches small{display:block}
+#feedbackStatus{color:#a2eadb;font-size:14px;overflow-wrap:anywhere}
+#feedbackStatus[data-error]{color:#ffbea9}
+#feedbackStatus:empty{display:none}
+#feedbackSuccess{text-align:center;padding:20px 0 4px}
+#feedbackSuccess h3{font-size:21px;margin-bottom:12px;color:#95eed7}
+#feedbackReceipt{display:block;color:#e9f3ff;padding:12px 5px;font-size:14px;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}
+#feedbackDone{width:100%;margin-top:14px}
+@media(max-width:520px){
+  #feedbackDialog .fb-pair{grid-template-columns:minmax(0,1fr);gap:10px}
+  #feedbackForm fieldset{margin-top:6px;gap:10px}
+  #feedbackDialog .fb-field{gap:4px}
+  #feedbackDialog #feedbackDescription{height:94px}
+  #feedbackDialog #feedbackExpected{height:68px}
+  #feedbackMatches{max-height:126px}
+}
+</style>
+<dialog id="feedbackDialog" aria-labelledby="feedbackTitle">
+  <div class="fb-head">
+    <h2 id="feedbackTitle"><svg aria-hidden="true" viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M6 3h12a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-8l-6 4v-5a3 3 0 0 1-1-2V6a3 3 0 0 1 3-3Z"/><path fill="currentColor" stroke="none" d="m12 5 1.6 4L18 10.5 13.6 12 12 16l-1.6-4L6 10.5 10.4 9Z"/></svg>問題回報與建議</h2>
+    <button id="feedbackClose" type="button" aria-label="關閉回報視窗" autofocus>×</button>
+  </div>
+  <form id="feedbackForm" autocomplete="off">
+    <fieldset>
+      <div class="fb-switch" role="radiogroup" aria-label="回報類型">
+        <label><input type="radio" name="kind" value="問題回報" checked><span>問題回報</span></label>
+        <label><input type="radio" name="kind" value="改善建議"><span>改善建議</span></label>
+      </div>
+      <div class="fb-pair">
+        <div class="fb-field">
+          <label for="feedbackCategory">回報分類</label>
+          <select id="feedbackCategory" name="category">
+            <option>單卡效果</option><option>遊戲規則</option><option>AI 對戰</option><option>線上對戰</option><option>牌組構成</option><option>介面與音效</option><option>其他</option>
+          </select>
+        </div>
+        <div class="fb-field">
+          <label for="feedbackCard">相關卡牌 <small id="feedbackCardOptional" hidden>選填</small></label>
+          <input id="feedbackCard" type="search" name="card" required maxlength="120" placeholder="輸入卡名或卡號" aria-controls="feedbackMatches" spellcheck="false">
+          <div id="feedbackMatches" aria-label="符合的卡牌" hidden></div>
+        </div>
+      </div>
+      <div class="fb-field">
+        <div class="fb-line"><label id="feedbackDescriptionLabel" for="feedbackDescription">問題描述</label><span class="fb-count" id="feedbackCount"></span></div>
+        <textarea id="feedbackDescription" name="description" required maxlength="1500" rows="4"></textarea>
+      </div>
+      <div class="fb-field">
+        <label for="feedbackExpected"><span id="feedbackExpectedLabel">預期結果</span> <small>選填</small></label>
+        <textarea id="feedbackExpected" name="expected" maxlength="600" rows="2"></textarea>
+      </div>
+      <small>僅送出表單內容，請勿填寫個資、密碼或房間代碼。</small>
+      <p id="feedbackStatus" role="status" aria-live="polite"></p>
+      <textarea id="feedbackManualCopy" rows="3" aria-label="手動複製回報內容" readonly hidden></textarea>
+      <div class="fb-actions">
+        <button id="feedbackCopy" type="button">複製內容</button>
+        <button id="feedbackSubmit" type="submit">送出回報</button>
+      </div>
+    </fieldset>
+  </form>
+  <div id="feedbackSuccess" hidden role="status">
+    <h3>已收到，謝謝你的回饋！</h3>
+    <small>回報編號</small>
+    <code id="feedbackReceipt"></code>
+    <button id="feedbackDone" type="button">返回主頁</button>
+  </div>
+</dialog>
+<script>
+(()=>{
+  if(typeof HTMLDialogElement==='undefined')return;
+  const get=key=>document.getElementById('feedback'+key);
+  const dialog=get('Dialog'),form=get('Form'),card=get('Card'),matches=get('Matches');
+  const description=get('Description'),expected=get('Expected'),status=get('Status');
+  const fields=form.querySelector('fieldset'),manual=get('ManualCopy'),success=get('Success');
+  const data=()=>({kind:form.elements.kind.value,category:get('Category').value,card:card.value.trim(),
+    description:description.value.trim(),expected:expected.value.trim()});
+  let lastRequest=null;
+  function notify(message,error=false){
+    status.textContent=message;status.toggleAttribute('data-error',error);
+  }
+  function update(){
+    const idea=form.elements.kind.value==='改善建議';
+    card.required=get('Category').value==='單卡效果';
+    get('CardOptional').hidden=card.required;
+    get('DescriptionLabel').textContent=idea?'你的建議':'問題描述';
+    description.placeholder=idea?'想改善哪個地方？你希望怎麼調整？':'在哪個階段做了什麼操作？接著發生了什麼？';
+    get('ExpectedLabel').textContent=idea?'使用情境':'預期結果';
+    expected.placeholder=idea?'什麼時候會用到這個功能？':'依照卡面或規則，應該發生什麼事？';
+    get('Count').textContent=description.value.length+' / 1500';
+    get('Submit').textContent=fields.disabled?'送出中…':idea?'送出建議':'送出回報';
+  }
+  function hideMatches(){
+    matches.hidden=true;matches.replaceChildren();
+  }
+  const norm=value=>String(value??'').normalize('NFKC').toLowerCase().replace(/[\s-]+/g,'');
+  function search(){
+    hideMatches();
+    const query=norm(card.value);
+    if(!query)return;
+    const hits=[];
+    for(const c of CARDS){
+      const name=norm(c.name);
+      for(const v of c.variants||[]){
+        const code=norm(v.raw_code),id=norm(v.card_id);
+        const rank=name===query||code===query||id===query?0:name.startsWith(query)||code.startsWith(query)?1:
+          name.includes(query)||code.includes(query)||id.includes(query)?2:3;
+        if(rank<3)hits.push({c,v,rank});
+      }
+    }
+    for(const {c,v} of hits.sort((a,b)=>a.rank-b.rank).slice(0,10)){
+      const button=document.createElement('button'),image=document.createElement('img');
+      const title=document.createElement('span'),detail=document.createElement('small');
+      const code=v.raw_code||v.card_id;
+      image.alt='';image.src=mobileImg(v.local_image);image.loading='lazy';
+      title.textContent=c.name;detail.textContent=[code,c.race].filter(Boolean).join(' · ');
+      title.append(detail);button.type='button';button.append(image,title);
+      button.onclick=()=>{
+        card.value=(c.name+(code?'（'+code+'）':'')).slice(0,card.maxLength);
+        card.setCustomValidity('');hideMatches();description.focus();
+      };
+      matches.append(button);
+    }
+    if(!hits.length){
+      const hint=document.createElement('small');
+      hint.textContent='查無符合卡牌，仍可直接填寫卡名。';matches.append(hint);
+    }
+    matches.hidden=false;
+  }
+  card.addEventListener('input',e=>{if(!e.isComposing)search();});
+  card.addEventListener('compositionend',search);
+  card.addEventListener('keydown',e=>{
+    if(e.isComposing)return;
+    if(e.key==='Enter'){e.preventDefault();description.focus();}
+    if(e.key==='ArrowDown'&&matches.firstElementChild?.tagName==='BUTTON'){
+      e.preventDefault();matches.firstElementChild.focus();
+    }
+  });
+  // Keep buttons under the pointer until the click completes. Hiding results
+  // on focusin would shift the form between pointerdown and pointerup.
+  form.addEventListener('click',e=>{if(e.target!==card&&!matches.contains(e.target))hideMatches();});
+  form.addEventListener('focusin',e=>{if(e.target.matches('textarea'))hideMatches();});
+  form.addEventListener('input',()=>{
+    notify('');manual.hidden=true;card.setCustomValidity('');description.setCustomValidity('');update();
+  });
+  get('Open').onclick=()=>{
+    hideMatches();update();dialog.showModal();dialog.scrollTop=0;
+    if(!success.hidden)get('Done').focus();
+  };
+  get('Close').onclick=get('Done').onclick=()=>dialog.close();
+  dialog.addEventListener('close',()=>{
+    if(!success.hidden){success.hidden=true;form.hidden=false;get('Receipt').textContent='';}
+  });
+  get('Copy').onclick=async()=>{
+    const d=data();
+    const text=[d.kind+' · '+d.category,d.card&&'相關卡牌　'+d.card,
+      get('DescriptionLabel').textContent+'　'+d.description,
+      d.expected&&get('ExpectedLabel').textContent+'　'+d.expected].filter(Boolean).join('\n');
+    try{
+      await navigator.clipboard.writeText(text);
+      notify('已複製到剪貼簿，尚未送出。');
+    }catch{
+      manual.value=text;manual.hidden=false;manual.focus();manual.select();
+      notify('請手動複製選取的文字。');
+    }
+  };
+  function uuid(){
+    if(crypto.randomUUID)return crypto.randomUUID();
+    const bytes=crypto.getRandomValues(new Uint8Array(16));
+    bytes[6]=(bytes[6]&15)|64;bytes[8]=(bytes[8]&63)|128;
+    return Array.from(bytes,(b,i)=>([4,6,8,10].includes(i)?'-':'')+b.toString(16).padStart(2,'0')).join('');
+  }
+  form.addEventListener('submit',async e=>{
+    e.preventDefault();
+    if(fields.disabled)return;
+    const d=data();
+    if(card.required&&!d.card){card.setCustomValidity('請輸入相關卡名或卡號。');card.reportValidity();return;}
+    if(!d.description){description.setCustomValidity('請填寫內容。');description.reportValidity();return;}
+    if(location.protocol==='file:'){
+      notify('請在遊戲網站送出回報，或先複製內容。',true);return;
+    }
+    // A lost acknowledgement must not create a second report when the player retries.
+    const fingerprint=JSON.stringify(d);
+    if(lastRequest?.fingerprint!==fingerprint)lastRequest={fingerprint,id:uuid()};
+    const id=lastRequest.id,controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
+    hideMatches();manual.hidden=true;notify('');fields.disabled=true;update();
+    try{
+      const res=await fetch('/api/feedback',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({id,...d}),signal:controller.signal,redirect:'error',credentials:'omit'});
+      const result=await res.json().catch(()=>null);
+      if(!res.ok||result?.id!==id){
+        notify(typeof result?.error==='string'?result.error:'回報服務暫時無法使用，請稍後再試或複製內容。',true);
+        return;
+      }
+      get('Receipt').textContent=id;success.hidden=false;form.hidden=true;
+      lastRequest=null;manual.value='';form.reset();
+      if(dialog.open){dialog.scrollTop=0;get('Done').focus();}
+    }catch{
+      notify('無法確認是否送達，請檢查連線後重試或複製內容。',true);
+    }finally{
+      clearTimeout(timer);fields.disabled=false;update();
+    }
+  });
+})();
+</script>
+
+<style>
 #starHome nav>[data-battle-mode="practice"]{
-  grid-column:1/-1;background:linear-gradient(110deg,#12304b,#154362,#16354d);
+  background:linear-gradient(110deg,#12304b,#154362,#16354d);
   border-color:#68cbc8;color:#c1fff8;gap:.7em
 }
 #starHome nav>[data-battle-mode="practice"]::before{content:"✧" / "";font-size:1.2em;line-height:1}

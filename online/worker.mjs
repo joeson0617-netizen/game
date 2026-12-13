@@ -1,4 +1,5 @@
 import { changeRoom,viewRoom } from './room.mjs';
+import {createFeedbackInbox,feedbackObject} from './feedback.mjs';
 
 export function applyRoomRequest(room,token,body){
   const action=body.action;
@@ -12,9 +13,19 @@ export function applyRoomRequest(room,token,body){
 }
 
 export class GameRoom{
-  constructor(ctx){this.storage=ctx.storage;}
+  constructor(ctx,env){
+    this.storage=ctx.storage;
+    if(ctx.id&&env?.ROOMS&&ctx.id.equals(env.ROOMS.idFromName(feedbackObject))){
+      this.inbox=createFeedbackInbox((sql,...args)=>ctx.storage.sql.exec(sql,...args).toArray());
+    }
+  }
   async fetch(request){
     const reply=(data,status=200)=>Response.json(data,{status,headers:{'cache-control':'private, no-store'}});
+    const feedback=new URL(request.url).hostname==='feedback.internal';
+    if(this.inbox||feedback){
+      if(this.inbox&&feedback&&new URL(request.url).pathname==='/api/feedback')return this.inbox(request);
+      return reply({error:'找不到頁面'},404);
+    }
     if(request.method!=='POST')return reply({error:'請使用房間操作介面'},405);
     const token=request.headers.get('Authorization')?.replace(/^Bearer /,'');
     try{
