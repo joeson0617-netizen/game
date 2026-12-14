@@ -7,7 +7,7 @@ export function rollOpeningRps(random=Math.random){
   }while(a===b);
   return {moves:[moves[a],moves[b]],winner:(a-b+3)%3===1?1:2,rounds};
 }
-export function runBattle(players,seed,commands,firstPlayer=1,legacyEndCommands=0,legacyEnvyCommands=0,legacyGraveCommands=0,legacyDeclarationCommands=0,legacyRulingCommands=0,legacyExtraChoiceCommands=0,legacyAttackResetCommands=0,legacySixDeclarationCommands=0,legacySixRulingCommands=0,legacyPrivateSearchCommands=0,legacyShowCommands=0){
+export function runBattle(players,seed,commands,firstPlayer=1,legacyEndCommands=0,legacyEnvyCommands=0,legacyGraveCommands=0,legacyDeclarationCommands=0,legacyRulingCommands=0,legacyExtraChoiceCommands=0,legacyAttackResetCommands=0,legacySixDeclarationCommands=0,legacySixRulingCommands=0,legacyPrivateSearchCommands=0,legacyShowCommands=0,legacyRevealRulingCommands=0,legacyNorthSearchCommands=0){
 const {document,window,localStorage,Math,setTimeout,clearTimeout,alert,prompt,confirm,drain}=makeHost(seed);
 
 var MOBILE_IMAGES={};
@@ -126,10 +126,11 @@ function curDeck(){return STORE.list[STORE.cur]}
 function saveStore(){localStorage.setItem('xlw_multi_decks',JSON.stringify(STORE));renderDeckUI();renderCards()}
 function escAttr(s){return String(s).replace(/\\/g,'\\\\').replace(/'/g,"\\'").replace(/"/g,'&quot;')}
 function getP(p){return p===1?DUEL.p1:DUEL.p2}
-function revealHistoryButton(text,{name,artId}){
+function cardHistoryButton(text,{reveal,inspection}){
+  const {name,artId}=reveal||inspection;
   const image=roomPrintedCard(name,artId)?.variants?.[0]?.local_image;
   const label=text.endsWith(name)?text.slice(0,-name.length):text;
-  return '<button type="button" class="reveal-history" data-shown-card="'+xlw71Escape(name)+'" data-shown-art="'+xlw71Escape(artId)+'" title="點選查看卡牌">'+
+  return '<button type="button" class="'+(reveal?'reveal-history':'inspection-history')+'" data-shown-card="'+xlw71Escape(name)+'" data-shown-art="'+xlw71Escape(artId)+'" title="點選查看卡牌">'+
     (image?'<img loading="lazy" alt="" src="'+xlw71Escape(mobileImg(image))+'">':'')+'<span>'+xlw71Escape(label)+'<strong>'+xlw71Escape(name)+'</strong></span></button>';
 }
 function actionHistory(logs){
@@ -144,7 +145,7 @@ function actionHistory(logs){
     const actor=/^P([12])(?=\s|：)/.exec(msg);
     const text=msg.replace(/^P[12][ ：]+/,'').replace(/P([12])/g,(_,p)=>side(p));
     html+='<div class="action-line"><b data-side="'+(actor?actor[1]:'')+'">'+(actor?side(actor[1]):'對戰')+'</b><span>'+
-      (line.reveal?revealHistoryButton(text,line.reveal):xlw71Escape(text))+'</span></div>';
+      (line.reveal||line.inspection?cardHistoryButton(text,line):xlw71Escape(text))+'</span></div>';
   }
   return html;
 }
@@ -248,11 +249,11 @@ function recordStateChanges(before,after=publicState()){
   if(after.result&&!before.result)window.roomPublicEvent(after.result.winner,'獲勝 · '+after.result.reason);
 }
 
-window.roomPublicEvent=function(player,message,reveal=null){
+window.roomPublicEvent=function(player,message,reveal=null,inspection=null){
   if(!DUEL||document.body?.dataset?.screen!=='duel')return;
   const events=(DUEL.publicHistory??=[]);
   const text='[T'+DUEL.turn+' P'+DUEL.active+'] P'+player+' '+message;
-  events.unshift(reveal?{text,reveal}:text);
+  events.unshift(reveal?{text,reveal}:inspection?{text,inspection}:text);
   if(events.length>100)events.pop();
 };
 function addLog(m){if(DUEL){DUEL.logs.unshift('[T'+DUEL.turn+' P'+DUEL.active+'] '+m);if(DUEL.logs.length>100)DUEL.logs.pop()}}
@@ -1778,7 +1779,7 @@ function renderOnlineRoom(){
         const row=document.createElement('li'),who=document.createElement('b');
         who.textContent='第 '+event.turn+' 回合 · '+(event.player===v.seat+1?'我方':'對手');
         row.append(who);
-        if(event.reveal)row.insertAdjacentHTML('beforeend',revealHistoryButton(event.text,event.reveal));
+        if(event.reveal||event.inspection)row.insertAdjacentHTML('beforeend',cardHistoryButton(event.text,event));
         else row.append(document.createTextNode(' '+event.text));
         list.appendChild(row);
       }
@@ -2217,6 +2218,7 @@ function xlw71Implementation(c){
 }
 
 const confirmedGameRulings={
+  '北小妹':'先取出選中的麻將單位卡給敵方檢視，重洗剩餘牌庫後再把該卡放回牌庫頂。這次尋找不算展示，不觸發展示相關效果。',
   '彩虹山羊':'只借用己方場上其他山羊的非立即卡面效果，不能借用敵方守墓神。借用小桃取得的複製被金牛座壓制時立即消失，金牛座離開也不恢復。',
   '蒸汽魔盜團 金屬帽':'依卡圖於「被破壞時」發動。自身裝備蒸汽心臟且兩種代替破壞都可用時，可選心臟、金屬帽或放棄，只結算選中的能力。',
   '小骷的朋友':'墓地可宣告算 1 或 3 張不死族，不能折抵 3 張指定卡名。胖骷伯爵計算原始星數時，每張實體卡仍為 1 星。',
@@ -2244,6 +2246,8 @@ const confirmedGameRulings={
   '人口安全局審查員':'敵方玩家下個回合打出與召喚的單位合計最多 1 個。'
 };
 function displayRuling(c){
+  // Keep the superseded wording only in the archived card data and audit.
+  if(c.name==='北小妹')return '【本專案確認裁定】'+confirmedGameRulings[c.name];
   const variable=[c.attack,c.star].some(value=>value==='X'||value==='-X');
   const confirmed=[confirmedGameRulings[c.name],variable?'攻擊力或星數的 X 在場外與被綁架時計為 0。':''].filter(Boolean).join(' ');
   return confirmed?'【本專案確認裁定】'+confirmed+'\n\n【原載裁定】'+(c.ruling||''):c.ruling||'';
@@ -4834,7 +4838,8 @@ for(const [name,eligible,destination] of [
     const side=getP(ctx.owner);
     const index=chooseSearchCard(ctx.owner,side.deck,eligible,'選擇要從牌庫尋找的卡牌');
     const card=index<0?null:side.deck.splice(index,1)[0];
-    if(card&&['北小妹','造墓者 小布','恐怖錄影帶','古代機神遺骸 頭部','校長山羊'].includes(name)){
+    const legacyNorth=name==='北小妹'&&window.replayingLegacyNorthSearch?.();
+    if(card&&(legacyNorth||['造墓者 小布','恐怖錄影帶','古代機神遺骸 頭部','校長山羊'].includes(name))){
       const entry={card,name:card.name};
       recordDeckReveal(ctx.owner);
       resolveShownCard(ctx.owner,entry,name,()=>{
@@ -4844,7 +4849,7 @@ for(const [name,eligible,destination] of [
       });
       return;
     }
-    if(card)addLog(name+' 尋找到「'+card.name+'」，給對手檢視。');
+    if(card)inspectSearchResult(ctx.owner,card,name);
     shufflePDeck(ctx.owner);
     if(!card)return;
     if(destination==='top')side.deck.unshift(card);
@@ -4868,7 +4873,7 @@ for(const [name,actions] of [
     const index=chooseSearchCard(ctx.owner,side.deck,c=>c.race==='山羊族','選擇山羊族卡');
     if(index>=0){
       const card=side.deck.splice(index,1)[0];side.hand.push(card);
-      addLog('喵山羊尋找到「'+card.name+'」，給對手檢視。');
+      inspectSearchResult(ctx.owner,card,'喵山羊');
     }
     shufflePDeck(ctx.owner);
   }}]],
@@ -5365,7 +5370,7 @@ const mainUnitAbilities={
       else side[item.zone].splice(item.index,1);
       side.hand.push(item.card);
       if(item.zone==='deck')shufflePDeck(p);
-      addLog('阿庫瑪將「'+item.card.name+'」加入手牌。');
+      inspectSearchResult(p,item.card,'鍛造之神 阿庫瑪');
     }
   },
   '續電神 索爾娜':{
@@ -5885,7 +5890,7 @@ registerCardEffect('旅人消防車',{timing:'destroyed',condition:ctx=>ctx.owne
         return;
       }
       const {zone,index}=item;
-      addLog('旅人消防車尋找到「白碳子」，給對手檢視。');
+      inspectSearchResult(p,side[zone][index],'旅人消防車');
       if(zone==='extra')side.deck.push(side.extra.splice(index,1)[0]);
       else summonEffectUnit(ctx,false,false,side[zone],index);
       if(zone!=='grave')shufflePDeck(p);
@@ -9943,7 +9948,7 @@ function openMagicResponse(p,c,idx,onTimingResolved,cardOwner=p,resolveBeforeDis
   // 成功結算的手牌先離手，再處理效果。只有已附著等另有去處的魔法回傳 true。
   DUEL._magicResponse.resolveBeforeDiscard=resolveBeforeDiscard;
   document.getElementById('modal').style.display='none';
-  addLog('P'+p+' 宣告發動「'+c.name+'」，等待敵方回應。');
+  addLog('P'+p+' 宣告使用「'+c.name+'」，等待敵方回應。');
   renderDuelBoard();xlw73AdvanceResponse();return true;
 }
 // 第五十八階段：無法力支付系統；反制僅依卡牌時機、回應權及目標合法性判定。
@@ -10281,7 +10286,7 @@ function declareCounter(p,name,w){
   recordSpellValue(p,c);
   w.stack.push({kind:'counter',card:c,player:p,target:target,negated:spellNegatedAtDeclaration(p,c)});
   w.passes=0;w.priority=p===1?2:1;
-  addLog('P'+p+' 發動「'+name+'」反制「'+target.card.name+'」。');
+  addLog('P'+p+' 使用「'+name+'」反制「'+target.card.name+'」。');
   renderDuelBoard();xlw73AdvanceResponse();return true;
 }
 function isDefenseSearchSpell(card){
@@ -10382,7 +10387,10 @@ function settleMagicStack(w){
       w.onTimingResolved(sameTiming&&!negated,w.originalTarget);
       renderDuelBoard();return;
     }
-    if(fromReveal)finishResponseCard(w.cardOwner||w.player,w.card,w.originalTarget);
+    if(fromReveal){
+      if(sameTiming)window.roomPublicEvent?.(w.player,w.card.name+(negated?' · 使用後被無效化':' · 成功發動'));
+      finishResponseCard(w.cardOwner||w.player,w.card,w.originalTarget);
+    }
     else if(index>=0&&sameTiming){
       const card=side.hand.splice(index,1)[0];
       if(negated||!w.resolveBeforeDiscard?.())finishResponseCard(w.player,card,w.originalTarget);
@@ -13516,7 +13524,17 @@ function paTake(p,zones,eligible,message,optional){
 const paZoneLabel = z => ({ hand: '手牌', deck: '牌庫', grave: '墓地', extra: '額外區', exile: '除外區' }[z] || z);
 const paHas = (p, zone, eligible) => (getP(p)[zone] || []).some(eligible);
 
-function searchRevealToHand(ctx,zones,eligible,message,done=()=>{}){
+// 1B. A successful ordinary search lets both players inspect just the
+// selected card. Only explicit 展示 instructions use resolveShownCard.
+function inspectSearchResult(p,card,source=''){
+  if(!card||window.replayingLegacyRevealRulings?.())return;
+  presentCard(p,card,(source?source+' · ':'')+'尋找結果，給對手檢視',true,false,true);
+  addLog('P'+p+' '+source+'尋找到「'+card.name+'」，給對手檢視。');
+}
+function searchRevealToHand(ctx,zones,eligible,message,done){
+  return resolveSearchToHand(ctx,zones,eligible,message,{reveal:true,done});
+}
+function resolveSearchToHand(ctx,zones,eligible,message,{reveal=false,done=()=>{}}={}){
   const p=ctx.owner,side=getP(p);
   const found=paChooseZone(p,zones,eligible,message,window.replayingLegacyPrivateSearch?.()?zones.includes('deck'):undefined);
   const finish=added=>{
@@ -13528,25 +13546,33 @@ function searchRevealToHand(ctx,zones,eligible,message,done=()=>{}){
   const from=side[found.zone],index=from.indexOf(found.card);
   if(index<0)return finish(false);
   const card=from.splice(index,1)[0],entry={card,name:card.name};
-  if(found.zone==='deck')recordDeckReveal(p);
-  resolveShownCard(p,entry,ctx.card.name,()=>{
+  const receive=()=>{
     if(!entry.moved){
       if(found.zone==='grave')addRecoveredCard(p,card);
       else side.hand.push(card);
     }
     finish(!entry.moved);
-  });
+  };
+  // A v45 room may be waiting at the card picker. Check the command cursor
+  // after the actual choice, not when deciding which zone to search.
+  if(!reveal&&!window.replayingLegacyRevealRulings?.()){
+    inspectSearchResult(p,card,ctx.card.name);
+    return receive();
+  }
+  if(found.zone==='deck')recordDeckReveal(p);
+  resolveShownCard(p,entry,ctx.card.name,receive);
 }
-function paSearchToHand(p, zones, eligible, message, { optional, shuffle = true } = {}) {
+function paSearchToHand(p, zones, eligible, message, { optional, shuffle = true, source = '' } = {}) {
   const found = paChooseZone(p, zones, eligible, message, window.replayingLegacyPrivateSearch?.()?optional||zones.includes('deck'):optional);
   if (found) {
     if(found.zone==='grave'){
       if(!recoverGraveAt(p,found.index))return false;
     }else{
-      if(found.zone==='deck')recordDeckReveal(p);
+      if(found.zone==='deck'&&window.replayingLegacyRevealRulings?.())recordDeckReveal(p);
       getP(p).hand.push(getP(p)[found.zone].splice(found.index,1)[0]);
     }
-    addLog('P' + p + ' 展示「' + found.card.name + '」並加入手牌。');
+    if(found.zone==='grave'&&zones.length===1&&!source)addLog('P'+p+' 從墓地取回「'+found.card.name+'」。');
+    else inspectSearchResult(p,found.card,source);
   }
   if (shuffle && zones.includes('deck')) shufflePDeck(p);
   return !!found;
@@ -14060,7 +14086,8 @@ paSpell('路邊的靴子', { ai: p => paHas(p, 'deck', paBootCat) || paHas(p, 'g
     const index=AI_ENABLED[p]?options.findIndex(o=>side[o.zone].some(paBootCat)&&
       (o.zone!=='grave'||!hasGraveGuard(p)||side.hand.length)):
       chooseZoneCard(p,options,()=>true,'選擇尋找靴喵的區域');
-    if(index>=0)searchRevealToHand(ctx,[options[index].zone],paBootCat,'尋找靴喵單位');
+    if(index<0)return;
+    resolveSearchToHand(ctx,[options[index].zone],paBootCat,'尋找靴喵單位');
   } });
 const paGuild = c => paIsUnitCard(c) && c.race === '勇者公會';
 paSpell('光榮回歸', { phases: [1, 2, 3], ai: p => paHas(p, 'grave', paGuild), run(ctx) {
@@ -14204,7 +14231,7 @@ paSpell('怨恨千里眼',{ai:p=>getP(p).hand.length>=3,run(ctx){
     side.deck.push(side.hand.splice(i,1)[0]);
   }
   shufflePDeck(p);
-  searchRevealToHand(ctx,['deck'],paRace('妖怪村莊'),'尋找妖怪村莊卡牌');
+  resolveSearchToHand(ctx,['deck'],paRace('妖怪村莊'),'尋找妖怪村莊卡牌');
 }});
 function moveHauntedUnit(ctx,key,confine=false){
   const q=ctx.opponent,slots=getP(q).slots,u=slots[key];
@@ -16703,17 +16730,19 @@ function gainReward(side,amount){
   }
   return amount;
 }
-function presentCard(actor,card,label,isPublic=true,isReveal=false){
+function presentCard(actor,card,label,isPublic=true,isReveal=false,isInspection=false){
   if(!card?.name||!DUEL||(!isPublic&&(window.XLW_ROOM_SERVER||AI_ENABLED[actor])))return;
   const event={actor,name:card.name,label};
   if(card.artId)event.artId=card.artId;
-  // Only the printed identity of an explicitly shown card is public.
-  const reveal=isPublic&&isReveal?{name:event.name,...(event.artId?{artId:event.artId}:{})}:null;
+  // A search inspection can be viewed again but is never a reveal trigger.
+  const identity=isPublic&&(isReveal||isInspection)?{name:event.name,...(event.artId?{artId:event.artId}:{})}:null;
+  const reveal=isReveal?identity:null,inspection=isInspection?identity:null;
   if(reveal)event.reveal=true;
+  if(inspection)event.inspection=true;
   if(window.XLW_ROOM_SERVER){
-    if(isPublic){(DUEL.publicCardActions||=[]).push(event);window.roomPublicEvent?.(actor,label+' · '+card.name,reveal);}
+    if(isPublic){(DUEL.publicCardActions||=[]).push(event);window.roomPublicEvent?.(actor,label+' · '+card.name,reveal,inspection);}
   }else if(document.body?.dataset?.screen==='duel'){
-    if(isPublic)window.roomPublicEvent?.(actor,label+'：'+card.name,reveal);
+    if(isPublic)window.roomPublicEvent?.(actor,label+'：'+card.name,reveal,inspection);
     window.showBattleCard?.(event);
   }
 }
@@ -16726,7 +16755,7 @@ function watchEnvy(actor,card,label='效果發動',isPublic=true,replayOnly=fals
     if(u.card.name!=='神罰七宗罪 嫉妒'||u.envyStamp===stamp||u.leavingByDestruction||!side.deck?.length||
       !paMay(p,'查看自己的牌庫並尋找「'+name+'」？',side.deck.some(c=>c.name===name)))continue;
     u.envyStamp=stamp;
-    paSearchToHand(p,['deck'],c=>c.name===name,'尋找「'+name+'」');
+    paSearchToHand(p,['deck'],c=>c.name===name,'尋找「'+name+'」',{source:u.card.name});
     offerRedEye(actor);
   }
 }
@@ -17542,12 +17571,14 @@ paOnSelf('旺來酥','revealed',ctx=>{
 paOnSelf('奇妙的配方','revealed',ctx=>{
   const p=ctx.owner,entry=ctx.event.detail;
   if(!canDeclareSpell(p,ctx.card)||!askWhileShowing(p,ctx.card.name,'使用剛展示的奇妙的配方？',[entry]))return;
+  // 4B. Using the spell removes it from the reveal batch immediately.
+  // Success is determined only after every response has resolved.
   entry.moved=true;
-  entry.activated=true;
   const pending=EFFECT_ENGINE.queue;
   EFFECT_ENGINE.queue=[];
   openMagicResponse(p,ctx.card,'revealed',resolved=>{
     const resume=()=>{EFFECT_ENGINE.queue.push(...pending);resolveEffectQueue();};
+    entry.activated=!!resolved||!!window.replayingLegacyRevealRulings?.();
     if(!resolved)return resume();
     const reveal=()=>showDeckTop(p,1,ctx.card.name,resume);
     const rule={controller:'any'};
@@ -17652,6 +17683,7 @@ function showDeckTop(p,count,source='',done=()=>{},preferBasis=null){
       resolveShownCard(p,entry,chooseBasis?'糖葫蘆小童額外':source,next,'牌庫頂');
       return;
     }
+    // 2A. A short deck is fine. Only the cards actually shown are tested.
     if(entries.length&&activeGoddesses.length&&entries.every(o=>isMagicCard(o.card)))
       unitReward(p,5*activeGoddesses.length,p,activeGoddesses.length);
     const returned=[];
@@ -17770,7 +17802,8 @@ paOnPlay('高塔101號',ctx=>{
 paOnPlay('好大雞排',ctx=>{
   const p=ctx.owner,side=getP(p);
   const summon=c=>['高價櫻花鮭魚','綠繡眼'].includes(c.name);
-  const known=aiCompetitive(p)&&side.hand.length>=2&&hasFreeSlot(p)&&!entryLimitReached(p)&&side.hand.some(summon);
+  // 3A. Either nonempty zone can be chosen even with a single card.
+  const known=aiCompetitive(p)&&hasFreeSlot(p)&&!entryLimitReached(p)&&side.hand.some(summon);
   if(!known&&side.deck.length&&(!side.hand.length||paMay(p,'展示牌庫頂？取消則展示手牌。'))){
     showDeckTop(p,2,'好大雞排');return;
   }
@@ -17882,6 +17915,7 @@ function exchangePlan(side){
 paSpell('等值交換',{ai:p=>!!exchangePlan(getP(p)),run(ctx){
   const p=ctx.owner,side=getP(p),plan=AI_ENABLED[p]&&exchangePlan(side);
   const target=plan?plan.card:side.deck[chooseZoneCard(p,side.deck,dessertUnit,'尋找要交換的甜點王國單位',true)];
+  if(target)inspectSearchResult(p,target,ctx.card.name);
   const selected=plan?plan.selected:[],options=side.hand.filter(dessertUnit);
   if(!plan)while(options.length){
     const i=chooseZoneCard(p,options,()=>true,'選擇要展示的甜點王國單位',selected.length>0||!AI_ENABLED[p]&&!window.replayingLegacyPrivateSearch?.());
@@ -18893,9 +18927,12 @@ window.replayingLegacySixRulings=()=>legacySixRulingCommands>0&&cursor<=legacySi
 window.replayingLegacyPrivateSearch=()=>legacyPrivateSearchCommands>0&&cursor<=legacyPrivateSearchCommands;
 // Do not consume an earlier answer as a new display-order or card-view choice.
 window.replayingLegacyShows=()=>legacyShowCommands>0&&cursor<=legacyShowCommands;
+// v45 replays may already contain choices caused by a search or countered recipe.
+window.replayingLegacyRevealRulings=()=>legacyRevealRulingCommands>0&&cursor<=legacyRevealRulingCommands;
+window.replayingLegacyNorthSearch=()=>legacyNorthSearchCommands>0&&cursor<=legacyNorthSearchCommands;
 const publicHistory=[];
-window.roomPublicEvent=(player,text,reveal=null)=>{
-  publicHistory.push({turn:DUEL.turn,player,text,...(reveal?{reveal}:{})});
+window.roomPublicEvent=(player,text,reveal=null,inspection=null)=>{
+  publicHistory.push({turn:DUEL.turn,player,text,...(reveal?{reveal}:inspection?{inspection}:{})});
   if(publicHistory.length>100)publicHistory.shift();
 };
 const reveals=[];
@@ -19181,7 +19218,7 @@ return [1,2].map(p=>({
   ...(waiting?waiting.player===p&&waiting.sourceName?{effectSourceName:waiting.sourceName}:{}:
     EFFECT_TARGET_PICKER&&(EFFECT_TARGET_PICKER.rule.chooser||EFFECT_TARGET_PICKER.rule.owner)===p&&EFFECT_TARGET_PICKER.rule.sourceCard?.name?
       {effectSourceName:EFFECT_TARGET_PICKER.rule.sourceCard.name}:{}),
-  roomViewVersion:45,shuffleCounts:DUEL.shuffleCounts||[0,0],strikeCount:DUEL.strikeCount||0,strikes:DUEL.strikes||[],transferCount,transfers:visibleTransfers(p),publicHistory,cardActionCount:DUEL.publicCardActions?.length||0,cardActions:(DUEL.publicCardActions||[]).slice(-24),
+  roomViewVersion:47,shuffleCounts:DUEL.shuffleCounts||[0,0],strikeCount:DUEL.strikeCount||0,strikes:DUEL.strikes||[],transferCount,transfers:visibleTransfers(p),publicHistory,cardActionCount:DUEL.publicCardActions?.length||0,cardActions:(DUEL.publicCardActions||[]).slice(-24),
   active:DUEL.active,turn:DUEL.turn,phase:PHASES[DUEL.phIdx],reveals,countdown:DUEL.countdown,stars:DUEL.stars.slice(),trophies:(DUEL.trophies||[]).map(({id,lane,owner,card,irrigation})=>({id,lane,owner,irrigation,...(alternateArt(card)?{artId:alternateArt(card)}:{})})),
   ...(waiting?{waitingFor:waiting.player,choice:waiting.player===p?{message:waiting.message,options:waiting.options,...(waiting.shown?{shown:waiting.shown}:{}),...(waiting.names?{names:waiting.names}:{}),...(waiting.entrySide?{entrySide:waiting.entrySide}:{})}:null,
     forestSlots:[],handPlays:[],handDrops:[],moveDrops:[],handSpells:[],canAdvance:false}:{
