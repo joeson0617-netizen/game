@@ -7,7 +7,7 @@ export function rollOpeningRps(random=Math.random){
   }while(a===b);
   return {moves:[moves[a],moves[b]],winner:(a-b+3)%3===1?1:2,rounds};
 }
-export function runBattle(players,seed,commands,firstPlayer=1,legacyEndCommands=0,legacyEnvyCommands=0,legacyGraveCommands=0,legacyDeclarationCommands=0,legacyRulingCommands=0,legacyExtraChoiceCommands=0,legacyAttackResetCommands=0,legacySixDeclarationCommands=0,legacySixRulingCommands=0,legacyPrivateSearchCommands=0,legacyShowCommands=0,legacyRevealRulingCommands=0,legacyNorthSearchCommands=0,legacyWheelAttackCommands=0){
+export function runBattle(players,seed,commands,firstPlayer=1,legacyEndCommands=0,legacyEnvyCommands=0,legacyGraveCommands=0,legacyDeclarationCommands=0,legacyRulingCommands=0,legacyExtraChoiceCommands=0,legacyAttackResetCommands=0,legacySixDeclarationCommands=0,legacySixRulingCommands=0,legacyPrivateSearchCommands=0,legacyShowCommands=0,legacyRevealRulingCommands=0,legacyNorthSearchCommands=0,legacyWheelAttackCommands=0,legacyTributePlacementCommands=0){
 const {document,window,localStorage,Math,setTimeout,clearTimeout,alert,prompt,confirm,drain}=makeHost(seed);
 
 var MOBILE_IMAGES={};
@@ -3813,10 +3813,17 @@ function scoreAiEffectTarget(target,rule){
     if(ownFront)enemyPressure+=Math.max(0,attack-aiUnitPower(ownFront))*2;
   }
   const name=rule.sourceCard?.name;
+  if(!opponent&&aiEasyGarden(rule.owner)&&['養分水球','水槍小童'].includes(name))return aiGardenPotential(rule.owner,unit,4);
+  if(aiEasyClown(rule.owner)&&opponent&&['自爆猴子','火圈巨熊'].includes(name))
+    return hasDestructionResistance(unit,getP(target.player),name)||protectedByBanana(target.player,target.slot)?-100000:aiFieldValue(target.player,unit);
   if(aiEasyCircusShow(rule.owner)&&['深夜限定秀','火圈巨熊'].includes(name)){
     if(hasDestructionResistance(unit,getP(target.player),name))return -10;
     if(opponent)return aiFieldValue(target.player,unit);
     return attack*10-aiFieldValue(target.player,unit)+(card.name==='表演人偶'?16:0);
+  }
+  if(aiEasyCarbon(rule.owner)&&(rule.chooser||rule.owner)===rule.owner&&['溫室效應','碳足跡減少'].includes(name)){
+    if(!opponent)return -10000-aiFieldValue(target.player,unit);
+    return hasDestructionResistance(unit,getP(target.player),name)||protectedByBanana(target.player,target.slot)?-1000:aiFieldValue(target.player,unit);
   }
   if(aiEasySkull(rule.owner)&&opponent&&['邪降儀式','老骷','炸骷'].includes(name))
     return hasDestructionResistance(unit,getP(target.player),name)||protectedByBanana(target.player,target.slot)?-100000:aiFieldValue(target.player,unit);
@@ -3839,6 +3846,10 @@ function chooseAiEffectTarget(choices,rule){
     const best=aiFlockTarget(rule.owner,rule.sourceCard,legal);
     if(best)return best.target;
   }
+  if(aiEasyCarbon(rule.owner)&&(rule.chooser||rule.owner)===rule.owner&&rule.sourceCard?.name==='山羊術'){
+    const best=aiFlockTarget(rule.owner,rule.sourceCard,legal);
+    if(best)return best.target;
+  }
   if(aiEasySteam(rule.owner)&&(rule.chooser||rule.owner)===rule.owner&&rule.sourceCard?.name==='裝備升級'){
     const merit=t=>aiSteamUpgrade(rule.owner,t.slot).value;
     return legal.sort((a,b)=>merit(b)-merit(a))[0]||null;
@@ -3847,6 +3858,18 @@ function chooseAiEffectTarget(choices,rule){
     const pair=aiSkullRitual(rule.owner,rule.sourceCard);
     const own=pair&&legal.find(t=>t.player===rule.owner&&t.slot===pair.slot);
     if(own)return own;
+  }
+  if(aiEasyMachine(rule.owner)&&(rule.chooser||rule.owner)===rule.owner&&rule.sourceCard?.name==='X-200'){
+    const enemy=getP(3-rule.owner);
+    const best=legal.filter(t=>t.player!==rule.owner&&!hasDestructionResistance(enemy.slots[t.slot],enemy,'X-200 合體效果'))
+      .sort((a,b)=>aiFieldValue(b.player,enemy.slots[b.slot])-aiFieldValue(a.player,enemy.slots[a.slot]))[0];
+    if(best)return best;
+  }
+  if(aiEasyMachine(rule.owner)&&(rule.chooser||rule.owner)===rule.owner&&rule.sourceCard?.name==='拆解'){
+    const side=getP(rule.owner);
+    const restart=aiMachineRestart(rule.owner);
+    const selected=legal.find(t=>restart?aiHasX200(side.slots[t.slot]):side.slots[t.slot].card.fusionMaterials?.some(m=>m.stat==='attack'));
+    if(selected)return selected;
   }
   if(aiEasyMachine(rule.owner)&&(rule.chooser||rule.owner)===rule.owner&&rule.sourceCard?.name==='熱水'){
     const best=aiMachineHeatTarget(rule.owner,legal);
@@ -5129,7 +5152,9 @@ for(const [name,timing,zone,count] of [
     const side=getP(ctx.owner),selected=[];
     const eligible=card=>circusUnit(card)&&(count===2||Number(card.tribute_cost||0)===0);
     while(selected.length<count){
-      const index=chooseSearchCard(ctx.owner,side[zone],eligible,'選擇要上靶的馬戲團單位卡');
+      const best=zone==='grave'&&aiEasyClown(ctx.owner)&&side.grave.filter(eligible)
+        .sort((a,b)=>aiClownWheelValue(ctx.owner,b)-aiClownWheelValue(ctx.owner,a))[0];
+      const index=chooseSearchCard(ctx.owner,side[zone],best?c=>c===best:eligible,'選擇要上靶的馬戲團單位卡');
       if(index<0)break;
       selected.push(side[zone].splice(index,1)[0]);
     }
@@ -6296,9 +6321,19 @@ function xlw44RecoverFromGrave(ctx,type){
    type==='魔法卡'?isMagicCard(card):paIsUnitCard(card)&&graveMultiplicity(st,card)===1);
  if(!choices.length){addLog('墓地沒有可回收的'+type+'。');return true;}
  var choice=0;
+ if(aiEasyClown(ctx.owner)&&ctx.card.name==='招魂')
+   choices.sort((a,b)=>aiClownRecover(ctx.owner,b.card)-aiClownRecover(ctx.owner,a.card));
+ if(aiEasyMachine(ctx.owner)&&ctx.card.name==='招魂')
+   choices.sort((a,b)=>aiMachineRecover(ctx.owner,b.card)-aiMachineRecover(ctx.owner,a.card));
  if(aiEasyGoat(ctx.owner)&&ctx.card.name==='招魂'){
    const value=c=>c.name==='盾牌山羊'?100:aiPrintedValue(ctx.owner,c)+aiFlockDeploy(ctx.owner,c);
    choices.sort((a,b)=>value(b.card)-value(a.card));
+ }
+ if(aiEasyGarden(ctx.owner)&&ctx.card.name==='招魂')
+   choices.sort((a,b)=>aiGardenRecall(ctx.owner,b.card)-aiGardenRecall(ctx.owner,a.card));
+ if(aiEasyCarbon(ctx.owner)&&ctx.card.name==='招魂'){
+   const score=c=>aiCarbonValue(ctx.owner,c)+aiPrintedValue(ctx.owner,c);
+   choices.sort((a,b)=>score(b.card)-score(a.card));
  }
  if(aiEasySkull(ctx.owner)&&ctx.card.name==='招魂')
    choices.sort((a,b)=>aiSkullRecover(b.card)-aiSkullRecover(a.card));
@@ -6772,7 +6807,7 @@ function aiKnownReplyRisk(p,intel,attacker,defender,atk,def,from,to,forecast){
 // Exact prebuilt lists only. Match the original list once at setup and never
 // infer an opponent's deck from hidden cards. Saved names and art can differ.
 const aiStarterProfiles=new WeakMap();
-const adaptiveStarters=new Set([7,9,10,11,14,15,16,17,18,22].map(n=>'official_seed_'+n));
+const adaptiveStarters=new Set([7,9,10,11,13,14,15,16,17,18,19,20,22].map(n=>'official_seed_'+n));
 function rememberStarterProfile(side,deckOrId){
   const deck=typeof deckOrId==='object'?deckOrId:STORE.list[deckOrId];
   if(!deck?.cards)return;
@@ -6798,6 +6833,175 @@ function aiEasyCircusShow(p){return aiStarterProfile(p)==='official_seed_14';}
 function aiEasyTavern(p){return aiStarterProfile(p)==='official_seed_15';}
 function aiEasyCats(p){return aiStarterProfile(p)==='official_seed_16';}
 function aiEasySkull(p){return aiStarterProfile(p)==='official_seed_18';}
+function aiEasyGarden(p){return aiStarterProfile(p)==='official_seed_20';}
+function aiEasyCarbon(p){return aiStarterProfile(p)==='official_seed_19';}
+function aiEasyClown(p){return aiStarterProfile(p)==='official_seed_13';}
+
+// 植物園只使用自己的手牌、額外牌及場上已知的灌溉。成長仍走原本的合法選項。
+function aiGardenPotential(p,u,amount){
+  const side=getP(p),water=u.irrigation||0;
+  const seed=u.card.sub_types?.includes('種子');
+  const values={'聖誕紅姬':100,'林大木':72,'林中木':65,'林小木':47,'花苞子':34,'迷你仙人掌':23,'小蕨士':18};
+  let best=0;
+  for(const card of side.extra||[]){
+    const req=growthRequirements[card.name];
+    if(!req||!values[card.name]||!(req[1]?fieldUnitName(u)===req[1]:seed))continue;
+    const need=req[0]-water;
+    if(need<=0)continue;
+    const value=values[card.name];
+    best=Math.max(best,need<=amount?value-need:value*0.18/need);
+  }
+  return best;
+}
+function aiGardenGrowth(p){
+  const side=getP(p),opts=plantGrowthOptions(p);
+  const rank={'聖誕紅姬':90,'林大木':80,'林中木':65,'林小木':45,'花苞子':34,'迷你仙人掌':25,'小蕨士':20};
+  const score=o=>(rank[o.name]||0)+(side.slots[o.slot].irrigation||0)/10;
+  return opts.sort((a,b)=>score(b)-score(a))[0];
+}
+function aiGardenDeploy(p,c,tributes=[]){
+  const side=getP(p),units=paUnits(p).filter(([k])=>!tributes.includes(k));
+  const count=n=>units.filter(([,u])=>fieldUnitName(u)===n).length;
+  const seeds=units.filter(([,u])=>u.card.sub_types?.includes('種子')).length;
+  const plant=units.some(([,u])=>aiGardenPotential(p,u,5)>0);
+  const ready=(side.extra||[]).some(x=>x.name==='魔法種子')&&units.length<9&&!entryLimitReached(p,1);
+  const cheap=tributes.every(k=>aiUnitScore(p,side.slots[k])<=1||side.slots[k].card.name==='養分水球');
+  switch(c.name){
+    case '小農夫':return ready?85:-5;
+    case '種子繁殖員':return ready&&seeds?22:-12;
+    case '施肥者':return plant?86:-55;
+    case '水槍小童':return plant?20:2;
+    case '養分水球':return plant&&side.hand.some(x=>x.name==='花仙女'||x.name==='胖胖仙人掌')?35:-10;
+    case '花仙女':return cheap?12+12*count('花苞子'):-23;
+    case '胖胖仙人掌':return cheap?18:-8;
+    case '人口安全局局員':return DUEL.countdown?7:48;
+    case '觀光阿姨':return DUEL.countdown?4:52;
+    default:return 0;
+  }
+}
+function aiGardenRecall(p,c){
+  if(c.name==='施肥者'&&paUnits(p).some(([,u])=>aiGardenPotential(p,u,5)>0))return 150;
+  if(c.name==='小農夫'&&(getP(p).extra||[]).some(x=>x.name==='魔法種子'))return 105;
+  if(c.name==='花仙女'||c.name==='胖胖仙人掌')return 68;
+  return aiPrintedValue(p,c)+aiGardenDeploy(p,c);
+}
+
+// 碳碳族預組只有兩個碳單位，都是負星。先安排回收、轉換或獻祭。
+function aiCarbonVictims(p,card,filter){
+  return listLegalEffectTargets({owner:p,sourceCard:card,controller:'opponent',filter}).filter(t=>{
+    const enemy=getP(t.player),u=enemy.slots[t.slot];
+    return aiUnitScore(t.player,u)>0&&!hasDestructionResistance(u,enemy,card.name)&&!protectedByBanana(t.player,t.slot);
+  });
+}
+function aiCarbonGreenhouse(p){
+  const spell=getP(p).hand.find(c=>c.name==='溫室效應');
+  return spell&&canDeclareSpell(p,spell)&&aiCarbonVictims(p,spell).length>0;
+}
+function aiCarbonCount(p){
+  return paUnits(p).filter(([,u])=>paCarbon(u.card)).length;
+}
+// 請求第二個碳時只看手牌、墓地、己方場面，不預讀下一抽。
+function aiCarbonPartner(p,fromGrave=false){
+  const side=getP(p);
+  if(!fromGrave&&DUEL.phIdx===2&&side.grave.some(paCarbon)&&
+      paUnits(p).some(([,u])=>u.card.name==='旅人噴碳車'&&canUnload(u,1)))return true;
+  const deploy=DUEL.phIdx===2?!DUEL.stdSummonDone:DUEL.tacticMode==='arrange'&&!DUEL.tacticDeployDone;
+  if(!deploy||entryLimitReached(p,1))return false;
+  return side.hand.some(c=>c.name==='吹碳子'||
+    c.name==='一雙免洗筷'&&side.hand.concat(fromGrave?[]:side.grave).some(paCarbon));
+}
+function aiCarbonPairReady(p){
+  return aiCarbonCount(p)===1&&hasFreeSlot(p)&&aiCarbonGreenhouse(p)&&aiCarbonPartner(p);
+}
+function aiCarbonCanConvert(p,fromGrave=false){
+  const side=getP(p);
+  if(!hasFreeSlot(p)||entryLimitReached(p))return false;
+  if(side.fieldCard?.name==='碳交易所'||side.hand.some(c=>c.name==='碳中和'&&canDeclareSpell(p,c)))return true;
+  if(aiCarbonGreenhouse(p)&&(aiCarbonCount(p)>0||aiCarbonPartner(p,fromGrave)||
+     !DUEL.countdown&&DUEL.phIdx===2&&side.hand.some(c=>['旅人噴碳車','一雙免洗筷'].includes(c.name))))return true;
+  return DUEL.phIdx===2&&!DUEL.stdSummonDone&&side.hand.some(c=>['吸管接龍','旅人電動車'].includes(c.name));
+}
+function aiCarbonValue(p,c){
+  if(paCarbon(c))return c.name==='吹碳子'&&aiCarbonPairReady(p)?110:-100;
+  if(c.name==='大樹')return 50;
+  if(c.name==='觀光阿姨')return DUEL.countdown?8:60;
+  if(c.name==='吸管接龍')return 26;
+  if(c.name==='一雙免洗筷')return 11;
+  if(c.name==='旅人噴碳車'&&getP(p).fieldCard?.name==='碳交易所')return 12;
+  if(c.name==='莉茲'&&getP(p).deck.length>4)return 6;
+  return 0;
+}
+function aiCarbonTransport(p){
+  const side=getP(p),score=o=>{
+    if(o.target==='grave')return aiCarbonCanConvert(p,true)?1:-1;
+    const u=side.slots[o.target];
+    return u?aiFieldValue(p,u):0;
+  };
+  return transportOptions(p).map(o=>({o,v:score(o)})).filter(x=>x.v>0).sort((a,b)=>b.v-a.v)[0]?.o;
+}
+function aiCarbonBoard(p){
+  if(DUEL.countdown)return false;
+  const side=getP(p);
+  // 乘客當回合不能下車。只有場上需要騰出一格且能補入新單位時才用小旅人上車。
+  return !hasFreeSlot(p)&&DUEL.phIdx===2&&!DUEL.stdSummonDone&&
+    side.hand.some(c=>paIsUnitCard(c)&&!paCarbon(c)&&paZeroTribute(c)&&offFieldStat(c.star)>1);
+}
+
+// 深夜小丑會先上靶有收益的牌，保留高星主力，再利用劇場、飛熊或小丑輪轉。
+function aiClownDestroyValue(p,card){
+  const monkey=card.name==='自爆猴子',q=3-p;
+  return paUnits(q).reduce((best,[k,u])=>{
+    if(monkey&&xlwEffectiveStar(u,q)>2||
+       hasDestructionResistance(u,getP(q),card.name)||protectedByBanana(q,k)||
+       !isLegalEffectTarget(q,k,{owner:p,sourceCard:card,controller:'opponent'}))return best;
+    return Math.max(best,aiFieldValue(q,u));
+  },0);
+}
+function aiClownWheelValue(p,c){
+  const side=getP(p);
+  switch(c.name){
+    case '自爆猴子':return aiClownDestroyValue(p,c)>0?85:0;
+    case '空中雙飛人':return side.wheel.length>=3?76:44;
+    case '表演人偶':return hasFreeSlot(p)&&!entryLimitReached(p)?73:10;
+    case '火圈巨熊':return 28+aiClownDestroyValue(p,c);
+    case '喵草':return hasFreeSlot(p)&&!entryLimitReached(p)?55:0;
+    case '狐狸魔術師':return side.grave.some(x=>x.race==='馬戲團'&&isMagicCard(x))?22:3;
+    default:return Number(c.attack)||0;
+  }
+}
+function aiClownDeploy(p,c,tributes){
+  const side=getP(p),wheel=side.wheel.length;
+  const future=wheel+tributes.filter(k=>['表演人偶','喵草','狐狸魔術師'].includes(side.slots[k].card.name)).length;
+  const seats=paUnits(p).filter(([k])=>!tributes.includes(k));
+  switch(c.name){
+    case '表演人偶':return wheel<3?32:15;
+    case '喵草':return 14;
+    case '莉茲':return side.deck.length>5?9:1;
+    case '興奮噁心的觀眾':return wheel>=2?32:13;
+    case '馬戲團深夜小丑':return future>=3?27:5;
+    case '飛熊火箭':return future>=7?50:future?28:-6;
+    case '特技表演者助手':return side.grave.some(x=>paCircusCard(x)&&paZeroTribute(x)&&aiClownWheelValue(p,x)>25)?39:-14;
+    case '自爆猴子':return side.hand.some(x=>x.name==='上靶自願者')&&aiClownDestroyValue(p,c)>0?25:5;
+    case '上靶自願者':return seats.some(([,u])=>u.card.name==='自爆猴子'&&aiClownDestroyValue(p,u.card)>0)?34:0;
+    case '空中雙飛人':return wheel>=3?12:0;
+    case '狐狸魔術師':return DUEL.countdown?5:-12;
+    default:return 0;
+  }
+}
+function aiClownRecover(p,c){
+  const cost=handTributeCost(getP(p),c);
+  if(cost&&!paUnits(p).length)return 0;
+  return aiPrintedValue(p,c)+aiClownDeploy(p,c,[])-cost*12;
+}
+function aiClownMagic(p,c){
+  const side=getP(p);
+  if(!xlw43MagicTiming(c,p)||!canDeclareSpell(p,c))return false;
+  if(c.name==='表演還沒結束')return side.grave.filter(paCircusCard).length>=2;
+  if(side.wheel.length<3)return false;
+  if(!DUEL.stdSummonDone&&DUEL.phIdx===2&&side.hand.some(x=>
+    ['馬戲團深夜小丑','興奮噁心的觀眾','飛熊火箭'].includes(x.name)&&standardMaterials(p,x,true)))return false;
+  return true;
+}
 
 // 深夜限定秀：先準備上靶、開盤時可召喚的單位，再決定是否輪轉。
 function aiShowDeploy(p,c,tributes){
@@ -7202,7 +7406,8 @@ function aiMachinePair(p,options){
     const parts=[slots[from],slots[to]];
     if(!parts.every(u=>u&&!u.card.fusionBase&&u.state!=='atk'))continue;
     const x=parts.find(u=>u.card.name==='X-200');
-    const targets=x?listLegalEffectTargets({owner:p,sourceCard:x.card,controller:'opponent',filter:c=>c.sub_types?.includes('機械')}):[];
+    const targets=x?listLegalEffectTargets({owner:p,sourceCard:x.card,controller:'opponent',filter:c=>c.sub_types?.includes('機械')})
+      .filter(t=>!hasDestructionResistance(enemy.slots[t.slot],enemy,'X-200 合體效果')):[];
     const defense=enemy.slots['f'+to[1]]||enemy.slots['b'+to[1]];
     const threat=defense?xlwEffectiveAttack(defense,3-p):0;
     for(const top of [0,1]){
@@ -7218,23 +7423,40 @@ function aiMachinePair(p,options){
       if(a.name==='抗性機器人')value+=4;
       if(a.name==='機械美杜莎')value+=3;
       if(a.name==='噪音機器人')value+=3;
-      if(b.name==='機械美杜莎'||b.name==='抗性機器人')value-=9;
+      if(b.name==='機械美杜莎'||b.name==='抗性機器人')value-=18;
+      if(!stat&&support)value-=10;
+      if(b.name==='機械師 瑪琪')continue;
+      if(!defense&&stat)value+=3;
+      if(!stat&&defense&&defense.state==='up'&&aiUnitScore(3-p,defense)<Number(b.star))value-=24;
       if(defense&&threat>=(stat?base:power)&&defense.state==='up')value-=12;
       if(value>0&&(!best||value>best.value))best={value,option,top,stat};
     }
   }
   return best;
 }
+// 從可見墓地挑選適合再次打出的單位。先看能否再次限制入場或接上合體。
+function aiMachineRecover(p,c){
+  const side=getP(p),allies=paUnits(p);
+  if(c.name==='人口安全局審查員'&&allies.length)return 100;
+  if(c.name==='機械師 瑪琪'&&allies.length>=2&&allies.some(([,u])=>u.card.fusionBase))return 96;
+  if(c.name==='X-200'&&paUnits(3-p).some(([key])=>fieldCardTypes(3-p,key).includes('機械')))return 90;
+  if(c.name==='機械美杜莎'&&['熱水','X-200'].some(n=>side.hand.some(a=>a.name===n)||allies.some(([,u])=>u.card.name===n)))return 84;
+  if(c.name==='重組小兵')return 0;
+  return aiPrintedValue(p,c)-handTributeCost(side,c)*20+(c.name==='莉茲'?18:0);
+}
 function aiMachineDeployment(p,c,tributes){
   const own=paUnits(p).filter(([k])=>!tributes.includes(k));
   const side=getP(p);
   switch(c.name){
-    case 'X-200':return own.length&&paUnits(3-p).some(([k])=>fieldCardTypes(3-p,k).includes('機械'))?48:side.hand.some(x=>x.name==='機械美杜莎')?-12:0;
+    case 'X-200':return own.some(([k,u])=>fieldCardTypes(p,k).includes('機械')&&!u.card.fusionBase)&&paUnits(3-p).some(([k])=>fieldCardTypes(3-p,k).includes('機械'))?48:side.hand.some(x=>x.name==='機械美杜莎')?-12:0;
     case '機械美杜莎':return side.hand.some(x=>x.name==='X-200')||own.some(([,u])=>u.card.name==='X-200')?20:0;
-    case '機械師 瑪琪':return DUEL.countdown||own.some(([,u])=>u.card.fusionBase)?15:-50;
+    case '機械師 瑪琪':return 25*own.filter(([,u])=>u.card.fusionBase).length+(DUEL.countdown?16:own.length>=2?5:-45);
+
+    case '莉茲':return 6;
+    case '抗性機器人':return own.some(([,u])=>u.card.fusionBase)?15:0;
     case '人口安全局審查員':return DUEL.countdown?0:-18;
-    case '重組小兵':return own.some(([,u])=>u.card.fusionBase)?-24:0;
-    case '噪音機器人':return 8;
+    case '重組小兵':return aiMachineRestart(p)&&own.some(([,u])=>aiHasX200(u))&&hasFreeSlot(p)&&!own.some(([,u])=>u.card.name==='機械師 瑪琪')?65:own.some(([,u])=>u.card.fusionBase)?-80:0;
+    case '噪音機器人':return own.some(([,u])=>u.card.name==='機械美杜莎')?24:9;
     default:return 0;
   }
 }
@@ -7247,9 +7469,22 @@ function aiMachineHeatTarget(p,choices){
     return u&&!(t.player===p&&u.card.name==='機械美杜莎')&&!hasDestructionResistance(u,getP(t.player),'熱水');
   }).sort((a,b)=>value(b)-value(a))[0];
 }
+// 拆解不會重置當回合的合體限制。留到能再次合體且有合法目標時再用。
+function aiHasX200(u){
+  return !!u.card.fusionBase&&machineParts(u).some(c=>c.name==='X-200');
+}
+function aiMachineRestart(p){
+  if(getP(p).fusionTurn===(DUEL._xlw66TurnSerial||0))return false;
+  const x=paUnits(p).find(([,u])=>aiHasX200(u));
+  if(!x)return false;
+  const sourceCard=machineParts(x[1]).find(c=>c.name==='X-200');
+  return listLegalEffectTargets({owner:p,sourceCard,controller:'opponent',filter:paMachine})
+    .some(t=>!hasDestructionResistance(getP(3-p).slots[t.slot],getP(3-p),'X-200 合體效果'));
+}
 function aiMachineSpend(p,card){
   switch(card?.name){
-    case '拆解':return !!(DUEL.countdown&&paUnits(p).some(([,u])=>u.card.fusionMaterials?.some(m=>m.stat==='attack')));
+    case '招魂':return getP(p).grave.some(c=>paIsUnitCard(c)&&aiMachineRecover(p,c)>=(DUEL.countdown||!getP(p).hand.some(paIsUnitCard)?10:64));
+    case '拆解':return aiMachineRestart(p)||!!(DUEL.countdown&&paUnits(p).some(([,u])=>u.card.fusionMaterials?.some(m=>m.stat==='attack')));
     case '熱水':{
       const target=controller=>aiMachineHeatTarget(p,listLegalEffectTargets({owner:p,sourceCard:card,controller,filter:paMachine}));
       const cost=target('self'),gain=target('opponent');
@@ -7300,6 +7535,10 @@ function aiHandValue(p,c){
   return 6+2*(Number(c.star)||0)+(1+(aiPlan(p).power-1.2)/3)*(Number(c.attack)||0)-3*shortfall-2*(copies-1);
 }
 function aiMulliganIndices(p){
+  if(aiEasyClown(p)){
+    const side=getP(p);
+    return side.hand.flatMap((c,i)=>['表演人偶','喵草','馬戲團劇場','興奮噁心的觀眾','莉茲'].includes(c.name)?[]:[i]).slice(0,side.deck.length);
+  }
   if(aiEasyCircusShow(p)){
     const side=getP(p);
     return side.hand.flatMap((c,i)=>['表演人偶','喵草','惡作劇的小朋友','鐵桶猴子','山羊術'].includes(c.name)?[]:[i]).slice(0,side.deck.length);
@@ -7313,6 +7552,10 @@ function aiMulliganIndices(p){
     return st.hand.map((c,i)=>({c,i})).filter(({c})=>
       !['觀光阿姨','蒸汽旅客','蒸汽滑行兵','蒸汽半械人','山羊術'].includes(c.name)).slice(0,st.deck.length).map(x=>x.i);
   }
+  if(aiEasyMachine(p)){
+    const side=getP(p);
+    return side.hand.flatMap((card,i)=>['抗性機器人','噪音機器人','機械美杜莎','X-200','山羊術'].includes(card.name)?[]:[i]).slice(0,side.deck.length);
+  }
   if(aiEasyHospital(p))return aiHospitalMulligan(p);
   if(aiEasyCats(p)){
     const st=getP(p);
@@ -7325,6 +7568,14 @@ function aiMulliganIndices(p){
   if(aiEasyTavern(p)){
     const side=getP(p);
     return side.hand.flatMap((c,i)=>['觀光阿姨','虛擬酒館','闆娘追隨者','酒館女商人','和平巨人','莉茲'].includes(c.name)?[]:[i]).slice(0,side.deck.length);
+  }
+  if(aiEasyGarden(p)){
+    const st=getP(p);
+    return st.hand.flatMap((c,i)=>['小農夫','施肥者','人口安全局局員','觀光阿姨','自動灑水器'].includes(c.name)?[]:[i]).slice(0,st.deck.length);
+  }
+  if(aiEasyCarbon(p)){
+    const side=getP(p);
+    return side.hand.flatMap((c,i)=>['大樹','觀光阿姨','碳交易所','莉茲','一雙免洗筷'].includes(c.name)?[]:[i]).slice(0,side.deck.length);
   }
   if(aiChiefDeck(p))return aiChiefMulligan(p);
   const side=getP(p),keep=new Set(),intel=aiOpponentIntel(p);
@@ -11579,6 +11830,22 @@ function clickSlot(p,key,intent=null){
         co=st.hand.splice(PENDING.idx,1)[0];
       }
 
+      // 祭品的上靶等效果可能先召喚其他單位。保留該單位，再由打出者選擇空位。
+      if(PENDING.type==='deploy'&&chosen?.length&&st.slots[key]&&!window.replayingLegacyTributePlacement?.()){
+        const cells=LANES_LR.flatMap(n=>['f'+n,'b'+n]).filter(k=>!st.slots[k]&&isLegalPendingCell(p,k));
+        if(!cells.length||entryLimitReached(p)){
+          if(PENDING.isStd){
+            if(DUEL.phIdx===2)DUEL.stdSummonDone=true;
+            if(DUEL.phIdx===3&&DUEL.tacticMode==='arrange')DUEL.tacticDeployDone=true;
+          }
+          PENDING=null;
+          sendToGrave(st,co);
+          addLog(co.name+(cells.length?' 已達本回合入場上限，無法打出。':' 獻祭後已無合法空位，無法打出。'));
+          return renderDuelBoard();
+        }
+        const idx=chooseEntryCell(p,p,cells,'原位置已被佔用，請重新選擇入場位置',false,co.name);
+        key=cells[idx];
+      }
       if(PENDING.type==='deploy')st.slots[key]=enteringUnit(co,key,false);
       if(chosen?.length)st.slots[key].tributeCards=chosen.map(([,u])=>printedDuelCard(u.card));
       if(co.name==='偽裝喵'&&PENDING.tributes?.size)paMod(st.slots[key],{attack:3,untilMain:p});
@@ -12772,6 +13039,8 @@ function aiTakeTurn(delay=500){
       if(canSummonEarthTraveler(aiP)&&summonEarthTraveler(aiP))return aiTakeTurn(600);
       if(canSummonRecruit(aiP)&&hasFreeSlot(aiP)&&summonRecruit(aiP))return aiTakeTurn(600);
       const next=handUpgradeOptions(aiP)[0];
+      if(aiEasyCarbon(aiP)&&aiCarbonCount(aiP)>=2&&aiCarbonGreenhouse(aiP)&&
+         aiMagicChoices(aiP,['溫室效應']).some(o=>xlw52BeginMagic(aiP,o.index)))return;
       if(useFieldAction(aiP))return aiTakeTurn(600);
       const upgrade=machineUpgrades(aiP)[0];
       if(upgrade&&upgradeMachine(aiP,upgrade.k))return aiTakeTurn(600);
@@ -12791,13 +13060,13 @@ function aiTakeTurn(delay=500){
       if(johnSlot&&upgradeJohn(aiP,johnSlot))return aiTakeTurn(600);
     }
     if(DUEL.phIdx===2){
-      const transport=transportOptions(aiP)[0];
+      const transport=aiEasyCarbon(aiP)?aiCarbonTransport(aiP):transportOptions(aiP)[0];
       if(transport&&useTransport(aiP,transport.slot,transport.target))return aiTakeTurn(600);
       const station=stationOptions(aiP)[0];
       if(station&&useStation(aiP,station.source,station.first,station.second))return aiTakeTurn(600);
       const princess=princessOptions(aiP)[0];
       if(princess&&princessGrowth(aiP,princess))return aiTakeTurn(600);
-      const growth=plantGrowthOptions(aiP)[0];
+      const growth=aiEasyGarden(aiP)?aiGardenGrowth(aiP):plantGrowthOptions(aiP)[0];
       if(growth&&growPlant(aiP,growth.slot,growth.name))return aiTakeTurn(600);
       if(aiCastAvailableMagic(aiP))return;
       if(!DUEL.stdSummonDone){
@@ -12809,6 +13078,10 @@ function aiTakeTurn(delay=500){
     }
 
     if(DUEL.phIdx===3){
+      if(aiEasyGarden(aiP)){
+        const growth=aiGardenGrowth(aiP);
+        if(growth&&growPlant(aiP,growth.slot,growth.name))return aiTakeTurn(600);
+      }
       const tank=rhinoOptions(aiP)[0];
       if(tank&&releaseRhino(aiP,tank))return aiTakeTurn(500);
       if(canPlayFan(aiP)&&playFan(aiP))return aiTakeTurn(500);
@@ -12826,7 +13099,7 @@ function aiTakeTurn(delay=500){
       }
 
       if(DUEL.tacticMode==='arrange'&&!DUEL.aiArrangeMoveDone){
-        const rounds=DUEL.aiDifficulty==='hard'?4:DUEL.aiDifficulty==='easy'?1:2;
+        const rounds=DUEL.aiDifficulty==='hard'?4:aiEasyMachine(aiP)?3:DUEL.aiDifficulty==='easy'?1:2;
         const moved=aiArrangeDefense();
         DUEL.aiArrangeRounds=(DUEL.aiArrangeRounds||0)+1;
         DUEL.aiArrangeMoveDone=!moved||DUEL.aiArrangeRounds>=rounds;
@@ -13216,6 +13489,8 @@ function aiChooseTactic(){
   const stars=Math.max(canUseTraveler(p)?1:0,...summons.map(c=>Number(c.star)||0));
   const canDeploy=hasFreeSlot(p)&&(summons.length||canUseTraveler(p));
   const hard=DUEL.aiDifficulty==='hard',normal=DUEL.aiDifficulty==='normal';
+  if(aiEasyClown(p)&&canDeploy&&!attack.first.cup&&!attack.first.rearTarget&&attack.score<48&&
+      new Set(options.filter(t=>t.canWin&&t.score>=20).map(t=>t.targetKey)).size<2)return 'arrange';
   if(aiEasyCircusShow(p)&&canDeploy&&!attack.first.rearTarget&&attack.score<45&&
       new Set(options.filter(t=>t.canWin&&t.score>=20).map(t=>t.targetKey)).size<2)return 'arrange';
   if(aiEasySteam(p)&&canDeploy&&!attack.first.cup&&!attack.first.rearTarget){
@@ -13226,14 +13501,20 @@ function aiChooseTactic(){
      new Set(options.filter(o=>o.canWin&&o.score>=22).map(o=>o.targetKey)).size<2)return 'arrange';
   if(aiEasyHospital(p)&&canDeploy&&attack.score<46&&!attack.first.rearTarget&&
      options.filter(t=>t.canWin&&t.score>=22).length<2)return 'arrange';
+  if(aiEasyGarden(p)&&canDeploy&&!attack.first.cup){
+    if(summons.some(c=>c.name==='施肥者'&&aiGardenDeploy(p,c)>0))return 'arrange';
+    if(!attack.first.rearTarget&&attack.score<48&&new Set(options.filter(o=>o.canWin&&o.score>=22).map(o=>o.targetKey)).size<2)return 'arrange';
+  }
+  if(aiEasyCarbon(p)&&canDeploy&&!attack.first.rearTarget&&attack.score<45&&
+     new Set(options.filter(o=>o.canWin&&o.score>=22).map(o=>o.targetKey)).size<2)return 'arrange';
   if(aiEasySkull(p)&&canDeploy&&!attack.first.rearTarget&&!attack.first.cup){
     const torch=st.grave.some(c=>c.name==='火把骷髏 小哀妮');
     if(attack.score<(torch?58:42)&&options.filter(t=>t.canWin&&t.score>=20).length<2)return 'arrange';
   }
-  if(aiEasyMachine(p)&&canDeploy&&attack.score<52&&!attack.first.rearTarget){
+  if(aiEasyMachine(p)&&canDeploy&&attack.score<85){
     // Build material for a fusion unless several lanes offer profitable attacks.
     const targets=new Set(options.filter(t=>t.canWin&&t.score>=22).map(t=>t.targetKey));
-    if(targets.size<2)return 'arrange';
+    if(targets.size<3)return 'arrange';
   }
   // 第 1 號戰線即將翻面，普通進攻來不及等到對方防守階段。
   // 仍保留進攻階段、宣告時、移位或充能就能生效的選項。
@@ -13408,6 +13689,12 @@ function aiFindEmptyFront(vacated=[],card){
         const lane=k.slice(1),e=enemy.slots['f'+lane]||enemy.slots['b'+lane];
         const neighbor=[Number(lane)-1,Number(lane)+1].filter(n=>st.slots['f'+n]&&!vacated.includes('f'+n)).length;
         let score=(st.slots['b'+lane]?4:0)+(card?.race==='妖精'?3*neighbor:0);
+        if(aiEasyCarbon(aiP)&&card?.name==='彩虹維修員')score+=neighbor*9;
+        if(aiEasyMachine(aiP)){
+          if(card?.name==='彩虹維修員')score+=10*neighbor;
+          if(card?.name==='噪音機器人'&&e&&fieldCardTypes(3-aiP,enemy.slots['f'+lane]?'f'+lane:'b'+lane).includes('機械'))score+=20;
+          if(e&&['人口安全局審查員','機械師 瑪琪','機械美杜莎'].includes(card?.name))score-=25;
+        }
         if(aiEasyCircusShow(aiP)&&card?.name==='噴火狐狸'&&st.wheel.length>=3){
           const target=['f','b'].map(row=>enemy.slots[row+lane]).find(u=>u&&xlwEffectiveAttack(u)<=4);
           if(target)score+=aiFieldValue(3-aiP,target);
@@ -13438,9 +13725,24 @@ function aiTributePlan(p,card,materials,needed){
   const side=getP(p),needsSpace=!hasFreeSlot(p),options=materials.map(key=>{
     const u=side.slots[key];
     let loss=aiFieldValue(p,u);
+    if(aiEasyClown(p)){
+      if(u.card.name==='表演人偶')loss-=29;
+      if(u.card.name==='喵草')loss-=card.name==='飛熊火箭'?29:14;
+      if(u.card.name==='空中雙飛人'&&side.wheel.length)loss-=27;
+      if(u.card.name==='興奮噁心的觀眾')loss+=15;
+    }
     if(aiEasyCircusShow(p)){
       if(u.card.name==='表演人偶'||u.card.name==='空中雙飛人')loss-=24;
       if(u.card.name==='惡作劇的小朋友'&&side.grave.some(paCircusCard))loss-=25;
+    }
+    if(aiEasyGarden(p)){
+      if(u.card.name==='養分水球'&&paUnits(p).some(([,v])=>aiGardenPotential(p,v,4)>0))loss-=52;
+      if(u.card.name==='魔法種子'&&side.hand.some(x=>x.name==='施肥者'))loss+=20;
+      if(u.card.name==='花苞子'&&card.name==='花仙女')loss+=14;
+    }
+    if(aiEasyMachine(p)){
+      if(['機械美杜莎','抗性機器人'].includes(u.card.name)||u.card.fusionBase)loss+=18;
+      if(['重組小兵','莉茲'].includes(u.card.name))loss-=6;
     }
     if(aiEasySkull(p))loss-=aiSkullDiscount(p,u);
     if(aiCompetitive(p)&&u.card.name==='幽靈喵'&&card.race==='喵喵賊')loss-=18;
@@ -13462,7 +13764,10 @@ function aiTributePlan(p,card,materials,needed){
   visit(0,needed,[],0,false);return best;
 }
 function aiDeploymentBonus(p,c,tributes){
+  if(aiEasyGarden(p))return aiGardenDeploy(p,c,tributes);
+  if(aiEasyCarbon(p))return aiCarbonValue(p,c);
   if(aiEasyCats(p))return aiCatDeploy(p,c,tributes);
+  if(aiEasyClown(p))return aiClownDeploy(p,c,tributes);
   if(aiEasyCircusShow(p))return aiShowDeploy(p,c,tributes);
   if(aiEasyGoat(p))return aiFlockDeploy(p,c);
   if(aiEasySkull(p))return aiSkullDeploy(p,c,tributes);
@@ -13651,6 +13956,7 @@ function aiDefensePositionScore(slots,threats,stats,plan){
       score+=10*value.star+(u.state==='up'?1.2:.25)*Math.max(0,value.power);
     }
     if(aiEasyTavern(DUEL.active)&&front&&rear&&['酒館女商人','觀光阿姨','小幫主'].includes(rear.card.name))score+=9;
+    if(aiEasyMachine(DUEL.active)&&front&&rear&&['機械師 瑪琪','人口安全局審查員','機械美杜莎'].includes(rear.card.name))score+=14;
     if(aiEasySteam(DUEL.active)&&rear){
       if(front?.card.name==='蒸汽機器人')score+=12;
       if(rear.card.name==='蒸汽火砲兵')score+=6;
@@ -14437,6 +14743,12 @@ aiShouldCast = function (p, card) {
     if(card?.name==='法術保護'&&!paUnits(p).some(([,u])=>aiUnitScore(p,u)>=5))return false;
   }
   if(aiEasyCats(p)&&card?.name==='山羊術'&&!paUnits(3-p).some(([,u])=>aiUnitScore(3-p,u)>=(DUEL.countdown?2:4)))return false;
+  if(aiEasyClown(p)&&card){
+    if(['表演還沒結束','飛機大砲'].includes(card.name))return aiClownMagic(p,card);
+    if(card.name==='法術保護'&&!paUnits(p).some(([,u])=>aiUnitScore(p,u)>=5))return false;
+    if(card.name==='招魂'&&getP(p).grave.filter(paCircusCard).length===2&&
+      getP(p).hand.some(x=>x.name==='表演還沒結束'&&canDeclareSpell(p,x)))return false;
+  }
   if(aiEasyCircusShow(p)&&card){
     if(['飛機大砲','深夜限定秀'].includes(card.name))return aiShowSpin(p,card);
     if(card.name==='法術保護'&&!paUnits(p).some(([,u])=>aiUnitScore(p,u)>=4))return false;
@@ -14446,10 +14758,21 @@ aiShouldCast = function (p, card) {
     if(!aiSteamSpend(p,card))return false;
     if(card.name==='蒸汽大砲')return xlw43MagicTiming(card,p)&&canDeclareSpell(p,card);
   }
+  if(aiEasyCarbon(p)&&card){
+    if(card.name==='招魂'&&!getP(p).grave.some(c=>paIsUnitCard(c)&&!paCarbon(c)))return false;
+    if(card.name==='山羊術'&&(aiFlockTarget(p,card)?.value||0)<(DUEL.countdown?9:23))return false;
+    if(card.name==='碳足跡減少'&&aiCarbonVictims(p,card,paTraveler).length<2)return false;
+    if(card.name==='碳中和'&&(aiCarbonPairReady(p)||aiCarbonCount(p)>=2&&aiCarbonGreenhouse(p)))return false;
+    if(card.name==='溫室效應'&&!aiCarbonGreenhouse(p))return false;
+  }
   if(aiEasySkull(p)&&card){
     if(card.name==='邪降儀式')return xlw43MagicTiming(card,p)&&canDeclareSpell(p,card)&&!!aiSkullRitual(p,card);
     if(card.name==='招魂'&&!getP(p).grave.some(c=>aiSkullRecover(c)>0))return false;
     if(card.name==='山羊術'&&!paUnits(3-p).some(([,u])=>aiUnitScore(3-p,u)>=(DUEL.countdown?2:4)))return false;
+  }
+  if(aiEasyGarden(p)&&card){
+    if(card.name==='法術保護'&&!paUnits(p).some(([,u])=>aiUnitScore(p,u)>=5))return false;
+    if(card.name==='招魂'&&!DUEL.countdown&&getP(p).hand.some(paIsUnitCard)&&!getP(p).grave.some(c=>paIsUnitCard(c)&&aiGardenRecall(p,c)>=60))return false;
   }
   if(aiEasyTavern(p)&&card?.name==='法術保護'&&!paUnits(p).some(([,u])=>u.card.name==='不醉翁'&&aiUnitPower(u)>=6))return false;
   if(aiEasyMachine(p)&&!aiMachineSpend(p,card))return false;
@@ -15162,7 +15485,7 @@ paOnPlay('巨大寶特瓶',ctx=>{
   }}]);
 });
 paOnPlay('一雙免洗筷', ctx => {
-  if (paMay(ctx.owner, '召喚手牌或墓地的 1 個碳單位？')) paSummonFrom(ctx, ctx.owner, ['hand', 'grave'], paCarbon, '召喚碳單位');
+  if (paMay(ctx.owner, '召喚手牌或墓地的 1 個碳單位？',!aiEasyCarbon(ctx.owner)||aiCarbonCanConvert(ctx.owner))) paSummonFrom(ctx, ctx.owner, ['hand', 'grave'], paCarbon, '召喚碳單位');
 });
 paOnPlay('塑膠袋浪人', ctx => {
   if (!paMay(ctx.owner, '從手牌或牌庫召喚 1 個碳單位？')) return;
@@ -15549,7 +15872,7 @@ paOnPlay('大樹',ctx=>{
       const location=paUnits(p).find(([,u])=>u===rider)?.[0];
       if(!location||!isSmallTraveler(rider.card))return;
       const cars=boardingTargets(p,ctx.card,1);
-      if(!cars.length||!paMay(p,'讓剛召喚的小旅人上車？'))return;
+      if(!cars.length||!paMay(p,'讓剛召喚的小旅人上車？',!aiEasyCarbon(p)||aiCarbonBoard(p)))return;
       const index=chooseZoneCard(p,cars,()=>true,'選擇運輸單位');
       if(index<0)return;
       delete getP(p).slots[location];releaseCaptives(p,rider);
@@ -15560,12 +15883,13 @@ paOnPlay('大樹',ctx=>{
 });
 for(const [name,zones] of [['旅人噴碳車',['deck']],['吸管接龍',['hand','deck']]]){
   paOnPlay(name,ctx=>{
+    if(aiEasyCarbon(ctx.owner)&&!aiCarbonCanConvert(ctx.owner))return;
     if(!paMay(ctx.owner,'尋找碳單位並召喚？',paHas(ctx.owner,'deck',paCarbon)||zones.includes('hand')&&paHas(ctx.owner,'hand',paCarbon)))return;
     paSummonFrom(ctx,ctx.owner,zones,paCarbon,'選擇碳單位');
     shufflePDeck(ctx.owner);
   });
 }
-paAbility('節能補充員',{label:'讓場上的小旅人上車',repeat:true,ai:()=>true,
+paAbility('節能補充員',{label:'讓場上的小旅人上車',repeat:true,ai:p=>!aiEasyCarbon(p)||aiCarbonBoard(p),
   canUse:(p,u)=>boardingTargets(p,u.card,1).length&&boardingTravelers(p,u.card).length,
   run:ctx=>{
     const p=ctx.owner,travelers=boardingTravelers(p,ctx.card),cars=boardingTargets(p,ctx.card,1);
@@ -17937,6 +18261,7 @@ paOnSelf('養分水球', 'sacrifice', ctx => {
   if (seeds.length) options.push({ name: '所有種子灌溉 2', all: true });
   if (paUnits(ctx.owner).some(([, u]) => plant(u.card, u))) options.push({ name: '1 個植物灌溉 4', all: false });
   if (!options.length) return;
+  if(aiEasyGarden(ctx.owner)&&options.length===2&&seeds.length===1&&aiGardenPotential(ctx.owner,seeds[0][1],4)>aiGardenPotential(ctx.owner,seeds[0][1],2))options.reverse();
   const choice = options[options.length === 1 ? 0 : chooseZoneCard(ctx.owner, options, () => true, '養分水球')];
   if (choice.all) for (const [, u] of seeds) u.irrigation = (u.irrigation || 0) + 2;
   else paPick(ctx, { controller: 'self', filter: plant, beneficial: true }, u => { u.irrigation = (u.irrigation || 0) + 4; });
@@ -17962,6 +18287,16 @@ paOnPlay('上靶自願者', ctx => {
   const rule = { controller: 'self', filter: paRace('馬戲團') };
   if (AI_ENABLED[ctx.owner]){
     for(const [k,u] of paUnits(ctx.owner)){
+      if(aiEasyClown(ctx.owner)){
+        const side=getP(ctx.owner),value=aiClownWheelValue(ctx.owner,u.card);
+        const ready=side.wheel.length>=2&&(side.hand.some(c=>c.name==='飛機大砲')||
+          paUnits(ctx.owner).some(([,v])=>v.card.name==='馬戲團深夜小丑'));
+        const move=u.card.name==='自爆猴子'&&value>=80||
+          u.card.name==='表演人偶'&&value>=70&&!DUEL.countdown||
+          u.card.name==='火圈巨熊'&&value>=60&&ready;
+        if(move&&isLegalEffectTarget(ctx.owner,k,{...rule,owner:ctx.owner,sourceCard:ctx.card}))paUnitToWheel(ctx.owner,k);
+        continue;
+      }
       if(paCircusCard(u.card)&&u.state==='rest'&&effectDefinitions(u.card).some(d=>d.timing==='wheel_open'&&d.sourceOnly)&&
         isLegalEffectTarget(ctx.owner,k,{...rule,owner:ctx.owner,sourceCard:ctx.card}))paUnitToWheel(ctx.owner,k);
     }
@@ -17974,6 +18309,7 @@ paOnPlay('施肥者', ctx => {
     .map(([key, unit]) => ({ name: key.toUpperCase() + ' ' + unit.card.name, unit }));
   if (!plants.length) return;
   for (let i = 0; i < 5; i++) {
+    if(aiEasyGarden(ctx.owner))plants.sort((a,b)=>aiGardenPotential(ctx.owner,b.unit,5-i)-aiGardenPotential(ctx.owner,a.unit,5-i));
     const u = plants[chooseZoneCard(ctx.owner, plants, () => true, '分配灌溉（剩 ' + (5 - i) + '）')].unit;
     u.irrigation = (u.irrigation || 0) + 1;
   }
@@ -19165,7 +19501,8 @@ function fieldActionLabel(p){
       if(side.huntStamp!==stamp&&paUnits(p).some(([k,u])=>fieldCardTypes(p,k).includes('野人')&&u.state!=='up'&&(!AI_ENABLED[p]||u.state==='rest')))return '轉正所有野人';
       break;
     case '碳交易所':
-      if(paHasTarget(p,card,{controller:'self',filter:paType('碳')})&&(!AI_ENABLED[p]||side.deck.length&&paUnits(p).some(([,u])=>paType('碳')(u.card)&&xlwEffectiveStar(u,p)<0)))return '洗回己方碳單位並抽牌';
+      if(aiEasyCarbon(p)&&aiCarbonPairReady(p))break;
+      if(paHasTarget(p,card,{controller:'self',filter:paType('碳')})&&(!AI_ENABLED[p]||(side.deck.length||aiEasyCarbon(p))&&paUnits(p).some(([,u])=>paType('碳')(u.card)&&xlwEffectiveStar(u,p)<0)))return '洗回己方碳單位並抽牌';
       break;
     case '獸人傭兵營':
       if(DUEL.phIdx===2&&side.reward>=1&&(!AI_ENABLED[p]||!DUEL.stdSummonDone&&side.hand.some(c=>paOrcCard(c)&&handTributeCost(side,c)>0)))return '支付獎勵減少獸人祭品';
@@ -19619,6 +19956,7 @@ window.replayingLegacyShows=()=>legacyShowCommands>0&&cursor<=legacyShowCommands
 window.replayingLegacyRevealRulings=()=>legacyRevealRulingCommands>0&&cursor<=legacyRevealRulingCommands;
 window.replayingLegacyNorthSearch=()=>legacyNorthSearchCommands>0&&cursor<=legacyNorthSearchCommands;
 window.replayingLegacyWheelAttack=()=>legacyWheelAttackCommands>0&&cursor<=legacyWheelAttackCommands;
+window.replayingLegacyTributePlacement=()=>legacyTributePlacementCommands>0&&cursor<=legacyTributePlacementCommands;
 const publicHistory=[];
 window.roomPublicEvent=(player,text,reveal=null,inspection=null)=>{
   publicHistory.push({turn:DUEL.turn,player,text,...(reveal?{reveal}:inspection?{inspection}:{})});
@@ -19907,7 +20245,7 @@ return [1,2].map(p=>({
   ...(waiting?waiting.player===p&&waiting.sourceName?{effectSourceName:waiting.sourceName}:{}:
     EFFECT_TARGET_PICKER&&(EFFECT_TARGET_PICKER.rule.chooser||EFFECT_TARGET_PICKER.rule.owner)===p&&EFFECT_TARGET_PICKER.rule.sourceCard?.name?
       {effectSourceName:EFFECT_TARGET_PICKER.rule.sourceCard.name}:{}),
-  roomViewVersion:48,shuffleCounts:DUEL.shuffleCounts||[0,0],strikeCount:DUEL.strikeCount||0,strikes:DUEL.strikes||[],transferCount,transfers:visibleTransfers(p),publicHistory,cardActionCount:DUEL.publicCardActions?.length||0,cardActions:(DUEL.publicCardActions||[]).slice(-24),
+  roomViewVersion:49,shuffleCounts:DUEL.shuffleCounts||[0,0],strikeCount:DUEL.strikeCount||0,strikes:DUEL.strikes||[],transferCount,transfers:visibleTransfers(p),publicHistory,cardActionCount:DUEL.publicCardActions?.length||0,cardActions:(DUEL.publicCardActions||[]).slice(-24),
   active:DUEL.active,turn:DUEL.turn,phase:PHASES[DUEL.phIdx],reveals,countdown:DUEL.countdown,stars:DUEL.stars.slice(),trophies:(DUEL.trophies||[]).map(({id,lane,owner,card,irrigation})=>({id,lane,owner,irrigation,...(alternateArt(card)?{artId:alternateArt(card)}:{})})),
   ...(waiting?{waitingFor:waiting.player,choice:waiting.player===p?{message:waiting.message,options:waiting.options,...(waiting.shown?{shown:waiting.shown}:{}),...(waiting.names?{names:waiting.names}:{}),...(waiting.entrySide?{entrySide:waiting.entrySide}:{})}:null,
     forestSlots:[],handPlays:[],handDrops:[],moveDrops:[],handSpells:[],canAdvance:false}:{
