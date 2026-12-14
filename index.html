@@ -5069,6 +5069,10 @@ function chooseAiEffectTarget(choices,rule){return battleRun((function*(choices,
   if(!(yield Array.isArray(choices))||!choices.length)return null;
   const legal=(yield battleIter(choices,"filter",t=>{return battleRun((function*(){return ((yield isLegalEffectTarget(t.player,t.slot,rule)));}).call(this));}));
   let preferred=legal;
+  if((yield aiEasyMachine(rule.owner))&&(rule.chooser||rule.owner)===rule.owner&&(yield rule.sourceCard?.name)==='熱水'){
+    const best=(yield aiMachineHeatTarget(rule.owner,legal));
+    if(best)return best;
+  }
   if((yield rule.sourceCard?.name)==='山羊術'&&!rule.sourceCard.fieldGoat&&(rule.chooser||rule.owner)===rule.owner&&(yield aiOpponentIntel(rule.owner))){
     const best=(yield aiGoatTargets(rule.owner,rule.sourceCard,legal))[0];
     if(best)return (yield battleIter(legal,"find",t=>{return battleRun((function*(){return (t.player===best.player&&t.slot===best.slot);}).call(this));}));
@@ -7630,6 +7634,10 @@ function startDuel(options){return battleRun((function*(options){
     opening:(yield rollOpeningRps()),logs:[]
   };
   PENDING=null;EFFECT_ENGINE.queue=[];EFFECT_ENGINE.history=[];EFFECT_ENGINE.resolving=false;DUEL._effectOnce={};INSP_CARD=DUEL.p1.hand[0]||CARDS[0];
+  if(DUEL.aiDifficulty==='easy'){
+    (yield rememberStarterProfile(DUEL.p1,player));
+    (yield rememberStarterProfile(DUEL.p2,enemy));
+  }
   if(rotating)aiArenaRound++;
   const r=DUEL.opening;
   if(AI_ENABLED[r.winner]){
@@ -7947,7 +7955,186 @@ function aiKnownReplyRisk(p,intel,attacker,defender,atk,def,from,to,forecast){re
   if(forecast&&(yield aiPlansAssault(p)))forecast.stopped=(risk-loss)*scale;
   return risk*scale;
 }).apply(this,arguments));}
+// Exact prebuilt lists only. Match the original list once at setup and never
+// infer an opponent's deck from hidden cards. Saved names and art can differ.
+const aiStarterProfiles=new WeakMap();
+function rememberStarterProfile(side,deckOrId){return battleRun((function*(side,deckOrId){
+  const deck=typeof deckOrId==='object'?deckOrId:STORE.list[deckOrId];
+  const id=({'勇者公會':'official_seed_7','發電獸':'official_seed_9','機械軍團':'official_seed_11'})[(yield deck?.race)];
+  if(!id||!deck.cards)return;
+  const saved=(yield battleIter(XLW41_PRESET_DECKS,"find",d=>{return battleRun((function*(){return (d.id===id);}).call(this));}));
+  if(saved&&(yield Object.keys(saved.cards)).length===(yield Object.keys(deck.cards)).length&&
+     (yield battleIter((yield Object.entries(saved.cards)),"every",([name,n])=>{return battleRun((function*(){return (deck.cards[name]===n);}).call(this));})))(yield aiStarterProfiles.set(side,id));
+}).apply(this,arguments));}
+function aiStarterProfile(p){return battleRun((function*(p){
+  if((yield DUEL?.aiDifficulty)!=='easy'||!AI_ENABLED[p]||window.XLW_ROOM_SERVER||window.xlwRoomChoice)return;
+  return (yield aiStarterProfiles.get((yield getP(p))));
+}).apply(this,arguments));}
+function aiChiefDeck(p){return battleRun((function*(p){return (yield aiStarterProfile(p))==='official_seed_7';}).apply(this,arguments));}
+function aiEasyPower(p){return battleRun((function*(p){return (yield aiStarterProfile(p))==='official_seed_9';}).apply(this,arguments));}
+function aiEasyMachine(p){return battleRun((function*(p){return (yield aiStarterProfile(p))==='official_seed_11';}).apply(this,arguments));}
+
+function aiChiefMulligan(p){return battleRun((function*(p){
+  const side=(yield getP(p));
+  return (yield battleIter((yield (yield battleIter((yield battleIter(side.hand,"map",(c,i)=>{return battleRun((function*(){return ({c,i});}).call(this));})),"filter",({c})=>{return battleRun((function*(){return (!((yield paIsUnitCard(c))&&(yield paZeroTribute(c)))&&c.name!=='山羊術');}).call(this));}))
+    .slice(0,side.deck.length)),"map",x=>{return battleRun((function*(){return (x.i);}).call(this));}));
+}).apply(this,arguments));}
+function aiChiefBonus(p,c,tributes){return battleRun((function*(p,c,tributes){
+  const side=(yield getP(p)),others=(yield battleIter((yield paUnits(p)),"filter",([key])=>{return battleRun((function*(){return (!(yield tributes.includes(key)));}).call(this));}));
+  const low=tributes.length>0&&(yield battleIter(tributes,"every",key=>{return battleRun((function*(){return ((yield aiUnitScore(p,side.slots[key]))<=1);}).call(this));}));
+  if(c.name==='這個怪物'){
+    const food=(yield battleIter(others,"some",([k,u])=>{return battleRun((function*(){return (!(yield equipmentCount(u,'這個痛苦'))&&(yield isLegalEffectTarget(p,k,{owner:p,sourceCard:c})));}).call(this));}));
+    if(!food||!(yield battleIter(side.extra,"some",x=>{return battleRun((function*(){return (x.name==='這個痛苦');}).call(this));})))return -160;
+    return low?6:-8;
+  }
+  if(c.name==='絕望勇者'){
+    const targets=(yield battleIter((yield paUnits(3-p)),"filter",([key,u])=>{return battleRun((function*(){return ((yield paZeroTribute(u.card))&&(yield isLegalEffectTarget(3-p,key,{owner:p,sourceCard:c})));}).call(this));}));
+    return (yield Math.max(0,...(yield battleIter(targets,"map",([,u])=>{return battleRun((function*(){return (10*(yield aiUnitScore(3-p,u)));}).call(this));}))))-24;
+  }
+  if(c.name==='首席勇者')return low&&(yield side.fieldCard?.name)==='好戰者任務看板'?0:-46;
+  if(c.name==='青龍')return low?-3:-18;
+  if(c.name==='聖女勇者')return others.length&&low?0:-32;
+  if(c.name==='石巨人')return low?6:-14;
+  if(c.name==='見習劍士')return 13;
+  if(c.name==='見習弓箭手')return 5;
+  return 0;
+}).apply(this,arguments));}
+function aiChiefUpgrade(p,attacker,atk,def,targetKey){return battleRun((function*(p,attacker,atk,def,targetKey){
+  const next=attacker.card.name==='見習劍士'&&atk-def>=3?'大劍勇者':
+    attacker.card.name==='見習弓箭手'&&targetKey[0]==='b'?'雙弓勇者':'';
+  return next&&(yield battleIter((yield getP(p)).extra,"some",c=>{return battleRun((function*(){return (c.name===next);}).call(this));}))?40:0;
+}).apply(this,arguments));}
+function aiChiefArrange(p,pick){return battleRun((function*(p,pick){
+  const side=(yield getP(p));
+  if(!(yield hasFreeSlot(p))||!(yield canUseTraveler(p)))return false;
+  if(!pick.canWin||pick.cup)return false;
+  if(side.slots[pick.key].card.name==='首席勇者'&&(yield side.fieldCard?.name)!=='好戰者任務看板')return true;
+  return pick.score<48;
+}).apply(this,arguments));}
+
+// 發電獸：簡單 AI 只用自己的手牌與公開盤面，保留核能發電獸的維持費用。
+function aiPowerKeep(p,card){return battleRun((function*(p,card){
+  switch(card.name){
+    case '核能發電獸':return -60;
+    case '燃煤發電獸':case '燃油發電獸':case '地熱發電獸':case '用愛發電獸':return -20;
+    case '永續能源世界':case '觀光阿姨':return 24;
+    case '水力發電獸':case '太陽能發電獸':return 16;
+    case '風力發電獸':return (yield battleIter((yield getP(p)).hand,"filter",c=>{return battleRun((function*(){return (c.name===card.name);}).call(this));})).length>1?1:8;
+    case '莉茲':return 8;
+    default:return 0;
+  }
+}).apply(this,arguments));}
+function aiPowerCostValue(o){return battleRun((function*(o){
+  if(o.unit){
+    if((yield returnsToForest(o.unit)))return -1;
+    const c=o.unit.card;
+    if((yield Number(c.star))<0)return -2;
+    if((yield ['觀光阿姨','水力發電獸','風力發電獸','太陽能發電獸'].includes(c.name)))return 60;
+    return 8+12*((yield Number(c.star))||0);
+  }
+  const c=o.card;
+  if((yield ['燃煤發電獸','燃油發電獸','地熱發電獸'].includes(c.name)))return 0;
+  if((yield ['魔法反制','山羊術','用愛發電獸','削弱藥水','觀光阿姨','永續能源世界'].includes(c.name)))return 21;
+  return 5+((yield Number(c.star))||0)*2;
+}).apply(this,arguments));}
+function aiPowerDeployment(p,c){return battleRun((function*(p,c){
+  const side=(yield getP(p));
+  switch(c.name){
+    case '核能發電獸':{
+      const costs=(yield nuclearCosts(p,c));
+      // 打出須支付 5 張，結束還要 1 張。手牌不足時優先鋪場，接近結算才考慮用剩餘資源換星數。
+      if(costs.length<6)return -200;
+      const lost=(yield battleIter((yield costs.slice(0,6)),"reduce",(s,o)=>{return battleRun((function*(){return (s+(o.unit?(yield aiUnitScore(p,o.unit)):0));}).call(this));},0));
+      if(lost>=5||(!DUEL.countdown&&costs.length<9))return -180;
+      return DUEL.countdown?10-12*lost:-50-12*lost;
+    }
+    case '用愛發電獸':{
+      const targets=(yield battleIter(side.grave,"filter",x=>{return battleRun((function*(){return ((yield paIsUnitCard(x))&&(yield x.sub_types?.includes('電廠'))&&(yield paZeroTribute(x))&&(yield allowsSummonSource(x,c)));}).call(this));}));
+      const n=(yield Math.min(2,targets.length,9-(yield paUnits(p)).length));
+      return n>0?24*n:-50;
+    }
+    case '觀光阿姨':return 48;
+    case '水力發電獸':return DUEL.countdown?0:23;
+    case '風力發電獸':return (yield battleIter((yield paUnits(p)),"some",([k,u])=>{return battleRun((function*(){return (k[0]==='f'&&(yield u.card.sub_types?.includes('電廠')));}).call(this));}))?13:3;
+    case '太陽能發電獸':return (yield getP(3-p)).fieldCard?22:9;
+    case '莉茲':return 8;
+    case '天然氣發電獸':return DUEL.countdown?0:-7;
+    default:return 0;
+  }
+}).apply(this,arguments));}
+
+function aiMachinePair(p,options){return battleRun((function*(p,options){
+  const side=(yield getP(p)),enemy=(yield getP(3-p)),slots=side.slots;
+  // Only spend a unit when a real fusion payoff outweighs keeping both bodies.
+  const support=(yield battleIter((yield paUnits(p)),"some",([,u])=>{return battleRun((function*(){return (u.card.name==='機械師 瑪琪');}).call(this));}));
+  let best=null;
+  for(const option of options){
+    const {from,to,dest,extra}=option;
+    if(dest||extra||!(yield entryLaneAllowed(p,to)))continue;
+    const parts=[slots[from],slots[to]];
+    if(!(yield battleIter(parts,"every",u=>{return battleRun((function*(){return (u&&!u.card.fusionBase&&u.state!=='atk');}).call(this));})))continue;
+    const x=(yield battleIter(parts,"find",u=>{return battleRun((function*(){return (u.card.name==='X-200');}).call(this));}));
+    const targets=x?(yield listLegalEffectTargets({owner:p,sourceCard:x.card,controller:'opponent',filter:c=>{return battleRun((function*(){return ((yield c.sub_types?.includes('機械')));}).call(this));}})):[];
+    const defense=enemy.slots['f'+to[1]]||enemy.slots['b'+to[1]];
+    const threat=defense?(yield xlwEffectiveAttack(defense,3-p)):0;
+    for(const top of [0,1]){
+      const a=parts[top].card,b=parts[1-top].card;
+      if((yield forbidsAttack(a)))continue;
+      const base=(yield Number(a.attack))||0,power=base+((yield Number(b.attack))||0);
+      const win=defense&&(yield Number.isFinite(threat))&&!(yield xlw46HasEffect(defense,'劇毒'))&&base<threat&&power>=threat&&
+        DUEL.phIdx===2&&side.noAttackTurn!==DUEL.turn&&!(DUEL.turn===1&&DUEL.firstPlayer===p)&&!(DUEL.countdown&&(yield DUEL.stars?.[3]));
+      const stat=win&&(yield Number(b.star))<=(yield Number(defense.card.star))&&!targets.length?0:1;
+      let value=-9+(support?20:0)+(targets.length?50:0);
+      // Conserve both bodies unless the attack gain turns a valuable battle around.
+      if(stat===0)value+=((yield aiUnitScore(3-p,defense))>=4?18:7)-3*(yield Number(b.star));
+      if(a.name==='抗性機器人')value+=4;
+      if(a.name==='機械美杜莎')value+=3;
+      if(a.name==='噪音機器人')value+=3;
+      if(b.name==='機械美杜莎'||b.name==='抗性機器人')value-=9;
+      if(defense&&threat>=(stat?base:power)&&defense.state==='up')value-=12;
+      if(value>0&&(!best||value>best.value))best={value,option,top,stat};
+    }
+  }
+  return best;
+}).apply(this,arguments));}
+function aiMachineDeployment(p,c,tributes){return battleRun((function*(p,c,tributes){
+  const own=(yield battleIter((yield paUnits(p)),"filter",([k])=>{return battleRun((function*(){return (!(yield tributes.includes(k)));}).call(this));}));
+  const side=(yield getP(p));
+  switch(c.name){
+    case 'X-200':return own.length&&(yield battleIter((yield paUnits(3-p)),"some",([k])=>{return battleRun((function*(){return ((yield (yield fieldCardTypes(3-p,k)).includes('機械')));}).call(this));}))?48:(yield battleIter(side.hand,"some",x=>{return battleRun((function*(){return (x.name==='機械美杜莎');}).call(this));}))?-12:0;
+    case '機械美杜莎':return (yield battleIter(side.hand,"some",x=>{return battleRun((function*(){return (x.name==='X-200');}).call(this));}))||(yield battleIter(own,"some",([,u])=>{return battleRun((function*(){return (u.card.name==='X-200');}).call(this));}))?20:0;
+    case '機械師 瑪琪':return DUEL.countdown||(yield battleIter(own,"some",([,u])=>{return battleRun((function*(){return (u.card.fusionBase);}).call(this));}))?15:-50;
+    case '人口安全局審查員':return DUEL.countdown?0:-18;
+    case '重組小兵':return (yield battleIter(own,"some",([,u])=>{return battleRun((function*(){return (u.card.fusionBase);}).call(this));}))?-24:0;
+    case '噪音機器人':return 8;
+    default:return 0;
+  }
+}).apply(this,arguments));}
+// The caster must first destroy its own machine. Keep Medusa's conversion
+// active for the second target and preserve machines with high star values.
+function aiMachineHeatTarget(p,choices){return battleRun((function*(p,choices){
+  const value=t=>{return battleRun((function*(){return ((yield aiFieldValue(t.player,(yield getP(t.player)).slots[t.slot]))*(t.player===p?-1:1));}).call(this));};
+  return (yield (yield battleIter(choices,"filter",t=>{return battleRun((function*(){
+    const u=(yield getP(t.player)).slots[t.slot];
+    return u&&!(t.player===p&&u.card.name==='機械美杜莎')&&!(yield hasDestructionResistance(u,(yield getP(t.player)),'熱水'));
+  }).call(this));})).sort((a,b)=>{return battleRun((function*(){return ((yield value(b))-(yield value(a)));}).call(this));}))[0];
+}).apply(this,arguments));}
+function aiMachineSpend(p,card){return battleRun((function*(p,card){
+  switch((yield card?.name)){
+    case '拆解':return !!(DUEL.countdown&&(yield battleIter((yield paUnits(p)),"some",([,u])=>{return battleRun((function*(){return ((yield u.card.fusionMaterials?.some(m=>{return battleRun((function*(){return (m.stat==='attack');}).call(this));})));}).call(this));})));
+    case '熱水':{
+      const target=controller=>{return battleRun((function*(){return ((yield aiMachineHeatTarget(p,(yield listLegalEffectTargets({owner:p,sourceCard:card,controller,filter:paMachine})))));}).call(this));};
+      const cost=(yield target('self')),gain=(yield target('opponent'));
+      return !!cost&&!!gain&&(yield aiUnitScore(3-p,(yield getP(3-p)).slots[gain.slot]))>(yield aiUnitScore(p,(yield getP(p)).slots[cost.slot]));
+    }
+    case '山羊術':return (yield battleIter((yield paUnits(3-p)),"some",([,u])=>{return battleRun((function*(){return ((yield aiUnitScore(3-p,u))>=(DUEL.countdown?2:4));}).call(this));}));
+    case '法術保護':return (yield battleIter((yield paUnits(p)),"some",([,u])=>{return battleRun((function*(){return ((yield aiUnitScore(p,u))>=5);}).call(this));}));
+    default:return true;
+  }
+}).apply(this,arguments));}
+
 function aiOpeningBonus(p,c,intel){return battleRun((function*(p,c,intel){
+  if((yield aiEasyPower(p)))return (yield aiPowerKeep(p,c));
   if(!(yield aiCompetitive(p)))return 0;
   const side=(yield getP(p));
   if((yield aiPlansAssault(p))&&(yield aiAssaultRaces.has(side.race))){
@@ -7985,6 +8172,7 @@ function aiHandValue(p,c){return battleRun((function*(p,c){
   return 6+2*((yield Number(c.star))||0)+(1+((yield aiPlan(p)).power-1.2)/3)*((yield Number(c.attack))||0)-3*shortfall-2*(copies-1);
 }).apply(this,arguments));}
 function aiMulliganIndices(p){return battleRun((function*(p){
+  if((yield aiChiefDeck(p)))return (yield aiChiefMulligan(p));
   const side=(yield getP(p)),keep=new Set(),intel=(yield aiOpponentIntel(p));
   const ranked=(yield (yield battleIter(side.hand,"map",(card,i)=>{return battleRun((function*(){return ({card,i,value:(yield aiHandValue(p,card))+(yield aiOpeningBonus(p,card,intel))});}).call(this));})).sort((a,b)=>{return battleRun((function*(){return (b.value-a.value);}).call(this));}));
   const units=(yield battleIter(ranked,"filter",x=>{return battleRun((function*(){return (x.card.card_type==='單位卡'&&(yield handTributeCost(side,x.card))===0);}).call(this));}));
@@ -10650,6 +10838,9 @@ function runMachineFusionPhase(p,entrants=null,settings={}){return battleRun((fu
       }
     }
     if(settings.single&&phase.names.size)options=[];
+    const planFusion=!prior&&!entrants&&!settings.single&&!settings.handCard&&!settings.mandatory&&(yield aiEasyMachine(p));
+    const machinePick=planFusion?(yield aiMachinePair(p,options)):null;
+    if(planFusion)options=machinePick?[machinePick.option]:[];
     const i=(yield chooseZoneCard(p,options,()=>{return battleRun((function*(){return (true);}).call(this));},'選擇發動機械合體的單位與目的位置；取消結束合體階段',!AI_ENABLED[p]&&!settings.mandatory,true));
     if(i<0){
       if(prior)DUEL.fusionPhase=prior;else delete DUEL.fusionPhase;
@@ -10678,11 +10869,11 @@ function runMachineFusionPhase(p,entrants=null,settings={}){return battleRun((fu
         (yield emitCardEvent('fusion_participant',{player:t.controller,card:t.unit.card,slot:t.slot,detail:{participants,to,afterFusion,mecha:!!extra},after:resolveParticipant}));return;
       }
       if((settings.handCard||slots[from]===source)&&destination[to]===target&&(!extra||slots[extra]===captive)){
-        const idx=AI_ENABLED[p]?(yield aiFusionTop(source,target)):
+        const idx=AI_ENABLED[p]?((yield machinePick?.top)??(yield aiFusionTop(source,target))):
           (yield chooseZoneCard(p,participants,()=>{return battleRun((function*(){return (true);}).call(this));},'選擇上方單位',false,true));
         const top=participants[idx].unit,bottom=participants[1-idx].unit;
         const exposed=bottom.card.fusionBase||bottom.card;
-        const statIndex=AI_ENABLED[p]?(yield aiFusionStat(exposed)):
+        const statIndex=AI_ENABLED[p]?((yield machinePick?.stat)??(yield aiFusionStat(exposed))):
           (yield chooseZoneCard(p,[{name:'露出攻擊力 '+(yield printedAttackLabel(exposed))},{name:'露出星數 '+exposed.star}],()=>{return battleRun((function*(){return (true);}).call(this));},'選擇下方單位露出的數值',false,true));
         const part={card:exposed,owner:bottom.cardOwner||participants[1-idx].controller,stat:statIndex?'star':'attack'};
         const materials=[...top.card.fusionMaterials||[],part,...bottom.card.fusionMaterials||[]];
@@ -13163,7 +13354,7 @@ const aiAttackGrants={
   '妖精靈魂碎片':{attack:3,spellResist:true},'肌肉魔法':{keywords:['貫穿']}
 };
 function aiAssaultSpell(p,card){return battleRun((function*(p,card){
-  return !!card&&(yield Object.hasOwn(aiAttackGrants,card.name))&&(yield aiPlansAssault(p));
+  return !!card&&(yield Object.hasOwn(aiAttackGrants,card.name))&&((yield aiPlansAssault(p))||(yield aiChiefDeck(p)));
 }).apply(this,arguments));}
 function aiAssaultTargets(p,card,choices){return battleRun((function*(p,card,choices){
   if(DUEL.active!==p||DUEL.phIdx!==3||(yield tacticSequenceBlocksMagic())||DUEL.tacticSequence==='finished')return [];
@@ -13398,7 +13589,7 @@ function aiTakeTurn(delay=500){return battleRun((function*(){
       if((yield useFieldAction(aiP)))return (yield aiTakeTurn(600));
       const upgrade=(yield machineUpgrades(aiP))[0];
       if(upgrade&&(yield upgradeMachine(aiP,upgrade.k)))return (yield aiTakeTurn(600));
-      if((yield canBeginMachineFusion(aiP))&&(yield beginMachineFusion(aiP)))return (yield aiTakeTurn(600));
+      if((yield canBeginMachineFusion(aiP))&&(!(yield aiEasyMachine(aiP))||(yield aiMachinePair(aiP,(yield machineFusionPairs(aiP,{names:new Set()})))))&&(yield beginMachineFusion(aiP)))return (yield aiTakeTurn(600));
       if((yield canUseGoatFountain(aiP))&&(yield battleIter((yield Object.keys((yield getP(aiP)).slots)),"some",k=>{return battleRun((function*(){return ((yield goatUnitAt(aiP,k)));}).call(this));}))&&(yield useGoatFountain(aiP)))return (yield aiTakeTurn(600));
       if((yield canPlaceBlackHole(aiP))&&(yield placeBlackHole(aiP)))return (yield aiTakeTurn(600));
       if((yield canCastSunGoat(aiP))&&!(yield getP(aiP)).fieldCard&&(yield castSunGoat(aiP)))return;
@@ -13742,6 +13933,7 @@ function aiAttackCandidates(onlySlot){return battleRun((function*(onlySlot){
       score+=forecast.stopped*6;
     }
     if(!trophy&&canRemove&&canWin&&!(yield committed.has(targetKey))){
+      if((yield aiChiefDeck(aiP)))score+=(yield aiChiefUpgrade(aiP,attacker,atk,def,targetKey));
       // 清除能反攻的單位或打開後排戰線有額外價值。團長被破壞可能補充轉盤。
       if(target.state==='up'&&!(yield isBlocking(target,op.slots,targetKey))&&!(yield unitForbidsAttack(target,3-aiP)))
         score+=chance*(yield Math.min(10,2*(yield aiUnitPower(target))));
@@ -13821,13 +14013,19 @@ function aiAttackPlan(options){return battleRun((function*(options){
   return best;
 }).apply(this,arguments));}
 function aiChooseTactic(){return battleRun((function*(){
-  const p=DUEL.active,st=(yield getP(p)),op=(yield getP(3-p)),attack=(yield aiAttackPlan((yield aiAttackCandidates())));
+  const p=DUEL.active,st=(yield getP(p)),op=(yield getP(3-p)),options=(yield aiAttackCandidates()),attack=(yield aiAttackPlan(options));
   if(!attack.first)return 'arrange';
+  if((yield aiChiefDeck(p))&&(yield aiChiefArrange(p,attack.first)))return 'arrange';
   const units=(yield Object.keys(st.slots)).length-(yield Object.keys(op.slots)).length;
   const summons=(yield battleIter(st.hand,"filter",c=>{return battleRun((function*(){return (c.card_type==='單位卡'&&(yield standardMaterials(p,c,true))&&!(yield handTributeCost(st,c)));}).call(this));}));
   const stars=(yield Math.max((yield canUseTraveler(p))?1:0,...(yield battleIter(summons,"map",c=>{return battleRun((function*(){return ((yield Number(c.star))||0);}).call(this));}))));
   const canDeploy=(yield hasFreeSlot(p))&&(summons.length||(yield canUseTraveler(p)));
   const hard=DUEL.aiDifficulty==='hard',normal=DUEL.aiDifficulty==='normal';
+  if((yield aiEasyMachine(p))&&canDeploy&&attack.score<52&&!attack.first.rearTarget){
+    // Build material for a fusion unless several lanes offer profitable attacks.
+    const targets=new Set((yield battleIter((yield battleIter(options,"filter",t=>{return battleRun((function*(){return (t.canWin&&t.score>=22);}).call(this));})),"map",t=>{return battleRun((function*(){return (t.targetKey);}).call(this));})));
+    if(targets.size<2)return 'arrange';
+  }
   // 第 1 號戰線即將翻面，普通進攻來不及等到對方防守階段。
   // 仍保留進攻階段、宣告時、移位或充能就能生效的選項。
   if(DUEL.countdown&&(yield DUEL.stars?.[3])&&canDeploy&&stars>0){
@@ -14045,6 +14243,9 @@ function aiTributePlan(p,card,materials,needed){return battleRun((function*(p,ca
   (yield visit(0,needed,[],0,false));return best;
 }).apply(this,arguments));}
 function aiDeploymentBonus(p,c,tributes){return battleRun((function*(p,c,tributes){
+  if((yield aiChiefDeck(p)))return (yield aiChiefBonus(p,c,tributes));
+  if((yield aiEasyPower(p)))return (yield aiPowerDeployment(p,c));
+  if((yield aiEasyMachine(p)))return (yield aiMachineDeployment(p,c,tributes));
   if(!(yield aiCompetitive(p)))return 0;
   const side=(yield getP(p)),enemy=(yield getP(3-p));
   const room=10-(yield Object.keys(side.slots)).length+tributes.length-1;
@@ -14309,7 +14510,7 @@ function aiAttack(){return battleRun((function*(){
   var candidates=(yield battleIter((yield aiAttackCandidates()),"filter",o=>{return battleRun((function*(){return ((yield tacticAttackAllowed(aiP,o.key)));}).call(this));}));
   // 佈陣時進攻為可選行動。
   var pick=(yield aiAttackPlan(candidates)).first;
-  if(pick&&DUEL.aiDifficulty==='easy'){
+  if(pick&&DUEL.aiDifficulty==='easy'&&!(yield aiChiefDeck(aiP))){
     const top=(yield (yield battleIter(candidates,"filter",c=>{return battleRun((function*(){return (c.score>0);}).call(this));})).slice(0,3));
     pick=top[(yield Math.floor((yield Math.random())*top.length))];
   }
@@ -15357,6 +15558,7 @@ const paBaseAiShouldCast = aiShouldCast;
 // 這些魔法的 AI 施放理由是墓地回手或入場，宣告中的魔法不能拿來棄。
 const aiGraveSpells=new Set(['招魂','法力回收壺','急診室','撿骨','復活術','光榮回歸','路邊的靴子']);
 aiShouldCast = function (p, card) {return battleRun((function*(p,card){
+  if((yield aiEasyMachine(p))&&!(yield aiMachineSpend(p,card)))return false;
   if((yield aiGraveSpells.has((yield card?.name)))&&(yield getP(p)).hand.length===1&&(yield getP(p)).hand[0]===card&&(yield hasGraveGuard(p))&&
      !(card.name==='路邊的靴子'&&(yield battleIter((yield getP(p)).deck,"some",paBootCat))))return false;
   if((yield aiAssaultSpell(p,card)))return (yield canDeclareSpell(p,card))&&(yield xlw43MagicTiming(card,p))&&(yield aiAssaultTargets(p,card)).length>0;
@@ -20335,6 +20537,7 @@ function nuclearCosts(p,excluded,source=null){return battleRun((function*(){
     if(unit===source||unit.leavingByDestruction||!(yield isLegalEffectTarget(p,key,{owner:p,sourceCard:(yield source?.card)||excluded})))continue;
     (yield list.push({key,unit,name:(yield key.toUpperCase())+' '+unit.card.name}));
   }
+  if((yield aiEasyPower(p)))(yield list.sort((a,b)=>{return battleRun((function*(){return ((yield aiPowerCostValue(a))-(yield aiPowerCostValue(b)));}).call(this));}));
   return list;
 }).apply(this,arguments));}
 function exileNuclearCost(p,choice){return battleRun((function*(p,choice){
@@ -20354,7 +20557,7 @@ function exileNuclearCost(p,choice){return battleRun((function*(p,choice){
 }).apply(this,arguments));}
 function playNuclear(p,card){return battleRun((function*(p,card){
   const side=(yield getP(p)),options=(yield nuclearCosts(p,card)),selected=[];
-  if(AI_ENABLED[p])(yield options.sort((a,b)=>{return battleRun((function*(){return ((yield Number(!!b.unit&&(yield returnsToForest(b.unit))))-(yield Number(!!a.unit&&(yield returnsToForest(a.unit))))||
+  if(AI_ENABLED[p]&&!(yield aiEasyPower(p)))(yield options.sort((a,b)=>{return battleRun((function*(){return ((yield Number(!!b.unit&&(yield returnsToForest(b.unit))))-(yield Number(!!a.unit&&(yield returnsToForest(a.unit))))||
     (yield Number((yield a.card?.name)==='鈾238'))-(yield Number((yield b.card?.name)==='鈾238')));}).call(this));}));
   while(selected.length<5){
     const needSlot=!(yield hasFreeSlot(p))&&!(yield battleIter(selected,"some",o=>{return battleRun((function*(){return (o.key&&(yield entryLaneAllowed(p,o.key)));}).call(this));}));
@@ -20376,7 +20579,7 @@ paOwnPhase('核能發電獸','main_phase',ctx=>{return battleRun((function*(){
 paOwnPhase('核能發電獸','end_phase',ctx=>{return battleRun((function*(){
   if(!(yield paStillHere(ctx)))return;
   const p=ctx.owner,unit=(yield getP(p)).slots[ctx.slot],costs=(yield nuclearCosts(p,null,unit));
-  if(AI_ENABLED[p])(yield costs.sort((a,b)=>{return battleRun((function*(){return ((yield Number(!!b.unit&&(yield returnsToForest(b.unit))))-(yield Number(!!a.unit&&(yield returnsToForest(a.unit)))));}).call(this));}));
+  if(AI_ENABLED[p]&&!(yield aiEasyPower(p)))(yield costs.sort((a,b)=>{return battleRun((function*(){return ((yield Number(!!b.unit&&(yield returnsToForest(b.unit))))-(yield Number(!!a.unit&&(yield returnsToForest(a.unit)))));}).call(this));}));
   const i=(yield chooseZoneCard(p,costs,()=>{return battleRun((function*(){return (true);}).call(this));},'選擇要除外的手牌或單位，取消則除外核能發電獸',!AI_ENABLED[p]));
   if(i<0||!(yield exileNuclearCost(p,costs[i])))(yield exileNuclearCost(p,{key:ctx.slot,unit}));
 }).call(this));});
