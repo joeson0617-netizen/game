@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#090f1e">
+  <title>回報後台｜星靈王 XTCG</title>
+  <link rel="icon" href="/icon-192.png">
+  <link rel="stylesheet" href="/admin/admin.css">
+  <script type="module" src="/admin/admin.js"></script>
+</head>
+<body>
+  <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" class="symbols" aria-hidden="true">
+    <symbol id="star" viewBox="0 0 80 80">
+      <g fill="none" stroke="currentColor"><circle cx="40" cy="40" r="29"/><circle cx="40" cy="40" r="24" opacity=".38"/>
+        <path d="M13 13 40 25 67 13 55 40 67 67 40 55 13 67 25 40Z"/></g>
+      <path d="M40 0 48 31 80 40 48 49 40 80 32 49 0 40 32 31Z" fill="currentColor"/>
+      <path fill="#352744" d="m40 21 7 19-7 19-7-19z"/><path fill="#fff3c8" d="m40 31 3 9-3 9-3-9z"/>
+    </symbol>
+    <symbol id="back" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></symbol>
+    <symbol id="reload" viewBox="0 0 24 24"><path d="M20 4v6h-6M4 20v-6h6M4.5 9a8 8 0 0 1 15-1L20 10M4 14l.5 2a8 8 0 0 0 15-1"/></symbol>
+    <symbol id="find" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.8"/><path d="m16 16 5 5"/></symbol>
+    <symbol id="exit" viewBox="0 0 24 24"><path d="M10 4H4v16h6M9 12h12m-5-5 5 5-5 5"/></symbol>
+    <symbol id="mail" viewBox="0 0 24 24"><path d="M3 14 6 5h12l3 9v5H3zm0 0h5l1 2h6l1-2h5M9 9h6"/></symbol>
+  </svg>
+  <header>
+    <div class="wrap top">
+      <div class="brand"><svg aria-hidden="true"><use href="#star"/></svg>星靈王 <span>XTCG</span></div>
+      <a id="home" href="/"><svg class="icon" aria-hidden="true"><use href="#back"/></svg>返回遊戲</a>
+      <div id="tools" hidden>
+        <button id="refresh"><svg class="icon" aria-hidden="true"><use href="#reload"/></svg>重新整理</button>
+        <button id="signOut"><svg class="icon" aria-hidden="true"><use href="#exit"/></svg>登出</button>
+      </div>
+    </div>
+  </header>
+  <main class="wrap">
+    <section id="login">
+      <form id="loginForm" autocomplete="off" method="post">
+        <div class="crest"><svg aria-hidden="true"><use href="#star"/></svg></div>
+        <h1>回報管理後台</h1>
+        <p>僅限管理員登入</p>
+        <label for="key">管理金鑰</label>
+        <input id="key" type="password" required maxlength="512" placeholder="輸入管理金鑰" autocomplete="off" autocapitalize="none" spellcheck="false">
+        <p id="loginError" role="alert" hidden></p>
+        <noscript>請開啟瀏覽器的 JavaScript 再登入。</noscript>
+        <button class="primary" id="signIn" disabled><span id="signInLabel">登入後台</span><svg class="icon" aria-hidden="true"><use href="#back"/></svg></button>
+        <p class="footnote">閒置 15 分鐘後會自動登出</p>
+      </form>
+    </section>
+    <section id="dashboard" aria-label="玩家回報後台" hidden>
+      <div id="notice" role="status" hidden></div>
+      <div id="filters">
+        <div class="title"><h1>玩家回報</h1><span id="lastSync"></span></div>
+        <div id="statusTabs" role="group" aria-label="依處理狀態篩選">
+          <button data-filter="all" aria-pressed="true">全部<b>0</b></button>
+          <button data-filter="new" aria-pressed="false">待處理<b>0</b></button>
+          <button data-filter="doing" aria-pressed="false">處理中<b>0</b></button>
+          <button data-filter="fixed" aria-pressed="false">已修復<b>0</b></button>
+        </div>
+        <div class="searches">
+          <label class="searchBox"><svg class="icon" aria-hidden="true"><use href="#find"/></svg>
+            <input id="search" type="search" placeholder="搜尋卡名、內容或回報編號" aria-label="搜尋回報" autocomplete="off" maxlength="160" spellcheck="false">
+          </label>
+          <select id="kind" aria-label="回報類型"><option value="">全部類型</option><option>問題回報</option><option>改善建議</option></select>
+          <select id="category" aria-label="回報分類">
+            <option value="">全部分類</option><option>單卡效果</option><option>遊戲規則</option><option>AI 對戰</option><option>線上對戰</option><option>牌組構成</option><option>介面與音效</option><option>其他</option>
+          </select>
+          <button id="clearFilters">清除篩選</button>
+        </div>
+      </div>
+      <div class="panes">
+        <section id="inbox" aria-label="回報清單">
+          <div class="listTitle"><svg class="icon" aria-hidden="true"><use href="#mail"/></svg>回報清單<span id="totals" aria-live="polite"></span></div>
+          <div class="rows">
+            <div id="list"></div>
+            <p id="empty" hidden></p>
+            <button id="loadMore" hidden>載入更多</button>
+          </div>
+        </section>
+        <section id="detail" aria-label="回報詳情" hidden>
+          <div class="detailHead">
+            <button id="closeDetail"><svg class="icon" aria-hidden="true"><use href="#back"/></svg>回報清單</button>
+            <h2>回報詳情</h2>
+            <span id="badge"></span>
+          </div>
+          <div class="content" tabindex="-1">
+            <div class="meta"><span id="type"></span><span id="subject"></span></div>
+            <h3 id="card"></h3>
+            <time id="date"></time>
+            <h4 id="descTitle">問題描述</h4>
+            <p id="description"></p>
+            <section id="expectedBlock">
+              <h4 id="expectedTitle">預期結果</h4>
+              <p id="expected"></p>
+            </section>
+            <div class="ref">回報編號 <span id="reference"></span></div>
+          </div>
+          <div class="actions">
+            <div class="actionTitle">處理狀態<span id="updated"></span></div>
+            <div id="states" role="group" aria-label="修改處理狀態">
+              <button data-status="new">待處理</button>
+              <button data-status="doing">處理中</button>
+              <button data-status="fixed">已修復</button>
+            </div>
+          </div>
+        </section>
+        <aside id="blank"><svg class="icon" aria-hidden="true"><use href="#mail"/></svg>選擇一筆回報查看詳情</aside>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
