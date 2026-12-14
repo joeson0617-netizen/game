@@ -1125,7 +1125,7 @@ button.room-hand-caption{background:linear-gradient(90deg,#111a32,#233253,#111a3
   </div>
   <div id="travelerList"></div>
   <dialog id="travelerZoom" aria-labelledby="travelerZoomTitle">
-    <h3 id="travelerZoomTitle"></h3><img alt=""><p></p>
+    <h3 id="travelerZoomTitle"></h3><img alt=""><p></p><div class="traveler-terms"></div>
     <button type="button" class="sec" onclick="this.closest('dialog').close()">關閉</button>
     <button type="button" class="gold" onclick="const d=this.closest('dialog');chooseTravelerArt(d.dataset.artId);d.close()">設為我的小旅人</button>
   </dialog>
@@ -2217,7 +2217,8 @@ function renderTravelerGallery(){return battleRun((function*(){
       (yield zoom.querySelector('h3')).textContent=name;
       (yield zoom.querySelector('p')).textContent=code+' · '+variant.rarity+'　攻 1 ／ ★ 1';
       (yield zoom.querySelector('img')).src=image.src;(yield zoom.querySelector('img')).alt=name;
-      (yield zoom.showModal());
+      (yield globalThis.XtcgTerms?.mount((yield zoom.querySelector('.traveler-terms')),{name,race:'小旅人/配件',deck_zone:'配件區(不入牌組)'}));
+      (yield zoom.showModal());zoom.scrollTop=0;
     }).call(this));};
     (yield entry.append(pick,view));(yield items.appendChild(entry));count++;
   }
@@ -2557,7 +2558,8 @@ function mountRoomInspector(controls,reference){return battleRun((function*(cont
     const [image,title,stat,description]=panel.children;
     image.src=(yield mobileImg(card.variants[0].local_image));image.alt=card.name;
     title.textContent=card.name;stat.textContent=(yield (yield battleIter([card.race,card.card_type,card.tribute_cost!=null?'祭 '+card.tribute_cost:'',card.attack!=null?'攻 '+card.attack:'',card.star!=null?'★ '+card.star:'',card.variants[0].raw_code||card.base_code],"filter",Boolean)).join(' · '));
-    description.textContent=(card.effect||'無效果')+(card.ruling?'\n\n'+(yield displayRuling(card)):'');
+    description.innerHTML=(yield inspectorMarkup(card));
+    description.scrollTop=0;
   }).apply(this,arguments));}
   const cards=(yield Array.from((yield controls.querySelectorAll('[data-room-card]'))));
   const first=(yield battleIter(cards,"find",el=>{return battleRun((function*(){return (el.dataset.roomCard===previous&&(el.dataset.artId||'')===controls.dataset.inspectedArt);}).call(this));}))||(yield controls.querySelector('.room-hand [data-room-card]'))||cards[0];
@@ -3364,6 +3366,14 @@ function displayRuling(c){return battleRun((function*(c){
   const confirmed=(yield (yield battleIter([confirmedGameRulings[c.name],variable?'攻擊力或星數的 X 在場外與被綁架時計為 0。':''],"filter",Boolean)).join(' '));
   return confirmed?'【本專案確認裁定】'+confirmed+'\n\n【原載裁定】'+(c.ruling||''):c.ruling||'';
 }).apply(this,arguments));}
+// Show the same printed terms in both inspectors. Never use a card's name
+// to look up a different instance on the board (a second copy may be private).
+function inspectorMarkup(card){return battleRun((function*(card){
+  if(!card)return '';
+  const ruling=(yield displayRuling(card));
+  return (yield xlw71Escape(card.effect||'無效果'))+((yield globalThis.XtcgTerms?.render(card,{ruling}))||'')+
+    (ruling?'<div class="term-ruling">【判例】'+(yield nl())+(yield xlw71Escape(ruling))+'</div>':'');
+}).apply(this,arguments));}
 function showDetail(name,variant){return battleRun((function*(name,variant){
   var c=(yield battleIter(CARDS,"find",function(x){return battleRun((function*(x){return x.name===name}).apply(this,arguments));}));
   if(!c)return;
@@ -3376,10 +3386,12 @@ function showDetail(name,variant){return battleRun((function*(name,variant){
     '<div>'+(yield xlw71Escape((yield deckCardStats(c))))+'</div>'+
     (c.race==='中立魔法'?'<div class="box-txt" style="color:#fbbf24">使用時機：'+(XLW43_NEUTRAL_TIMINGS[c.name]||'未標示')+'</div>':'')+
     '<div class="box-txt">'+(yield xlw71Escape(c.effect||'無效果'))+'</div>'+
+    ((yield globalThis.XtcgTerms?.render(c,{ruling:(yield displayRuling(c))}))||'')+
     '<div class="box-txt">'+(yield xlw71Escape((yield displayRuling(c))||'無判例'))+'</div>'+(yield xlw43ArtChooser(c))+
     ((yield isCardAllowed(c,(yield curDeck()).race))?'<button onclick="addCard(\''+sn+'\');document.getElementById(\'modal\').style.display=\'none\'">+ 加入牌組</button>':'')+
     '</div>';
   (yield document.getElementById('modal')).style.display='flex';
+  (yield document.getElementById('modalBody')).scrollTop=0;
 }).apply(this,arguments));}
 
 function deckAddError(card){return battleRun((function*(card){
@@ -12584,7 +12596,7 @@ function renderDuelBoard(){return battleRun((function*(){
     '<img id="mdInspImg" class="md-insp-img" src="'+(yield mobileImg(iv.local_image))+'" onerror="this.onerror=null;this.src=\'data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%22250%22%20height%3D%22350%22%3E%3Crect%20width%3D%22100%25%22%20height%3D%22100%25%22%20fill%3D%22%2318243c%22/%3E%3Ctext%20x%3D%2250%25%22%20y%3D%2250%25%22%20fill%3D%22white%22%20font-size%3D%2220%22%20text-anchor%3D%22middle%22%3E%E5%8D%A1%E5%9C%96%E6%9C%AA%E6%94%B6%E9%8C%84%3C/text%3E%3C/svg%3E\'">'+
     '<div id="mdInspTitle" class="md-insp-title">'+(ic?ic.name+' ('+ic.base_code+')':'')+'</div>'+
     '<div id="mdInspStat" class="md-insp-stat">'+(ic?ic.race+' · '+ic.card_type:'')+'</div>'+
-    '<div id="mdInspTxt" class="md-insp-txt">'+(ic?(ic.effect||'無效果'):'')+'</div>'+
+    '<div id="mdInspTxt" class="md-insp-txt">'+(yield inspectorMarkup(ic))+'</div>'+
     '<details id="localHistory"'+(historyOpen?' open':'')+'><summary>雙方行動紀錄</summary><div class="md-log">'+(yield actionHistory(DUEL.publicHistory||[]))+'</div></details></div>'+
     '<div class="md-arena"><div class="battle-prompts">'+(yield earlyBannerMarkup([DUEL.p1,DUEL.p2],1,DUEL.gameResult))+(yield countdownBanner(DUEL))+(!DUEL.gameResult&&decisions?'<section class="battle-decisions">'+decisions+'</section>':'')+'</div>'+(yield renderHud(2))+(yield renderFanHand(2))+
     xlw36Tip+'<div class="md-stage"><div class="md-board-3d">'+(yield render3DSide(2))+sh+(yield render3DSide(1))+'</div></div>'+
@@ -12632,7 +12644,8 @@ function setInsp(n,artId){return battleRun((function*(n,artId){
   el.onerror=function(){return battleRun((function*(){this.onerror=null;this.src="data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%22250%22%20height%3D%22350%22%3E%3Crect%20width%3D%22100%25%22%20height%3D%22100%25%22%20fill%3D%22%2318243c%22/%3E%3Ctext%20x%3D%2250%25%22%20y%3D%2250%25%22%20fill%3D%22white%22%20font-size%3D%2220%22%20text-anchor%3D%22middle%22%3E%E5%8D%A1%E5%9C%96%E6%9C%AA%E6%94%B6%E9%8C%84%3C/text%3E%3C/svg%3E"}).apply(this,arguments));};
   (yield document.getElementById('mdInspTitle')).innerText=c.name+' ('+c.base_code+')';
   (yield document.getElementById('mdInspStat')).innerText=c.race+' · '+c.card_type+' | 祭:'+(c.tribute_cost!=null?c.tribute_cost:'-')+' 攻:'+(yield printedAttackLabel(c))+' 星:'+(c.star!=null?c.star:'-');
-  (yield document.getElementById('mdInspTxt')).innerText=(c.effect||'無效果')+(c.ruling?(yield nl())+(yield nl())+'【判例】'+(yield nl())+(yield displayRuling(c)):'');
+  const detail=(yield document.getElementById('mdInspTxt'));
+  detail.innerHTML=(yield inspectorMarkup(c));detail.scrollTop=0;
 }).apply(this,arguments));}
 
 // 第九階段：AI 回合流程保護。避免無法召喚、無合法攻擊、提早結束宣告重複造成無限迴圈。
@@ -20014,6 +20027,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     dialog.querySelector('h2').textContent=area+(validCount?'（'+count+' 張）':'');
     const previous=viewing.selected;
     grid.replaceChildren();figure.hidden=true;
+    figure.querySelector('.term-guide')?.remove();
     retry.hidden=!online||complete;retry.disabled=!!viewing.loading;
     dialog.setAttribute('aria-busy',String(!complete&&!!viewing.loading));
     if(!complete){
@@ -20039,6 +20053,7 @@ document.addEventListener('DOMContentLoaded',()=>{
           caption.textContent=c.name+' · 卡圖未能載入'+(card?.effect?'。'+card.effect:'');
         };
         if(src){image.src=mobileImg(src);image.alt=c.name;}
+        globalThis.XtcgTerms?.mount(figure,card,{status:c.irrigation>0?'灌溉 '+c.irrigation:''});
         figure.hidden=false;figure.scrollIntoView({block:'nearest'});
       };
       grid.appendChild(button);
@@ -20194,10 +20209,19 @@ document.addEventListener('DOMContentLoaded',()=>{
     const focusedIndex=p.contains(document.activeElement)?Array.from(p.querySelectorAll(controls)).indexOf(document.activeElement):-1;
     var v=c.variants&&c.variants[0];
     var image=(typeof mobileImg==='function'&&v)?mobileImg(v.local_image):'';
-    p.querySelector('.xlw35-content').innerHTML='<h3>'+esc(c.name)+'</h3>'+(image?'<img src="'+esc(image)+'" alt="'+esc(c.name)+'">':'<p>卡圖未收錄</p>')+'<div>'+esc(c.race)+' · '+esc(c.card_type)+' · '+esc(deckCardStats(c))+'</div><hr><div class="xlw35-text">'+esc(c.effect||'無效果文字')+(c.ruling?'\n\n【判例】'+esc(displayRuling(c)):'')+'</div>';
-    p.classList.add('xlw35-open');p.setAttribute('aria-hidden','false');
     const details=unit?unitStatusText(unit):target.status;
     const badges=unit?unitBadges(target.player,target.key):target.badges;
+    const ruling=displayRuling(c);
+    const context=viewingBase?{badges,status:details,grants:entries?.map(e=>e.label),ruling,
+      suppressed:!!(target.textSuppressed||unit?.card.taurusOriginal)}:{ruling};
+    const summary=globalThis.XtcgTerms?.render(c,context)||'';
+    const scroll=p.querySelector('.xlw35-dialog');
+    const nextKey=JSON.stringify([c.name,v?.card_id,viewingBase]);
+    const resetPreviewScroll=opening||target.previewKey!==nextKey;
+    target.previewKey=nextKey;
+    p.querySelector('.xlw35-content').innerHTML='<h3>'+esc(c.name)+'</h3>'+(image?'<img src="'+esc(image)+'" alt="'+esc(c.name)+'">':'<p>卡圖未收錄</p>')+'<div>'+esc(c.race)+' · '+esc(c.card_type)+' · '+esc(deckCardStats(c))+'</div><hr><div class="xlw35-text">'+esc(c.effect||'無效果文字')+'</div>'+summary+
+      (ruling?'<div class="term-ruling">【判例】'+esc(ruling)+'</div>':'');
+    p.classList.add('xlw35-open');p.setAttribute('aria-hidden','false');
     if(viewingBase&&(badges?.blocking||badges?.effects?.length)){
       const list=document.createElement('div');list.className='preview-effects';
       for(const name of [...(badges.blocking?['阻擋']:[]),...badges.effects]){
@@ -20277,6 +20301,7 @@ document.addEventListener('DOMContentLoaded',()=>{
       }
       p.querySelector('.xlw35-content').prepend(nav);
     }
+    if(resetPreviewScroll)scroll.scrollTop=0;
     if(opening)p.querySelector('.xlw35-close')?.focus?.({preventScroll:true});
     else if(focusedIndex>=0&&!p.contains(document.activeElement)){
       const next=p.querySelectorAll(controls);
@@ -20575,6 +20600,314 @@ function rollOpeningRps(random=Math.random){
   }while(a===b);
   return {moves:[moves[a],moves[b]],winner:(a-b+3)%3===1?1:2,rounds};
 }
+</script>
+<style>
+.term-guide{
+  --term-line:#304966;
+  background:linear-gradient(125deg,#122940,#101c32 68%);
+  border:1px solid #3f617a;border-radius:11px;color:#e8effb;
+  font:400 14px/1.5 system-ui,"Microsoft JhengHei",sans-serif;
+  text-align:left;white-space:normal;letter-spacing:.015em;
+  min-width:0;overflow-wrap:anywhere;padding:9px 12px
+}
+#xlw35Preview .xlw35-content>img+div:not([class]){font-size:13px;line-height:1.45;color:#f4dba8}
+#xlw35Preview .xlw35-content hr{border:0;border-top:1px solid #526079;margin:7px 0}
+#wheelViewer:has(.term-guide) header{position:sticky;top:-12px;background:#111827;z-index:2;padding:6px 0}
+.term-guide .term-heading{display:flex;align-items:center;gap:6px;font-size:14px;font-weight:700;color:#ffdb94;letter-spacing:.05em}
+.term-guide .term-heading:before{content:"✦" / "";color:#8ceadf;font-size:16px}
+.term-guide .term-heading span{margin-left:auto;color:#afc5df;font-size:12px;font-weight:400;letter-spacing:0}
+.term-guide dl,.term-guide dt,.term-guide dd{margin:0;padding:0}
+.term-guide .term-row{padding:7px 0;display:grid;grid-template-columns:minmax(5.6em,auto) 1fr;gap:10px;align-items:start}
+.term-guide .term-row+.term-row{border-top:1px solid var(--term-line)}
+.term-guide .term-row:last-child{padding-bottom:1px}
+.term-guide dt{color:#8beee1;font-weight:700;font-size:inherit}
+.term-guide .term-action dt,.term-guide .term-ruling dt{color:#afcfff}
+.term-guide .term-row dd{color:#e0eafa;font:inherit}
+.term-guide dt small{display:block;font-size:11px;font-weight:500;color:#ffc990}
+.term-ruling:not(.term-row){white-space:pre-wrap;color:#c4d2e7;font-size:13px;line-height:1.55;margin-top:10px}
+#xlw35Preview .term-guide,#wheelViewer .term-guide,#travelerZoom .term-guide{margin:10px auto}
+#xlw35Preview .xlw35-dialog:has(.term-guide) .xlw35-close{position:sticky;float:right;top:0;margin:0 0 -44px;right:0;z-index:2;box-shadow:0 2px 8px #0b1225aa}
+#xlw35Preview .xlw35-dialog:has(.term-guide) .xlw35-text{max-height:none;overflow:visible;overflow-wrap:anywhere}
+#xlw35Preview .xlw35-dialog:has(.term-guide) .preview-tabs,#xlw35Preview .xlw35-dialog:has(.term-guide) .xlw35-content>select{max-width:calc(100% - 50px)}
+#modalBody:has(.term-guide){align-items:flex-start}
+#modalBody:has(.term-guide)>img{height:auto;max-width:100%;margin:0 auto;object-fit:contain}
+#modalBody:has(.term-guide)>div{min-width:min(100%,270px)!important;overflow-wrap:anywhere}
+#modalBody .term-guide{flex:none}
+.md-insp-txt .term-guide{margin:5px 0 0;font-size:12px;padding:5px 7px;border-radius:7px}
+.md-insp-txt .term-heading{font-size:12px}
+.md-insp-txt .term-heading span{font-size:10px}
+.md-insp-txt .term-row{display:block;padding:5px 0}
+.md-insp-txt .term-row dt,.md-insp-txt .term-row dd,.md-insp-txt .term-row dt small{display:inline}
+.md-insp-txt .term-row dt{margin-right:6px}
+.md-insp-txt .term-ruling:not(.term-row){font-size:11px}
+@media(max-width:560px){
+  #modalBody:has(.term-guide){padding:12px;gap:10px}
+  #modalBody:has(.term-guide)>img{max-height:36dvh}
+  #modalBody:has(.term-guide) h2{font-size:17px;line-height:1.35}
+  .term-guide{padding:8px 10px}
+  .term-guide .term-row{padding:6px 0;gap:7px;grid-template-columns:5.6em 1fr}
+  .term-guide .term-row dt{font-size:13px;line-height:1.55}
+  .term-guide .term-row dd{font-size:14px}
+}
+@media(max-width:385px){
+  .term-guide .term-row{display:block}
+  .term-guide .term-row dt,.term-guide .term-row dd,.term-guide .term-row dt small{display:inline}
+  .term-guide .term-row dt{margin-right:7px}
+  .term-guide dt small{margin-left:4px}
+}
+
+</style>
+<script>
+// Read-only glossary for public card text. This file never modifies the cards,
+// asks the rules engine for actions, or inspects a player's unrevealed zones.
+(function(){
+  const abilities={
+    '貫穿':'橫放前若仍能攻擊原目標後方的單位，就繼續進攻。兩戰之間仍可用魔法。',
+    '遠程攻擊':'能選同線前排或後排，也能打飛行。主動進攻時不會被戰鬥破壞。',
+    '劇毒':'與它交戰的單位即使打贏，通常也會被戰鬥破壞。遠程進攻可免。',
+    '阻擋':'不能進攻，通常只會被破甲單位攻擊。沒有攻擊力，增減攻擊力都無效。',
+    '偷襲':'進攻打贏後，橫放前可回手牌。成功回手才算偷襲成功。',
+    '拆卸':'與合體後的單位交戰時，不比較攻擊力，直接算戰鬥成功。',
+    '破甲':'可以攻擊阻擋單位。這一戰用阻擋單位目前的星數來防守。',
+    '滑行':'進攻前可先移到己方能發動進攻的空格，再處理通電與進攻。',
+    '通電':'滑行時，從起點到終點沿最短路徑，依經過的戰線順序觸發。',
+    '合體':'數張牌疊成一個單位，下方露出的攻擊力或星數加到上方單位。',
+    '機械合體':'我方主要階段可開一次合體階段。將此單位與己方機械疊在同一格。',
+    '機甲合體':'與另一個己方機甲合體，另將第三個可移動的友方單位綁架在下方。',
+    '吞食合體':'當祭品時改疊到新單位下方，選擇露出攻擊力或星數。',
+    '寄生合體':'依卡文選目標，移到目標所在的位置並疊在它下方。',
+    '分開':'讓合體單位離場，原本組成它的卡再各自入場。',
+    '立即':'打出後就處理這個效果。額外打出也能觸發，召喚則不能。',
+    '掩護':'左右相鄰有單位被打出或召喚時，可將該單位移到掩護者正後方。',
+    '敵方魔法抗性':'對手的魔法不能指定此單位。自己的魔法仍可指定。',
+    '魔法抗性':'雙方的魔法都不能指定此單位。未指定目標的效果仍須看卡文。',
+    '破壞抗性':'不會被戰鬥或效果破壞。仍可能因除外、回手等方式離場。',
+    '敵方效果抗性':'對手的單位效果不能指定此單位。自己的單位效果仍可指定。',
+    '效果抗性':'雙方的單位效果都不能指定此單位。魔法另看魔法抗性。',
+    '飛行':'通常只有飛行或遠程單位能攻擊它。其他單位可越過它攻擊後方。',
+    '升級':'原卡除外，升級卡通常進入原區域。場上升級通常直立、優先放前排。',
+    '灌溉':'把指定數量的水滴放到目標上。累積的灌溉值可滿足成長等條件。',
+    '成長':'原卡除外，成長後的卡通常放回原位置，不算打出或召喚。',
+    '橫放':'將單位向左轉 90°。會取消進攻，仍能防守與計分，不會自動轉正。',
+    '變為':'原單位與附加魔法通常進墓地。新卡放在同一格，沿用原本姿態。',
+    '禁錮':'不能移動或當祭品。仍可依效果被直接放置到其他位置。',
+    '衰退':'我方結束階段時，直立就改為橫放，已橫放就破壞。',
+    '綁架':'被綁架的牌疊在下方，失去單位效果。星數算給綁架方玩家。',
+    '推擠':'往指定方向移動一格。遇到其他單位時，會接著推下一個。',
+    '破圖':'推到邊界或無法把推擠傳給下一個單位時發生。後續看卡文。',
+    '充能':'增加可用能量，通常最多存 5 點。能量供耗能效果使用。',
+    '耗能':'先扣指定能量，再處理後續效果。魔法若被無效化就不扣。',
+    '搭乘':'打出或召喚時從森林帶小旅人當乘客。前面的數字是人數，括號是上限。',
+    '上車':'通常從森林取小旅人放到目標下方當乘客，當回合不能下車。',
+    '下車':'先讓乘客回森林，再處理效果。剛搭乘或上車的那一回合不能用。',
+    '亡魂':'這張牌在墓地時提供標示的亡魂點數，供還魂使用。',
+    '還魂':'選墓地中亡魂點數相加剛好符合要求的牌，先回手，再處理效果。',
+    '上靶':'將牌正面放入轉盤。自身有上靶的單位通常會在進墓地前改進轉盤。',
+    '輪轉':'混洗轉盤，隨機翻開一張結算。多次輪轉要逐次處理。',
+    '開盤':'輪轉翻出的牌先觸發開盤效果，之後通常回持有者墓地，不再上靶。',
+    '獎勵':'直接計入玩家總分。給分的單位離場，已拿到的獎勵仍保留。',
+    '超載':'組牌時，這張同名卡最多可放 3 張。',
+    '展示':'讓雙方看見指定的牌。處理完展示效果後，沒移走的牌回原區域。',
+    '尋找':'從指定區域挑出符合條件的牌給對手看。從牌庫找牌後要洗牌。',
+    '消逝':'即將進入墓地時，改放到額外區。',
+    '轉正':'讓單位恢復直立。若原本斜放，這次進攻會取消，不會因此重置進攻次數。'
+  };
+  const actions={
+    '抽牌階段':'回合開始通常自動抽 2 張，接著檢查有沒有敵人進攻。',
+    '前方':'沿同一條戰線往敵方後排看。要限定緊對面的格子會寫「正前方」。',
+    '後方':'沿同一條戰線往自己後排看。',
+    '前排戰線':'靠近中央星星的一排。新單位通常要優先放這一排。',
+    '後排戰線':'離中央星星較遠的一排。直立且有合法目標時也能主動進攻。',
+    '同排':'同在前排或同在後排，沿左右方向看。',
+    '視為':'只在卡文指定的範圍內，當作具有該身分、數量或狀態。',
+    '進入墓地':'將牌放入墓地。被破壞、獻祭或直接送墓的觸發條件各有不同。',
+    '不會被破壞':'符合卡文條件時能避免破壞，但仍須留意其他離場方式。',
+    '破壞':'通常會送到墓地。直接送墓、獻祭或除外並不等同破壞。',
+    '進攻時':'注意卡文是宣告進攻時觸發，還是整段進攻期間持續生效。',
+    '指定限制':'先確認卡文限定的來源或對象。其他卡牌未必能選它當目標。',
+    '攻擊力':'戰鬥時用來比較強弱。改變攻擊力不會直接改變星數。',
+    '星數':'留在場上的單位以目前星數計分。中央的星星是戰線編號。',
+    '戰鬥成功':'通常比較攻擊力，較高的一方獲勝。同攻時由進攻方贏。',
+    '戰鬥失敗':'一般戰鬥中落敗的一方通常會被破壞，特殊能力可改變結果。',
+    '戰鬥破壞':'因戰鬥結算被破壞，和單純被效果破壞不同。',
+    '無法進攻':'這個單位不能主動宣告進攻，通常仍可防守。',
+    '無法移動':'不能改變所在位置或參與需要自己移動的操作。',
+    '斜放':'向左轉約 45° 表示已宣告進攻，等對手防守階段才交戰。',
+    '直立':'準備行動的姿態。要宣告進攻仍需合法目標和進攻資格。',
+    '入場':'單位來到戰場。通常先放前排，整排都無空格才放後排。',
+    '離場':'單位離開戰場。附加魔法通常進墓地，獲得的效果也會失去。',
+    '額外打出':'由效果多打出一個單位，能觸發立即，不占標準打出的次數。',
+    '標準打出':'從手牌打出單位或從森林召喚小旅人。施放魔法不算。',
+    '打出':'按打出條件讓單位入場，能觸發「立即」和打出時的效果。',
+    '召喚':'從森林或依效果讓單位入場，不會觸發「立即」。',
+    '藍星':'打出或召喚前先確認卡面藍框的特殊條件。',
+    '祭品':'打出前選擇符合要求的單位獻祭。通常送墓，小旅人回森林。',
+    '賦予':'讓目標獲得卡文寫的能力或數值，留意生效期限。',
+    '無效化':'阻止這次指定的效果或事件生效。牌的去向另看卡文。',
+    '複製':'只取得卡文指定的內容，來源、期限和可用時機依該牌說明。',
+    '除外':'把牌放進除外區，和送入墓地分開處理。',
+    '回手牌':'把牌收回手中。若單位因此離場，就不再提供場上星數。',
+    '洗回牌庫':'把指定的牌放回牌庫後重新洗牌。',
+    '小旅人':'原始 1 攻、1 星，可從森林召喚。送墓、除外、洗回或回手前改回森林，原效果仍算成功。',
+    '乘客':'放在搭乘單位下方的小旅人。角落的乘客數表示還有幾位。',
+    '轉盤':'放置上靶卡的公開區域。輪轉時從中隨機翻出一張。',
+    '消耗':'這類魔法通常結算後進墓地。若賦予持續效果，會顯示到失效。',
+    '永久':'這類魔法的效果持續保留，直到失效、解除或目標離場。',
+    '場地':'場地魔法放在己方場地區。換新場地時通常先破壞舊場地。',
+    '法力值':'主牌的魔法合計上限 15 點。對戰施法不必支付法力。',
+    '主要階段':'包含召喚和戰術。看清卡文指定哪一方的回合。',
+    '防守階段':'抽牌後處理對方宣告的進攻。開始戰鬥前可用符合時機的魔法。',
+    '召喚階段':'通常須完成一次標準打出，才可進入下一階段。',
+    '戰術階段':'通常在佈陣和進攻中二選一。',
+    '進攻階段':'逐一選擇有合法目標的直立單位進攻，後排也可以。',
+    '佈陣階段':'通常先補一個免祭品單位或小旅人，再調整隊形。',
+    '結束階段':'戰術後處理符合條件的結束效果，再處理交棒。',
+    '提早結束':'未倒數時符合條件可先宣告。下次主要階段前要再檢查，最後仍比總分。',
+    '倒數階段':'結束時牌庫已空便開始翻戰線，從 5 到 1。期間不能宣告提早結束。',
+    '額外區':'自己的額外牌只有自己能看。符合條件時可選擇是否發動。',
+    '正前方':'前排單位同一條戰線上，面對的敵方前排位置。',
+    '正後方':'同一條戰線上，位於自己後面的後排位置。',
+    '左右邊':'同一排緊鄰的左、右兩格。',
+    '左右側':'沿同一排向左、向右看，不只相鄰的一格。',
+    '戰線順序':'依戰線編號 1 到 5 處理，同一線先前排再後排。',
+    '持有者':'開局時牌在誰的牌庫或額外區，就屬於誰。森林的小旅人則跟著控制者。',
+    '控制者':'卡牌現在位於誰的場上，誰就是控制者。可能和持有者不同。',
+    '若成功':'前一步須選到合法目標，且效果沒有被改成其他效果，才能接著處理。',
+    '原始數值':'看卡面本身的攻擊力或星數，不計後來得到的加減值。',
+    '查看':'只有卡文指定的人可以看牌。若寫「展示」，雙方都能看。',
+    '棄掉':'從卡文指定的地方將牌送進墓地。棄掉和破壞是不同的動作。',
+    '抽牌':'從自己牌庫頂取牌加入手牌。效果指定張數時，按指定數量抽取。',
+    '回牌庫頂':'放到牌庫最上面，通常會是下一張抽到的牌。這個動作不洗牌。',
+    '牌庫底':'牌庫最下面。放到這裡的牌通常最後才會抽到。',
+    '移動':'讓場上的單位換位置，不算重新入場。能否交換位置要看效果。',
+    '前後左右':'以這個位置為中心看前、後、左、右四個方向，不含斜角。',
+    '數值 X':'同一段效果中的 X 代表相同數量，依卡文指定的條件計算。'
+  };
+
+  const names=Object.keys({...abilities,...actions}).sort((a,b)=>b.length-a.length);
+  const match=new RegExp(names.join('|'),'gu');
+  const compact=text=>String(text??'').normalize('NFKC').replace(/[\s\u200b\ufeff]/gu,'');
+  const printedNames=new Set((typeof DEFAULT_CARDS==='undefined'?[]:DEFAULT_CARDS).map(c=>compact(c.name)));
+  function scan(text,add){
+    // A card named in a condition does not grant any of the abilities in its name.
+    const clean=compact(text)
+      .replace(/「([^」]+)」|『([^』]+)』/gu,(all,a,b)=>printedNames.has(a||b)?'・':all)
+      .replace(/不會被敵方單位效果(?:以及|及)敵方魔法卡選為目標/g,'敵方效果抗性及敵方魔法抗性')
+      .replace(/不會被(敵方)?魔法卡選為目標/g,'$1魔法抗性')
+      .replace(/不會被(敵方)?單位效果選為目標/g,'$1效果抗性')
+      .replace(/主要\/?防守階段|防守\/主要階段/g,'主要階段和防守階段')
+      .replace(/主要開始時/g,'主要階段開始時')
+      .replace(/進入(你的|其|敵方)墓地/g,'$1進入墓地')
+      .replace(/洗回(你的|其|持有者)牌庫/g,'$1洗回牌庫')
+      .replace(/回(?:到)?(其|持有人|持有者)手牌/g,'$1回手牌')
+      .replace(/持有人/g,'持有者')
+      .replace(/(?:放回|置於|放到)(?:其|你|敵方|持有者)?牌庫頂/g,'回牌庫頂')
+      .replace(/抽(?:\d+|X)張/g,'抽牌')
+      .replace(/原始(?=攻擊力|★|星數)/g,'原始數值')
+      .replace(/無法移動或進攻/g,'無法移動及無法進攻')
+      .replace(/招喚/g,'召喚').replace(/變成此卡|便為此卡/g,'變為此卡')
+      .replace(/遠程(?!攻擊)/g,'遠程攻擊').replace(/獻祭/g,'祭品')
+      .replace(/左右側|[左右]側/g,'左右側').replace(/左右邊|[左右]邊/g,'左右邊')
+      .replace(/佈陣(?!階段)/g,'佈陣階段')
+      .replace(/視為具有/g,'複製').replace(/前牌戰線/g,'前排戰線')
+      .replace(/打出當下/g,'使用當下')
+      .replace(/不得進攻此單位|以外的魔法卡選為目標/g,'指定限制');
+    for(const name of clean.match(match)||[])add(name);
+  }
+  function xSummary(effect,printed){
+    // A variable in a cost or reward is not an original attack/star value.
+    const parts=String(effect||'').split(/[xX]\s*[=＝]\s*/);
+    let summary=actions['數值 X'];
+    if(parts.length>2)summary='對照卡文各段的 X 值，確認哪些條件成立。留意「等於」和「至少」的差別。';
+    else if(parts.length===2&&parts[1].trim()){
+      const formula=parts[1].replace(/\s+超載\s*$/,'').trim().replace(/。$/,'');
+      summary='X 等於'+formula+'。';
+    }else if(/耗能\s*X/.test(effect))summary='X 是這次移除的能量點數，後續效果用同一個數字。';
+    if(printed)summary+='原始攻擊力或星數是 X 時，場外及被綁架時視為 0。';
+    return summary;
+  }
+  function lookup(card,context={}){
+    if(!card)return [];
+    const core=new Set(),extra=new Set(),live=new Set(),notes=new Set();
+    const include=name=>(Object.hasOwn(abilities,name)?core:extra).add(name);
+    scan(card.effect,include);
+    if(/[+＋−-]\s*(?:\d+|X)\s*(?:★|星)/.test(card.effect))include('星數');
+    if(card.attack==='阻擋'||card.card_type==='單位卡'&&card.attack===null)include('阻擋');
+    const printedX=[card.attack,card.star].some(s=>/^-?X$/i.test(s));
+    if(printedX||/(?:^|[^a-z])x(?![a-z])/i.test(card.effect||''))include('數值 X');
+    if(card.tribute_cost==='★')include('藍星');
+    else if(Number(card.tribute_cost)>0)include('祭品');
+    if(card.race==='小旅人/配件'&&card.deck_zone==='配件區(不入牌組)')include('小旅人');
+    if(Array.isArray(card.magic_types)){
+      for(const name of card.magic_types)if(['永久','消耗','場地'].includes(name))include(name);
+    }
+    if(card.card_type==='場地卡')include('場地');
+    if(card.is_extra_card)include('額外區');
+    if(!core.size&&!extra.size&&card.card_type==='單位卡'&&!card.effect){
+      include('攻擊力');include('星數');
+    }
+    const badges=context.badges;
+    if(badges?.blocking)live.add('阻擋');
+    for(const name of badges?.effects||[]){
+      // The public unit-effect icon is shared by both scopes of unit resistance.
+      if(name==='效果抗性'&&core.has('敵方效果抗性')&&!core.has(name))continue;
+      if(Object.hasOwn(abilities,name))live.add(name);
+    }
+    if(badges?.passengers)live.add('乘客');
+    if(context.status){
+      // Scan public counters only. Names of captives and materials are not ability text.
+      if(/灌溉\s*\d/.test(context.status))live.add('灌溉');
+      if(/乘客\s*\d/.test(context.status))live.add('乘客');
+      if(context.status.includes('被綁架'))live.add('綁架');
+      if(context.status.includes('合體素材'))live.add('合體');
+    }
+    for(const label of context.grants||[])scan(label,name=>{if(Object.hasOwn(abilities,name))live.add(name);});
+    // The ruling has its own label. A term mentioned there is not necessarily active.
+    scan(context.ruling??card.ruling,name=>{if(Object.hasOwn(abilities,name))notes.add(name);});
+    const result=new Map();
+    if(core.size||[...extra].some(n=>!['攻擊力','星數','祭品','額外區','消耗','永久','場地','主要階段','防守階段'].includes(n))){
+      extra.delete('攻擊力');extra.delete('星數');
+    }
+    // Mentions in a condition or ruling are vocabulary, not additional powers.
+    for(const [terms,source] of [[core,'text'],[live,'board'],[extra,'action'],[notes,'ruling']]){
+      for(const name of terms){
+        if(result.has(name))continue;
+        if(source!=='text'&&name==='合體'&&[...core,...live].some(n=>n!=='合體'&&n.endsWith('合體')))continue;
+        let summary=abilities[name]||actions[name];
+        if(name==='數值 X')summary=xSummary(card.effect,printedX);
+        if(name==='指定限制'&&card.name==='魔法銅像')summary='只有山羊術能以魔法指定它。其他魔法都不能選它為目標。';
+        if(name==='魔法抗性'&&card.name==='魔法銅像')continue;
+        if(name==='效果抗性'&&source==='board')summary='場上的抗性圖示表示能防止對手用單位效果指定。是否也限制己方，依來源卡文判斷。';
+        if(name==='立即'&&/非立即效果/.test(card.effect))summary='打出後觸發的能力。這張牌提到的「非立即效果」排除了這類能力。';
+        if(name==='搭乘'&&card.name==='旅人坦克')summary='打出或召喚時先帶 1 位小旅人。括號中的 6 是乘客上限。';
+        if(name==='遠程攻擊'&&extra.has('無法進攻'))summary='遠程通常能打後排與飛行，但仍要遵守這張卡的進攻限制。';
+        result.set(name,{name,source,summary});
+      }
+    }
+    return [...result.values()];
+  }
+  // X formulas can come from imported cards. Only insert plain text in the summary.
+  const escapeText=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+  function render(card,context){
+    const terms=lookup(card,context);
+    if(!terms.length)return '';
+    const note=context?.suppressed?'原卡面已失效':'適用對象依卡文';
+    return '<section class="term-guide" aria-label="詞條概述"><div class="term-heading">詞條概述<span>'+note+'</span></div><dl>'+
+      terms.map(({name,summary,source})=>'<div class="term-row term-'+source+'" data-term="'+name+'"><dt>'+name+
+        (source==='board'?'<small>場上</small>':source==='ruling'?'<small>判例</small>':'')+
+        '</dt><dd>'+escapeText(summary)+'</dd></div>').join('')+'</dl></section>';
+  }
+  // For inspectors and the wheel viewer whose content is reused between card changes.
+  function mount(el,card,context){
+    if(!el)return;
+    el.querySelector('.term-guide')?.remove();
+    const content=render(card,context);
+    if(content)el.insertAdjacentHTML('beforeend',content);
+    el.scrollTop=0;
+  }
+  globalThis.XtcgTerms=Object.freeze({lookup,render,mount,abilities:Object.freeze(abilities),actions:Object.freeze(actions)});
+})();
+
 </script>
 <style>
 #feedbackDialog {

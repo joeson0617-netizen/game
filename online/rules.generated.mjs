@@ -985,7 +985,8 @@ function renderTravelerGallery(){
       zoom.querySelector('h3').textContent=name;
       zoom.querySelector('p').textContent=code+' · '+variant.rarity+'　攻 1 ／ ★ 1';
       zoom.querySelector('img').src=image.src;zoom.querySelector('img').alt=name;
-      zoom.showModal();
+      globalThis.XtcgTerms?.mount(zoom.querySelector('.traveler-terms'),{name,race:'小旅人/配件',deck_zone:'配件區(不入牌組)'});
+      zoom.showModal();zoom.scrollTop=0;
     };
     entry.append(pick,view);items.appendChild(entry);count++;
   }
@@ -1325,7 +1326,8 @@ function mountRoomInspector(controls,reference){
     const [image,title,stat,description]=panel.children;
     image.src=mobileImg(card.variants[0].local_image);image.alt=card.name;
     title.textContent=card.name;stat.textContent=[card.race,card.card_type,card.tribute_cost!=null?'祭 '+card.tribute_cost:'',card.attack!=null?'攻 '+card.attack:'',card.star!=null?'★ '+card.star:'',card.variants[0].raw_code||card.base_code].filter(Boolean).join(' · ');
-    description.textContent=(card.effect||'無效果')+(card.ruling?'\n\n'+displayRuling(card):'');
+    description.innerHTML=inspectorMarkup(card);
+    description.scrollTop=0;
   }
   const cards=Array.from(controls.querySelectorAll('[data-room-card]'));
   const first=cards.find(el=>el.dataset.roomCard===previous&&(el.dataset.artId||'')===controls.dataset.inspectedArt)||controls.querySelector('.room-hand [data-room-card]')||cards[0];
@@ -2132,6 +2134,14 @@ function displayRuling(c){
   const confirmed=[confirmedGameRulings[c.name],variable?'攻擊力或星數的 X 在場外與被綁架時計為 0。':''].filter(Boolean).join(' ');
   return confirmed?'【本專案確認裁定】'+confirmed+'\n\n【原載裁定】'+(c.ruling||''):c.ruling||'';
 }
+// Show the same printed terms in both inspectors. Never use a card's name
+// to look up a different instance on the board (a second copy may be private).
+function inspectorMarkup(card){
+  if(!card)return '';
+  const ruling=displayRuling(card);
+  return xlw71Escape(card.effect||'無效果')+(globalThis.XtcgTerms?.render(card,{ruling})||'')+
+    (ruling?'<div class="term-ruling">【判例】'+nl()+xlw71Escape(ruling)+'</div>':'');
+}
 function showDetail(name,variant){
   var c=CARDS.find(function(x){return x.name===name});
   if(!c)return;
@@ -2144,10 +2154,12 @@ function showDetail(name,variant){
     '<div>'+xlw71Escape(deckCardStats(c))+'</div>'+
     (c.race==='中立魔法'?'<div class="box-txt" style="color:#fbbf24">使用時機：'+(XLW43_NEUTRAL_TIMINGS[c.name]||'未標示')+'</div>':'')+
     '<div class="box-txt">'+xlw71Escape(c.effect||'無效果')+'</div>'+
+    (globalThis.XtcgTerms?.render(c,{ruling:displayRuling(c)})||'')+
     '<div class="box-txt">'+xlw71Escape(displayRuling(c)||'無判例')+'</div>'+xlw43ArtChooser(c)+
     (isCardAllowed(c,curDeck().race)?'<button onclick="addCard(\''+sn+'\');document.getElementById(\'modal\').style.display=\'none\'">+ 加入牌組</button>':'')+
     '</div>';
   document.getElementById('modal').style.display='flex';
+  document.getElementById('modalBody').scrollTop=0;
 }
 
 function deckAddError(card){
@@ -11379,7 +11391,7 @@ function renderDuelBoard(){
     '<img id="mdInspImg" class="md-insp-img" src="'+mobileImg(iv.local_image)+'" onerror="this.onerror=null;this.src=\'data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%22250%22%20height%3D%22350%22%3E%3Crect%20width%3D%22100%25%22%20height%3D%22100%25%22%20fill%3D%22%2318243c%22/%3E%3Ctext%20x%3D%2250%25%22%20y%3D%2250%25%22%20fill%3D%22white%22%20font-size%3D%2220%22%20text-anchor%3D%22middle%22%3E%E5%8D%A1%E5%9C%96%E6%9C%AA%E6%94%B6%E9%8C%84%3C/text%3E%3C/svg%3E\'">'+
     '<div id="mdInspTitle" class="md-insp-title">'+(ic?ic.name+' ('+ic.base_code+')':'')+'</div>'+
     '<div id="mdInspStat" class="md-insp-stat">'+(ic?ic.race+' · '+ic.card_type:'')+'</div>'+
-    '<div id="mdInspTxt" class="md-insp-txt">'+(ic?(ic.effect||'無效果'):'')+'</div>'+
+    '<div id="mdInspTxt" class="md-insp-txt">'+inspectorMarkup(ic)+'</div>'+
     '<details id="localHistory"'+(historyOpen?' open':'')+'><summary>雙方行動紀錄</summary><div class="md-log">'+actionHistory(DUEL.publicHistory||[])+'</div></details></div>'+
     '<div class="md-arena"><div class="battle-prompts">'+earlyBannerMarkup([DUEL.p1,DUEL.p2],1,DUEL.gameResult)+countdownBanner(DUEL)+(!DUEL.gameResult&&decisions?'<section class="battle-decisions">'+decisions+'</section>':'')+'</div>'+renderHud(2)+renderFanHand(2)+
     xlw36Tip+'<div class="md-stage"><div class="md-board-3d">'+render3DSide(2)+sh+render3DSide(1)+'</div></div>'+
@@ -11427,7 +11439,8 @@ function setInsp(n,artId){
   el.onerror=function(){this.onerror=null;this.src="data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%22250%22%20height%3D%22350%22%3E%3Crect%20width%3D%22100%25%22%20height%3D%22100%25%22%20fill%3D%22%2318243c%22/%3E%3Ctext%20x%3D%2250%25%22%20y%3D%2250%25%22%20fill%3D%22white%22%20font-size%3D%2220%22%20text-anchor%3D%22middle%22%3E%E5%8D%A1%E5%9C%96%E6%9C%AA%E6%94%B6%E9%8C%84%3C/text%3E%3C/svg%3E"};
   document.getElementById('mdInspTitle').innerText=c.name+' ('+c.base_code+')';
   document.getElementById('mdInspStat').innerText=c.race+' · '+c.card_type+' | 祭:'+(c.tribute_cost!=null?c.tribute_cost:'-')+' 攻:'+printedAttackLabel(c)+' 星:'+(c.star!=null?c.star:'-');
-  document.getElementById('mdInspTxt').innerText=(c.effect||'無效果')+(c.ruling?nl()+nl()+'【判例】'+nl()+displayRuling(c):'');
+  const detail=document.getElementById('mdInspTxt');
+  detail.innerHTML=inspectorMarkup(c);detail.scrollTop=0;
 }
 
 // 第九階段：AI 回合流程保護。避免無法召喚、無合法攻擊、提早結束宣告重複造成無限迴圈。
