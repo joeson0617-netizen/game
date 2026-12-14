@@ -3809,6 +3809,8 @@ function scoreAiEffectTarget(target,rule){
     if(ownFront)enemyPressure+=Math.max(0,attack-aiUnitPower(ownFront))*2;
   }
   const name=rule.sourceCard?.name;
+  if(!opponent&&aiEasyHospital(rule.owner)&&target.player===rule.owner&&['誤診的亡靈醫生','大骨灰'].includes(name))
+    return card.name===name?-100000:-aiFieldValue(rule.owner,unit);
   if(opponent&&aiCompetitive(rule.chooser||rule.owner)&&['山羊術','黑喵','小雷擊'].includes(name)){
     return aiFieldValue(target.player,unit)+attack*2+enemyPressure;
   }
@@ -3820,6 +3822,14 @@ function chooseAiEffectTarget(choices,rule){
   if(!Array.isArray(choices)||!choices.length)return null;
   const legal=choices.filter(t=>isLegalEffectTarget(t.player,t.slot,rule));
   let preferred=legal;
+  if(aiEasyGoat(rule.owner)&&(rule.chooser||rule.owner)===rule.owner&&['山羊術','魔王山羊術'].includes(rule.sourceCard?.name)){
+    const best=aiFlockTarget(rule.owner,rule.sourceCard,legal);
+    if(best)return best.target;
+  }
+  if(aiEasySteam(rule.owner)&&(rule.chooser||rule.owner)===rule.owner&&rule.sourceCard?.name==='裝備升級'){
+    const merit=t=>aiSteamUpgrade(rule.owner,t.slot).value;
+    return legal.sort((a,b)=>merit(b)-merit(a))[0]||null;
+  }
   if(aiEasyMachine(rule.owner)&&(rule.chooser||rule.owner)===rule.owner&&rule.sourceCard?.name==='熱水'){
     const best=aiMachineHeatTarget(rule.owner,legal);
     if(best)return best;
@@ -4691,6 +4701,7 @@ registerCardEffect('蒸汽大砲',{timing:'magic',actions:[{type:'CUSTOM',run(ct
   const slots=getP(ctx.opponent).slots;
   const lanes=['1','2','3','4','5'].map(name=>({name}));
   if(AI_ENABLED[ctx.owner])lanes.sort((a,b)=>{
+    if(aiEasySteam(ctx.owner))return aiSteamLane(ctx.owner,b.name)-aiSteamLane(ctx.owner,a.name);
     const value=lane=>['f','b'].reduce((sum,row)=>sum+(slots[row+lane.name]?1:0),0);
     return value(b)-value(a);
   });
@@ -5486,6 +5497,9 @@ function returnSouls(ctx,goals,after=[]){
       if(!options.length||AI_ENABLED[p])break;
       options.unshift({name:'完成還魂'});
     }
+    // Each option here already has a legal continuation. Keep the most valuable
+    // revival target in the grave and use flexible low-star souls first.
+    if(aiEasyHospital(p))options.sort((a,b)=>aiHospitalRevive(a.entry.card)-aiHospitalRevive(b.entry.card)||b.value-a.value);
     const pick=options[chooseZoneCard(p,options,()=>true,'還魂需 '+goals.join(' 或 ')+' 點，目前 '+sum+' 點',false,true)];
     if(!pick.entry)break;
     selected.push(pick.entry);sum+=pick.value;start=pick.i+1;
@@ -5535,8 +5549,10 @@ function returnSouls(ctx,goals,after=[]){
 }
 function isSpirit(card){return card.card_type==='單位卡'&&card.sub_types?.includes('亡靈');}
 function summonSpirit(ctx,played=false){
-  const grave=getP(ctx.owner).grave,index=chooseZoneCard(ctx.owner,grave,
-    card=>isSpirit(card)&&!ctx.guardDiscards?.has(printedDuelCard(card)),'選擇墓地的亡靈單位');
+  const grave=getP(ctx.owner).grave,eligible=card=>isSpirit(card)&&!ctx.guardDiscards?.has(printedDuelCard(card));
+  const index=aiEasyHospital(ctx.owner)?grave.reduce((best,c,i)=>eligible(c)&&(best<0||
+    aiHospitalRevive(c)>aiHospitalRevive(grave[best]))?i:best,-1):
+    chooseZoneCard(ctx.owner,grave,eligible,'選擇墓地的亡靈單位');
   if(index>=0)summonEffectUnit(ctx,false,played,grave,index);
 }
 for(const [name,amount] of [['亡靈護士長',5],['無頭副院長',8]]){
@@ -5604,11 +5620,14 @@ for(const name of ['亡靈醫院院長','無照的亡靈醫院院長']){
 registerCardEffect('迷你骨灰',{timing:'immediate',sourceOnly:true,actions:[{type:'CUSTOM',run(ctx){
   const p=ctx.owner,side=getP(p),eligible=c=>isSpirit(c)&&Number(c.tribute_cost||0)===0;
   if(!side.hand.some(eligible)||!AI_ENABLED[p]&&!confirm('使一張無需祭品的亡靈單位從手牌進墓地？'))return;
-  const i=chooseSearchCard(p,side.hand,eligible,'選擇送入墓地的手牌');
+  const pick=aiEasyHospital(p)?c=>eligible(c)&&c.name==='亡靈病患兄弟':eligible;
+  const i=chooseSearchCard(p,side.hand,pick,'選擇送入墓地的手牌');
   if(i>=0)sendToGrave(side,side.hand.splice(i,1)[0]);
 }}]});
 registerCardEffect('小骨灰',{timing:'immediate',sourceOnly:true,actions:[{type:'CUSTOM',run(ctx){
-  const p=ctx.owner,side=getP(p),i=chooseSearchCard(p,side.deck,c=>isSpirit(c)&&Number(c.tribute_cost||0)<=1,'選擇送入墓地的亡靈單位');
+  const p=ctx.owner,side=getP(p),eligible=c=>isSpirit(c)&&Number(c.tribute_cost||0)<=1;
+  const preferred=aiEasyHospital(p)&&side.deck.find(c=>eligible(c)&&c.name==='大骨灰');
+  const i=chooseSearchCard(p,side.deck,preferred?c=>c===preferred:eligible,'選擇送入墓地的亡靈單位');
   if(i>=0)sendToGrave(side,side.deck.splice(i,1)[0]);
   shufflePDeck(p);
 }}]});
@@ -6246,6 +6265,12 @@ function xlw44RecoverFromGrave(ctx,type){
    type==='魔法卡'?isMagicCard(card):paIsUnitCard(card)&&graveMultiplicity(st,card)===1);
  if(!choices.length){addLog('墓地沒有可回收的'+type+'。');return true;}
  var choice=0;
+ if(aiEasyGoat(ctx.owner)&&ctx.card.name==='招魂'){
+   const value=c=>c.name==='盾牌山羊'?100:aiPrintedValue(ctx.owner,c)+aiFlockDeploy(ctx.owner,c);
+   choices.sort((a,b)=>value(b.card)-value(a.card));
+ }
+ if(aiEasyHospital(ctx.owner)&&ctx.card.name==='招魂')
+   choices.sort((a,b)=>aiHospitalRecover(ctx.owner,b.card)-aiHospitalRecover(ctx.owner,a.card));
  if(aiCompetitive(ctx.owner)&&ctx.card.name==='招魂'){
    const value=c=>aiPrintedValue(ctx.owner,c)+(c.name==='喵女'?60:c.name==='次元突擊喵'?35:0)-handTributeCost(st,c)*18;
    choices.sort((a,b)=>value(b.card)-value(a.card));
@@ -6716,7 +6741,8 @@ function aiKnownReplyRisk(p,intel,attacker,defender,atk,def,from,to,forecast){
 const aiStarterProfiles=new WeakMap();
 function rememberStarterProfile(side,deckOrId){
   const deck=typeof deckOrId==='object'?deckOrId:STORE.list[deckOrId];
-  const id=({'勇者公會':'official_seed_7','發電獸':'official_seed_9','機械軍團':'official_seed_11'})[deck?.race];
+  const id=({'勇者公會':'official_seed_7','發電獸':'official_seed_9','機械軍團':'official_seed_11',
+    '虛擬世界':'official_seed_10','山羊族':'official_seed_22','蒸汽世界':'official_seed_17'})[deck?.race];
   if(!id||!deck.cards)return;
   const saved=XLW41_PRESET_DECKS.find(d=>d.id===id);
   if(saved&&Object.keys(saved.cards).length===Object.keys(deck.cards).length&&
@@ -6729,6 +6755,157 @@ function aiStarterProfile(p){
 function aiChiefDeck(p){return aiStarterProfile(p)==='official_seed_7';}
 function aiEasyPower(p){return aiStarterProfile(p)==='official_seed_9';}
 function aiEasyMachine(p){return aiStarterProfile(p)==='official_seed_11';}
+
+function aiEasyHospital(p){return aiStarterProfile(p)==='official_seed_10';}
+function aiEasyGoat(p){return aiStarterProfile(p)==='official_seed_22';}
+function aiEasySteam(p){return aiStarterProfile(p)==='official_seed_17';}
+
+// 亡靈醫院：保留能復活的單位，讓召喚與還魂各有合法對象。
+function aiHospitalMulligan(p){
+  const side=getP(p);
+  return side.hand.map((c,i)=>({c,i})).filter(({c})=>
+    !['觀光阿姨','莉茲','亡靈醫院','小骨灰','中骨灰','山羊術'].includes(c.name)
+  ).slice(0,side.deck.length).map(x=>x.i);
+}
+function aiHospitalRevive(c){
+  return 10*offFieldStat(c.star)+offFieldStat(c.attack)+(c.name==='亡靈護士長'?3:0);
+}
+function aiHospitalRecover(p,c){
+  const side=getP(p);
+  if(c.name==='觀光阿姨'&&!DUEL.countdown)return 80;
+  if(c.name==='誤診的亡靈醫生'&&paUnits(p).some(([,u])=>isSpirit(u.card)))return 65;
+  if(c.name==='亡靈護士'&&soulPlans(p,[4]).plans.length)return 60;
+  if(c.name==='復活的亡靈蘑菇'&&side.fieldCard?.name==='亡靈醫院')return 45;
+  return paZeroTribute(c)?10*offFieldStat(c.star):0;
+}
+function aiHospitalBonus(p,c,tributes){
+  const side=getP(p),allies=paUnits(p).filter(([k,u])=>!tributes.includes(k)&&isSpirit(u.card));
+  const hospital=side.fieldCard?.name==='亡靈醫院';
+  const low=tributes.every(k=>aiUnitScore(p,side.slots[k])<=1);
+  const grave=side.grave.filter(isSpirit);
+  switch(c.name){
+    case '觀光阿姨':return DUEL.countdown?8:55;
+    case '莉茲':return side.deck.length>4?12:0;
+    case '小骨灰':return !grave.length?19:5;
+    case '迷你骨灰':return -8;
+    case '亡靈醫院院長':return low&&soulPlans(p,[3]).plans.length&&allies.length?8:-60;
+    case '老骨灰':return low?-6:-60;
+    case '大骨灰':{
+      const victims=allies.filter(([k])=>isLegalEffectTarget(p,k,{owner:p,sourceCard:c}));
+      const enemies=listLegalEffectTargets({owner:p,sourceCard:c,controller:'opponent',filter:(_c,u,q)=>xlwEffectiveStar(u,q)<=2});
+      return low&&victims.some(([,u])=>aiUnitScore(p,u)<=2)&&enemies.length?8:-80;
+    }
+    case '亡靈護士長':return low?(soulPlans(p,[5]).plans.length?34:6):-20;
+    case '亡靈護士':return grave.length>1&&soulPlans(p,[4]).plans.length?55:-19;
+    case '復活的亡靈蘑菇':return hospital?16:-3;
+    case '誤診的亡靈醫生':{
+      if(!allies.length)return -28;
+      const gain=Math.max(0,...grave.map(aiHospitalRevive))-Math.min(...allies.map(([,u])=>aiHospitalRevive(u.card)));
+      return gain>0?gain+18:hospital?10:-4;
+    }
+    default:return 0;
+  }
+}
+// A goat from hand keeps its own stars and costs a deployment. Compare the
+// actual form with the visible target, including friendly upgrades via 魔王山羊術.
+function aiFlockTarget(p,spell,choices){
+  const legal=choices||listLegalEffectTargets({owner:p,sourceCard:spell});
+  const form=spellUnitForm(spell),demon=spell.name==='魔王山羊術';
+  if(!form)return null;
+  const last=DUEL.countdown&&DUEL.stars?.[3];
+  let best=null;
+  for(const t of legal){
+    const u=getP(t.player).slots[t.slot],own=t.player===p;
+    if(own&&!demon)continue;
+    const delta=(own?1:-1)*(Number(form.star)-aiUnitScore(t.player,u));
+    if(delta<=0)continue;
+    const attack=(own?1:-1)*((Number(form.attack)||0)-aiUnitPower(u));
+    let value=delta*10+(last?0:Math.max(-8,Math.min(8,attack*2)));
+    if(own){
+      if(u.card.name==='旅人騎羊'&&!last)continue;
+      if(u.state==='up')value+=3;
+    }
+    if(!best||value>best.value)best={target:t,value};
+  }
+  return best;
+}
+function aiFlockSacrifice(p,o){
+  const u=getP(p).slots[o.key];
+  return u.card.name==='幽靈山羊'?-1:aiFieldValue(p,u);
+}
+function aiFlockPlay(p,options){
+  let best=null;
+  for(const o of options){
+    if(!xlw43MagicTiming(o.spell,p))continue;
+    const target=aiFlockTarget(p,o.spell);
+    if(!target)continue;
+    const cost=o.materials.length?Math.min(...o.materials.map(m=>aiFlockSacrifice(p,m))):0;
+    const value=target.value-cost;
+    if(value>=(DUEL.countdown?16:28)&&(!best||value>best.value))best={o,value};
+  }
+  return best?.o;
+}
+function aiFlockDeploy(p,c){
+  switch(c.name){
+    case '旅人騎羊':return 24;
+    case '幽靈山羊':return getP(p).hand.some(x=>['盾牌山羊','羊商人','魔法銅像','魔法山羊'].includes(x.name))?12:0;
+    case '羊商人':return getP(p).deck.length>=2?18:0;
+    case '魔法山羊':return getP(p).grave.some(x=>x.name.includes('山羊術'))?20:0;
+    case '呆山羊':case '盾牌山羊':return -100;
+    case '黑山羊':return DUEL.countdown?-25:-2;
+    default:return 0;
+  }
+}
+// Steam starter: preserve units while charging for the next legal energy payment.
+function aiSteamDeployment(p,c,tributes){
+  const st=getP(p),cheap=tributes.every(k=>aiUnitScore(p,st.slots[k])<=1);
+  switch(c.name){
+    case '觀光阿姨':return DUEL.countdown?2:56;
+    case '蒸汽旅客':return DUEL.countdown?0:22;
+    case '蒸汽滑行兵':return 5;
+    case '蒸汽半械人':return !tributes.length?25:cheap?6:-18;
+    case '深海潛水員':return !tributes.length?34:cheap&&DUEL.countdown?0:-90;
+    case '指揮官 貝莉可可':return cheap&&DUEL.countdown?0:-55;
+    case '蒸汽機器人':return cheap?5:-12;
+    case '末日醫生 烏鴉':{
+      const hits=listLegalEffectTargets({owner:p,sourceCard:c,controller:'opponent',
+        filter:(_c,u)=>u.state!=='rest'&&xlwEffectiveAttack(u)<=3}).length;
+      return Math.min(4,hits)*12-(cheap?14:37);
+    }
+    default:return 0;
+  }
+}
+function aiSteamLane(p,lane){
+  const side=getP(3-p);
+  return ['f','b'].reduce((sum,row)=>{
+    const key=row+lane,u=side.slots[key];
+    if(!u||hasDestructionResistance(u,side,'蒸汽大砲')||protectedByBanana(3-p,key))return sum;
+    return sum+aiFieldValue(3-p,u);
+  },0);
+}
+function aiSteamUpgrade(p,key){
+  const u=getP(p).slots[key],wall=isBlocking(u,getP(p).slots,key)||u.taurusBlock;
+  const saves=DUEL.phIdx===1&&!wall&&incomingPairs(p).some(t=>t.to===key&&
+    aiDefenseOutcome(p,t.attacker,key,0,5)>aiDefenseOutcome(p,t.attacker,key));
+  return {attack:saves,value:(saves?100:0)+(wall?24:0)+aiUnitPower(u)+(key[0]==='b'?9:0)};
+}
+function aiSteamSpend(p,card){
+  const side=getP(p),ready=paCanPay(p,5);
+  const lane=()=>Math.max(...LANES_LR.map(k=>aiSteamLane(p,k)));
+  switch(card.name){
+    case '蒸汽大砲':return ready&&lane()>=(DUEL.countdown?10:34);
+    case '裝備升級':{
+      if(!paCanPay(p,3))return false;
+      if(DUEL.phIdx===1)return paUnits(p).some(([k,u])=>paSteam(u.card)&&aiSteamUpgrade(p,k).attack&&
+        isLegalEffectTarget(p,k,{owner:p,sourceCard:card,controller:'self'}));
+      if(ready&&side.hand.some(c=>c.name==='蒸汽大砲')&&lane()>=34)return false;
+      if(!DUEL.stdSummonDone&&DUEL.phIdx===2&&side.hand.some(c=>energyTributeCost(c)&&paCanPay(p,energyTributeCost(c))))return false;
+      return true;
+    }
+    case '山羊術':return paUnits(3-p).some(([,u])=>aiUnitScore(3-p,u)>=(DUEL.countdown?2:4));
+    default:return true;
+  }
+}
 
 function aiChiefMulligan(p){
   const side=getP(p);
@@ -6928,6 +7105,16 @@ function aiHandValue(p,c){
   return 6+2*(Number(c.star)||0)+(1+(aiPlan(p).power-1.2)/3)*(Number(c.attack)||0)-3*shortfall-2*(copies-1);
 }
 function aiMulliganIndices(p){
+  if(aiEasyGoat(p)){
+    const side=getP(p);
+    return side.hand.flatMap((c,i)=>['旅人騎羊','幽靈山羊','莉茲','羊商人','盾牌山羊','魔王山羊術'].includes(c.name)?[]:[i]).slice(0,side.deck.length);
+  }
+  if(aiEasySteam(p)){
+    const st=getP(p);
+    return st.hand.map((c,i)=>({c,i})).filter(({c})=>
+      !['觀光阿姨','蒸汽旅客','蒸汽滑行兵','蒸汽半械人','山羊術'].includes(c.name)).slice(0,st.deck.length).map(x=>x.i);
+  }
+  if(aiEasyHospital(p))return aiHospitalMulligan(p);
   if(aiChiefDeck(p))return aiChiefMulligan(p);
   const side=getP(p),keep=new Set(),intel=aiOpponentIntel(p);
   const ranked=side.hand.map((card,i)=>({card,i,value:aiHandValue(p,card)+aiOpeningBonus(p,card,intel)})).sort((a,b)=>b.value-a.value);
@@ -7679,6 +7866,7 @@ function castGoatUnit(p,index,leaderSlot){
     side.hand[i]=original;return false;
   };
   if(o.materials.length){
+    if(aiEasyGoat(p))o.materials.sort((a,b)=>aiFlockSacrifice(p,a)-aiFlockSacrifice(p,b));
     const choice=o.materials[chooseZoneCard(p,o.materials,()=>true,'選擇山羊術的祭品')];
     const material=side.slots[choice.key];
     if(!destroyUnit(p,choice.key,'獻祭')&&side.slots[choice.key]===material)return false;
@@ -12091,6 +12279,12 @@ function aiShouldCast(p,card){
   if(!card||!xlw43MagicTiming(card,p))return false;
   const side=getP(p),enemy=getP(3-p),name=card.name;
   if(isFieldCard(card))return aiWantsField(p,card);
+  if(aiEasyHospital(p)){
+    if(name==='和平巨人')return enemy.noAttackTurn!==nextTurnNumber(3-p)&&
+      paUnits(p).length>=2&&(DUEL.countdown||paUnits(3-p).length>=2);
+    if(name==='招魂')return side.grave.some(c=>paIsUnitCard(c)&&aiHospitalRecover(p,c)>=
+      (DUEL.countdown||!side.hand.some(paIsUnitCard)?10:40));
+  }
   if(isAttackPotion(card))return aiAttackPotionTargets(p,card).length>0;
   const own=Object.entries(side.slots||{}).filter(([,u])=>u);
   const opposing=Object.entries(enemy.slots||{}).filter(([,u])=>u);
@@ -12132,7 +12326,7 @@ const aiAttackGrants={
   '妖精靈魂碎片':{attack:3,spellResist:true},'肌肉魔法':{keywords:['貫穿']}
 };
 function aiAssaultSpell(p,card){
-  return !!card&&Object.hasOwn(aiAttackGrants,card.name)&&(aiPlansAssault(p)||aiChiefDeck(p));
+  return !!card&&Object.hasOwn(aiAttackGrants,card.name)&&(aiPlansAssault(p)||aiChiefDeck(p)||aiEasySteam(p));
 }
 function aiAssaultTargets(p,card,choices){
   if(DUEL.active!==p||DUEL.phIdx!==3||tacticSequenceBlocksMagic()||DUEL.tacticSequence==='finished')return [];
@@ -12371,7 +12565,8 @@ function aiTakeTurn(delay=500){
       if(canUseGoatFountain(aiP)&&Object.keys(getP(aiP).slots).some(k=>goatUnitAt(aiP,k))&&useGoatFountain(aiP))return aiTakeTurn(600);
       if(canPlaceBlackHole(aiP)&&placeBlackHole(aiP))return aiTakeTurn(600);
       if(canCastSunGoat(aiP)&&!getP(aiP).fieldCard&&castSunGoat(aiP))return;
-      const goat=goatSpellOptions(aiP).find(o=>aiShouldCast(aiP,o.spell));
+      const sheep=goatSpellOptions(aiP);
+      const goat=aiEasyGoat(aiP)?aiFlockPlay(aiP,sheep):sheep.find(o=>aiShouldCast(aiP,o.spell));
       if(goat&&castGoatUnit(aiP,goat.index))return;
       if(next&&upgradeFromHand(aiP,next.name,next.source,next.zone))return aiTakeTurn(600);
       const graveOrc=orcGraveOptions(aiP)[0];
@@ -12712,6 +12907,7 @@ function aiAttackCandidates(onlySlot){
       score+=forecast.stopped*6;
     }
     if(!trophy&&canRemove&&canWin&&!committed.has(targetKey)){
+      if(aiEasyGoat(aiP)&&attacker.card.name==='旅人騎羊'&&hasFreeSlot(aiP))score+=22;
       if(aiChiefDeck(aiP))score+=aiChiefUpgrade(aiP,attacker,atk,def,targetKey);
       // 清除能反攻的單位或打開後排戰線有額外價值。團長被破壞可能補充轉盤。
       if(target.state==='up'&&!isBlocking(target,op.slots,targetKey)&&!unitForbidsAttack(target,3-aiP))
@@ -12800,6 +12996,12 @@ function aiChooseTactic(){
   const stars=Math.max(canUseTraveler(p)?1:0,...summons.map(c=>Number(c.star)||0));
   const canDeploy=hasFreeSlot(p)&&(summons.length||canUseTraveler(p));
   const hard=DUEL.aiDifficulty==='hard',normal=DUEL.aiDifficulty==='normal';
+  if(aiEasySteam(p)&&canDeploy&&!attack.first.cup&&!attack.first.rearTarget){
+    const wins=new Set(options.filter(o=>o.canWin&&o.score>=20).map(o=>o.targetKey));
+    if(attack.score<42&&wins.size<2)return 'arrange';
+  }
+  if(aiEasyHospital(p)&&canDeploy&&attack.score<46&&!attack.first.rearTarget&&
+     options.filter(t=>t.canWin&&t.score>=22).length<2)return 'arrange';
   if(aiEasyMachine(p)&&canDeploy&&attack.score<52&&!attack.first.rearTarget){
     // Build material for a fusion unless several lanes offer profitable attacks.
     const targets=new Set(options.filter(t=>t.canWin&&t.score>=22).map(t=>t.targetKey));
@@ -13023,8 +13225,11 @@ function aiTributePlan(p,card,materials,needed){
   visit(0,needed,[],0,false);return best;
 }
 function aiDeploymentBonus(p,c,tributes){
+  if(aiEasyGoat(p))return aiFlockDeploy(p,c);
+  if(aiEasyHospital(p))return aiHospitalBonus(p,c,tributes);
   if(aiChiefDeck(p))return aiChiefBonus(p,c,tributes);
   if(aiEasyPower(p))return aiPowerDeployment(p,c);
+  if(aiEasySteam(p))return aiSteamDeployment(p,c,tributes);
   if(aiEasyMachine(p))return aiMachineDeployment(p,c,tributes);
   if(!aiCompetitive(p))return 0;
   const side=getP(p),enemy=getP(3-p);
@@ -13203,6 +13408,11 @@ function aiDefensePositionScore(slots,threats,stats,plan){
     for(const u of [front,rear])if(u){
       const value=stats.get(u);
       score+=10*value.star+(u.state==='up'?1.2:.25)*Math.max(0,value.power);
+    }
+    if(aiEasySteam(DUEL.active)&&rear){
+      if(front?.card.name==='蒸汽機器人')score+=12;
+      if(rear.card.name==='蒸汽火砲兵')score+=6;
+      if(front&&rear.card.name==='觀光阿姨')score+=8;
     }
     // This bonus is only awarded at final scoring. It must never alter declaration thresholds.
     if(rear&&fairyName(front)==='盾牌妖精')score+=DUEL.countdown?20:10;
@@ -13712,7 +13922,8 @@ function paChooseZone(p, zoneNames, eligible, message, optional, priority = null
   for (const zone of zoneNames) for (const [index,card] of (side[zone] || []).entries())
     if (eligible(card,zone)) options.push({ name: card.name + '（' + paZoneLabel(zone) + '）', card, zone, index });
   if (!options.length) return null;
-  if(priority&&aiCompetitive(p))options.sort((a,b)=>priority(b.card)-priority(a.card));
+  if(priority&&(aiCompetitive(p)||aiEasyHospital(p)&&priority===aiHospitalRevive))
+    options.sort((a,b)=>priority(b.card)-priority(a.card));
   const mayPass=optional??privateSearchOnly(p,options);
   const index = chooseZoneCard(p, options, () => true, message, mayPass && !AI_ENABLED[p],true);
   return options[index] || null;
@@ -13781,7 +13992,8 @@ function paSearchToHand(p, zones, eligible, message, { optional, shuffle = true,
 // 召喚（played=true 代表額外打出，會觸發立即效果）。
 function paSummonFrom(ctx, p, zones, eligible, message, { optional, played = false } = {}) {
   if (!hasFreeSlot(p)) return false;
-  const rank=aiCompetitive(p)&&['喵女','寶寶野人','妖精女王 梅瑟琳'].includes(ctx.card.name)?c=>{
+  const rank=aiEasyHospital(p)&&ctx.card.name==='誤診的亡靈醫生'?aiHospitalRevive:
+    aiCompetitive(p)&&['喵女','寶寶野人','妖精女王 梅瑟琳'].includes(ctx.card.name)?c=>{
     if(c.name==='次元突擊喵'&&paUnits(3-p).some(([,u])=>xlwEffectiveAttack(u)<=2))return 100;
     return aiPrintedValue(p,c)+(c.name==='公關姐姐喵'?20:0)-(c.name==='魔法炸彈客'?30:0);
   }:null;
@@ -13971,6 +14183,18 @@ const paBaseAiShouldCast = aiShouldCast;
 // 這些魔法的 AI 施放理由是墓地回手或入場，宣告中的魔法不能拿來棄。
 const aiGraveSpells=new Set(['招魂','法力回收壺','急診室','撿骨','復活術','光榮回歸','路邊的靴子']);
 aiShouldCast = function (p, card) {
+  if(aiEasyGoat(p)){
+    if(['山羊術','魔王山羊術'].includes(card?.name)){
+      if(!xlw43MagicTiming(card,p)||!canDeclareSpell(p,card))return false;
+      const need=card.name==='魔王山羊術'||DUEL.countdown?9:23;
+      return (aiFlockTarget(p,card)?.value||0)>=need;
+    }
+    if(card?.name==='法術保護'&&!paUnits(p).some(([,u])=>aiUnitScore(p,u)>=5))return false;
+  }
+  if(aiEasySteam(p)&&card){
+    if(!aiSteamSpend(p,card))return false;
+    if(card.name==='蒸汽大砲')return xlw43MagicTiming(card,p)&&canDeclareSpell(p,card);
+  }
   if(aiEasyMachine(p)&&!aiMachineSpend(p,card))return false;
   if(aiGraveSpells.has(card?.name)&&getP(p).hand.length===1&&getP(p).hand[0]===card&&hasGraveGuard(p)&&
      !(card.name==='路邊的靴子'&&getP(p).deck.some(paBootCat)))return false;
@@ -15257,6 +15481,7 @@ paSpellOnUnit('能量轉換', { controller: 'self' }, (ctx, unit, p, key) => {
 paSpellOnUnit('裝備升級', { controller: 'self', filter: paSteam }, (ctx, unit,p,key) => {
   if (!spendEnergy(ctx.owner, 3)) return;
   if(isBlocking(unit,getP(p).slots,key)||unit.taurusBlock)return paAttach(ctx,unit,{star:3});
+  if(aiEasySteam(ctx.owner)&&!aiSteamUpgrade(p,key).attack)return paAttach(ctx,unit,{star:3});
   const options = [{ name: '+5 攻擊力', grant: { attack: 5 } }, { name: '+3★', grant: { star: 3 } }];
   paAttach(ctx, unit, options[chooseZoneCard(ctx.owner, options, () => true, '裝備升級')].grant);
 }, { phases: [1, 2, 3], can: p => paCanPay(p, 3) });
