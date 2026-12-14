@@ -602,6 +602,12 @@ body[data-screen="duel"] #gameHeader .home-nav {flex:0 0 auto;padding-inline:14p
 #localHistory summary{cursor:pointer;padding:6px 9px;font-size:13px;font-weight:bold}
 #localHistory .md-log{min-height:0;max-height:22dvh;overscroll-behavior:contain}
 .md-inspector #localHistory{min-height:0;overflow:auto}
+#localHistory .reveal-history,#roomControls .reveal-history{display:flex;align-items:center;gap:6px;width:100%;min-width:0;min-height:40px;padding:3px 5px;text-align:left;font:inherit;line-height:1.45;color:#ffe2a0;background:#302536;border:1px solid #977347;border-radius:6px;overflow-wrap:anywhere}
+.reveal-history img{width:29px;height:40px;object-fit:contain;flex:none}
+.reveal-history span{min-width:0;color:#efdbbd;font-size:11px}
+.reveal-history strong{display:block;color:#ffe296;font-size:13px;text-decoration:underline;text-underline-offset:3px;text-decoration-color:#977347}
+.action-line:has(.reveal-history)>span{flex:1;min-width:0}
+.action-line:has(.reveal-history){align-items:center}
 .action-line{display:flex;align-items:baseline;gap:6px;padding:5px 0;border-bottom:1px solid #ffffff15}
 .action-line b{flex:none;font-size:11px;color:#c1bac8}.action-line [data-side="1"]{color:#82d9df}.action-line [data-side="2"]{color:#ffb594}
 body[data-card-scale="compact"] #cardGrid{grid-template-columns:repeat(auto-fill,minmax(min(120px,100%),1fr))!important}
@@ -1372,17 +1378,25 @@ function curDeck(){return battleRun((function*(){return STORE.list[STORE.cur]}).
 function saveStore(){return battleRun((function*(){(yield localStorage.setItem('xlw_multi_decks',(yield JSON.stringify(STORE))));(yield renderDeckUI());(yield renderCards())}).apply(this,arguments));}
 function escAttr(s){return battleRun((function*(s){return (yield (yield (yield (yield String(s)).replace(/\\/g,'\\\\')).replace(/'/g,"\\'")).replace(/"/g,'&quot;'))}).apply(this,arguments));}
 function getP(p){return battleRun((function*(p){return p===1?DUEL.p1:DUEL.p2}).apply(this,arguments));}
+function revealHistoryButton(text,{name,artId}){return battleRun((function*(){
+  const image=(yield roomPrintedCard(name,artId)?.variants?.[0]?.local_image);
+  const label=(yield text.endsWith(name))?(yield text.slice(0,-name.length)):text;
+  return '<button type="button" class="reveal-history" data-shown-card="'+(yield xlw71Escape(name))+'" data-shown-art="'+(yield xlw71Escape(artId))+'" title="點選查看卡牌">'+
+    (image?'<img loading="lazy" alt="" src="'+(yield xlw71Escape((yield mobileImg(image))))+'">':'')+'<span>'+(yield xlw71Escape(label))+'<strong>'+(yield xlw71Escape(name))+'</strong></span></button>';
+}).apply(this,arguments));}
 function actionHistory(logs){return battleRun((function*(logs){
   let group='',html='';
   const side=p=>{return battleRun((function*(){return (p==='1'?'我方':'對手');}).call(this));};
-  for(const raw of logs){
+  for(const line of logs){
+    const raw=line.text??line;
     const event=(yield /^\[T(\d+) P([12])\] (.*)$/s.exec(raw));
     const title=event?'第 '+event[1]+' 回合 · '+(yield side(event[2]))+'回合':'準備';
     if(title!==group){html+='<h4>'+title+'</h4>';group=title;}
     const msg=event?event[3]:(yield raw.replace(/^\[準備\] */,''));
     const actor=(yield /^P([12])(?=\s|：)/.exec(msg));
+    const text=(yield (yield msg.replace(/^P[12][ ：]+/,'')).replace(/P([12])/g,(_,p)=>{return battleRun((function*(){return ((yield side(p)));}).call(this));}));
     html+='<div class="action-line"><b data-side="'+(actor?actor[1]:'')+'">'+(actor?(yield side(actor[1])):'對戰')+'</b><span>'+
-      (yield xlw71Escape((yield (yield msg.replace(/^P[12][ ：]+/,'')).replace(/P([12])/g,(_,p)=>{return battleRun((function*(){return ((yield side(p)));}).call(this));}))))+'</span></div>';
+      (line.reveal?(yield revealHistoryButton(text,line.reveal)):(yield xlw71Escape(text)))+'</span></div>';
   }
   return html;
 }).apply(this,arguments));}
@@ -1486,10 +1500,11 @@ function recordStateChanges(before,after=publicState()){return battleRun((functi
   if(after.result&&!before.result)(yield window.roomPublicEvent(after.result.winner,'獲勝 · '+after.result.reason));
 }).apply(this,arguments));}
 
-window.roomPublicEvent=function(player,message){return battleRun((function*(player,message){
+window.roomPublicEvent=function(player,message,reveal=null){return battleRun((function*(){
   if(!DUEL||(yield document.body?.dataset?.screen)!=='duel')return;
   const events=(DUEL.publicHistory??=[]);
-  (yield events.unshift('[T'+DUEL.turn+' P'+DUEL.active+'] P'+player+' '+message));
+  const text='[T'+DUEL.turn+' P'+DUEL.active+'] P'+player+' '+message;
+  (yield events.unshift(reveal?{text,reveal}:text));
   if(events.length>100)(yield events.pop());
 }).apply(this,arguments));};
 function addLog(m){return battleRun((function*(m){if(DUEL){(yield DUEL.logs.unshift('[T'+DUEL.turn+' P'+DUEL.active+'] '+m));if(DUEL.logs.length>100)(yield DUEL.logs.pop())}}).apply(this,arguments));}
@@ -2996,7 +3011,10 @@ function renderOnlineRoom(){return battleRun((function*(){
       for(const event of (yield (yield b.publicHistory.slice()).reverse())){
         const row=(yield document.createElement('li')),who=(yield document.createElement('b'));
         who.textContent='第 '+event.turn+' 回合 · '+(event.player===v.seat+1?'我方':'對手');
-        (yield row.append(who,(yield document.createTextNode(' '+event.text))));(yield list.appendChild(row));
+        (yield row.append(who));
+        if(event.reveal)(yield row.insertAdjacentHTML('beforeend',(yield revealHistoryButton(event.text,event.reveal))));
+        else (yield row.append((yield document.createTextNode(' '+event.text))));
+        (yield list.appendChild(row));
       }
       (yield history.appendChild(list));(yield reference.appendChild(history));
     }
@@ -18212,14 +18230,17 @@ function gainReward(side,amount){return battleRun((function*(side,amount){
   }
   return amount;
 }).apply(this,arguments));}
-function presentCard(actor,card,label,isPublic=true){return battleRun((function*(){
+function presentCard(actor,card,label,isPublic=true,isReveal=false){return battleRun((function*(){
   if(!(yield card?.name)||!DUEL||(!isPublic&&(window.XLW_ROOM_SERVER||AI_ENABLED[actor])))return;
   const event={actor,name:card.name,label};
   if(card.artId)event.artId=card.artId;
+  // Only the printed identity of an explicitly shown card is public.
+  const reveal=isPublic&&isReveal?{name:event.name,...(event.artId?{artId:event.artId}:{})}:null;
+  if(reveal)event.reveal=true;
   if(window.XLW_ROOM_SERVER){
-    if(isPublic){(yield (DUEL.publicCardActions||=[]).push(event));(yield window.roomPublicEvent?.(actor,label+' · '+card.name));}
+    if(isPublic){(yield (DUEL.publicCardActions||=[]).push(event));(yield window.roomPublicEvent?.(actor,label+' · '+card.name,reveal));}
   }else if((yield document.body?.dataset?.screen)==='duel'){
-    if(isPublic)(yield window.roomPublicEvent?.(actor,label+'：'+card.name));
+    if(isPublic)(yield window.roomPublicEvent?.(actor,label+'：'+card.name,reveal));
     (yield window.showBattleCard?.(event));
   }
 }).apply(this,arguments));}
@@ -19013,9 +19034,11 @@ paAbility('紅森林年獸',{
     }
   }).call(this));}
 });
-function resolveShownCard(p,entry,source,then){return battleRun((function*(p,entry,source,then){
+function resolveShownCard(p,entry,source,then,zone=''){return battleRun((function*(){
   const ctx={owner:p,card:entry.card};
   (yield window.xlwRoomReveal?.(p,entry.name));
+  // Showing a card is not another activation. Announce it before any revealed trigger.
+  (yield presentCard(p,entry.card,source+'展示'+zone,true,true));
   (yield addLog('P'+p+' '+source+'展示「'+entry.name+'」。'));
   // 先處理展示牌本身，再處理場上觀察展示的效果，最後才展示下一張。
   (yield paQueue(ctx,[{type:'CUSTOM',run(){return battleRun((function*(){
@@ -19127,7 +19150,7 @@ function showDeckTop(p,count,source='',done=()=>{},preferBasis=null){return batt
     if(remaining&&side.deck.length){
       const card=(yield side.deck.shift()),entry={card,name:card.name};
       (yield entries.push(entry));remaining--;
-      (yield resolveShownCard(p,entry,chooseBasis?'額外':source,next));
+      (yield resolveShownCard(p,entry,chooseBasis?'糖葫蘆小童額外':source,next,'牌庫頂'));
       return;
     }
     if(entries.length&&activeGoddesses.length&&(yield battleIter(entries,"every",o=>{return battleRun((function*(){return ((yield isMagicCard(o.card)));}).call(this));})))
@@ -19164,7 +19187,7 @@ function showHandCards(p,cards,source,done=()=>{},chooseOrder=false){return batt
     (yield resolveShownCard(p,entry,source,()=>{return battleRun((function*(){
       if(!entry.moved)(yield side.hand.splice(index,0,card));
       (yield next());
-    }).call(this));}));
+    }).call(this));},'手牌'));
   }).apply(this,arguments));}
   if(cards.length)(yield paQueue({owner:p,card:cards[0]},[{type:'CUSTOM',run:next}]));
   else (yield done([]));
@@ -19211,7 +19234,7 @@ paOwnPhase('尪仔標','main_phase',ctx=>{return battleRun((function*(){
     (yield paPick(ctx,{controller:'opponent'},(old,p,key)=>{return battleRun((function*(){return ((yield wheelTransform(ctx,old,p,key,false)));}).call(this));}));
   }).call(this));})));}).call(this));}));
 }).call(this));});
-paAbility('導遊姐姐',{label:'展示牌庫頂',canUse:p=>{return battleRun((function*(){return ((yield getP(p)).deck.length>0);}).call(this));},run:ctx=>{return battleRun((function*(){return ((yield showDeckTop(ctx.owner,1)));}).call(this));}});
+paAbility('導遊姐姐',{label:'展示牌庫頂',canUse:p=>{return battleRun((function*(){return ((yield getP(p)).deck.length>0);}).call(this));},run:ctx=>{return battleRun((function*(){return ((yield showDeckTop(ctx.owner,1,ctx.card.name)));}).call(this));}});
 paOwnPhase('民熊鬼屋','main_phase',ctx=>{return battleRun((function*(){
   const p=ctx.owner,side=(yield getP(p));
   (yield declareBeforeOwnGraveCount(p,ctx.card.name));
@@ -20776,6 +20799,12 @@ document.addEventListener('DOMContentLoaded',()=>{
       next[Math.min(focusedIndex,next.length-1)]?.focus({preventScroll:true});
     }
   }
+  document.addEventListener('click',e=>{
+    const button=e.target.closest?.('#localHistory .reveal-history,#roomControls .reveal-history');
+    if(!button)return;
+    const card=roomPrintedCard(button.dataset.shownCard,button.dataset.shownArt);
+    if(card)show({card,online:!!button.closest('#roomControls'),attachments:[]});
+  });
   function cancel(){if(timer){clearTimeout(timer);timer=null}active=null}
   document.addEventListener('mousedown',function(e){
     if(e.button!==0||e.sourceCapabilities?.firesTouchEvents)return;
@@ -21057,7 +21086,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     if(card?.card_type==='魔法卡'&&battleEffectsEnabled())img.animate([
       {boxShadow:'0 0 0 transparent'},{offset:.4,boxShadow:'0 0 18px 4px #8cbfff'},{boxShadow:'0 0 0 transparent'}
     ],{id:'spell-light',duration:motionSpeed==='fast'?230:460});
-    const ms=motionSpeed==='fast'?400:760;
+    const ms=event.reveal?(motionSpeed==='fast'?900:1800):(motionSpeed==='fast'?400:760);
     if(motionSpeed!=='off'&&!matchMedia('(prefers-reduced-motion: reduce)').matches)
       node.animate([{opacity:0,transform:'scale(.9)'},{opacity:1,transform:'scale(1)',offset:.22},{opacity:1,offset:.8},{opacity:0}],{duration:ms,fill:'both'});
     timer=setTimeout(()=>{node.remove();node=null;next();},ms);

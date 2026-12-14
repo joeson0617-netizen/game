@@ -126,17 +126,25 @@ function curDeck(){return STORE.list[STORE.cur]}
 function saveStore(){localStorage.setItem('xlw_multi_decks',JSON.stringify(STORE));renderDeckUI();renderCards()}
 function escAttr(s){return String(s).replace(/\\/g,'\\\\').replace(/'/g,"\\'").replace(/"/g,'&quot;')}
 function getP(p){return p===1?DUEL.p1:DUEL.p2}
+function revealHistoryButton(text,{name,artId}){
+  const image=roomPrintedCard(name,artId)?.variants?.[0]?.local_image;
+  const label=text.endsWith(name)?text.slice(0,-name.length):text;
+  return '<button type="button" class="reveal-history" data-shown-card="'+xlw71Escape(name)+'" data-shown-art="'+xlw71Escape(artId)+'" title="點選查看卡牌">'+
+    (image?'<img loading="lazy" alt="" src="'+xlw71Escape(mobileImg(image))+'">':'')+'<span>'+xlw71Escape(label)+'<strong>'+xlw71Escape(name)+'</strong></span></button>';
+}
 function actionHistory(logs){
   let group='',html='';
   const side=p=>p==='1'?'我方':'對手';
-  for(const raw of logs){
+  for(const line of logs){
+    const raw=line.text??line;
     const event=/^\[T(\d+) P([12])\] (.*)$/s.exec(raw);
     const title=event?'第 '+event[1]+' 回合 · '+side(event[2])+'回合':'準備';
     if(title!==group){html+='<h4>'+title+'</h4>';group=title;}
     const msg=event?event[3]:raw.replace(/^\[準備\] */,'');
     const actor=/^P([12])(?=\s|：)/.exec(msg);
+    const text=msg.replace(/^P[12][ ：]+/,'').replace(/P([12])/g,(_,p)=>side(p));
     html+='<div class="action-line"><b data-side="'+(actor?actor[1]:'')+'">'+(actor?side(actor[1]):'對戰')+'</b><span>'+
-      xlw71Escape(msg.replace(/^P[12][ ：]+/,'').replace(/P([12])/g,(_,p)=>side(p)))+'</span></div>';
+      (line.reveal?revealHistoryButton(text,line.reveal):xlw71Escape(text))+'</span></div>';
   }
   return html;
 }
@@ -240,10 +248,11 @@ function recordStateChanges(before,after=publicState()){
   if(after.result&&!before.result)window.roomPublicEvent(after.result.winner,'獲勝 · '+after.result.reason);
 }
 
-window.roomPublicEvent=function(player,message){
+window.roomPublicEvent=function(player,message,reveal=null){
   if(!DUEL||document.body?.dataset?.screen!=='duel')return;
   const events=(DUEL.publicHistory??=[]);
-  events.unshift('[T'+DUEL.turn+' P'+DUEL.active+'] P'+player+' '+message);
+  const text='[T'+DUEL.turn+' P'+DUEL.active+'] P'+player+' '+message;
+  events.unshift(reveal?{text,reveal}:text);
   if(events.length>100)events.pop();
 };
 function addLog(m){if(DUEL){DUEL.logs.unshift('[T'+DUEL.turn+' P'+DUEL.active+'] '+m);if(DUEL.logs.length>100)DUEL.logs.pop()}}
@@ -1753,7 +1762,10 @@ function renderOnlineRoom(){
       for(const event of b.publicHistory.slice().reverse()){
         const row=document.createElement('li'),who=document.createElement('b');
         who.textContent='第 '+event.turn+' 回合 · '+(event.player===v.seat+1?'我方':'對手');
-        row.append(who,document.createTextNode(' '+event.text));list.appendChild(row);
+        row.append(who);
+        if(event.reveal)row.insertAdjacentHTML('beforeend',revealHistoryButton(event.text,event.reveal));
+        else row.append(document.createTextNode(' '+event.text));
+        list.appendChild(row);
       }
       history.appendChild(list);reference.appendChild(history);
     }
@@ -16652,14 +16664,17 @@ function gainReward(side,amount){
   }
   return amount;
 }
-function presentCard(actor,card,label,isPublic=true){
+function presentCard(actor,card,label,isPublic=true,isReveal=false){
   if(!card?.name||!DUEL||(!isPublic&&(window.XLW_ROOM_SERVER||AI_ENABLED[actor])))return;
   const event={actor,name:card.name,label};
   if(card.artId)event.artId=card.artId;
+  // Only the printed identity of an explicitly shown card is public.
+  const reveal=isPublic&&isReveal?{name:event.name,...(event.artId?{artId:event.artId}:{})}:null;
+  if(reveal)event.reveal=true;
   if(window.XLW_ROOM_SERVER){
-    if(isPublic){(DUEL.publicCardActions||=[]).push(event);window.roomPublicEvent?.(actor,label+' · '+card.name);}
+    if(isPublic){(DUEL.publicCardActions||=[]).push(event);window.roomPublicEvent?.(actor,label+' · '+card.name,reveal);}
   }else if(document.body?.dataset?.screen==='duel'){
-    if(isPublic)window.roomPublicEvent?.(actor,label+'：'+card.name);
+    if(isPublic)window.roomPublicEvent?.(actor,label+'：'+card.name,reveal);
     window.showBattleCard?.(event);
   }
 }
@@ -17456,9 +17471,11 @@ paAbility('紅森林年獸',{
     }
   }
 });
-function resolveShownCard(p,entry,source,then){
+function resolveShownCard(p,entry,source,then,zone=''){
   const ctx={owner:p,card:entry.card};
   window.xlwRoomReveal?.(p,entry.name);
+  // Showing a card is not another activation. Announce it before any revealed trigger.
+  presentCard(p,entry.card,source+'展示'+zone,true,true);
   addLog('P'+p+' '+source+'展示「'+entry.name+'」。');
   // 先處理展示牌本身，再處理場上觀察展示的效果，最後才展示下一張。
   paQueue(ctx,[{type:'CUSTOM',run(){
@@ -17570,7 +17587,7 @@ function showDeckTop(p,count,source='',done=()=>{},preferBasis=null){
     if(remaining&&side.deck.length){
       const card=side.deck.shift(),entry={card,name:card.name};
       entries.push(entry);remaining--;
-      resolveShownCard(p,entry,chooseBasis?'額外':source,next);
+      resolveShownCard(p,entry,chooseBasis?'糖葫蘆小童額外':source,next,'牌庫頂');
       return;
     }
     if(entries.length&&activeGoddesses.length&&entries.every(o=>isMagicCard(o.card)))
@@ -17608,7 +17625,7 @@ function showHandCards(p,cards,source,done=()=>{},chooseOrder=false){
     resolveShownCard(p,entry,source,()=>{
       if(!entry.moved)side.hand.splice(index,0,card);
       next();
-    });
+    },'手牌');
   }
   if(cards.length)paQueue({owner:p,card:cards[0]},[{type:'CUSTOM',run:next}]);
   else done([]);
@@ -17655,7 +17672,7 @@ paOwnPhase('尪仔標','main_phase',ctx=>{
     paPick(ctx,{controller:'opponent'},(old,p,key)=>wheelTransform(ctx,old,p,key,false));
   }));
 });
-paAbility('導遊姐姐',{label:'展示牌庫頂',canUse:p=>getP(p).deck.length>0,run:ctx=>showDeckTop(ctx.owner,1)});
+paAbility('導遊姐姐',{label:'展示牌庫頂',canUse:p=>getP(p).deck.length>0,run:ctx=>showDeckTop(ctx.owner,1,ctx.card.name)});
 paOwnPhase('民熊鬼屋','main_phase',ctx=>{
   const p=ctx.owner,side=getP(p);
   declareBeforeOwnGraveCount(p,ctx.card.name);
@@ -18799,8 +18816,8 @@ window.replayingLegacySixRulings=()=>legacySixRulingCommands>0&&cursor<=legacySi
 // Keep previously submitted choices and positioning rules stable on room replay.
 window.replayingLegacyPrivateSearch=()=>legacyPrivateSearchCommands>0&&cursor<=legacyPrivateSearchCommands;
 const publicHistory=[];
-window.roomPublicEvent=(player,text)=>{
-  publicHistory.push({turn:DUEL.turn,player,text});
+window.roomPublicEvent=(player,text,reveal=null)=>{
+  publicHistory.push({turn:DUEL.turn,player,text,...(reveal?{reveal}:{})});
   if(publicHistory.length>100)publicHistory.shift();
 };
 const reveals=[];
@@ -19086,7 +19103,7 @@ return [1,2].map(p=>({
   ...(waiting?waiting.player===p&&waiting.sourceName?{effectSourceName:waiting.sourceName}:{}:
     EFFECT_TARGET_PICKER&&(EFFECT_TARGET_PICKER.rule.chooser||EFFECT_TARGET_PICKER.rule.owner)===p&&EFFECT_TARGET_PICKER.rule.sourceCard?.name?
       {effectSourceName:EFFECT_TARGET_PICKER.rule.sourceCard.name}:{}),
-  roomViewVersion:43,shuffleCounts:DUEL.shuffleCounts||[0,0],strikeCount:DUEL.strikeCount||0,strikes:DUEL.strikes||[],transferCount,transfers:visibleTransfers(p),publicHistory,cardActionCount:DUEL.publicCardActions?.length||0,cardActions:(DUEL.publicCardActions||[]).slice(-24),
+  roomViewVersion:44,shuffleCounts:DUEL.shuffleCounts||[0,0],strikeCount:DUEL.strikeCount||0,strikes:DUEL.strikes||[],transferCount,transfers:visibleTransfers(p),publicHistory,cardActionCount:DUEL.publicCardActions?.length||0,cardActions:(DUEL.publicCardActions||[]).slice(-24),
   active:DUEL.active,turn:DUEL.turn,phase:PHASES[DUEL.phIdx],reveals,countdown:DUEL.countdown,stars:DUEL.stars.slice(),trophies:(DUEL.trophies||[]).map(({id,lane,owner,card,irrigation})=>({id,lane,owner,irrigation,...(alternateArt(card)?{artId:alternateArt(card)}:{})})),
   ...(waiting?{waitingFor:waiting.player,choice:waiting.player===p?{message:waiting.message,options:waiting.options,...(waiting.names?{names:waiting.names}:{}),...(waiting.entrySide?{entrySide:waiting.entrySide}:{})}:null,
     forestSlots:[],handPlays:[],handDrops:[],moveDrops:[],handSpells:[],canAdvance:false}:{
