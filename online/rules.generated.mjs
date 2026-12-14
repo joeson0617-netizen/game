@@ -6574,7 +6574,9 @@ function aiKnownReplyRisk(p,intel,attacker,defender,atk,def,from,to,forecast){
       !resistsTarget(3-p,key,{owner:3-p,sourceCard:{name:'地震術',card_type:'魔法卡'}})&&
       (!attacker||!aiPlansAssault(p)||attackTarget(p,from,key,attacker.state)&&
        aiDefenseOutcome(3-p,attacker,key)>aiDefenseOutcome(3-p,attacker,to))))defenses.push(.54);
-    if(cards.has('以小博大')&&!wall&&(!attacker||atk>=def+3&&!hasDestructionResistance(attacker,own,'以小博大')&&!protectedByBanana(p,from)))defenses.push(.98);
+    if(cards.has('以小博大')&&(!attacker||
+       (wall?canSlayBigger({attacker,defender,from,to},3-p,atk):atk>=def+3)&&
+       !hasDestructionResistance(attacker,own,'以小博大')&&!protectedByBanana(p,from)))defenses.push(.98);
     if(cards.has('削弱藥水')&&(!attacker||!winsBattle(attacker,defender,atk-3,def)))defenses.push(.95);
   }
   if(!protectedDef&&!wall){
@@ -11972,8 +11974,12 @@ function aiDefenseOutcome(p,attacker,key,atkDelta=0,defDelta=0){
 function usesAiDefenseTargets(p,card){
   return DUEL?.phIdx===1&&DUEL.active===p&&['削弱藥水','睡眠反擊拳','盾牌人偶','以小博大','大大術'].includes(card?.name);
 }
-function canSlayBigger(pair,p){
-  return xlwEffectiveAttack(pair.attacker)>=defenseAttack(pair.defender,p)+3;
+// 「以小博大」看同一場交戰。阻擋沒有攻擊力，只有破甲打阻擋時才改比目前星數。
+function canSlayBigger({attacker,defender,from,to},p,attack=xlwEffectiveAttack(attacker,3-p)){
+  const wall=isBlocking(defender,getP(p).slots,to);
+  if(wall&&(!from||!hasArmorPiercing(attacker,getP(3-p).slots,from)))return false;
+  const threshold=wall?xlwEffectiveStar(defender,p):defenseAttack(defender,p);
+  return attack>=threshold+3;
 }
 function aiStopAttackTargets(p,card){
   const enemy=3-p,all=incomingPairs(p),shots=aiCommittedTrophyDamage(enemy),destroy=card.name==='以小博大',targets=[];

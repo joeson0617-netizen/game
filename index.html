@@ -7810,7 +7810,9 @@ function aiKnownReplyRisk(p,intel,attacker,defender,atk,def,from,to,forecast){re
       !(yield resistsTarget(3-p,key,{owner:3-p,sourceCard:{name:'地震術',card_type:'魔法卡'}}))&&
       (!attacker||!(yield aiPlansAssault(p))||(yield attackTarget(p,from,key,attacker.state))&&
        (yield aiDefenseOutcome(3-p,attacker,key))>(yield aiDefenseOutcome(3-p,attacker,to))));}).call(this));})))(yield defenses.push(.54));
-    if((yield cards.has('以小博大'))&&!wall&&(!attacker||atk>=def+3&&!(yield hasDestructionResistance(attacker,own,'以小博大'))&&!(yield protectedByBanana(p,from))))(yield defenses.push(.98));
+    if((yield cards.has('以小博大'))&&(!attacker||
+       (wall?(yield canSlayBigger({attacker,defender,from,to},3-p,atk)):atk>=def+3)&&
+       !(yield hasDestructionResistance(attacker,own,'以小博大'))&&!(yield protectedByBanana(p,from))))(yield defenses.push(.98));
     if((yield cards.has('削弱藥水'))&&(!attacker||!(yield winsBattle(attacker,defender,atk-3,def))))(yield defenses.push(.95));
   }
   if(!protectedDef&&!wall){
@@ -13186,8 +13188,12 @@ function aiDefenseOutcome(p,attacker,key,atkDelta=0,defDelta=0){return battleRun
 function usesAiDefenseTargets(p,card){return battleRun((function*(p,card){
   return (yield DUEL?.phIdx)===1&&DUEL.active===p&&(yield ['削弱藥水','睡眠反擊拳','盾牌人偶','以小博大','大大術'].includes((yield card?.name)));
 }).apply(this,arguments));}
-function canSlayBigger(pair,p){return battleRun((function*(pair,p){
-  return (yield xlwEffectiveAttack(pair.attacker))>=(yield defenseAttack(pair.defender,p))+3;
+// 「以小博大」看同一場交戰。阻擋沒有攻擊力，只有破甲打阻擋時才改比目前星數。
+function canSlayBigger({attacker,defender,from,to},p,attack=xlwEffectiveAttack(attacker,3-p)){return battleRun((function*(){
+  const wall=(yield isBlocking(defender,(yield getP(p)).slots,to));
+  if(wall&&(!from||!(yield hasArmorPiercing(attacker,(yield getP(3-p)).slots,from))))return false;
+  const threshold=wall?(yield xlwEffectiveStar(defender,p)):(yield defenseAttack(defender,p));
+  return attack>=threshold+3;
 }).apply(this,arguments));}
 function aiStopAttackTargets(p,card){return battleRun((function*(p,card){
   const enemy=3-p,all=(yield incomingPairs(p)),shots=(yield aiCommittedTrophyDamage(enemy)),destroy=card.name==='以小博大',targets=[];
@@ -21070,7 +21076,7 @@ function rollOpeningRps(random=Math.random){
     '阻擋':'不能進攻，通常只會被破甲單位攻擊。沒有攻擊力，增減攻擊力都無效。',
     '偷襲':'進攻打贏後，橫放前可回手牌。成功回手才算偷襲成功。',
     '拆卸':'與合體後的單位交戰時，不比較攻擊力，直接算戰鬥成功。',
-    '破甲':'可以攻擊阻擋單位。這一戰用阻擋單位目前的星數來防守。',
+    '破甲':'可以攻擊阻擋單位。防守時以阻擋單位目前的星數比較。破甲單位的攻擊力高出至少 3 點時，防守方可用「以小博大」破壞它。',
     '滑行':'進攻前可先移到己方能發動進攻的空格，再處理通電與進攻。',
     '通電':'滑行時，從起點到終點沿最短路徑，依經過的戰線順序觸發。',
     '合體':'數張牌疊成一個單位，下方露出的攻擊力或星數加到上方單位。',
