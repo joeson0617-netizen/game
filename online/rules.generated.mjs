@@ -7,7 +7,7 @@ export function rollOpeningRps(random=Math.random){
   }while(a===b);
   return {moves:[moves[a],moves[b]],winner:(a-b+3)%3===1?1:2,rounds};
 }
-export function runBattle(players,seed,commands,firstPlayer=1,legacyEndCommands=0,legacyEnvyCommands=0,legacyGraveCommands=0,legacyDeclarationCommands=0,legacyRulingCommands=0,legacyExtraChoiceCommands=0,legacyAttackResetCommands=0,legacySixDeclarationCommands=0,legacySixRulingCommands=0,legacyPrivateSearchCommands=0,legacyShowCommands=0,legacyRevealRulingCommands=0,legacyNorthSearchCommands=0,legacyWheelAttackCommands=0,legacyTributePlacementCommands=0){
+export function runBattle(players,seed,commands,firstPlayer=1,legacyEndCommands=0,legacyEnvyCommands=0,legacyGraveCommands=0,legacyDeclarationCommands=0,legacyRulingCommands=0,legacyExtraChoiceCommands=0,legacyAttackResetCommands=0,legacySixDeclarationCommands=0,legacySixRulingCommands=0,legacyPrivateSearchCommands=0,legacyShowCommands=0,legacyRevealRulingCommands=0,legacyNorthSearchCommands=0,legacyWheelAttackCommands=0,legacyTributePlacementCommands=0,legacyAuditCommands=0){
 const {document,window,localStorage,Math,setTimeout,clearTimeout,alert,prompt,confirm,drain}=makeHost(seed);
 
 var MOBILE_IMAGES={};
@@ -261,7 +261,13 @@ function hasKw(c,k){return((c&&c.effect)||'').indexOf(k)!==-1}
 // 第二十八階段：動態數值與持續限制集中處理，絕不修改原卡表。
 // 按效果卡持有者歸屬減星。使用獨立加總避免 X 數值互相遞迴，也不以加星抵銷減星。
 function fairyName(u){return u?.fairyEcho?.name||u?.card?.name;}
-function starLossAt(p,key,by=0){
+// 對單位持續賦予的效果按控制者檢查抗性。對玩家的限制及戰鬥規則不經此處。
+function unitAuraAllowed(p,key,owner,checkingLoss=false){
+  if(window.replayingLegacyAudit?.())return true;
+  if(p===owner)return getP(p).slots[key]?.card.name!=='潔白女神 處女座';
+  return !resistsTarget(p,key,{owner,sourceCard:{card_type:'單位卡'},checkingLoss});
+}
+function starLossAt(p,key,by=0,omitEnemy=false){
   const side=getP(p),u=side.slots[key];
   if(!u)return 0;
   const q=3-p,name=fairyName(u);
@@ -278,11 +284,13 @@ function starLossAt(p,key,by=0){
       if(adjacent)count(self,2*fieldTextCount(p,u,'黑妖精厭世者'));
       if(same)count(self,fieldTextCount(p,u,'黑妖精 邊緣者'));
     }
+    if(!unitAuraAllowed(p,key,p))continue;
     if(same&&Number(key[1])===Number(k[1])-rightLaneStep(p)&&side.slots[k[0]+(Number(k[1])+rightLaneStep(p))])
       count(v.cardOwner||p,3*goatAbilityCount(p,v,'狐狸雜耍者'));
     if(u.card.fusionBase)count(v.cardOwner||p,2*goatAbilityCount(p,v,'阿嬤軟糖'));
     if(u.card.sub_types?.includes('電廠'))count(v.cardOwner||p,goatAbilityCount(p,v,'地球超壞蛋'));
   }
+  if(omitEnemy||!unitAuraAllowed(p,key,q,true))return loss;
   for(const [k,v] of paUnits(q)){
     count(v.cardOwner||q,fieldTextCount(q,v,'青少女黑妖精 小咪'));
     if(key[0]==='f'){
@@ -320,24 +328,26 @@ function effectiveUnitStats(unit,owner,starOnly=false){
   const controller=side===DUEL.p1?1:2;
   if(unit.state==='atk')attack+=attackDeclarationBonus(unit,controller);
   if(key[0]==='b')star+=3*conditionalPrintCount(controller,unit,'妖精女孩 小英',true);
-  if(unit.state==='rest')attack-=(side.darkUntil||[]).filter(t=>t>=paSerial()).length;
+  if(unit.state==='rest')attack-=(side.darkUntil||[]).filter((t,i)=>t>=paSerial()&&
+    !coveredAtSpellStart(side.darkWards?.[i],controller,key,unit)).length;
   const challenge=equipmentCount(unit,'我要打5個');
   if(challenge)attack+=challenge*paUnits(3-controller).filter(([k])=>k[0]==='f').length;
   reduction=starLossAt(controller,key);
   star-=reduction;
-  for(const v of Object.values(getP(3-controller).slots)){
+  const opponentAffects=unitAuraAllowed(controller,key,3-controller);
+  if(opponentAffects)for(const v of Object.values(getP(3-controller).slots)){
     const mages=fieldTextCount(3-controller,v,'妖精魔術師');
     if(mages&&starLossAt(controller,key,v.cardOwner||3-controller)>0)attack-=2*mages;
   }
   const enemySlots=(side===DUEL.p1?DUEL.p2:DUEL.p1).slots||{};
-  for(const u of Object.values(enemySlots))attack+=fieldTextCount(3-controller,u,'魔族四天王 墮落狂魔');
+  if(opponentAffects)for(const u of Object.values(enemySlots))attack+=fieldTextCount(3-controller,u,'魔族四天王 墮落狂魔');
   if(unit.state==='atk'&&!enemySlots['f'+key[1]]&&enemySlots['b'+key[1]])
     attack+=2*conditionalPrintCount(controller,unit,'航海道具 突刺人偶');
-  for(const row of ['f','b'])attack-=2*fieldTextCount(3-controller,enemySlots[row+key.slice(1)],'拿波崙');
+  if(opponentAffects)for(const row of ['f','b'])attack-=2*fieldTextCount(3-controller,enemySlots[row+key.slice(1)],'拿波崙');
   const hostage=enemySlots['f'+key[1]];
-  if(hasBattleText(3-controller,hostage,'求救的人質妖精')&&!isBlocking(unit,side.slots,key)&&
+  if(opponentAffects&&hasBattleText(3-controller,hostage,'求救的人質妖精')&&!isBlocking(unit,side.slots,key)&&
     (key[0]==='f'||!side.slots['f'+key[1]]||isBlocking(side.slots['f'+key[1]],side.slots,'f'+key[1])))attack-=Number((card.fusionBase||card).attack)||0;
-  if(key[0]==='f'){
+  if(opponentAffects&&key[0]==='f'){
     const opposing=enemySlots;
     for(const u of Object.values(opposing))attack-=fieldTextCount(3-controller,u,'黑妖精獄卒');
     attack-=fieldTextCount(3-controller,opposing[key],'黑妖精獵食者');
@@ -351,7 +361,7 @@ function effectiveUnitStats(unit,owner,starOnly=false){
   if(card.race==='藝術品'&&DUEL.phIdx===1&&DUEL.active===(side===DUEL.p1?1:2)&&side.fieldCard?.name==='博物館')attack++;
   const mechanics=fieldTextCount(controller,unit,'機械師 瑪琪');
   if(mechanics)star+=2*mechanics*field.filter(([,u])=>u.card.fusionBase).length;
-  if((DUEL.finishingGame||DUEL.gameResult)&&key[0]==='b'){
+  if((DUEL.finishingGame||DUEL.gameResult)&&key[0]==='b'&&unitAuraAllowed(controller,key,controller)){
     // 黑妖精布琳的減星已包含於 reduction。
     const front=side.slots['f'+key.slice(1)];
     star+=2*(Number(fairyName(front)==='盾牌妖精')+borrowedGoats(controller,front).filter(c=>c.name==='盾牌妖精').length);
@@ -420,6 +430,7 @@ function effectiveUnitStats(unit,owner,starOnly=false){
       if(sameRow)star+=fieldTextCount(controller,unit,'妖精司令 艾文');
     }
     if(source.state==='rest'&&source.card.race==='藝術品')star+=fieldTextCount(controller,unit,'金衣服的女人');
+    if(source!==unit&&!unitAuraAllowed(controller,key,controller))continue;
     // 借用卡面持續效果時，左右、排位及灌溉等條件均以借用者為準。
     const auras=[fairyName(source)];
     if(source.card.name==='彩虹山羊'||source.goatCopies?.length)
@@ -498,7 +509,7 @@ function effectiveUnitStats(unit,owner,starOnly=false){
     }
   }
   if(card.name==='科學怪薑餅人')attack+=star;
-  if(fieldCardTypes(controller,key).includes('機械')){
+  if(opponentAffects&&fieldCardTypes(controller,key).includes('機械')){
     for(const row of ['f','b'])attack-=2*fieldTextCount(3-controller,enemySlots[row+key.slice(1)],'噪音機器人');
   }
   // Like offFieldStat, missing attack must not match a zero/low-attack condition.
@@ -552,7 +563,7 @@ function xlw46HasEffect(unit,keyword){
       if(types.includes('魔族')&&Object.values(slots).some(u=>fieldTextCount(owner,u,'前魔族四天王 病魔')))return true;
       if(types.includes('野人')&&[-1,1].some(offset=>fieldTextCount(owner,slots[key[0]+(lane+offset)],'採集毒蘑菇的野人')))return true;
       const enemies=getP(3-owner).slots;
-      return ['f','b'].some(row=>fieldTextCount(3-owner,enemies[row+lane],'被追殺的旅人'));
+      return ['f','b'].some(row=>fieldTextCount(3-owner,enemies[row+lane],'被追殺的旅人'))&&unitAuraAllowed(owner,key,3-owner);
     }
   }
   return false;
@@ -654,7 +665,8 @@ function xlw47EnchantDetail(unit){
  }).join('')+'</div>';
 }
 function facesRottenGod(enemySlots,key){
-  return key[0]==='f'&&[-1,0,1].some(offset=>fieldTextCount(null,enemySlots['f'+(Number(key.slice(1))+offset)],'腐爛神'));
+  const p=enemySlots===getP(1).slots?2:1;
+  return key[0]==='f'&&[-1,0,1].some(offset=>fieldTextCount(null,enemySlots['f'+(Number(key.slice(1))+offset)],'腐爛神'))&&unitAuraAllowed(p,key,3-p);
 }
 function printedFieldTypes(card){return card.name==='鈾238'?[]:card.sub_types||[];}
 function fieldCardTypes(p,key,skipCinema=false){
@@ -663,13 +675,16 @@ function fieldCardTypes(p,key,skipCinema=false){
   const types=printedFieldTypes(card),opposing=getP(3-p).slots||{},lane=key.slice(1);
   const printed=equipmentCount(slots[key],'一根香蕉')&&!types.includes('香蕉')?[...types,'香蕉']:types;
   const enemy=Object.values(opposing);
-  const virtual=enemy.some(u=>u?.card.name==='VR玩家')||Object.values(slots).some(u=>u?.card.name==='VR玩家')||
+  // 王牌駕駛員的抗性查詢只讀基礎類型，避免由抗性反向查詢自己。
+  const allowEnemy=()=>skipCinema||unitAuraAllowed(p,key,3-p);
+  const virtual=enemy.some(u=>u?.card.name==='VR玩家')&&allowEnemy()||
+    Object.values(slots).some(u=>u?.card.name==='VR玩家')&&unitAuraAllowed(p,key,p)||
     slots[key].virtualUntilTurn||!skipCinema&&['f','b'].some(row=>{
       const source=opposing[row+lane];
       return source?.paMods?.some(m=>m.cinema)&&!resistsTarget(p,key,{owner:3-p,sourceCard:source.card,skipCinema:true});
     });
   const holdsPilot=slots[key].captives?.some(c=>c.card.name==='王牌星兔駕駛員-T0'&&c.owner===3-p);
-  const machine=equipmentCount(slots[key],'黑暗道具 蒸汽心臟')>0||enemy.some(u=>!holdsPilot&&u?.card.name==='機械美杜莎'||key[0]==='f'&&u?.card.name==='機械大豬')||
+  const addedMachine=enemy.some(u=>!holdsPilot&&u?.card.name==='機械美杜莎'||key[0]==='f'&&u?.card.name==='機械大豬')||
     ['f','b'].some(row=>{
       const source=opposing[row+lane];
       if(!source)return false;
@@ -678,6 +693,7 @@ function fieldCardTypes(p,key,skipCinema=false){
       if(source.card.name!=='彩虹山羊'&&!source.goatCopies?.some(e=>e.card.name==='彩虹山羊'))return false;
       return Object.entries(opposing).some(([slot,u])=>reaches(u.card.name)&&goatUnitAt(3-p,slot));
     });
+  const machine=equipmentCount(slots[key],'黑暗道具 蒸汽心臟')>0||addedMachine&&allowEnemy();
   const guest=equipmentCount(slots[key],'渣釀酒')>0;
   const mecha=(machine||printed.includes('機械'))&&Object.values(slots).some(u=>u?.card.name==='星兔英雄號-H');
   const granted=[];
@@ -691,11 +707,11 @@ function fieldCardTypes(p,key,skipCinema=false){
 const printedConfinedNames=new Set(['樹根妖精','漏食球','傳送門','小魔寶箱','蒸汽砲塔','背後靈','黑魔法野人','黑暗甜點界 糖漿暴食君']);
 function isConfined(unit){
   if(!unit)return false;
-  if(unit.paMods?.some(m=>m.lostTraveler||m.judgeConfine)||equipmentCount(unit,'守護寶藏')||unit.fairyEcho?.name==='樹根妖精')return true;
-  if(equipmentCount(unit,'精釀啤酒'))return true;
-  if(unit.card.fusionMaterials?.some(m=>m.card.name==='巨黏口香糖'))return true;
+  const granted=unit.paMods?.some(m=>m.lostTraveler||m.judgeConfine)||equipmentCount(unit,'守護寶藏')||
+    unit.fairyEcho?.name==='樹根妖精'||equipmentCount(unit,'精釀啤酒')||unit.card.fusionMaterials?.some(m=>m.card.name==='巨黏口香糖');
+  if(granted&&window.replayingLegacyAudit?.())return true;
   const name=unit.card.name;
-  const intrinsic=!!unit.confined||unit.xlw46Enchantments?.some(e=>e.name==='恐懼凝視')||printedConfinedNames.has(name);
+  const intrinsic=!!granted||!!unit.confined||unit.xlw46Enchantments?.some(e=>e.name==='恐懼凝視')||printedConfinedNames.has(name);
   for(const p of [1,2]){
     const side=DUEL&&getP(p),slots=side?.slots||{};
     const key=Object.keys(slots).find(k=>slots[k]===unit);
@@ -704,8 +720,9 @@ function isConfined(unit){
     if(allies.some(u=>fieldTextCount(p,u,'暗黑巨大冷藏櫃'))&&fieldCardTypes(p,key).includes('機械'))return false;
     if(intrinsic||unit.confinedUntilMain||front&&side.frozenFrontUntilMain||borrowedGoats(p,unit).some(c=>printedConfinedNames.has(c.name)))return true;
     if(name==='芭蕉精'&&allies.some(u=>fieldUnitName(u)==='芭蕉樹'))return true;
-    if(front&&fieldTextCount(p,slots['b'+lane],'背後靈'))return true;
-    if([-1,1].some(offset=>fieldTextCount(p,slots[key[0]+(lane+offset)],'黑暗甜點界 大麻煩軟糖')))return true;
+    if(front&&fieldTextCount(p,slots['b'+lane],'背後靈')&&unitAuraAllowed(p,key,p))return true;
+    if([-1,1].some(offset=>fieldTextCount(p,slots[key[0]+(lane+offset)],'黑暗甜點界 大麻煩軟糖'))&&unitAuraAllowed(p,key,p))return true;
+    if(!unitAuraAllowed(p,key,3-p))return false;
     const enemies=getP(3-p)?.slots||{},opposite=enemies['f'+lane];
     if(Object.values(enemies).some(u=>u?.irrigation===4&&fieldTextCount(3-p,u,'四季大天使 慕夏')&&!resistsTarget(p,key,{owner:3-p,sourceCard:u.card})))return true;
     if([opposite,enemies['b'+lane]].some(v=>fieldTextCount(3-p,v,'土蜘蛛')))return true;
@@ -3714,7 +3731,10 @@ function resistsTarget(p,key,rule){
   if(spell&&(creationPairCount(side,key,'創世老人')||creationPairCount(side,key,'創世男孩')))return true;
   if(spell&&borrowedGoats(p,unit).some(c=>enemySpellResistant.has(c.name)))return true;
   if(!spell&&borrowedGoats(p,unit,true).some(c=>enemyUnitResistant.has(c.name)))return true;
-  if(forestBlessing(side,unit)>=(spell?3:4))return true;
+  // 檢查減星來源本身前，僅計已存在的減星，避免布香林門檻循環查詢。
+  const prior=rule.checkingLoss&&side.fieldCard?.name==='布香林'&&unit.card.race==='妖精'?
+    {reduction:starLossAt(p,key,0,true)}:undefined;
+  if(forestBlessing(side,unit,prior)>=(spell?3:4))return true;
   if(paGrants(unit).some(g=>spell?g.spellResist:g.unitResist))return true;
   if(!spell&&side.slots[(key[0]==='f'?'b':'f')+key.slice(1)]?.card.name==='皇家魔法師')return true;
   if(prisonLevel(side,unit)>=(spell?3:2))return true;
@@ -4398,7 +4418,18 @@ function fairyGraveEntry(p,card,entryDetail,crystal,muted){
   if(entryFirst)trigger(exchange);else exchange();
 }
 function sendFieldUnitToGrave(p,unit,crystal=null,borrowed=borrowedGoats(p,unit)){
-  return sendToGrave(getP(unit.cardOwner||p),unit.card,false,true,crystal,null,borrowed);
+  const destination=sendToGrave(getP(unit.cardOwner||p),unit.card,false,true,crystal,null,borrowed);
+  if(destination==='墓地'&&unit.card.name==='雙面幻影 雙子座 亞子'&&!window.replayingLegacyAudit?.()){
+    // 變為其他卡與整場送墓也經過這裡。等當前效果結算完再選擇平子及入場位置。
+    const side=getP(p),twin=c=>c.name==='雙面幻影 雙子座 平子';
+    const source=side.hand.find(twin)||side.grave.find(twin);
+    if(source)paQueue({owner:p,card:source},[{type:'CUSTOM',run(ctx){
+      if(!hasFreeSlot(p)||entryLimitReached(p)||!side.hand.includes(source)&&!side.grave.includes(source))return;
+      if(paMay(p,'亞子進入墓地：召喚手牌或墓地的平子？'))
+        paSummonFrom(ctx,p,['hand','grave'],c=>c===source,'召喚平子');
+    }}]);
+  }
+  return destination;
 }
 function sendToGrave(side,card,fromWheel=false,fieldOrigin=false,crystal=null,foreignOwner=null,borrowed=[]){
   const fromField=!!fieldOrigin,wasUnit=fieldOrigin===true&&paIsUnitCard(card);
@@ -6312,9 +6343,17 @@ registerCardEffect('寶箱怪',{
   timing:'immediate',sourceOnly:true,actions:[{type:'DRAW',amount:1}]
 });
 
+// 詳細規則六 7、8。整批效果先鎖定合法單位，再按戰線結算，不能把補位者當成原目標。
+function spellBatch(owner,card,p){
+  if(window.replayingLegacyAudit?.())return paUnits(p);
+  const side=getP(p);
+  return listLegalEffectTargets({owner,sourceCard:card,controller:p===owner?'self':'opponent'})
+    .map(t=>[t.slot,side.slots[t.slot]]);
+}
 // Stage 44: neutral magic with deterministic, fully specified targets.
 registerCardEffect('起來重打',{timing:'magic',actions:[{type:'CUSTOM',run:function(ctx){
- var st=getP(ctx.player);Object.keys(st.slots).filter(function(k){return k[0]==='f'}).forEach(function(k){if(st.slots[k])st.slots[k].state='up'});addLog('起來重打：我方前排單位轉正。');return true;
+ for(const [k,u] of spellBatch(ctx.owner,ctx.card,ctx.owner))if(k[0]==='f')u.state='up';
+ addLog('起來重打：我方前排單位轉正。');return true;
 }}]});
 
 // Stage 44: verified neutral magic effects with explicit target selection.
@@ -6391,7 +6430,11 @@ registerCardEffect('小雷擊',{timing:'magic',condition:ctx=>canReplaceDeployme
   {type:'DESTROY',target:'selected',required:true,reason:'小雷擊'}]});
 registerCardEffect('大雷擊',{timing:'magic',condition:ctx=>canReplaceDeployment(ctx.owner,10),actions:[{type:'CUSTOM',run(ctx){
   DUEL.stdSummonDone=true;
-  for(const [k] of paUnits(ctx.opponent))if(k[0]==='f'&&isLegalEffectTarget(ctx.opponent,k,{owner:ctx.owner,sourceCard:ctx.card}))destroyUnit(ctx.opponent,k,'大雷擊');
+  for(const [k,u] of spellBatch(ctx.owner,ctx.card,ctx.opponent)){
+    if(k[0]!=='f')continue;
+    if(window.replayingLegacyAudit?.()?isLegalEffectTarget(ctx.opponent,k,{owner:ctx.owner,sourceCard:ctx.card}):getP(ctx.opponent).slots[k]===u)
+      destroyUnit(ctx.opponent,k,'大雷擊');
+  }
 }}]});
 registerCardEffect('天氣晴',{timing:'magic',actions:[{type:'CUSTOM',run:function(ctx){
  var options=[1,2].filter(function(p){return !!getP(p).fieldCard;});
@@ -8245,12 +8288,12 @@ function completeTurnDraw(p){
       addLog('P'+p+' 抽牌完成，進入防守階段。');
       emitCardEvent('defense_phase',{player:p,detail:{stage:'start'}});
     };
-    const i=side.hand.findIndex(c=>c.name==='星駭隧道'&&canDeclareSpell(p,c));
+    const i=side.hand.findIndex(c=>c.name==='星駭隧道'&&canDeclareSpell(p,c)),tunnel=side.hand[i];
     if(i<0||!paMay(p,'防守階段開始前使用星駭隧道？',side.deck.length>0)||!openMagicResponse(p,side.hand[i],i,ok=>{
       if(!ok)return begin();
       showDeckTop(p,1,'星駭隧道',entries=>{
         const attacks=entries.map(e=>shownUnitAttack(e.card)).filter(Number.isFinite);
-        for(const [,u] of paUnits(op))if(u.state==='atk'&&attacks.some(x=>xlwEffectiveAttack(u)<=x))u.state='up';
+        for(const [,u] of spellBatch(p,tunnel,op))if(u.state==='atk'&&attacks.some(x=>xlwEffectiveAttack(u)<=x))u.state='up';
         begin();
       });
     }))begin();
@@ -8373,7 +8416,7 @@ function decaySources(p,key,unit){
   const row=key[0],slots=getP(p).slots;
   if(Object.entries(slots).some(([slot,u])=>slot[0]===row&&fieldTextCount(p,u,'闆娘助手')))return;
   const frontAura=row==='f'&&[1,2].some(side=>Object.entries(getP(side).slots)
-    .some(([slot,u])=>slot[0]==='f'&&fieldTextCount(side,u,'灌酒女客')));
+    .some(([slot,u])=>slot[0]==='f'&&fieldTextCount(side,u,'灌酒女客')&&unitAuraAllowed(p,key,side)));
   const enemies=getP(3-p).slots;
   const autumn=Object.values(enemies).some(u=>u?.irrigation===3&&fieldTextCount(3-p,u,'四季大天使 慕夏')&&!resistsTarget(p,key,{owner:3-p,sourceCard:u.card}));
   const pain=unit.xlw46Enchantments?.find(e=>e.name==='這個痛苦');
@@ -8390,7 +8433,7 @@ function resolveDecay(p,key,unit){
   }else if(unit.state==='rest'){
     const beer=unit.xlw46Enchantments?.find(e=>['一札啤酒','精釀啤酒'].includes(e.name));
     const parasite=unit.card.fusionMaterials?.find(m=>m.card.name==='蠕蟲病毒');
-    const aura=frontAura&&[3-p,p].find(q=>paUnits(q).some(([k,u])=>k[0]==='f'&&fieldTextCount(q,u,'灌酒女客')));
+    const aura=frontAura&&[3-p,p].find(q=>unitAuraAllowed(p,key,q)&&paUnits(q).some(([k,u])=>k[0]==='f'&&fieldTextCount(q,u,'灌酒女客')));
     const effectOwner=pain?.owner||beer?.owner||parasite?.owner||aura||statue?.owner||(autumn||facesRottenGod(enemies,key)?3-p:unit.cardOwner||p);
     withEffectSource({effectOwner,card:pain?.card||beer?.card||parasite?.card||statue?.card||unit.card},()=>destroyUnit(p,key,'衰退'));
   }
@@ -8724,8 +8767,11 @@ registerCardEffect('鬥山羊',{timing:'end_phase',actions:[{type:'CUSTOM',run(c
   if(unit?.card!==ctx.card)return;
   const targetOwner=3-ctx.owner,key=ctx.slot;
   const target=key[0]==='f'&&getP(targetOwner).slots[key];
-  if(target&&!isBlocking(target,getP(targetOwner).slots,key)&&xlwEffectiveAttack(target)<xlwEffectiveAttack(unit))destroyUnit(targetOwner,key,ctx.card.name);
-  else destroyUnit(ctx.owner,ctx.slot,ctx.card.name);
+  if(target&&!isBlocking(target,getP(targetOwner).slots,key)&&xlwEffectiveAttack(target)<xlwEffectiveAttack(unit)){
+    // 已符合低攻條件。抗性只阻止破壞，不改走「否則」的分支。
+    if(window.replayingLegacyAudit?.()||isLegalEffectTarget(targetOwner,key,{owner:ctx.owner,sourceCard:ctx.card}))
+      destroyUnit(targetOwner,key,ctx.card.name);
+  }else destroyUnit(ctx.owner,ctx.slot,ctx.card.name);
 }}]});
 registerCardEffect('爛羊',{timing:'destroyed',zone:'grave',condition:ctx=>ctx.owner===ctx.event.player&&ctx.event.detail.goat,
   actions:[{type:'CUSTOM',run(ctx){
@@ -10699,7 +10745,7 @@ function useGoatFountain(p){
   const serial=DUEL._xlw66TurnSerial||0,amount=2*indices.length;
   side.goatFieldEffectTurn=serial;
   recordFieldEffect(side);
-  for(const [key,unit] of Object.entries(side.slots)){
+  for(const [key,unit] of spellBatch(p,side.fieldCard,p)){
     if(!goatUnitAt(p,key)||isBlocking(unit,side.slots,key)||unit.taurusBlock)continue;
     (unit.xlw45Mods??=[]).push({value:amount,expires:'next',castSerial:serial,sourceCard:side.fieldCard});
     unit.xlw45AttackMod=unit.xlw45Mods.reduce((sum,mod)=>sum+mod.value,0);
@@ -14602,23 +14648,38 @@ function paPick(ctx, rule, then, onCancel) {
   ]);
 }
 // 任意數量／至多 N：玩家取消即停止。
-function paPickMany(ctx, rule, max, then, done, minimum=0) {
+function paPickMany(ctx, rule, max, then, done, minimum=0, onSelected=null) {
   // An effect requiring exactly three targets may use the three brothers in
   // place of all three. Resolve the physical card once, not three times.
   const weighted=ctx.card?.card_type==='單位卡'&&!window.replayingLegacyDeclarations?.();
   const cost=(unit,p)=>weighted&&unit!==ctx.sourceUnit&&travelerWeight(unit,p,ctx.effectOwner??ctx.owner)===3?3:1;
   if((max<3||weighted&&minimum===max&&max!==3)&&ctx.card?.card_type==='單位卡')
     rule={...rule,singleUnitSource:ctx.sourceUnit||{cardOwner:ctx.effectOwner}};
-  const chosen = new Set();
+  // 逐次選擇時即扣除星數等額度。達到上限、無合法對象或玩家提前完成時，
+  // 才把已選單位依回合方、戰線、前後排順序結算。
+  const batch=max>1&&!window.replayingLegacyAudit?.();
+  const chosen = new Set(), pending=[];
   let spent=0;
+  const finish=()=>{
+    pending.sort((a,b)=>compareEffectCandidate(a,b,DUEL.active));
+    for(const {p,key,unit} of pending)if(getP(p).slots[key]===unit)then(unit,p,key);
+    done?.(spent);
+  };
   const step = () => {
     const filter = (card, unit, p, key) => !chosen.has(unit) && spent+cost(unit,p)<=max &&
       (!rule.filter || rule.filter(card, unit, p, key));
     const next = Object.assign({}, rule, { filter,selectedCount:spent,allowCancel:spent>=minimum });
     const full = Object.assign({}, next, { owner: ctx.owner, sourceCard: ctx.card });
     if (next.otherThanSource) full.sourceSlot = ctx.slot;
-    if (spent >= max || !listLegalEffectTargets(full).length) { if (done) done(spent); return; }
-    paPick(ctx, next, (unit, p, key) => { spent+=cost(unit,p); chosen.add(unit); then(unit, p, key); step(); },()=>done?.(spent));
+    if (spent >= max || !listLegalEffectTargets(full).length) return finish();
+    paPick(ctx, next, (unit,p,key)=>{
+      spent+=cost(unit,p);
+      chosen.add(unit);
+      onSelected?.(unit,p,key);
+      if(batch)pending.push({unit,p,key});
+      else then(unit,p,key);
+      step();
+    },()=>batch?withEffectSource(ctx,finish):finish());
   };
   step();
 }
@@ -14817,7 +14878,12 @@ function paGrants(unit) {
 }
 const paBaseKeyword = xlw46HasEffect;
 xlw46HasEffect = function (unit, keyword) {
-  if(keyword==='劇毒'&&DUEL&&paTraveler(unit?.card,unit)&&[1,2].some(p=>getP(p)?.virusMainEnd&&Object.values(getP(p).slots).includes(unit)))return true;
+  if(keyword==='劇毒'&&DUEL&&paTraveler(unit?.card,unit)&&[1,2].some(p=>{
+    const side=getP(p);
+    if(!side?.virusMainEnd)return false;
+    const key=Object.keys(side.slots).find(k=>side.slots[k]===unit);
+    return !!key&&(!side.virusWards||side.virusWards.some(ward=>!coveredAtSpellStart(ward,p,key,unit)));
+  }))return true;
   return paGrants(unit).some(g => g.keywords?.includes(keyword)) || paBaseKeyword(unit, keyword);
 };
 
@@ -14856,6 +14922,7 @@ effectiveUnitStats = function (unit, owner, starOnly = false) {
   }
   const allies = paUnits(p);
   for (const [, source] of allies) {
+    if(source!==unit&&!unitAuraAllowed(p,key,p))continue;
     for(const card of [source.card,...borrowedGoats(p,source)]){
       const aura=PA_AURAS[card.name];
       if(!aura)continue;
@@ -14894,6 +14961,9 @@ const paBaseTiming = xlw43MagicTiming;
 xlw43MagicTiming = function (card, p) {
   const info = card && PACK_A_SPELLS[card.name];
   if (!info) return paBaseTiming(card, p);
+  // These four cards say 主要階段 on the print. Retain the former defense window only for archived actions.
+  if(DUEL?.phIdx===1&&p===DUEL.active&&window.replayingLegacyAudit?.()&&
+    ['光榮回歸','事故物件','如月車票','老舊道具 蒸汽電池'].includes(card.name))return true;
   return !!DUEL && p === DUEL.active && info.phases.includes(DUEL.phIdx);
 };
 const paBaseAiShouldCast = aiShouldCast;
@@ -15278,7 +15348,7 @@ paSpell('路邊的靴子', { ai: p => paHas(p, 'deck', paBootCat) || paHas(p, 'g
     resolveSearchToHand(ctx,[options[index].zone],paBootCat,'尋找靴喵單位');
   } });
 const paGuild = c => paIsUnitCard(c) && c.race === '勇者公會';
-paSpell('光榮回歸', { phases: [1, 2, 3], ai: p => paHas(p, 'grave', paGuild), run(ctx) {
+paSpell('光榮回歸', { phases: [2, 3], ai: p => paHas(p, 'grave', paGuild), run(ctx) {
   const side = getP(ctx.owner);
   const options = paUnits(ctx.owner).filter(([key, u]) => u.card.race === '勇者公會' &&
     isLegalEffectTarget(ctx.owner, key, { owner: ctx.owner, sourceCard: ctx.card })).map(([key, u]) => ({ name: key.toUpperCase() + ' ' + u.card.name, key }));
@@ -15409,7 +15479,7 @@ paOnPlay('伽椰貞美子',ctx=>{
   const side=getP(ctx.owner),cards=side.slots[ctx.slot]?.tributeCards||[];
   summonGraveBatch(ctx,cards.filter(c=>side.grave.includes(c)&&paIsUnitCard(c)));
 });
-paSpellOnUnit('事故物件',{controller:'opponent'},(ctx,u)=>paAttach(ctx,u,{accident:true}),{phases:[1,2,3]});
+paSpellOnUnit('事故物件',{controller:'opponent'},(ctx,u)=>paAttach(ctx,u,{accident:true}),{phases:[2, 3]});
 paSpell('詛咒通靈',{phases:[3],can:()=>DUEL.tacticMode==='arrange',run:ctx=>{getP(ctx.owner).cursedPlayTurn=DUEL.turn;}});
 paSpell('怨恨千里眼',{ai:p=>getP(p).hand.length>=3,run(ctx){
   const p=ctx.owner,side=getP(p);
@@ -15490,7 +15560,7 @@ paOwnPhase('恐怖小丑','tactic_phase',ctx=>{
   delete u.clownTribute;
 },'grave');
 paNote('如月車票');
-paSpell('如月車票', { phases: [1, 2, 3], ai: p => paHas(p, 'deck', c => c.name === '如月車站'), run(ctx) {
+paSpell('如月車票', { phases: [2, 3], ai: p => paHas(p, 'deck', c => c.name === '如月車站'), run(ctx) {
   const side = getP(ctx.owner), yokai = c => paIsUnitCard(c) && c.race === '妖怪村莊' && paZeroTribute(c);
   const options = [];
   if (side.deck.some(c => c.name === '如月車站')) options.push({ name: '從牌庫尋找如月車站', search: true });
@@ -15512,7 +15582,8 @@ for(const [name,target,message] of [['雙面幻影 雙子座 亞子','雙面幻�
 }
 paNote('雙面幻影 雙子座 平子');
 const paBaseDeparture = finishUnitDeparture;
-finishUnitDeparture = function (p, key, u, reason) {
+finishUnitDeparture = function (p, key, u, reason, ...rest) {
+  if(!window.replayingLegacyAudit?.())return paBaseDeparture(p,key,u,reason,...rest);
   const owner=u.cardOwner||p,grave=getP(owner).grave,card=printedDuelCard(u.card.fusionBase||u.card);
   const before=u.card.name==='雙面幻影 雙子座 亞子'?grave.filter(c=>c===card).length:0;
   const done = paBaseDeparture(p, key, u, reason);
@@ -15848,13 +15919,11 @@ paOwnPhase('聖骷男爵','main_phase',ctx=>{
   u.baronTurn=stamp;
   paDestroyThen(p,ctx.slot,ctx.card.name,()=>{
     const targets=[];
-    paPickMany(ctx,{controller:'opponent',filter:c=>Number(c.star)<=remaining},10,(unit,owner,key)=>{
-      remaining-=Number(unit.card.star);
-      targets.push({unit,owner,key});
-    },()=>{
-      for(const {unit,owner,key} of targets)if(getP(owner).slots[key]===unit&&
-        isLegalEffectTarget(owner,key,{owner:p,sourceCard:ctx.card}))destroyUnit(owner,key,ctx.card.name);
-    });
+    paPickMany(ctx,{controller:'opponent',filter:c=>Number(c.star)<=remaining},10,
+      (unit,owner,key)=>targets.push({unit,owner,key}),()=>{
+        for(const {unit,owner,key} of targets)if(getP(owner).slots[key]===unit&&
+          isLegalEffectTarget(owner,key,{owner:p,sourceCard:ctx.card}))destroyUnit(owner,key,ctx.card.name);
+      },0,unit=>{remaining-=Number(unit.card.star);});
   });
 });
 function managerExile(ctx){
@@ -16104,7 +16173,7 @@ paRegister('消防員旅人', 'destroyed', ctx => {
   if (paMay(ctx.owner, '消防員旅人：召喚 ' + count + ' 個小旅人？')) paTravelers(ctx, ctx.owner, count);
 }, { condition: ctx => ctx.event.player === ctx.owner && !!ctx.event.sourceCard?.sub_types?.includes('運輸') });
 paSpell('碳中和', { can: p => paUnits(p).some(([, u]) => paCarbon(u.card)), run(ctx) {
-  for (const [key, u] of paUnits(ctx.owner)) if (paCarbon(u.card))
+  for (const [key, u] of spellBatch(ctx.owner,ctx.card,ctx.owner)) if (paCarbon(u.card)&&(window.replayingLegacyAudit?.()||getP(ctx.owner).slots[key]===u))
     paDestroyThen(ctx.owner, key, '碳中和', () => paTravelers(ctx, ctx.owner, 1));
 } });
 
@@ -16251,7 +16320,7 @@ paSpellOnUnit('裝備升級', { controller: 'self', filter: paSteam }, (ctx, uni
 paSpellOnUnit('蒸汽槍', { controller: 'self', filter: paSteam }, (ctx, unit) => {
   if (spendEnergy(ctx.owner, 1)) paAttach(ctx, unit, { attack: 1, keywords: ['遠程攻擊'] });
 }, { can: p => paCanPay(p, 1) });
-paSpell('老舊道具 蒸汽電池', { phases: [1, 2, 3],
+paSpell('老舊道具 蒸汽電池', { phases: [2, 3],
   can: p => paCanPay(p,1)&&paHasTarget(p,{name:'老舊道具 蒸汽電池',card_type:'魔法卡'},{controller:'self',filter:(c,u)=>paSteam(c)&&u.state!=='up'}),
   ai: p => paCanPay(p, 1) && paUnits(p).some(([, u]) => paSteam(u.card) && u.state === 'rest'),
   run(ctx) {
@@ -16865,7 +16934,7 @@ paOnPlay('野人兄弟幫 大聲聲援野人',ctx=>{
 });
 paSpellOnUnit('就是要打打',{controller:'self',filter:wildCard,beneficial:true},(ctx,u)=>{u.wildAttack=DUEL.turn+'|'+ctx.owner;});
 paSpell('興奮',{can:p=>paUnits(p).some(([,u])=>wildCard(u.card)&&u.state!=='up'),run:ctx=>{
-  for(const [,u] of paUnits(ctx.owner))if(wildCard(u.card))u.state='up';
+  for(const [,u] of spellBatch(ctx.owner,ctx.card,ctx.owner))if(wildCard(u.card))u.state='up';
 }});
 paAbility('學會工藝的野人', { label: '橫放，從額外區取工藝牌', canUse: (p, u) => u.state === 'up' && paHas(p, 'extra', paCraft),
   run(ctx, u) { restUnit(u); paSearchToHand(ctx.owner, ['extra'], paCraft, '取得工藝牌'); } });
@@ -17312,17 +17381,29 @@ paOwnPhase('花園阿姨', 'end_phase', ctx => {
 paOwnPhase('女教皇野人', 'end_phase', ctx => {
   const lane = Number(ctx.slot?.slice(1)), slots = getP(ctx.owner).slots;
   if (!paStillHere(ctx)) return;
-  const sides = [-1, 1].map(d => slots[ctx.slot[0] + (lane + d)]).filter(u => u?.card.sub_types?.includes('野人') && u.state === 'up');
-  if (!sides.length || !paMay(ctx.owner, '女教皇野人：橫放左右野人？', sides.length === 2)) return;
-  for (const u of sides) restUnit(u);
-  if (sides.length === 2) unitReward(ctx.owner,1);
+  const legacy=window.replayingLegacyAudit?.();
+  const sides=[-1,1].map(d=>ctx.slot[0]+(lane+d)).filter(key=>{
+    const u=slots[key];
+    if(!u)return false;
+    if(legacy)return u.card.sub_types?.includes('野人')&&u.state==='up';
+    return u.state!=='rest'&&fieldCardTypes(ctx.owner,key).includes('野人')&&
+      isLegalEffectTarget(ctx.owner,key,{owner:ctx.owner,sourceCard:ctx.card});
+  }).map(key=>slots[key]);
+  // 橫放進攻中的野人將取消該次進攻，AI 保留已宣告的攻勢。
+  if(!sides.length||!paMay(ctx.owner,'女教皇野人：橫放左右野人？',sides.length===2&&sides.every(u=>u.state==='up')))return;
+  let rested=0;
+  for(const u of sides)if(restUnit(u))rested++;
+  if((legacy?sides.length:rested)===2)unitReward(ctx.owner,1);
 });
 paNote('魔族四天王 賢者');
 paRegister('魔族四天王 賢者', 'end_phase', ctx => {
   const x = paUnits(ctx.owner).filter(([, u]) => fieldUnitName(u) === '金幣小魔').length + 1;
   if (!paMay(ctx.owner, '賢者：獎勵 +' + x + '，敵方單位攻擊力 +1？', x >= 2 || !paUnits(ctx.opponent).length)) return;
   unitReward(ctx.owner,x);
-  for (const [, u] of paUnits(ctx.opponent)) paMod(u, { attack: 1, untilEndOf: ctx.owner, source: 'unit' });
+  const targets=window.replayingLegacyAudit?.()?paUnits(ctx.opponent).map(([,u])=>u):
+    listLegalEffectTargets({owner:ctx.owner,sourceCard:ctx.card,controller:'opponent',requiresAttack:true})
+      .map(t=>getP(t.player).slots[t.slot]);
+  for(const u of targets)paMod(u,{attack:1,untilEndOf:ctx.owner,source:'unit'});
 }, { condition: ctx => ctx.event.player === ctx.owner });
 paRegister('一札啤酒','after_end_phase',ctx=>{
   const side=getP(ctx.owner),index=side.extra.indexOf(ctx.card);
@@ -17403,7 +17484,7 @@ paSpellOnUnit('人質脅迫', { controller: 'opponent', frontOnly: true, filter:
 });
 paSpell('碳盤查', { phases: [1],
   can: p => paUnits(p).length > 0 && !paUnits(p).some(([, u]) => paCarbon(u.card) || u.card.sub_types?.includes('塑膠')),
-  run(ctx) { for (const [, u] of paUnits(ctx.owner)) paMod(u, Object.assign({ attack: 2, source: 'magic' }, paUntilTurnEnd(0))); } });
+  run(ctx) { for (const [, u] of spellBatch(ctx.owner,ctx.card,ctx.owner)) paMod(u, Object.assign({ attack: 2, source: 'magic' }, paUntilTurnEnd(0))); } });
 function currentAttackPosition(p,key){
   const unit=getP(p).slots[key], selection=unit.rangedSelection;
   if(unit.redirectedAttack)return unit.redirectedAttack;
@@ -17580,10 +17661,28 @@ paOnPlay('複製旅人',ctx=>{
 paSpellOnUnit('一人一支箭',{controller:'self',filter:paTraveler},(ctx,u)=>paMod(u,{source:'magic',keywords:['遠程攻擊','破甲'],...paUntilTurnEnd(1)}));
 paSpellOnUnit('大大術',{controller:'self',filter:paTraveler},(ctx,u)=>paAttach(ctx,u,{attack:4}),{phases:[1,2,3]});
 paSpell('觀光意外險',{run:ctx=>{getP(ctx.owner).travelerInsurance=paSerial()+1;}});
-function endTravelerVirus(p){
-  for(const owner of [1,2])if(getP(owner).virusMainEnd===p)delete getP(owner).virusMainEnd;
+// 只記錄此魔法結算當時已符合卡文且已受抗性保護的單位。
+// 後入場、後取得抗性或已失去抗性的情況維持原處理，等候個別裁定。
+function initialSpellWards(ctx,p,match){
+  if(window.replayingLegacyAudit?.())return null;
+  const rule={owner:ctx.owner,sourceCard:ctx.card};
+  const units=paUnits(p).filter(([key,u])=>match(u)&&resistsTarget(p,key,rule)).map(([,u])=>u);
+  return units.length?{rule,blocked:new WeakSet(units)}:null;
 }
-paSpell('針對性病毒',{phases:[1,2,3],run:ctx=>{getP(ctx.owner).virusMainEnd=DUEL.phIdx===1?ctx.owner:ctx.opponent;}});
+function coveredAtSpellStart(ward,p,key,unit){
+  return !!ward?.blocked.has(unit)&&resistsTarget(p,key,ward.rule);
+}
+function endTravelerVirus(p){
+  for(const owner of [1,2])if(getP(owner).virusMainEnd===p){
+    delete getP(owner).virusMainEnd;
+    delete getP(owner).virusWards;
+  }
+}
+paSpell('針對性病毒',{phases:[1,2,3],run:ctx=>{
+  const side=getP(ctx.owner);
+  side.virusMainEnd=DUEL.phIdx===1?ctx.owner:ctx.opponent;
+  if(!window.replayingLegacyAudit?.())(side.virusWards??=[]).push(initialSpellWards(ctx,ctx.owner,u=>paTraveler(u.card,u)));
+}});
 paSpell('觀光樂園',{run:ctx=>{(getP(ctx.owner).parks??=[]).push({source:ctx.card});}});
 paRegister('觀光樂園','after_end_phase',ctx=>paTravelers(ctx,ctx.owner,3),{zone:'delayed',oncePerEvent:false});
 function travelerUpgrade(p,from,to,hand,extraContext){
@@ -17747,12 +17846,13 @@ paRegister('挪移大魔法','turn_end',ctx=>{
     side.hand.push(side.extra.splice(i,1)[0]);emitCardEvent('upgrade',{player:p,card:ctx.card});
   }
 },{zone:'extra',silent:true,extraReady:canUpgradeDisplacement});
-paSpell('挪移大魔法',{can:()=>[1,2].some(p=>paUnits(p).some(([,u])=>!xlwCannotMove(u))),run(ctx){
-  const sides=[ctx.opponent,ctx.owner].filter(p=>paUnits(p).some(([,u])=>!xlwCannotMove(u))).map(p=>({p,name:'P'+p}));
+paSpell('挪移大魔法',{can:(owner,card)=>[1,2].some(p=>spellBatch(owner,card,p).some(([,u])=>!xlwCannotMove(u))),run(ctx){
+  const sides=[ctx.opponent,ctx.owner].filter(p=>spellBatch(ctx.owner,ctx.card,p).some(([,u])=>!xlwCannotMove(u))).map(p=>({p,name:'P'+p}));
   const p=sides[chooseZoneCard(ctx.owner,sides,()=>true,'選擇要移動的陣營')]?.p;
   if(!p)return;
-  const locked=new Set(),slots=getP(p).slots;
-  for(const [,unit] of paUnits(p)){
+  const targets=spellBatch(ctx.owner,ctx.card,p),slots=getP(p).slots;
+  const locked=new Set(paUnits(p).filter(([k])=>!targets.some(([key])=>key===k)).map(([k])=>k));
+  for(const [,unit] of targets){
     if(xlwCannotMove(unit))continue;
     const k=Object.keys(slots).find(k=>slots[k]===unit);
     if(!k)continue;
@@ -17840,7 +17940,11 @@ paSpellOnUnit('魔抗鐵拳',{controller:'any'},(ctx,u,p)=>{
   paMod(u,{source:'magic',attack:sign,noSpellTarget:true,untilMain:ctx.opponent});
 });
 paSpell('你看不到我',{run:ctx=>{getP(ctx.owner).freeRear=DUEL.turn+'|'+DUEL.active;}});
-paSpell('天黑黑',{run:ctx=>{(getP(ctx.opponent).darkUntil??=[]).push(paSerial()+1);}});
+paSpell('天黑黑',{run:ctx=>{
+  const side=getP(ctx.opponent),index=(side.darkUntil??=[]).push(paSerial()+1)-1;
+  const ward=initialSpellWards(ctx,ctx.opponent,u=>u.state==='rest');
+  if(ward)(side.darkWards??=[])[index]=ward;
+}});
 paSpell('託夢',{run(ctx){
   const side=getP(ctx.owner),cards=side.deck.splice(-2);
   while(cards.length){
@@ -18200,10 +18304,10 @@ paAbility('獸人爺爺',{label:'使其他獸人回手並強化自己',
 });
 paRegister('挑釁獸人','arrange',ctx=>unitReward(ctx.owner,1),{condition:ctx=>ctx.event.player===ctx.opponent});
 paSpell('天下第一獸人作弊大會',{phases:[1],run(ctx){
-  for(const [,u] of paUnits(ctx.owner))if(isOrcUnit(u.card))paMod(u,{source:'magic',orcTie:true,...paUntilTurnEnd()});
+  for(const [,u] of spellBatch(ctx.owner,ctx.card,ctx.owner))if(isOrcUnit(u.card))paMod(u,{source:'magic',orcTie:true,...paUntilTurnEnd()});
 }});
 paSpell('有打有嘉獎!',{run(ctx){
-  for(const [,u] of paUnits(ctx.owner))if(isOrcUnit(u.card))paMod(u,{source:'magic',attack:1,orcPrize:true,...paUntilTurnEnd(1)});
+  for(const [,u] of spellBatch(ctx.owner,ctx.card,ctx.owner))if(isOrcUnit(u.card))paMod(u,{source:'magic',attack:1,orcPrize:true,...paUntilTurnEnd(1)});
 }});
 paSpellOnUnit('獸人替身忍法',{controller:'self',filter:(c,u,p)=>isOrcUnit(c)&&incomingPairs(p).some(t=>t.defender===u)},(ctx,u,p,k)=>{
   if(!paReturnUnit(ctx,p,k)||getP(p).slots[k])return;
@@ -18472,6 +18576,11 @@ paOnSelf('手持雙槍的小旅人', 'summoned', ctx => {
 paOnPlay('上靶自願者', ctx => {
   const rule = { controller: 'self', filter: paRace('馬戲團') };
   if (AI_ENABLED[ctx.owner]){
+    const pending=[];
+    const select=(key,unit)=>{
+      if(window.replayingLegacyAudit?.())paUnitToWheel(ctx.owner,key);
+      else pending.push({key,unit,p:ctx.owner});
+    };
     for(const [k,u] of paUnits(ctx.owner)){
       if(aiEasyClown(ctx.owner)){
         const side=getP(ctx.owner),value=aiClownWheelValue(ctx.owner,u.card);
@@ -18480,12 +18589,14 @@ paOnPlay('上靶自願者', ctx => {
         const move=u.card.name==='自爆猴子'&&value>=80||
           u.card.name==='表演人偶'&&value>=70&&!DUEL.countdown||
           u.card.name==='火圈巨熊'&&value>=60&&ready;
-        if(move&&isLegalEffectTarget(ctx.owner,k,{...rule,owner:ctx.owner,sourceCard:ctx.card}))paUnitToWheel(ctx.owner,k);
+        if(move&&isLegalEffectTarget(ctx.owner,k,{...rule,owner:ctx.owner,sourceCard:ctx.card}))select(k,u);
         continue;
       }
       if(paCircusCard(u.card)&&u.state==='rest'&&effectDefinitions(u.card).some(d=>d.timing==='wheel_open'&&d.sourceOnly)&&
-        isLegalEffectTarget(ctx.owner,k,{...rule,owner:ctx.owner,sourceCard:ctx.card}))paUnitToWheel(ctx.owner,k);
+        isLegalEffectTarget(ctx.owner,k,{...rule,owner:ctx.owner,sourceCard:ctx.card}))select(k,u);
     }
+    pending.sort((a,b)=>compareEffectCandidate(a,b,DUEL.active));
+    for(const {p,key,unit} of pending)if(getP(p).slots[key]===unit)paUnitToWheel(p,key);
     return;
   }
   paPickMany(ctx, rule, 10, (_u, p, key) => paUnitToWheel(p, key));
@@ -19199,7 +19310,8 @@ paOwnPhase('大胃王雅雅','main_phase',ctx=>{
 paSpellOnUnit('糖粉',{controller:'self',filter:c=>paDessert(c)&&!c.fusionBase,beneficial:true},
   (ctx,u)=>paAttach(ctx,u,{keywords:['吞食合體']}));
 paSpellOnUnit('糖果拳',{controller:'self',filter:(c,u,p,k)=>paDessert(c)&&(u.state==='atk'||
-  DUEL.phIdx===1&&paUnits(3-p).some(([from,v])=>v.state==='atk'&&currentAttackPosition(3-p,from)===k)),beneficial:true},
+  DUEL.phIdx===1&&(window.replayingLegacyAudit?.()?paUnits(3-p).some(([from,v])=>v.state==='atk'&&currentAttackPosition(3-p,from)===k):
+    incomingPairs(p).some(pair=>pair.defender===u))),beneficial:true},
   (ctx,u)=>paMod(u,{attack:3,source:'magic',punchEnd:DUEL.phIdx===1?DUEL.turn+'|'+DUEL.active:
     (DUEL.turn+Number(ctx.opponent===(DUEL.firstPlayer||1)))+'|'+ctx.opponent}),{phases:[1,2,3]});
 paOnPlay('巨型糖果機', ctx => paReveal(ctx, 3, paDessert, true));
@@ -19526,7 +19638,7 @@ paSpellOnUnit('逗喵棒', { controller: 'self', filter: paRace('喵喵賊'), be
 }, { phases: [1, 2, 3], ai: (p,card) => paHasTarget(p,card,{controller:'self',filter:(c,u,owner,key)=>c.race==='喵喵賊'&&(u.state==='rest'||catWandEscape(owner,key))}) });
 paSpell('重睡計畫', { can: p => paUnits(3 - p).filter(([, u]) => u.state === 'rest').length >= 3, run(ctx) {
   let turned = 0;
-  for (const [, u] of paUnits(ctx.opponent)) if (u.state !== 'up') { u.state = 'up'; turned++; }
+  for (const [, u] of spellBatch(ctx.owner,ctx.card,ctx.opponent)) if (u.state !== 'up') { u.state = 'up'; turned++; }
   gainReward(getP(ctx.owner),turned);
 } });
 const moatTargets=(p,card)=>listLegalEffectTargets({owner:p,sourceCard:card,controller:'opponent',
@@ -19684,7 +19796,7 @@ function fieldActionLabel(p){
       if(side.storageStamp!==stamp&&caveOptions(p).length)return '將橫放的野人置於洞穴下方';
       break;
     case '野人狩獵慶典':
-      if(side.huntStamp!==stamp&&paUnits(p).some(([k,u])=>fieldCardTypes(p,k).includes('野人')&&u.state!=='up'&&(!AI_ENABLED[p]||u.state==='rest')))return '轉正所有野人';
+      if(side.huntStamp!==stamp&&spellBatch(p,card,p).some(([k,u])=>fieldCardTypes(p,k).includes('野人')&&u.state!=='up'&&(!AI_ENABLED[p]||u.state==='rest')))return '轉正所有野人';
       break;
     case '碳交易所':
       if(aiEasyCarbon(p)&&aiCarbonPairReady(p))break;
@@ -19718,7 +19830,7 @@ function useFieldAction(p){
     storeBelowField(p,choice.key);
   }else if(card.name==='野人狩獵慶典'){
     side.huntStamp=stamp;
-    for(const [k,u] of paUnits(p))if(fieldCardTypes(p,k).includes('野人'))u.state='up';
+    for(const [k,u] of spellBatch(p,card,p))if(fieldCardTypes(p,k).includes('野人'))u.state='up';
   }else if(card.name==='獸人傭兵營'){
     const need=Math.max(0,...side.hand.filter(paOrcCard).map(c=>handTributeCost(side,c)));
     const x=paChooseX(p,side.reward,'選擇要扣除的獎勵',need);
@@ -19786,7 +19898,7 @@ for(const name of ['野神殿','野神殿的後花園'])paOwnPhase(name,'main_ph
   const p=ctx.owner,side=getP(p),stamp=DUEL.turn+'|'+p;
   if(side.storageStamp===stamp)return;
   if(name==='野神殿'){
-    const keys=paUnits(p).map(([k])=>k).filter(k=>k[0]==='f'&&fieldCardTypes(p,k).includes('野人'));
+    const keys=spellBatch(p,ctx.card,p).map(([k])=>k).filter(k=>k[0]==='f'&&fieldCardTypes(p,k).includes('野人'));
     if(!keys.length||!paMay(p,'將前排全部野人置於野神殿下方？',
       side.hand.some(c=>c.name==='逃離神殿的野神')||paUnits(p).some(([,u])=>fieldUnitName(u)==='逃離神殿的野神')))return;
     side.storageStamp=stamp;
@@ -19821,7 +19933,7 @@ for(const name of ['野神殿','野神殿的後花園'])paOwnPhase(name,'main_ph
 for(const name of ['自動灑水器','永續能源世界','恐怖的井'])paOwnPhase(name,name==='自動灑水器'?'main_phase':'end_phase',ctx=>{
   const p=ctx.owner,side=getP(p),stamp=DUEL.turn+'|'+p;
   if(name==='自動灑水器'){
-    const seeds=paUnits(p).filter(([k])=>k[0]==='f'&&fieldCardTypes(p,k).includes('種子'));
+    const seeds=spellBatch(p,ctx.card,p).filter(([k])=>k[0]==='f'&&fieldCardTypes(p,k).includes('種子'));
     if(!seeds.length||side.sprinklerTurn===stamp||!paMay(p,'灌溉所有前排種子？'))return;
     recordFieldEffect(side);
     side.sprinklerTurn=stamp;
@@ -19921,12 +20033,13 @@ paSpell('位移魔法', { can: p => paUnits(3 - p).filter(([key, u]) => !xlwCann
       });
     });
   } });
-const paSwapLanes = () => [1, 2].flatMap(p => LANES_LR.filter(n => {
+const paSwapLanes = (owner,sourceCard) => [1, 2].flatMap(p => LANES_LR.filter(n => {
   const f = getP(p).slots['f' + n], b = getP(p).slots['b' + n];
-  return f && b && xlwCanMovePair(f, b);
+  return f && b && xlwCanMovePair(f, b) && (window.replayingLegacyAudit?.()||
+    ['f','b'].every(row=>isLegalEffectTarget(p,row+n,{owner,sourceCard})));
 }).map(n => ({ p, n })));
-paSpell('幻術調位', { phases: [1, 2, 3], can: () => paSwapLanes().length > 0, ai: () => false, run(ctx) {
-  const options = paSwapLanes().map(o => Object.assign({ name: (o.p === ctx.owner ? '我方' : '敵方') + ' ' + o.n + ' 號戰線前後互換' }, o));
+paSpell('幻術調位', { phases: [1, 2, 3], can: (p,card) => paSwapLanes(p,card).length > 0, ai: () => false, run(ctx) {
+  const options = paSwapLanes(ctx.owner,ctx.card).map(o => Object.assign({ name: (o.p === ctx.owner ? '我方' : '敵方') + ' ' + o.n + ' 號戰線前後互換' }, o));
   const choice = options[chooseZoneCard(ctx.owner, options, () => true, '幻術調位')];
   paMoveUnit(choice.p, 'f' + choice.n, 'b' + choice.n,ctx.owner);
 } });
@@ -19942,7 +20055,7 @@ paSpell('汙染者付費', {
 paSpell('溫室效應', { can: p => paUnits(p).filter(([, u]) => paCarbon(u.card)).length >= 2,
   ai: p => paUnits(p).filter(([, u]) => paCarbon(u.card)).length === 2 && paUnits(3 - p).length > 0,
   run(ctx) {
-    for (const [key, u] of paUnits(ctx.owner)) if (paCarbon(u.card)) destroyUnit(ctx.owner, key, '溫室效應');
+    for (const [key, u] of spellBatch(ctx.owner,ctx.card,ctx.owner)) if (paCarbon(u.card)&&(window.replayingLegacyAudit?.()||getP(ctx.owner).slots[key]===u)) destroyUnit(ctx.owner, key, '溫室效應');
     paPick(ctx, { controller: 'opponent' }, (_u, p, key) => destroyUnit(p, key, '溫室效應'));
   } });
 paSpellOnUnit('登出', { controller: 'self', filter: paType('虛擬') }, (ctx, _u, p, key) => paReturnUnit(ctx, p, key),
@@ -20143,6 +20256,7 @@ window.replayingLegacyRevealRulings=()=>legacyRevealRulingCommands>0&&cursor<=le
 window.replayingLegacyNorthSearch=()=>legacyNorthSearchCommands>0&&cursor<=legacyNorthSearchCommands;
 window.replayingLegacyWheelAttack=()=>legacyWheelAttackCommands>0&&cursor<=legacyWheelAttackCommands;
 window.replayingLegacyTributePlacement=()=>legacyTributePlacementCommands>0&&cursor<=legacyTributePlacementCommands;
+window.replayingLegacyAudit=()=>legacyAuditCommands>0&&cursor<=legacyAuditCommands;
 const publicHistory=[];
 window.roomPublicEvent=(player,text,reveal=null,inspection=null)=>{
   publicHistory.push({turn:DUEL.turn,player,text,...(reveal?{reveal}:inspection?{inspection}:{})});
@@ -20431,7 +20545,7 @@ return [1,2].map(p=>({
   ...(waiting?waiting.player===p&&waiting.sourceName?{effectSourceName:waiting.sourceName}:{}:
     EFFECT_TARGET_PICKER&&(EFFECT_TARGET_PICKER.rule.chooser||EFFECT_TARGET_PICKER.rule.owner)===p&&EFFECT_TARGET_PICKER.rule.sourceCard?.name?
       {effectSourceName:EFFECT_TARGET_PICKER.rule.sourceCard.name}:{}),
-  roomViewVersion:49,shuffleCounts:DUEL.shuffleCounts||[0,0],strikeCount:DUEL.strikeCount||0,strikes:DUEL.strikes||[],transferCount,transfers:visibleTransfers(p),publicHistory,cardActionCount:DUEL.publicCardActions?.length||0,cardActions:(DUEL.publicCardActions||[]).slice(-24),
+  roomViewVersion:50,shuffleCounts:DUEL.shuffleCounts||[0,0],strikeCount:DUEL.strikeCount||0,strikes:DUEL.strikes||[],transferCount,transfers:visibleTransfers(p),publicHistory,cardActionCount:DUEL.publicCardActions?.length||0,cardActions:(DUEL.publicCardActions||[]).slice(-24),
   active:DUEL.active,turn:DUEL.turn,phase:PHASES[DUEL.phIdx],reveals,countdown:DUEL.countdown,stars:DUEL.stars.slice(),trophies:(DUEL.trophies||[]).map(({id,lane,owner,card,irrigation})=>({id,lane,owner,irrigation,...(alternateArt(card)?{artId:alternateArt(card)}:{})})),
   ...(waiting?{waitingFor:waiting.player,choice:waiting.player===p?{message:waiting.message,options:waiting.options,...(waiting.shown?{shown:waiting.shown}:{}),...(waiting.names?{names:waiting.names}:{}),...(waiting.entrySide?{entrySide:waiting.entrySide}:{})}:null,
     forestSlots:[],handPlays:[],handDrops:[],moveDrops:[],handSpells:[],canAdvance:false}:{
