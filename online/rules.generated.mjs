@@ -7,7 +7,7 @@ export function rollOpeningRps(random=Math.random){
   }while(a===b);
   return {moves:[moves[a],moves[b]],winner:(a-b+3)%3===1?1:2,rounds};
 }
-export function runBattle(players,seed,commands,firstPlayer=1,legacyEndCommands=0,legacyEnvyCommands=0,legacyGraveCommands=0,legacyDeclarationCommands=0,legacyRulingCommands=0,legacyExtraChoiceCommands=0,legacyAttackResetCommands=0,legacySixDeclarationCommands=0,legacySixRulingCommands=0,legacyPrivateSearchCommands=0,legacyShowCommands=0,legacyRevealRulingCommands=0,legacyNorthSearchCommands=0,legacyWheelAttackCommands=0,legacyTributePlacementCommands=0,legacyAuditCommands=0,legacyDecisionCommands=0,legacyFlightCommands=0,legacyExileCommands=0,legacySneakCommands=0,legacyResolutionCommands=0,legacyTreasureCommands=0,legacySoulCommands=0,legacyFriendCommands=0){
+export function runBattle(players,seed,commands,firstPlayer=1,legacyEndCommands=0,legacyEnvyCommands=0,legacyGraveCommands=0,legacyDeclarationCommands=0,legacyRulingCommands=0,legacyExtraChoiceCommands=0,legacyAttackResetCommands=0,legacySixDeclarationCommands=0,legacySixRulingCommands=0,legacyPrivateSearchCommands=0,legacyShowCommands=0,legacyRevealRulingCommands=0,legacyNorthSearchCommands=0,legacyWheelAttackCommands=0,legacyTributePlacementCommands=0,legacyAuditCommands=0,legacyDecisionCommands=0,legacyFlightCommands=0,legacyExileCommands=0,legacySneakCommands=0,legacyResolutionCommands=0,legacyTreasureCommands=0,legacySoulCommands=0,legacyFriendCommands=0,legacyWildCommands=0){
 const {document,window,localStorage,Math,setTimeout,clearTimeout,alert,prompt,confirm,drain}=makeHost(seed);
 
 var MOBILE_IMAGES={};
@@ -1409,6 +1409,8 @@ function effectSourceHeading(name,caption='效果選擇對象'){
   return name?'<div class="effect-source"><strong>'+xlw71Escape(name)+'</strong><span>'+xlw71Escape(caption)+'</span></div>':'';
 }
 function choiceContents(panel,message,labels,names,select,declaration='',sourceName='',shown=[],art=[],groups=[]){
+  // A saved room can contain a pre-update card choice without a question.
+  if(typeof message!=='string'||!message.trim())message='請選擇效果對象';
   const caption=['確定','發動','繼續','看完'].includes(labels[0])?'效果確認':'效果選擇對象';
   panel.className='card-choice';panel.setAttribute('aria-label',sourceName?sourceName+' '+caption+'，'+message:message);
   const title=document.createElement('h3');title.textContent=message;
@@ -6786,7 +6788,7 @@ function resolvingChoiceName(player){
   if(ctx.owner!==player&&!['field','battlefield','grave'].includes(item?.zone)&&ctx.event?.timing!=='magic')return '';
   return ctx.card.name;
 }
-function chooseZoneCard(owner,cards,eligible,message,optional=false,options={}){
+function chooseZoneCard(owner,cards,eligible,message='請選擇卡牌',optional=false,options={}){
   const indexes=cards.map((card,index)=>eligible(card,index)?index:-1).filter(index=>index>=0);
   if(!indexes.length)return -1;
   if(AI_ENABLED[owner])return optional?-1:indexes[0];
@@ -12161,6 +12163,16 @@ function smallTrapTargets(player){
   return listLegalEffectTargets({owner:player,sourceCard:{name:'小陷阱',card_type:'魔法卡'},
     filter:(_card,u,p,k)=>!u.leavingByDestruction&&u.entryStamp===stamp&&u.entryPlayer===playedBy&&u.entryAttack<=3&&!isBlocking(u,getP(p).slots,k)});
 }
+// The entrant is already on the field, so its continuous effects can grant cover.
+// Keep the original guards by identity through responses and nested extra plays.
+function entryCoverGuards(p,key){
+  const guards=new Map();
+  if(key[0]==='f')for(const offset of [-1,1]){
+    const from='f'+(Number(key.slice(1))+offset);
+    if(hasCover(p,from))guards.set(from,getP(p).slots[from]);
+  }
+  return guards;
+}
 function xlw53OnSummon(p,key,unit,isHandPlay,playedBy=p,afterUnitEntry=null){
   if(!DUEL||!unit||!unit.card)return false;
   if(entryLimitReached(playedBy)){
@@ -12170,6 +12182,7 @@ function xlw53OnSummon(p,key,unit,isHandPlay,playedBy=p,afterUnitEntry=null){
     return false;
   }
   if(key[0]==='f')suppressOppositeText(key[1]);
+  const coverGuards=entryCoverGuards(p,key);
   refreshBlockedAttacks();
   if(isHandPlay){
     const side=getP(playedBy);
@@ -12215,14 +12228,14 @@ function xlw53OnSummon(p,key,unit,isHandPlay,playedBy=p,afterUnitEntry=null){
   }
   // One effect can place several units before returning to the scheduler.
   // Don't overwrite a pending entry. Recheck the remaining hand at each turn.
-  const offer=()=>offerEntryResponse(p,key,unit,isHandPlay,playedBy,afterUnitEntry);
+  const offer=()=>offerEntryResponse(p,key,unit,isHandPlay,playedBy,afterUnitEntry,coverGuards);
   if(window.protectBattlePriority?.()&&DUEL._summonResponse){
     (DUEL._pendingEntries??=[]).push(offer);
     return true;
   }
   return offer();
 }
-function offerEntryResponse(p,key,unit,isHandPlay,playedBy,afterUnitEntry){
+function offerEntryResponse(p,key,unit,isHandPlay,playedBy,afterUnitEntry,coverGuards){
   const enemy=3-playedBy,hand=getP(enemy).hand.filter(card=>
     canDeclareSpell(enemy,card)&&isLegalEffectTarget(p,key,{owner:enemy,sourceCard:card}));
   var small=getP(enemy).hand.some(c=>c.name==='小陷阱'&&canDeclareSpell(enemy,c))&&smallTrapTargets(enemy).length>0;
@@ -12233,10 +12246,10 @@ function offerEntryResponse(p,key,unit,isHandPlay,playedBy,afterUnitEntry){
   const beer=hand.some(c=>c.name==='神奇啤酒')&&(paZeroTribute(unit.card)||getP(enemy).fieldCard?.name==='虛擬酒館');
   const sky=isHandPlay&&hand.some(c=>c.name==='星空');
   if(!small&&!interrupt&&!stone&&!tax&&!beer&&!sky&&!window.protectBattlePriority?.()){
-    resolveEntryEffects(p,key,unit,isHandPlay,afterUnitEntry);
+    resolveEntryEffects(p,key,unit,isHandPlay,afterUnitEntry,coverGuards);
     return false;
   }
-  DUEL._summonResponse={p:p,enemy:enemy,key:key,unit:unit,isHandPlay:!!isHandPlay,small:small,interrupt:interrupt,stone:stone,tax,beer,sky,afterUnitEntry};
+  DUEL._summonResponse={p:p,enemy:enemy,key:key,unit:unit,isHandPlay:!!isHandPlay,small:small,interrupt:interrupt,stone:stone,tax,beer,sky,afterUnitEntry,coverGuards};
   addLog('P'+enemy+' 可回應 P'+p+' 的單位入場：'+unit.card.name+'。');
   if(AI_ENABLED[enemy])setTimeout(function(){xlw54AIRespond(unit);},350);
   return true;
@@ -12298,7 +12311,7 @@ function xlw53Pass(p){
   addLog('P'+p+' 放棄單位入場回應。');
   xlw53Continue(w);
 }
-function resolveEntryEffects(p,key,unit,played,afterUnitEntry=null){
+function resolveEntryEffects(p,key,unit,played,afterUnitEntry=null,coverGuards=entryCoverGuards(p,key)){
   const slots=getP(p).slots;
   const actor=unit.entryPlayer||p;
   if(slots[key]!==unit||unit.leavingByDestruction||checkGummyUnit(p,key,unit)){
@@ -12362,7 +12375,9 @@ function resolveEntryEffects(p,key,unit,played,afterUnitEntry=null){
     if(AI_ENABLED[p]&&isBlocking(unit,slots,key))return;
     for(const offset of [-1,1]){
       const lane=Number(key.slice(1))+offset,from='f'+lane,to='b'+lane,guard=slots[from];
-      if(!guard||slots[to])continue;
+      if(!guard||slots[to]||guard.leavingByDestruction)continue;
+      // Resolve after the immediate effect, but never enlist a later arrival.
+      if(!window.replayingLegacyWild?.()&&coverGuards.get(from)!==guard)continue;
       if(!hasCover(p,from))continue;
       if(isLegalEffectTarget(p,key,{owner:p,sourceCard:guard.card})&&paMay(p,'以'+guard.card.name+'掩護'+unit.card.name+'？')){
         paMoveUnit(p,key,to);
@@ -12416,7 +12431,7 @@ function resolveEntryEffects(p,key,unit,played,afterUnitEntry=null){
   emitCardEvent(played?'immediate':'summoned',{player:p,card:unit.card,slot:key,after:afterEntry,detail:{source:played?'hand_standard_play':'summon',summoner:actor,unit}});
 }
 function xlw53Continue(w){
-  resolveEntryEffects(w.p,w.key,w.unit,w.isHandPlay,w.afterUnitEntry);
+  resolveEntryEffects(w.p,w.key,w.unit,w.isHandPlay,w.afterUnitEntry,w.coverGuards);
   while(!DUEL._summonResponse&&DUEL._pendingEntries?.length)DUEL._pendingEntries.shift()();
   resolveEffectQueue();
   renderDuelBoard();
@@ -15354,7 +15369,13 @@ paOnPlay('妖精預言家',ctx=>paLookTop(ctx.owner,3));
 paOnPlay('女獸人 卡煞',ctx=>{
   for(const [,unit] of paUnits(ctx.owner))if(unit.card.sub_types?.includes('人型'))unit.state='up';
 });
-paOnPlay('智慧野人',ctx=>paSearchToHand(ctx.owner,['grave'],isMagicCard));
+paOnSelf('智慧野人','immediate',ctx=>{
+  if(!window.replayingLegacyWild?.()){
+    if(!paHas(ctx.owner,'grave',isMagicCard))return;
+    announceAfterGraveWindow(ctx);
+  }else announceZoneEffect(ctx);
+  paSearchToHand(ctx.owner,['grave'],isMagicCard,'選擇墓地 1 張魔法卡回手牌');
+},{silent:true});
 paOnPlay('向日葵小妹',ctx=>destroyField(ctx.opponent,'對手打出「'+ctx.card.name+'」'));
 paOnSelf('爆破獸人','battle_success',ctx=>{
   if(ctx.owner===ctx.event.detail.attackPlayer)unitReward(ctx.owner,3);
@@ -15364,7 +15385,7 @@ paOnSelf('尿尿小男童','battle_success',ctx=>paTravelers(ctx,ctx.owner,1),{c
 paOnSelf('死靈法師獸人 莫亞','battle_success',ctx=>{
   const p=ctx.owner,eligible=c=>isOrcUnit(c)&&c.card_type==='單位卡';
   if(paHas(p,'grave',eligible)&&paMay(p,'使墓地一張獸人單位回手牌？取消則獎勵 +2。'))
-    paSearchToHand(p,['grave'],eligible);
+    paSearchToHand(p,['grave'],eligible,'選擇墓地 1 張獸人單位卡回手牌');
   else unitReward(p,2);
 },{condition:ctx=>ctx.owner===ctx.event.detail.attackPlayer});
 for(const name of ['扎克','獸人王 加爾帝'])paOnPlay(name,ctx=>{
@@ -21313,6 +21334,8 @@ window.replayingLegacyResolution=()=>legacyResolutionCommands>0&&cursor<=legacyR
 // Preserve hand indices and resolved effects of commands submitted before the treasure fix.
 window.replayingLegacySouls=()=>cursor<legacySoulCommands;
 window.replayingLegacyFriend=()=>legacyFriendCommands>0&&cursor<=legacyFriendCommands;
+// Preserve answers to cover questions already displayed by a v66 room.
+window.replayingLegacyWild=()=>legacyWildCommands>0&&cursor<=legacyWildCommands;
 window.replayingLegacyTreasure=()=>legacyTreasureCommands>0&&cursor<=legacyTreasureCommands;
 let readingFlightHistory=true;
 window.replayingLegacyFlight=()=>readingFlightHistory&&legacyFlightCommands>0&&cursor<=legacyFlightCommands;
