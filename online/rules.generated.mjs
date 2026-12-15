@@ -7,7 +7,7 @@ export function rollOpeningRps(random=Math.random){
   }while(a===b);
   return {moves:[moves[a],moves[b]],winner:(a-b+3)%3===1?1:2,rounds};
 }
-export function runBattle(players,seed,commands,firstPlayer=1,legacyEndCommands=0,legacyEnvyCommands=0,legacyGraveCommands=0,legacyDeclarationCommands=0,legacyRulingCommands=0,legacyExtraChoiceCommands=0,legacyAttackResetCommands=0,legacySixDeclarationCommands=0,legacySixRulingCommands=0,legacyPrivateSearchCommands=0,legacyShowCommands=0,legacyRevealRulingCommands=0,legacyNorthSearchCommands=0,legacyWheelAttackCommands=0,legacyTributePlacementCommands=0,legacyAuditCommands=0,legacyDecisionCommands=0,legacyFlightCommands=0,legacyExileCommands=0,legacySneakCommands=0,legacyResolutionCommands=0,legacyTreasureCommands=0){
+export function runBattle(players,seed,commands,firstPlayer=1,legacyEndCommands=0,legacyEnvyCommands=0,legacyGraveCommands=0,legacyDeclarationCommands=0,legacyRulingCommands=0,legacyExtraChoiceCommands=0,legacyAttackResetCommands=0,legacySixDeclarationCommands=0,legacySixRulingCommands=0,legacyPrivateSearchCommands=0,legacyShowCommands=0,legacyRevealRulingCommands=0,legacyNorthSearchCommands=0,legacyWheelAttackCommands=0,legacyTributePlacementCommands=0,legacyAuditCommands=0,legacyDecisionCommands=0,legacyFlightCommands=0,legacyExileCommands=0,legacySneakCommands=0,legacyResolutionCommands=0,legacyTreasureCommands=0,legacySoulCommands=0){
 const {document,window,localStorage,Math,setTimeout,clearTimeout,alert,prompt,confirm,drain}=makeHost(seed);
 
 var MOBILE_IMAGES={};
@@ -1414,8 +1414,19 @@ function choiceContents(panel,message,labels,names,select,declaration='',sourceN
   const title=document.createElement('h3');title.textContent=message;
   const grid=document.createElement('div');grid.className='choice-grid';
   const visible=[];
-  labels.forEach((label,i)=>grid.appendChild(choiceButton(label,names?.[i]===null?null:names?.[i]||label,()=>select(i),visible,art?.[i],groups?.[i])));
+  const soul=message.startsWith('還魂需 ')||message==='選擇調整點數的亡靈法醫';
+  const actions=document.createElement('div');
+  if(soul){panel.classList.add('soul-choice');actions.className='soul-actions';}
+  labels.forEach((label,i)=>{
+    if(soul&&['上一步','全部重選','完成還魂'].includes(label)){
+      const button=document.createElement('button');
+      button.type='button';button.textContent=label;button.onclick=()=>select(i);
+      if(label==='完成還魂')button.className='soul-confirm';
+      actions.appendChild(button);
+    }else grid.appendChild(choiceButton(label,names?.[i]===null?null:names?.[i]||label,()=>select(i),visible,art?.[i],groups?.[i]));
+  });
   panel.replaceChildren(title,grid);
+  if(actions.childElementCount)panel.appendChild(actions);
   if(shown.length){
     const gallery=document.createElement('div');
     gallery.className='revealed-before-choice';
@@ -2180,7 +2191,15 @@ function renderOnlineRoom(){
       button.onclick=()=>play(data);parent.appendChild(button);
     }
     if(b.waitingFor){
-      if(b.choice?.boardDecision){
+      if(b.choice?.boardDecision?.lanes){
+        const session=roomSession;
+        responses.insertAdjacentHTML('afterbegin',effectSourceHeading(b.effectSourceName,'選擇戰線'));
+        line(laneGuide(b.choice.boardDecision,b.choice.message),responses);
+        bindLaneCells(controls,b.choice.boardDecision,b.choice.options,index=>{
+          if(roomSession===session&&roomView?.revision===v.revision&&!roomBusy)play({type:'choice',index});
+        });
+      }else if(b.choice?.boardDecision){
+        if(b.choice.boardDecision.direction)responses.classList.add('lane-direction');
         responses.insertAdjacentHTML('afterbegin',effectSourceHeading(b.effectSourceName,'效果確認'));
         line(b.choice.message,responses);
         b.choice.options.forEach((label,index)=>action(label,{type:'choice',index}));
@@ -5005,7 +5024,7 @@ registerCardEffect('蒸汽大砲',{timing:'magic',actions:[{type:'CUSTOM',run(ct
     const value=lane=>['f','b'].reduce((sum,row)=>sum+(slots[row+lane.name]?1:0),0);
     return value(b)-value(a);
   });
-  const lane=lanes[chooseZoneCard(ctx.owner,lanes,()=>true,'選一條敵方星星戰線')].name;
+  const lane=chooseStarLane(ctx,lanes,'選一條敵方星星戰線').name;
   const targets=['f','b'].map(row=>row+lane).filter(key=>slots[key]).map(key=>({key,unit:slots[key]}));
   for(const {key,unit} of targets)if(slots[key]===unit)destroyUnit(ctx.opponent,key,'蒸汽大砲');
 }}]});
@@ -5821,33 +5840,70 @@ function soulPlans(p,goals){
   }
   return {plans,examiners,stamp};
 }
+// Keep the payment tentative until the chooser confirms. A replay of an old
+// room still uses the original option ordering and automatic final payment.
+function chooseSoulPayment(ctx,plans,examiners,stamp){
+  const p=ctx.owner,source={sourceName:ctx.card.name};
+  const editable=!AI_ENABLED[p]&&(window.localBattleChoice||window.xlwRoomChoice)&&!window.replayingLegacySouls?.();
+  const back={name:'上一步'},reset={name:'全部重選'},finish={name:'完成還魂'};
+  function commitExaminer([,unit]){
+    declareTriggeredGraves(p,'亡靈法醫');
+    unit.examinedTurn=stamp;
+  }
+  let plan=null;
+  const doctors=[],picks=[];
+  while(true){
+    if(!plan)plan=plans.length===1?plans[0]:plans[chooseZoneCard(p,plans,()=>true,'選擇還魂點數',false,source)];
+    const count=Math.abs(plan.delta);
+    // Only explicit choices need a back step. Skip the forced last examiner.
+    if(doctors.length<count){
+      const available=examiners.filter(e=>!doctors.includes(e));
+      const options=available.map(([key,u])=>({unit:u,name:key.toUpperCase()+' 亡靈法醫'}));
+      if(editable&&(doctors.length||plans.length>1))options.push(back);
+      const j=available.length===1?0:chooseZoneCard(p,options,()=>true,'選擇調整點數的亡靈法醫',false,source);
+      if(options[j]===back){
+        if(doctors.length)doctors.pop();else plan=null;
+        continue;
+      }
+      doctors.push(available[j]);
+      if(!editable)commitExaminer(available[j]);
+      continue;
+    }
+    const sum=picks.reduce((n,o)=>n+o.value,0);
+    const options=plan.pool.next(picks.length?picks[picks.length-1].i+1:0,sum);
+    if(picks.length&&plan.amounts.includes(sum)){
+      if(!editable&&(!options.length||AI_ENABLED[p]))return {selected:picks.map(o=>o.entry),sum};
+      options.unshift(finish);
+    }
+    // Every offered card has a legal continuation. Keep valuable revival
+    // targets in the grave and spend flexible low-star souls first.
+    if(aiEasyHospital(p))options.sort((a,b)=>aiHospitalRevive(a.entry.card)-aiHospitalRevive(b.entry.card)||b.value-a.value);
+    let message='還魂需 '+plan.amounts.join(' 或 ')+' 點，目前 '+sum+' 點';
+    if(editable){
+      if(picks.length||plans.length>1||count&&examiners.length>1)options.push(back);
+      if(picks.length>1)options.push(reset);
+      if(picks.length)message+='\n已選：'+picks.map(o=>o.name).join('、');
+    }
+    const pick=options[chooseZoneCard(p,options,()=>true,message,false,source)];
+    if(pick===back){
+      if(picks.length)picks.pop();
+      else{
+        if(doctors.length===examiners.length)doctors.pop();
+        if(doctors.length)doctors.pop();else plan=null;
+      }
+    }else if(pick===reset)picks.length=0;
+    else if(pick===finish){
+      if(editable)for(const doctor of doctors)commitExaminer(doctor);
+      return {selected:picks.map(o=>o.entry),sum};
+    }else picks.push(pick);
+  }
+}
 function returnSouls(ctx,goals,after=[]){
   const p=ctx.owner,side=getP(p),{plans,examiners,stamp}=soulPlans(p,goals);
   if(!plans.length)return false;
   // Main abilities, spells and responding mages already declared at their own entry points.
   if(ctx.event&&ctx.event.timing!=='magic'&&!ctx.graveCountsDeclared)declareTriggeredGraves(p,ctx.card.name);
-  const plan=plans.length===1?plans[0]:plans[chooseZoneCard(p,plans,()=>true,'選擇還魂點數',false,true)];
-  const pool=plan.pool;goals=plan.amounts;
-  for(let i=0;i<Math.abs(plan.delta);i++){
-    const j=examiners.length===1?0:chooseZoneCard(p,examiners.map(([key,u])=>({unit:u,name:key.toUpperCase()+' 亡靈法醫'})),()=>true,'選擇調整點數的亡靈法醫',false,true);
-    declareTriggeredGraves(p,'亡靈法醫');
-    examiners.splice(j,1)[0][1].examinedTurn=stamp;
-  }
-  const selected=[];
-  let start=0,sum=0;
-  while(true){
-    const options=pool.next(start,sum),complete=selected.length&&goals.includes(sum);
-    if(complete){
-      if(!options.length||AI_ENABLED[p])break;
-      options.unshift({name:'完成還魂'});
-    }
-    // Each option here already has a legal continuation. Keep the most valuable
-    // revival target in the grave and use flexible low-star souls first.
-    if(aiEasyHospital(p))options.sort((a,b)=>aiHospitalRevive(a.entry.card)-aiHospitalRevive(b.entry.card)||b.value-a.value);
-    const pick=options[chooseZoneCard(p,options,()=>true,'還魂需 '+goals.join(' 或 ')+' 點，目前 '+sum+' 點',false,true)];
-    if(!pick.entry)break;
-    selected.push(pick.entry);sum+=pick.value;start=pick.i+1;
-  }
+  const {selected,sum}=chooseSoulPayment(ctx,plans,examiners,stamp);
   const ancient=selected.some(e=>e.card.name==='萬年老骨灰');
   const recovered=selected.filter(e=>!ancient||e.card.name==='萬年老骨灰');
   const guardDiscards=new Set();
@@ -5912,7 +5968,7 @@ for(const [name,amount] of [['亡靈護士長',5],['無頭副院長',8]]){
 }
 for(const [name,amount,timing] of [['亡靈護士',4,'immediate'],['過勞的外科醫師',6,'immediate'],['亡靈阿姨',1,'end_phase']]){
   const pay={type:'CUSTOM',run(ctx){
-    if(!soulPlans(ctx.owner,[amount]).plans.length||!AI_ENABLED[ctx.owner]&&!confirm('發動'+name+'的還魂效果？'))return false;
+    if(!soulPlans(ctx.owner,[amount]).plans.length||!paMay(ctx.owner,'發動'+name+'的還魂效果？',true,ctx.card))return false;
     const traveler={type:'CUSTOM',run:ctx=>summonEffectUnit(ctx,true)};
     return returnSouls(ctx,[amount],name==='亡靈阿姨'?[traveler,traveler]:[{type:'CUSTOM',run:ctx=>summonSpirit(ctx,name==='過勞的外科醫師')}]);
   }};
@@ -5924,7 +5980,7 @@ registerCardEffect('失去戰意的骨灰戰士',{timing:'main_phase',zone:'grav
     const side=getP(ctx.owner),stamp=DUEL.turn+'|'+DUEL.active;
     const i=side.grave.indexOf(ctx.card);
     if(i<0||ctx.card.spiritRevivedTurn===stamp||!soulPlans(ctx.owner,[1,2]).plans.length||
-        !AI_ENABLED[ctx.owner]&&!confirm('還魂以召喚失去戰意的骨灰戰士？'))return;
+        !paMay(ctx.owner,'還魂以召喚失去戰意的骨灰戰士？',true,ctx.card))return;
     const original=side.grave[i]={...ctx.card,spiritRevivedTurn:stamp};
     returnSouls(ctx,[1,2],[{type:'CUSTOM',run(){
       const i=side.grave.indexOf(original);
@@ -5934,7 +5990,7 @@ registerCardEffect('失去戰意的骨灰戰士',{timing:'main_phase',zone:'grav
 registerCardEffect('急診室',{timing:'magic',condition:ctx=>getP(ctx.owner).grave.some(isSpirit),
   actions:[{type:'CUSTOM',run(ctx){
     const p=ctx.owner,side=getP(p),canReturn=soulPlans(p,[7]).plans.length>0;
-    if(canReturn&&(AI_ENABLED[p]||confirm('還魂七點並額外打出亡靈？取消可改為回收一張亡靈。'))){
+    if(canReturn&&paMay(p,'還魂七點並額外打出亡靈？取消可改為回收一張亡靈。',true,ctx.card)){
       returnSouls(ctx,[7],[{type:'CUSTOM',run:ctx=>summonSpirit(ctx,true)}]);return;
     }
     const index=chooseZoneCard(p,side.grave,isSpirit,'選擇要回手的亡靈');
@@ -6493,7 +6549,7 @@ registerCardEffect('火箭猴',{timing:'wheel_open',sourceOnly:true,actions:[{ty
   const side=getP(ctx.opponent),eligible=u=>u&&Number(u.card.tribute_cost||0)===0;
   const score=k=>['f','b'].filter(row=>eligible(side.slots[row+k])).length;
   if(AI_ENABLED[ctx.owner])lanes.sort((a,b)=>score(b.name)-score(a.name));
-  const lane=lanes[chooseZoneCard(ctx.owner,lanes,()=>true,'選擇要破壞敵方單位的星星戰線',false,true)].name;
+  const lane=chooseStarLane(ctx,lanes,'選擇要破壞敵方單位的星星戰線').name;
   const targets=['f','b'].map(row=>[row+lane,side.slots[row+lane]]).filter(([,u])=>eligible(u));
   for(const [slot,u] of targets)if(side.slots[slot]===u)destroyUnit(ctx.opponent,slot,'火箭猴');
 }}]});
@@ -6528,6 +6584,37 @@ function entryLabel(message){
 }
 // Keep the first tap local. Only the second tap submits the original index of
 // the legal (attacker, target) pair, including when replaying an online game.
+// Match the actual lane, not the column index. Turn order can mirror the board.
+function laneGuide(decision,message){
+  if(decision.lanes.some(l=>l.side))return '點選黃框單位，交換該方同一戰線的前後排。';
+  return message+'，請點選中央黃框的 ★。';
+}
+function bindLaneCells(area,decision,labels,choose){
+  const bySide=decision.lanes.some(l=>l.side);
+  const selector=bySide?'.md-cell[data-unit-slot],.room-cell[data-slot]':'[data-star-lane]';
+  for(const cell of area.querySelectorAll(selector)){
+    const side=bySide?Number(cell.closest('[data-player]').dataset.player):undefined;
+    const lane=bySide?(cell.dataset.unitSlot||cell.dataset.slot).slice(1):cell.dataset.starLane;
+    const index=decision.lanes.findIndex(o=>o.lane===lane&&o.side===side);
+    if(index<0)continue;
+    cell.inert=false;cell.removeAttribute('data-can-drag');
+    cell.classList.remove('dim-target','effect-invalid-target');
+    cell.dataset.selectLane=lane;
+    if(!bySide){
+      // Occupied stars normally open their card viewer. Restore it on redraw.
+      const inspect=cell.querySelector('.star-inspect');
+      if(inspect){cell.title=inspect.title;cell.textContent='★ '+lane+' ◆';}
+    }
+    cell.setAttribute('role','button');cell.tabIndex=0;
+    cell.setAttribute('aria-label',bySide?labels[index]:'選擇第 '+lane+' 戰線');
+    cell.onclick=e=>{e.stopPropagation();choose(index);};
+    cell.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();cell.click();}};
+  }
+}
+function chooseStarLane(ctx,options,message){
+  const lanes=options.map(o=>({lane:String(o.lane??o.name),...(o.side?{side:o.side}:{})}));
+  return options[chooseZoneCard(ctx.owner,options,()=>true,message,false,{sourceName:ctx.card.name,boardDecision:{lanes}})];
+}
 function bindQuakeCells(area,panel,pick){
   const {owner,quakePairs}=pick;
   const guide=document.createElement('div'),hint=document.createElement('span'),back=document.createElement('button');
@@ -6621,7 +6708,7 @@ function chooseZoneCard(owner,cards,eligible,message,optional=false,options={}){
       indexes.map(i=>cards[i].previewCards?.map(({name,artId})=>({name,...(artId?{artId}:{})}))||null):undefined;
     if(optional)labels.push('放棄選擇');
     const select=window.xlwRoomChoice||window.localBattleChoice;
-    return indexes[select(owner,message,labels,names,options?.entrySide,options?.sourceName??resolvingChoiceName(owner),options?.shown,options?.fusion,options?.quakePairs,choiceArt,groups)]??-1;
+    return indexes[select(owner,message,labels,names,options?.entrySide,options?.sourceName??resolvingChoiceName(owner),options?.shown,options?.fusion,options?.quakePairs,choiceArt,groups,options?.boardDecision)]??-1;
   }
   const menu=indexes.map((index,i)=>(i+1)+'. '+cards[index].name).join('\n');
   while(true){
@@ -8945,7 +9032,7 @@ registerCardEffect('雷霆山羊',{timing:'immediate',sourceOnly:true,actions:[{
 }}]});
 registerCardEffect('宇宙山羊 金星羊',{timing:'immediate',sourceOnly:true,actions:[{type:'CUSTOM',run(ctx){
   const p=ctx.opponent,side=getP(p),choices=LANES_LR.map(lane=>({name:lane+' 號戰線',lane}));
-  const lane=choices[chooseZoneCard(ctx.owner,choices,()=>true,'宣言禁止敵方下回合入場的戰線',false,true)].lane;
+  const lane=chooseStarLane(ctx,choices,'宣言禁止敵方下回合入場的戰線').lane;
   (side.closedGoatLanes??={})[lane]=nextTurnNumber(p);
   addLog('金星羊宣言 '+lane+' 號戰線。');
 }}]});
@@ -13325,9 +13412,11 @@ function renderDuelBoard(){
     decisions=effectSourceHeading(EFFECT_TARGET_PICKER.rule.sourceCard?.name)+decisions;
   }
   if(pick){
-    decisions=effectSourceHeading(pick.sourceName,pick.boardDecision?'效果確認':'效果選擇對象');
-    if(pick.boardDecision){
-      decisions+='<p role="status">'+xlw71Escape(pick.message)+'</p>';
+    decisions=effectSourceHeading(pick.sourceName,pick.boardDecision?.lanes?'選擇戰線':pick.boardDecision?'效果確認':'效果選擇對象');
+    if(pick.boardDecision?.lanes){
+      decisions+='<p role="status">'+xlw71Escape(laneGuide(pick.boardDecision,pick.message))+'</p>';
+    }else if(pick.boardDecision){
+      decisions+='<p role="status"'+(pick.boardDecision.direction?' class="lane-direction"':'')+'>'+xlw71Escape(pick.message)+'</p>';
       decisions+=pick.labels.map((label,i)=>'<button type="button" onclick="DUEL.entryPick?.choose('+i+')">'+xlw71Escape(label)+'</button>').join('');
     }else if(!pick.quakePairs)decisions+='<p role="status">'+xlw71Escape(entryHint(pick.side,1,pick.message))+'</p>';
     const cancel=pick.slots.indexOf('放棄選擇');
@@ -13400,6 +13489,7 @@ function renderDuelBoard(){
       el.onclick=()=>pick.choose(pick.slots.indexOf(slot));
       el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();el.click();}};
     }
+    if(pick.boardDecision?.lanes)bindLaneCells(area,pick.boardDecision,pick.labels,pick.choose);
   }
   const historyList=document.getElementById('localHistory')?.querySelector?.('.md-log');
   animateBoardOrientations();
@@ -15931,7 +16021,7 @@ function choosePushDirection(ctx,p,key,allowRear=false,allowFront=false,onBreak=
   if(allowFront)options.push({direction:'front',name:'朝前排'});
   if(aiEasyIsland(ctx.owner)&&ctx.card.name==='東北季風')
     options.sort((a,b)=>aiIslandPush(ctx.owner,ctx.card,key,b.direction)-aiIslandPush(ctx.owner,ctx.card,key,a.direction));
-  const i=chooseZoneCard(ctx.owner,options,()=>true,'選擇推擠方向');
+  const i=chooseZoneCard(ctx.owner,options,()=>true,'選擇推擠方向',false,{sourceName:ctx.card.name,boardDecision:{side:p,slot:key,direction:true}});
   return pushUnit(ctx,p,key,options[i].direction,onBreak);
 }
 function pushChosenFront(ctx){
@@ -18762,7 +18852,7 @@ paSpellOnUnit('你在 大森 什麼啦!',{controller:'any',filter:(_c,u)=>fieldU
 });
 paSpell('紅星獎盃',{run(ctx){
   const choices=LANES_LR.map(lane=>({lane,name:'★'+lane+' 星星戰線'}));
-  const lane=choices[chooseZoneCard(ctx.owner,choices,()=>true,'放置紅星獎盃')].lane;
+  const lane=chooseStarLane(ctx,choices,'放置紅星獎盃').lane;
   (DUEL.trophies??=[]).push({id:'t'+lane+'-'+ctx.event.id,lane,owner:ctx.owner,card:ctx.card,irrigation:15});
   ctx.event.onBattlefield=true;
 }});
@@ -19291,9 +19381,9 @@ paOnSelf('焦糖烤布蕾', 'destroyed', ctx => {
 });
 paOnSelf('九尾妖狐', 'sacrifice', ctx => {
   const slots=getP(ctx.opponent).slots;
-  const lines=LANES_LR.map(lane=>({name:lane+' 號星星戰線',keys:['f'+lane,'b'+lane].filter(k=>slots[k])})).filter(o=>o.keys.length);
+  const lines=LANES_LR.map(lane=>({lane,name:lane+' 號星星戰線',keys:['f'+lane,'b'+lane].filter(k=>slots[k])})).filter(o=>o.keys.length);
   if(AI_ENABLED[ctx.owner])lines.sort((a,b)=>b.keys.length-a.keys.length);
-  const chosen=lines[chooseZoneCard(ctx.owner,lines,()=>true,'選擇一條星星戰線',false,true)];
+  const chosen=chooseStarLane(ctx,lines,'選擇一條星星戰線');
   for(const key of chosen?.keys||[])destroyUnit(ctx.opponent,key,'九尾妖狐');
 });
 paOnSelf('養分水球', 'sacrifice', ctx => {
@@ -20793,9 +20883,9 @@ const paSwapLanes = (owner,sourceCard) => [1, 2].flatMap(p => LANES_LR.filter(n 
     ['f','b'].every(row=>isLegalEffectTarget(p,row+n,{owner,sourceCard})));
 }).map(n => ({ p, n })));
 paSpell('幻術調位', { phases: [1, 2, 3], can: (p,card) => paSwapLanes(p,card).length > 0, ai: () => false, run(ctx) {
-  const options = paSwapLanes(ctx.owner,ctx.card).map(o => Object.assign({ name: (o.p === ctx.owner ? '我方' : '敵方') + ' ' + o.n + ' 號戰線前後互換' }, o));
-  const choice = options[chooseZoneCard(ctx.owner, options, () => true, '幻術調位')];
-  paMoveUnit(choice.p, 'f' + choice.n, 'b' + choice.n,ctx.owner);
+  const options = paSwapLanes(ctx.owner,ctx.card).map(({p,n})=>({side:p,lane:n,name:(p===ctx.owner?'我方':'敵方')+' '+n+' 號戰線前後互換'}));
+  const choice = chooseStarLane(ctx,options,'幻術調位');
+  paMoveUnit(choice.side, 'f' + choice.lane, 'b' + choice.lane,ctx.owner);
 } });
 paSpell('汙染者付費', {
   ai: p => paUnits(p).some(([, u]) => u.card.sub_types?.includes('塑膠')) && getP(p).hand.length > 1,
@@ -21019,6 +21109,7 @@ window.replayingLegacySneak=()=>legacySneakCommands>0&&cursor<=legacySneakComman
 // v56 修改魔法炸彈客及鬥山羊。舊房間已結算的指令需保留原先的區域及選項。
 window.replayingLegacyResolution=()=>legacyResolutionCommands>0&&cursor<=legacyResolutionCommands;
 // Preserve hand indices and resolved effects of commands submitted before the treasure fix.
+window.replayingLegacySouls=()=>cursor<legacySoulCommands;
 window.replayingLegacyTreasure=()=>legacyTreasureCommands>0&&cursor<=legacyTreasureCommands;
 let readingFlightHistory=true;
 window.replayingLegacyFlight=()=>readingFlightHistory&&legacyFlightCommands>0&&cursor<=legacyFlightCommands;

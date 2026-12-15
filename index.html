@@ -668,6 +668,10 @@ body[data-card-scale="large"] .xlw35-dialog img{max-width:min(80vw,330px);max-he
 .battle-decisions:empty{display:none}.battle-decisions p{margin:2px 0 5px}.battle-decisions button{margin:2px;min-height:36px}
 .battle-prompts{position:sticky;top:0;z-index:13;flex:none}
 .card-choice{margin:auto;width:min(94vw,640px);max-height:78dvh;overflow:auto;box-sizing:border-box;padding:14px;background:#141e34;color:#fff1cb;border:1px solid #c4a16b;border-radius:12px}
+.card-choice.soul-choice h3{white-space:pre-line;line-height:1.65;overflow-wrap:anywhere}
+.soul-choice .soul-actions{display:flex;justify-content:center;gap:6px;position:sticky;bottom:-14px;padding:10px 0;background:#141e34;z-index:2}
+.soul-choice .soul-actions button{flex:1 1 auto;margin:0;min-height:42px;padding:6px 4px;font-size:14px}
+.soul-choice .soul-actions .soul-confirm{order:1;color:#2e1a05;background:linear-gradient(#fff0ac,#da9c48);font-weight:800}
 .card-choice::backdrop{background:#080d1cb8}
 .card-choice h3{margin:0 0 10px;font-size:17px}
 .effect-source{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:2px 9px;color:#ffdc8d;font-size:clamp(15px,2.2vw,18px);line-height:1.3;text-align:center;overflow-wrap:anywhere}
@@ -689,7 +693,7 @@ body[data-card-scale="large"] .xlw35-dialog img{max-width:min(80vw,330px);max-he
 }
 /* While the player is picking, keep the source and the actual target cells readable. */
 body:has(#duelArea .effect-source,#roomDialog[open] .effect-source,dialog[open].card-choice .effect-source) .phase-notice{visibility:hidden}
-.battle-card-cue.stale-cue{visibility:hidden}
+.battle-card-cue.stale-cue,body:has(#duelArea [data-select-lane],#roomDialog[open] [data-select-lane],.battle-decisions.lane-direction,.battle-decisions .lane-direction) .battle-card-cue{visibility:hidden}
 .card-choice>.effect-source{padding:0 0 8px;margin:0 0 9px;border-bottom:1px solid #bd965363}
 .card-choice>.effect-source~h3{font-size:15px;color:#edf4ff;font-weight:600;text-align:center}
 .choice-grid{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
@@ -1103,6 +1107,12 @@ button.room-hand-caption{width:100%;min-height:28px;padding:3px 8px}
 .room-star-lines>span:has(.star-inspect),.md-star:has(.star-inspect){background:linear-gradient(135deg,#72522c,#422c3b);border-color:#ffdb89}
 .room-star-lines>span.flipped,.md-star-strip .md-star.flipped{background:#452234;color:#f3b3a9;border-color:#ae6471}
 .room-star-lines>span{min-width:0;align-content:center}
+#duelArea [data-select-lane],#roomControls [data-select-lane]{cursor:pointer!important;pointer-events:auto!important;position:relative;opacity:1!important;outline:2px solid #ffda56!important;outline-offset:-2px;box-shadow:0 0 7px #ffcd505e!important;touch-action:manipulation}
+#duelArea [data-star-lane][data-select-lane],#roomControls [data-star-lane][data-select-lane]{background:linear-gradient(#83521a,#4b2b12)!important;color:#fff2b1!important;text-decoration:none;font-weight:900;text-shadow:0 1px #201200}
+#duelArea [data-select-lane]:is(:hover,:focus-visible),#roomControls [data-select-lane]:is(:hover,:focus-visible){outline-color:white!important;filter:brightness(1.27)}
+@media(max-width:760px){
+ #viewDuel #duelArea [data-star-lane][data-select-lane],#roomControls .room-star-lines>[data-select-lane]{height:30px!important;min-height:30px!important;font-size:12px!important;align-content:center}
+}
 .room-grid .room-unit-stats,.room-hand .room-card>span{white-space:nowrap;text-align:center;letter-spacing:0;font-variant-numeric:tabular-nums;border-radius:3px}
 .room-hand .room-card>span{font-size:clamp(9px,1.55vw,12px);line-height:1.35}
 .room-hand .room-card>span:empty{display:none}
@@ -1307,7 +1317,7 @@ if(typeof HTMLDialogElement!=='undefined'){
             // Most rules redraw after resolution. Also cover effects that
             // finish without a redraw, but never disturb the next choice.
             setTimeout(()=>{
-              if(DUEL===duel&&!duel.entryPick&&document.querySelector('#duelArea [data-select-entry],#duelArea [data-quake-step],#duelArea .entry-origin'))renderDuelBoard();
+              if(DUEL===duel&&!duel.entryPick&&document.querySelector('#duelArea [data-select-entry],#duelArea [data-quake-step],#duelArea [data-select-lane],#duelArea .entry-origin'))renderDuelBoard();
             },0);
           }
         };
@@ -2725,8 +2735,19 @@ function choiceContents(panel,message,labels,names,select,declaration='',sourceN
   const title=(yield document.createElement('h3'));title.textContent=message;
   const grid=(yield document.createElement('div'));grid.className='choice-grid';
   const visible=[];
-  (yield battleIter(labels,"forEach",(label,i)=>{return battleRun((function*(){return ((yield grid.appendChild((yield choiceButton(label,(yield names?.[i])===null?null:(yield names?.[i])||label,()=>{return battleRun((function*(){return ((yield select(i)));}).call(this));},visible,(yield art?.[i]),(yield groups?.[i]))))));}).call(this));}));
+  const soul=(yield message.startsWith('還魂需 '))||message==='選擇調整點數的亡靈法醫';
+  const actions=(yield document.createElement('div'));
+  if(soul){(yield panel.classList.add('soul-choice'));actions.className='soul-actions';}
+  (yield battleIter(labels,"forEach",(label,i)=>{return battleRun((function*(){
+    if(soul&&(yield ['上一步','全部重選','完成還魂'].includes(label))){
+      const button=(yield document.createElement('button'));
+      button.type='button';button.textContent=label;button.onclick=()=>{return battleRun((function*(){return ((yield select(i)));}).call(this));};
+      if(label==='完成還魂')button.className='soul-confirm';
+      (yield actions.appendChild(button));
+    }else (yield grid.appendChild((yield choiceButton(label,(yield names?.[i])===null?null:(yield names?.[i])||label,()=>{return battleRun((function*(){return ((yield select(i)));}).call(this));},visible,(yield art?.[i]),(yield groups?.[i])))));
+  }).call(this));}));
   (yield panel.replaceChildren(title,grid));
+  if(actions.childElementCount)(yield panel.appendChild(actions));
   if(shown.length){
     const gallery=(yield document.createElement('div'));
     gallery.className='revealed-before-choice';
@@ -3491,7 +3512,15 @@ function renderOnlineRoom(){return battleRun((function*(){
       button.onclick=()=>{return battleRun((function*(){return ((yield play(data)));}).call(this));};(yield parent.appendChild(button));
     }).apply(this,arguments));}
     if(b.waitingFor){
-      if((yield b.choice?.boardDecision)){
+      if((yield b.choice?.boardDecision?.lanes)){
+        const session=roomSession;
+        (yield responses.insertAdjacentHTML('afterbegin',(yield effectSourceHeading(b.effectSourceName,'選擇戰線'))));
+        (yield line((yield laneGuide(b.choice.boardDecision,b.choice.message)),responses));
+        (yield bindLaneCells(controls,b.choice.boardDecision,b.choice.options,index=>{return battleRun((function*(){
+          if(roomSession===session&&(yield roomView?.revision)===v.revision&&!roomBusy)(yield play({type:'choice',index}));
+        }).call(this));}));
+      }else if((yield b.choice?.boardDecision)){
+        if(b.choice.boardDecision.direction)(yield responses.classList.add('lane-direction'));
         (yield responses.insertAdjacentHTML('afterbegin',(yield effectSourceHeading(b.effectSourceName,'效果確認'))));
         (yield line(b.choice.message,responses));
         (yield battleIter(b.choice.options,"forEach",(label,index)=>{return battleRun((function*(){return ((yield action(label,{type:'choice',index})));}).call(this));}));
@@ -6311,7 +6340,7 @@ registerCardEffect('蒸汽大砲',{timing:'magic',actions:[{type:'CUSTOM',run(ct
     const value=lane=>{return battleRun((function*(){return ((yield battleIter(['f','b'],"reduce",(sum,row)=>{return battleRun((function*(){return (sum+(slots[row+lane.name]?1:0));}).call(this));},0)));}).call(this));};
     return (yield value(b))-(yield value(a));
   }).call(this));}));
-  const lane=lanes[(yield chooseZoneCard(ctx.owner,lanes,()=>{return battleRun((function*(){return (true);}).call(this));},'選一條敵方星星戰線'))].name;
+  const lane=(yield chooseStarLane(ctx,lanes,'選一條敵方星星戰線')).name;
   const targets=(yield battleIter((yield battleIter((yield battleIter(['f','b'],"map",row=>{return battleRun((function*(){return (row+lane);}).call(this));})),"filter",key=>{return battleRun((function*(){return (slots[key]);}).call(this));})),"map",key=>{return battleRun((function*(){return ({key,unit:slots[key]});}).call(this));}));
   for(const {key,unit} of targets)if(slots[key]===unit)(yield destroyUnit(ctx.opponent,key,'蒸汽大砲'));
 }).apply(this,arguments));}}]});
@@ -7125,33 +7154,70 @@ function soulPlans(p,goals){return battleRun((function*(p,goals){
   }
   return {plans,examiners,stamp};
 }).apply(this,arguments));}
+// Keep the payment tentative until the chooser confirms. A replay of an old
+// room still uses the original option ordering and automatic final payment.
+function chooseSoulPayment(ctx,plans,examiners,stamp){return battleRun((function*(ctx,plans,examiners,stamp){
+  const p=ctx.owner,source={sourceName:ctx.card.name};
+  const editable=!AI_ENABLED[p]&&(window.localBattleChoice||window.xlwRoomChoice)&&!(yield window.replayingLegacySouls?.());
+  const back={name:'上一步'},reset={name:'全部重選'},finish={name:'完成還魂'};
+  function commitExaminer([,unit]){return battleRun((function*(){
+    (yield declareTriggeredGraves(p,'亡靈法醫'));
+    unit.examinedTurn=stamp;
+  }).apply(this,arguments));}
+  let plan=null;
+  const doctors=[],picks=[];
+  while(true){
+    if(!plan)plan=plans.length===1?plans[0]:plans[(yield chooseZoneCard(p,plans,()=>{return battleRun((function*(){return (true);}).call(this));},'選擇還魂點數',false,source))];
+    const count=(yield Math.abs(plan.delta));
+    // Only explicit choices need a back step. Skip the forced last examiner.
+    if(doctors.length<count){
+      const available=(yield battleIter(examiners,"filter",e=>{return battleRun((function*(){return (!(yield doctors.includes(e)));}).call(this));}));
+      const options=(yield battleIter(available,"map",([key,u])=>{return battleRun((function*(){return ({unit:u,name:(yield key.toUpperCase())+' 亡靈法醫'});}).call(this));}));
+      if(editable&&(doctors.length||plans.length>1))(yield options.push(back));
+      const j=available.length===1?0:(yield chooseZoneCard(p,options,()=>{return battleRun((function*(){return (true);}).call(this));},'選擇調整點數的亡靈法醫',false,source));
+      if(options[j]===back){
+        if(doctors.length)(yield doctors.pop());else plan=null;
+        continue;
+      }
+      (yield doctors.push(available[j]));
+      if(!editable)(yield commitExaminer(available[j]));
+      continue;
+    }
+    const sum=(yield battleIter(picks,"reduce",(n,o)=>{return battleRun((function*(){return (n+o.value);}).call(this));},0));
+    const options=(yield plan.pool.next(picks.length?picks[picks.length-1].i+1:0,sum));
+    if(picks.length&&(yield plan.amounts.includes(sum))){
+      if(!editable&&(!options.length||AI_ENABLED[p]))return {selected:(yield battleIter(picks,"map",o=>{return battleRun((function*(){return (o.entry);}).call(this));})),sum};
+      (yield options.unshift(finish));
+    }
+    // Every offered card has a legal continuation. Keep valuable revival
+    // targets in the grave and spend flexible low-star souls first.
+    if((yield aiEasyHospital(p)))(yield options.sort((a,b)=>{return battleRun((function*(){return ((yield aiHospitalRevive(a.entry.card))-(yield aiHospitalRevive(b.entry.card))||b.value-a.value);}).call(this));}));
+    let message='還魂需 '+(yield plan.amounts.join(' 或 '))+' 點，目前 '+sum+' 點';
+    if(editable){
+      if(picks.length||plans.length>1||count&&examiners.length>1)(yield options.push(back));
+      if(picks.length>1)(yield options.push(reset));
+      if(picks.length)message+='\n已選：'+(yield (yield battleIter(picks,"map",o=>{return battleRun((function*(){return (o.name);}).call(this));})).join('、'));
+    }
+    const pick=options[(yield chooseZoneCard(p,options,()=>{return battleRun((function*(){return (true);}).call(this));},message,false,source))];
+    if(pick===back){
+      if(picks.length)(yield picks.pop());
+      else{
+        if(doctors.length===examiners.length)(yield doctors.pop());
+        if(doctors.length)(yield doctors.pop());else plan=null;
+      }
+    }else if(pick===reset)picks.length=0;
+    else if(pick===finish){
+      if(editable)for(const doctor of doctors)(yield commitExaminer(doctor));
+      return {selected:(yield battleIter(picks,"map",o=>{return battleRun((function*(){return (o.entry);}).call(this));})),sum};
+    }else (yield picks.push(pick));
+  }
+}).apply(this,arguments));}
 function returnSouls(ctx,goals,after=[]){return battleRun((function*(){
   const p=ctx.owner,side=(yield getP(p)),{plans,examiners,stamp}=(yield soulPlans(p,goals));
   if(!plans.length)return false;
   // Main abilities, spells and responding mages already declared at their own entry points.
   if(ctx.event&&ctx.event.timing!=='magic'&&!ctx.graveCountsDeclared)(yield declareTriggeredGraves(p,ctx.card.name));
-  const plan=plans.length===1?plans[0]:plans[(yield chooseZoneCard(p,plans,()=>{return battleRun((function*(){return (true);}).call(this));},'選擇還魂點數',false,true))];
-  const pool=plan.pool;goals=plan.amounts;
-  for(let i=0;i<(yield Math.abs(plan.delta));i++){
-    const j=examiners.length===1?0:(yield chooseZoneCard(p,(yield battleIter(examiners,"map",([key,u])=>{return battleRun((function*(){return ({unit:u,name:(yield key.toUpperCase())+' 亡靈法醫'});}).call(this));})),()=>{return battleRun((function*(){return (true);}).call(this));},'選擇調整點數的亡靈法醫',false,true));
-    (yield declareTriggeredGraves(p,'亡靈法醫'));
-    (yield examiners.splice(j,1))[0][1].examinedTurn=stamp;
-  }
-  const selected=[];
-  let start=0,sum=0;
-  while(true){
-    const options=(yield pool.next(start,sum)),complete=selected.length&&(yield goals.includes(sum));
-    if(complete){
-      if(!options.length||AI_ENABLED[p])break;
-      (yield options.unshift({name:'完成還魂'}));
-    }
-    // Each option here already has a legal continuation. Keep the most valuable
-    // revival target in the grave and use flexible low-star souls first.
-    if((yield aiEasyHospital(p)))(yield options.sort((a,b)=>{return battleRun((function*(){return ((yield aiHospitalRevive(a.entry.card))-(yield aiHospitalRevive(b.entry.card))||b.value-a.value);}).call(this));}));
-    const pick=options[(yield chooseZoneCard(p,options,()=>{return battleRun((function*(){return (true);}).call(this));},'還魂需 '+(yield goals.join(' 或 '))+' 點，目前 '+sum+' 點',false,true))];
-    if(!pick.entry)break;
-    (yield selected.push(pick.entry));sum+=pick.value;start=pick.i+1;
-  }
+  const {selected,sum}=(yield chooseSoulPayment(ctx,plans,examiners,stamp));
   const ancient=(yield battleIter(selected,"some",e=>{return battleRun((function*(){return (e.card.name==='萬年老骨灰');}).call(this));}));
   const recovered=(yield battleIter(selected,"filter",e=>{return battleRun((function*(){return (!ancient||e.card.name==='萬年老骨灰');}).call(this));}));
   const guardDiscards=new Set();
@@ -7216,7 +7282,7 @@ for(const [name,amount] of [['亡靈護士長',5],['無頭副院長',8]]){
 }
 for(const [name,amount,timing] of [['亡靈護士',4,'immediate'],['過勞的外科醫師',6,'immediate'],['亡靈阿姨',1,'end_phase']]){
   const pay={type:'CUSTOM',run(ctx){return battleRun((function*(ctx){
-    if(!(yield soulPlans(ctx.owner,[amount])).plans.length||!AI_ENABLED[ctx.owner]&&!(yield confirm('發動'+name+'的還魂效果？')))return false;
+    if(!(yield soulPlans(ctx.owner,[amount])).plans.length||!(yield paMay(ctx.owner,'發動'+name+'的還魂效果？',true,ctx.card)))return false;
     const traveler={type:'CUSTOM',run:ctx=>{return battleRun((function*(){return ((yield summonEffectUnit(ctx,true)));}).call(this));}};
     return (yield returnSouls(ctx,[amount],name==='亡靈阿姨'?[traveler,traveler]:[{type:'CUSTOM',run:ctx=>{return battleRun((function*(){return ((yield summonSpirit(ctx,name==='過勞的外科醫師')));}).call(this));}}]));
   }).apply(this,arguments));}};
@@ -7228,7 +7294,7 @@ registerCardEffect('失去戰意的骨灰戰士',{timing:'main_phase',zone:'grav
     const side=(yield getP(ctx.owner)),stamp=DUEL.turn+'|'+DUEL.active;
     const i=(yield side.grave.indexOf(ctx.card));
     if(i<0||ctx.card.spiritRevivedTurn===stamp||!(yield soulPlans(ctx.owner,[1,2])).plans.length||
-        !AI_ENABLED[ctx.owner]&&!(yield confirm('還魂以召喚失去戰意的骨灰戰士？')))return;
+        !(yield paMay(ctx.owner,'還魂以召喚失去戰意的骨灰戰士？',true,ctx.card)))return;
     const original=side.grave[i]={...ctx.card,spiritRevivedTurn:stamp};
     (yield returnSouls(ctx,[1,2],[{type:'CUSTOM',run(){return battleRun((function*(){
       const i=(yield side.grave.indexOf(original));
@@ -7238,7 +7304,7 @@ registerCardEffect('失去戰意的骨灰戰士',{timing:'main_phase',zone:'grav
 registerCardEffect('急診室',{timing:'magic',condition:ctx=>{return battleRun((function*(){return ((yield battleIter((yield getP(ctx.owner)).grave,"some",isSpirit)));}).call(this));},
   actions:[{type:'CUSTOM',run(ctx){return battleRun((function*(ctx){
     const p=ctx.owner,side=(yield getP(p)),canReturn=(yield soulPlans(p,[7])).plans.length>0;
-    if(canReturn&&(AI_ENABLED[p]||(yield confirm('還魂七點並額外打出亡靈？取消可改為回收一張亡靈。')))){
+    if(canReturn&&(yield paMay(p,'還魂七點並額外打出亡靈？取消可改為回收一張亡靈。',true,ctx.card))){
       (yield returnSouls(ctx,[7],[{type:'CUSTOM',run:ctx=>{return battleRun((function*(){return ((yield summonSpirit(ctx,true)));}).call(this));}}]));return;
     }
     const index=(yield chooseZoneCard(p,side.grave,isSpirit,'選擇要回手的亡靈'));
@@ -7797,7 +7863,7 @@ registerCardEffect('火箭猴',{timing:'wheel_open',sourceOnly:true,actions:[{ty
   const side=(yield getP(ctx.opponent)),eligible=u=>{return battleRun((function*(){return (u&&(yield Number(u.card.tribute_cost||0))===0);}).call(this));};
   const score=k=>{return battleRun((function*(){return ((yield battleIter(['f','b'],"filter",row=>{return battleRun((function*(){return ((yield eligible(side.slots[row+k])));}).call(this));})).length);}).call(this));};
   if(AI_ENABLED[ctx.owner])(yield lanes.sort((a,b)=>{return battleRun((function*(){return ((yield score(b.name))-(yield score(a.name)));}).call(this));}));
-  const lane=lanes[(yield chooseZoneCard(ctx.owner,lanes,()=>{return battleRun((function*(){return (true);}).call(this));},'選擇要破壞敵方單位的星星戰線',false,true))].name;
+  const lane=(yield chooseStarLane(ctx,lanes,'選擇要破壞敵方單位的星星戰線')).name;
   const targets=(yield battleIter((yield battleIter(['f','b'],"map",row=>{return battleRun((function*(){return ([row+lane,side.slots[row+lane]]);}).call(this));})),"filter",([,u])=>{return battleRun((function*(){return ((yield eligible(u)));}).call(this));}));
   for(const [slot,u] of targets)if(side.slots[slot]===u)(yield destroyUnit(ctx.opponent,slot,'火箭猴'));
 }).apply(this,arguments));}}]});
@@ -7832,6 +7898,37 @@ function entryLabel(message){return battleRun((function*(message){
 }).apply(this,arguments));}
 // Keep the first tap local. Only the second tap submits the original index of
 // the legal (attacker, target) pair, including when replaying an online game.
+// Match the actual lane, not the column index. Turn order can mirror the board.
+function laneGuide(decision,message){return battleRun((function*(decision,message){
+  if((yield battleIter(decision.lanes,"some",l=>{return battleRun((function*(){return (l.side);}).call(this));})))return '點選黃框單位，交換該方同一戰線的前後排。';
+  return message+'，請點選中央黃框的 ★。';
+}).apply(this,arguments));}
+function bindLaneCells(area,decision,labels,choose){return battleRun((function*(area,decision,labels,choose){
+  const bySide=(yield battleIter(decision.lanes,"some",l=>{return battleRun((function*(){return (l.side);}).call(this));}));
+  const selector=bySide?'.md-cell[data-unit-slot],.room-cell[data-slot]':'[data-star-lane]';
+  for(const cell of (yield area.querySelectorAll(selector))){
+    const side=bySide?(yield Number((yield cell.closest('[data-player]')).dataset.player)):undefined;
+    const lane=bySide?(yield (cell.dataset.unitSlot||cell.dataset.slot).slice(1)):cell.dataset.starLane;
+    const index=(yield battleIter(decision.lanes,"findIndex",o=>{return battleRun((function*(){return (o.lane===lane&&o.side===side);}).call(this));}));
+    if(index<0)continue;
+    cell.inert=false;(yield cell.removeAttribute('data-can-drag'));
+    (yield cell.classList.remove('dim-target','effect-invalid-target'));
+    cell.dataset.selectLane=lane;
+    if(!bySide){
+      // Occupied stars normally open their card viewer. Restore it on redraw.
+      const inspect=(yield cell.querySelector('.star-inspect'));
+      if(inspect){cell.title=inspect.title;cell.textContent='★ '+lane+' ◆';}
+    }
+    (yield cell.setAttribute('role','button'));cell.tabIndex=0;
+    (yield cell.setAttribute('aria-label',bySide?labels[index]:'選擇第 '+lane+' 戰線'));
+    cell.onclick=e=>{return battleRun((function*(){(yield e.stopPropagation());(yield choose(index));}).call(this));};
+    cell.onkeydown=e=>{return battleRun((function*(){if(e.key==='Enter'||e.key===' '){(yield e.preventDefault());(yield cell.click());}}).call(this));};
+  }
+}).apply(this,arguments));}
+function chooseStarLane(ctx,options,message){return battleRun((function*(ctx,options,message){
+  const lanes=(yield battleIter(options,"map",o=>{return battleRun((function*(){return ({lane:(yield String(o.lane??o.name)),...(o.side?{side:o.side}:{})});}).call(this));}));
+  return options[(yield chooseZoneCard(ctx.owner,options,()=>{return battleRun((function*(){return (true);}).call(this));},message,false,{sourceName:ctx.card.name,boardDecision:{lanes}}))];
+}).apply(this,arguments));}
 function bindQuakeCells(area,panel,pick){return battleRun((function*(area,panel,pick){
   const {owner,quakePairs}=pick;
   const guide=(yield document.createElement('div')),hint=(yield document.createElement('span')),back=(yield document.createElement('button'));
@@ -7925,7 +8022,7 @@ function chooseZoneCard(owner,cards,eligible,message,optional=false,options={}){
       (yield battleIter(indexes,"map",i=>{return battleRun((function*(){return ((yield cards[i].previewCards?.map(({name,artId})=>{return battleRun((function*(){return ({name,...(artId?{artId}:{})});}).call(this));}))||null);}).call(this));})):undefined;
     if(optional)(yield labels.push('放棄選擇'));
     const select=window.xlwRoomChoice||window.localBattleChoice;
-    return indexes[(yield select(owner,message,labels,names,(yield options?.entrySide),(yield options?.sourceName)??(yield resolvingChoiceName(owner)),(yield options?.shown),(yield options?.fusion),(yield options?.quakePairs),choiceArt,groups))]??-1;
+    return indexes[(yield select(owner,message,labels,names,(yield options?.entrySide),(yield options?.sourceName)??(yield resolvingChoiceName(owner)),(yield options?.shown),(yield options?.fusion),(yield options?.quakePairs),choiceArt,groups,(yield options?.boardDecision)))]??-1;
   }
   const menu=(yield (yield battleIter(indexes,"map",(index,i)=>{return battleRun((function*(){return ((i+1)+'. '+cards[index].name);}).call(this));})).join('\n'));
   while(true){
@@ -10235,7 +10332,7 @@ registerCardEffect('雷霆山羊',{timing:'immediate',sourceOnly:true,actions:[{
 }).apply(this,arguments));}}]});
 registerCardEffect('宇宙山羊 金星羊',{timing:'immediate',sourceOnly:true,actions:[{type:'CUSTOM',run(ctx){return battleRun((function*(ctx){
   const p=ctx.opponent,side=(yield getP(p)),choices=(yield battleIter(LANES_LR,"map",lane=>{return battleRun((function*(){return ({name:lane+' 號戰線',lane});}).call(this));}));
-  const lane=choices[(yield chooseZoneCard(ctx.owner,choices,()=>{return battleRun((function*(){return (true);}).call(this));},'宣言禁止敵方下回合入場的戰線',false,true))].lane;
+  const lane=(yield chooseStarLane(ctx,choices,'宣言禁止敵方下回合入場的戰線')).lane;
   (side.closedGoatLanes??={})[lane]=(yield nextTurnNumber(p));
   (yield addLog('金星羊宣言 '+lane+' 號戰線。'));
 }).apply(this,arguments));}}]});
@@ -14599,9 +14696,11 @@ function renderDuelBoard(){return battleRun((function*(){
     decisions=(yield effectSourceHeading((yield EFFECT_TARGET_PICKER.rule.sourceCard?.name)))+decisions;
   }
   if(pick){
-    decisions=(yield effectSourceHeading(pick.sourceName,pick.boardDecision?'效果確認':'效果選擇對象'));
-    if(pick.boardDecision){
-      decisions+='<p role="status">'+(yield xlw71Escape(pick.message))+'</p>';
+    decisions=(yield effectSourceHeading(pick.sourceName,(yield pick.boardDecision?.lanes)?'選擇戰線':pick.boardDecision?'效果確認':'效果選擇對象'));
+    if((yield pick.boardDecision?.lanes)){
+      decisions+='<p role="status">'+(yield xlw71Escape((yield laneGuide(pick.boardDecision,pick.message))))+'</p>';
+    }else if(pick.boardDecision){
+      decisions+='<p role="status"'+(pick.boardDecision.direction?' class="lane-direction"':'')+'>'+(yield xlw71Escape(pick.message))+'</p>';
       decisions+=(yield (yield battleIter(pick.labels,"map",(label,i)=>{return battleRun((function*(){return ('<button type="button" onclick="DUEL.entryPick?.choose('+i+')">'+(yield xlw71Escape(label))+'</button>');}).call(this));})).join(''));
     }else if(!pick.quakePairs)decisions+='<p role="status">'+(yield xlw71Escape((yield entryHint(pick.side,1,pick.message))))+'</p>';
     const cancel=(yield pick.slots.indexOf('放棄選擇'));
@@ -14673,6 +14772,7 @@ function renderDuelBoard(){return battleRun((function*(){
       el.onclick=()=>{return battleRun((function*(){return ((yield pick.choose((yield pick.slots.indexOf(slot)))));}).call(this));};
       el.onkeydown=e=>{return battleRun((function*(){if(e.key==='Enter'||e.key===' '){(yield e.preventDefault());(yield el.click());}}).call(this));};
     }
+    if((yield pick.boardDecision?.lanes))(yield bindLaneCells(area,pick.boardDecision,pick.labels,pick.choose));
   }
   const historyList=(yield document.getElementById('localHistory')?.querySelector?.('.md-log'));
   (yield animateBoardOrientations());
@@ -17567,7 +17667,7 @@ function choosePushDirection(ctx,p,key,allowRear=false,allowFront=false,onBreak=
   if(allowFront)(yield options.push({direction:'front',name:'朝前排'}));
   if((yield aiEasyIsland(ctx.owner))&&ctx.card.name==='東北季風')
     (yield options.sort((a,b)=>{return battleRun((function*(){return ((yield aiIslandPush(ctx.owner,ctx.card,key,b.direction))-(yield aiIslandPush(ctx.owner,ctx.card,key,a.direction)));}).call(this));}));
-  const i=(yield chooseZoneCard(ctx.owner,options,()=>{return battleRun((function*(){return (true);}).call(this));},'選擇推擠方向'));
+  const i=(yield chooseZoneCard(ctx.owner,options,()=>{return battleRun((function*(){return (true);}).call(this));},'選擇推擠方向',false,{sourceName:ctx.card.name,boardDecision:{side:p,slot:key,direction:true}}));
   return (yield pushUnit(ctx,p,key,options[i].direction,onBreak));
 }).apply(this,arguments));}
 function pushChosenFront(ctx){return battleRun((function*(ctx){
@@ -20380,7 +20480,7 @@ paSpellOnUnit('你在 大森 什麼啦!',{controller:'any',filter:(_c,u)=>{retur
 }).call(this));});
 paSpell('紅星獎盃',{run(ctx){return battleRun((function*(ctx){
   const choices=(yield battleIter(LANES_LR,"map",lane=>{return battleRun((function*(){return ({lane,name:'★'+lane+' 星星戰線'});}).call(this));}));
-  const lane=choices[(yield chooseZoneCard(ctx.owner,choices,()=>{return battleRun((function*(){return (true);}).call(this));},'放置紅星獎盃'))].lane;
+  const lane=(yield chooseStarLane(ctx,choices,'放置紅星獎盃')).lane;
   (yield (DUEL.trophies??=[]).push({id:'t'+lane+'-'+ctx.event.id,lane,owner:ctx.owner,card:ctx.card,irrigation:15}));
   ctx.event.onBattlefield=true;
 }).apply(this,arguments));}});
@@ -20908,9 +21008,9 @@ paOnSelf('焦糖烤布蕾', 'destroyed', ctx =>{return battleRun((function*(){
 }).call(this));});
 paOnSelf('九尾妖狐', 'sacrifice', ctx =>{return battleRun((function*(){
   const slots=(yield getP(ctx.opponent)).slots;
-  const lines=(yield battleIter((yield battleIter(LANES_LR,"map",lane=>{return battleRun((function*(){return ({name:lane+' 號星星戰線',keys:(yield battleIter(['f'+lane,'b'+lane],"filter",k=>{return battleRun((function*(){return (slots[k]);}).call(this));}))});}).call(this));})),"filter",o=>{return battleRun((function*(){return (o.keys.length);}).call(this));}));
+  const lines=(yield battleIter((yield battleIter(LANES_LR,"map",lane=>{return battleRun((function*(){return ({lane,name:lane+' 號星星戰線',keys:(yield battleIter(['f'+lane,'b'+lane],"filter",k=>{return battleRun((function*(){return (slots[k]);}).call(this));}))});}).call(this));})),"filter",o=>{return battleRun((function*(){return (o.keys.length);}).call(this));}));
   if(AI_ENABLED[ctx.owner])(yield lines.sort((a,b)=>{return battleRun((function*(){return (b.keys.length-a.keys.length);}).call(this));}));
-  const chosen=lines[(yield chooseZoneCard(ctx.owner,lines,()=>{return battleRun((function*(){return (true);}).call(this));},'選擇一條星星戰線',false,true))];
+  const chosen=(yield chooseStarLane(ctx,lines,'選擇一條星星戰線'));
   for(const key of (yield chosen?.keys)||[])(yield destroyUnit(ctx.opponent,key,'九尾妖狐'));
 }).call(this));});
 paOnSelf('養分水球', 'sacrifice', ctx =>{return battleRun((function*(){
@@ -22399,9 +22499,9 @@ const paSwapLanes = (owner,sourceCard) =>{return battleRun((function*(){return (
     (yield battleIter(['f','b'],"every",row=>{return battleRun((function*(){return ((yield isLegalEffectTarget(p,row+n,{owner,sourceCard})));}).call(this));})));
 }).call(this));})),"map",n =>{return battleRun((function*(){return ({ p, n });}).call(this));})));}).call(this));})));}).call(this));};
 paSpell('幻術調位', { phases: [1, 2, 3], can: (p,card) =>{return battleRun((function*(){return ((yield paSwapLanes(p,card)).length > 0);}).call(this));}, ai: () =>{return battleRun((function*(){return (false);}).call(this));}, run(ctx) {return battleRun((function*(ctx){
-  const options = (yield battleIter((yield paSwapLanes(ctx.owner,ctx.card)),"map",o =>{return battleRun((function*(){return ((yield Object.assign({ name: (o.p === ctx.owner ? '我方' : '敵方') + ' ' + o.n + ' 號戰線前後互換' }, o)));}).call(this));}));
-  const choice = options[(yield chooseZoneCard(ctx.owner, options, () =>{return battleRun((function*(){return (true);}).call(this));}, '幻術調位'))];
-  (yield paMoveUnit(choice.p, 'f' + choice.n, 'b' + choice.n,ctx.owner));
+  const options = (yield battleIter((yield paSwapLanes(ctx.owner,ctx.card)),"map",({p,n})=>{return battleRun((function*(){return ({side:p,lane:n,name:(p===ctx.owner?'我方':'敵方')+' '+n+' 號戰線前後互換'});}).call(this));}));
+  const choice = (yield chooseStarLane(ctx,options,'幻術調位'));
+  (yield paMoveUnit(choice.side, 'f' + choice.lane, 'b' + choice.lane,ctx.owner));
 }).apply(this,arguments));} });
 paSpell('汙染者付費', {
   ai: p =>{return battleRun((function*(){return ((yield battleIter((yield paUnits(p)),"some",([, u]) =>{return battleRun((function*(){return ((yield u.card.sub_types?.includes('塑膠')));}).call(this));})) && (yield getP(p)).hand.length > 1);}).call(this));},
