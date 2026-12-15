@@ -36,7 +36,7 @@ export function buildDeck(deck){
 
 function needsBattleViewRefresh(views){
   return !Array.isArray(views)||views.length!==2||views.some(view=>
-    view?.roomViewVersion!==52||!Array.isArray(view.handDrops)||!Array.isArray(view.moveDrops)||
+    view?.roomViewVersion!==52||!Array.isArray(view.attackRestrictions)||!Array.isArray(view.handDrops)||!Array.isArray(view.moveDrops)||
     (view.choice&&!view.choice.boardDecision&&['選一條敵方星星戰線','選擇要破壞敵方單位的星星戰線','宣言禁止敵方下回合入場的戰線','放置紅星獎盃','選擇一條星星戰線','幻術調位','選擇推擠方向'].includes(view.choice.message))||
     (view.effectSourceName==='地震術'&&view.choice&&view.choice.quakePairs===undefined)||
     !Array.isArray(view.sides)||view.sides.length!==2||
@@ -201,7 +201,7 @@ export function viewRoom(room,token){
     const options=(gate.type||'magicResponse')+'s';
     current={...current,magicPause:gate.mode,handSpells:[],[options]:gate.mode==='held'?['放棄回應']:[]};
   }
-  const battle=room.concession?{...current,result:room.concession,handDrops:[],moveDrops:[],publicHistory:[
+  const battle=room.concession?{...current,result:room.concession,attackRestrictions:[],handDrops:[],moveDrops:[],publicHistory:[
     ...(current.publicHistory||[]).slice(-99),{turn:current.turn,player:3-room.concession.winner,text:'認輸並結束對戰'}
   ]}:current;
   return {seat,phase:room.phase,...(room.opening?{opening:room.opening}:{}),firstPlayer:room.firstPlayer||1,...(battle?{battle,revision:room.commands.length}:{}),players:room.players.map((p,i)=>({
