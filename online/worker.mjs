@@ -1,15 +1,60 @@
 import { changeRoom,viewRoom } from './room.mjs';
 import {createFeedbackInbox,feedbackObject} from './feedback.mjs';
 
-export function applyRoomRequest(room,token,body){
+// Both seats see one pending spell and one revision, even when the server
+// passes for the responder. No client timer or client-supplied time is trusted.
+const priorityMs=3000;
+function openMagicWindow(room,now){
+  delete room.magicWindow;
+  const views=room.views;
+  const player=views?.[0]?.spellResponse?.player;
+  if(!player||views[0].result||views[0].waitingFor)return;
+  const options=views[player-1]?.magicResponses;
+  if(!options?.includes('放棄回應'))return;
+  room.magicWindow={player,revision:room.commands.length,until:now+priorityMs,
+    mode:options.length===1?'auto':null};
+}
+export function applyRoomRequest(room,token,body,now=Date.now()){
   const action=body.action;
   if(action==='create'){
     if(room&&room.players[0]?.token!==token)throw new Error('房間代碼已使用');
     room??={phase:'lobby',players:[]};
   }
   if(!room)throw new Error('找不到房間');
-  const changed=changeRoom(room,action==='create'?'join':action,token,body);
-  return {room,changed:changed??(action!=='state'),view:viewRoom(room,token)};
+  const result=changed=>({room,changed,view:viewRoom(room,token)});
+  const gate=room.magicWindow;
+  if(action==='holdMagic'||gate){
+    const seat=room.players.findIndex(p=>p.token===token);
+    if(seat<0||!(/^[a-f0-9]{64}$/).test(token))throw Error('玩家身分不符');
+    const active=gate&&room.phase==='battle'&&!room.concession&&gate.revision===room.commands.length;
+    if(action==='holdMagic'){
+      if(!active||gate.player!==seat+1||gate.mode!=='auto'||body.revision!==gate.revision||now>=gate.until)
+        throw Error('目前無法保留回應時間');
+      gate.mode='held';
+      return result(true);
+    }
+    if(active&&action==='state'&&now>=gate.until&&['auto','passed'].includes(gate.mode)){
+      // Normal polling by either seat also handles a disconnected responder.
+      changeRoom(room,'play',room.players[gate.player-1].token,
+        {revision:gate.revision,type:'magicResponse',response:'放棄回應'},true);
+      openMagicWindow(room,now);
+      return result(true);
+    }
+    if(active&&action==='play'){
+      // The caster cannot probe a private pass with an out-of-turn command.
+      if(seat+1!==gate.player||body.type!=='magicResponse'||gate.mode==='passed'||gate.mode==='auto')
+        throw Error('目前正在等待魔法回應');
+      if(body.revision!==gate.revision)throw Error('對戰已更新，請重新查看');
+      if(body.response==='放棄回應'&&now<gate.until){
+        gate.mode='passed';
+        return result(true);
+      }
+    }
+  }
+  const changed=changeRoom(room,action==='create'?'join':action,token,body,true);
+  if(action==='play'||action==='mulligan'&&room.phase==='battle')openMagicWindow(room,now);
+  if(room.concession||room.phase==='closed')delete room.magicWindow;
+  return result(changed??(action!=='state'));
 }
 
 export class GameRoom{

@@ -7,7 +7,7 @@ export function rollOpeningRps(random=Math.random){
   }while(a===b);
   return {moves:[moves[a],moves[b]],winner:(a-b+3)%3===1?1:2,rounds};
 }
-export function runBattle(players,seed,commands,firstPlayer=1,legacyEndCommands=0,legacyEnvyCommands=0,legacyGraveCommands=0,legacyDeclarationCommands=0,legacyRulingCommands=0,legacyExtraChoiceCommands=0,legacyAttackResetCommands=0,legacySixDeclarationCommands=0,legacySixRulingCommands=0,legacyPrivateSearchCommands=0,legacyShowCommands=0,legacyRevealRulingCommands=0,legacyNorthSearchCommands=0,legacyWheelAttackCommands=0,legacyTributePlacementCommands=0,legacyAuditCommands=0,legacyDecisionCommands=0){
+export function runBattle(players,seed,commands,firstPlayer=1,legacyEndCommands=0,legacyEnvyCommands=0,legacyGraveCommands=0,legacyDeclarationCommands=0,legacyRulingCommands=0,legacyExtraChoiceCommands=0,legacyAttackResetCommands=0,legacySixDeclarationCommands=0,legacySixRulingCommands=0,legacyPrivateSearchCommands=0,legacyShowCommands=0,legacyRevealRulingCommands=0,legacyNorthSearchCommands=0,legacyWheelAttackCommands=0,legacyTributePlacementCommands=0,legacyAuditCommands=0,legacyDecisionCommands=0,legacyFlightCommands=0){
 const {document,window,localStorage,Math,setTimeout,clearTimeout,alert,prompt,confirm,drain}=makeHost(seed);
 
 var MOBILE_IMAGES={};
@@ -2130,8 +2130,20 @@ function renderOnlineRoom(){
       const {player,cards}=b.spellResponse,target=cards.at(-1);
       const status=document.createElement('p');status.setAttribute('role','status');
       status.className='room-spell-priority';
-      status.textContent=player===v.seat+1?'輪到你回應「'+target+'」':'等待對手 '+playerLabel(player-1)+' 回應「'+target+'」';
+      const waiting='等待對手 '+playerLabel(player-1)+' 回應「'+target+'」';
+      status.textContent=player!==v.seat+1?waiting:
+        b.magicPause==='auto'?'「'+target+'」沒有可用回應，將自動放棄':
+        b.magicPause==='passed'?'已放棄回應，等待結算':
+        b.magicPause==='held'?'已保留思考時間，選擇放棄後結算':
+        '輪到你回應「'+target+'」';
       responses.appendChild(status);
+      if(b.magicPause==='auto'){
+        const hold=document.createElement('button');
+        hold.type='button';hold.textContent='保留思考時間';
+        hold.title='暫停自動放棄。對手只會看到等待回應。';
+        hold.onclick=()=>roomAction('holdMagic',{revision:v.revision});
+        responses.appendChild(hold);
+      }
       if(cards.length>1){
         const order=document.createElement('details'),summary=document.createElement('summary');
         order.dataset.roomZone='spell-order';order.open=openZones.has('spell-order');
@@ -2242,6 +2254,7 @@ function xlw71Implementation(c){
 }
 
 const confirmedGameRulings={
+  '飛天山羊':'選擇佈陣時，先完成我方所有單位的佈陣移動，再決定是否讓此單位進攻。即使不移動，也要先完成佈陣。',
   '天黑黑':'持續期間只影響敵方橫放且未受相應魔法抗性保護的單位。後續入場或取得抗性時重新判定，失去抗性後若仍橫放，減攻恢復。',
   '針對性病毒':'持續期間，己方小旅人取得魔法抗性後不再受此卡賦予劇毒，失去抗性後恢復。僅有敵方魔法抗性不會擋下我方魔法。',
   '甜點將軍':'額外區是非公開資訊，可放棄或在可取得的張數內自行選擇。若可取得 3 張拐杖糖寶劍，也可以只取 1 張。',
@@ -2656,7 +2669,12 @@ function selectTactic(mode){
   renderDuelBoard();return true;
 }
 function canFinishTacticSequence(p){
-  return DUEL?.phIdx===3&&DUEL.active===p&&DUEL.tacticSequence==='started'&&canSelectMainAction(p,true);
+  if(DUEL?.phIdx!==3||DUEL.active!==p||!canSelectMainAction(p,true))return false;
+  if(DUEL.tacticSequence==='started')return true;
+  // 飛天山羊可在全隊完成佈陣後進攻。維持原位時也要能明確結束移動。
+  return DUEL.tacticMode==='arrange'&&!DUEL.tacticSequence&&!window.replayingLegacyFlight?.()&&
+    (DUEL.tacticDeployDone||!canStandardSummon(p))&&
+    Object.values(getP(p).slots).some(u=>u&&goatAbilityCount(p,u,'飛天山羊')>0);
 }
 function finishTacticSequence(p){
   if(!canFinishTacticSequence(p))return false;
@@ -2670,7 +2688,8 @@ function tacticAttackAllowed(p,key){
   if(DUEL.tacticMode==='attack')return DUEL.tacticSequence!=='finished';
   if(DUEL.tacticMode!=='arrange'||!DUEL.tacticDeployDone&&canStandardSummon(p))return false;
   const side=getP(p);
-  return goatAbilityCount(p,side.slots[key],'飛天山羊')>0||side.slots[key]?.wildAttack===DUEL.turn+'|'+p||equipmentCount(side.slots[key],'滑板鞋')&&!side.shoeAttackStarted||
+  const flightReady=DUEL.tacticSequence==='finished'||window.replayingLegacyFlight?.();
+  return (flightReady&&goatAbilityCount(p,side.slots[key],'飛天山羊')>0)||side.slots[key]?.wildAttack===DUEL.turn+'|'+p||equipmentCount(side.slots[key],'滑板鞋')&&!side.shoeAttackStarted||
     side.arrangeAttackTurn===DUEL.turn||!!side.slots[key]?.mechaFusion&&
     Object.values(side.slots).some(u=>fieldTextCount(p,u,'星兔戰神號-G'));
 }
@@ -11286,6 +11305,8 @@ function xlw73AdvanceResponse(){
     try{xlw52Pass(p);}finally{w._aiPassAuthorized=false;}
     return;
   }
+  // 房間的私人回應由伺服器處理。雙方看到相同的待結算狀態。
+  if(window.protectMagicPriority?.())return;
   if(!xlw73HasLegalCounter(p,w)){
     addLog('P'+p+' 沒有符合時機的反制卡，自動放棄回應。');
     xlw52Pass(p);
@@ -20303,6 +20324,10 @@ window.replayingLegacyWheelAttack=()=>legacyWheelAttackCommands>0&&cursor<=legac
 window.replayingLegacyTributePlacement=()=>legacyTributePlacementCommands>0&&cursor<=legacyTributePlacementCommands;
 window.replayingLegacyAudit=()=>legacyAuditCommands>0&&cursor<=legacyAuditCommands;
 window.replayingLegacyDecisions=()=>legacyDecisionCommands>0&&cursor<=legacyDecisionCommands;
+let readingFlightHistory=true;
+window.replayingLegacyFlight=()=>readingFlightHistory&&legacyFlightCommands>0&&cursor<=legacyFlightCommands;
+// Only the server adds this marker. Replaying old commands must not insert new pass choices.
+window.protectMagicPriority=()=>commands[cursor-1]?.protectMagic===true;
 const publicHistory=[];
 window.roomPublicEvent=(player,text,reveal=null,inspection=null)=>{
   publicHistory.push({turn:DUEL.turn,player,text,...(reveal?{reveal}:inspection?{inspection}:{})});
@@ -20585,13 +20610,14 @@ try{
     try{execute(commands[cursor++]);}finally{recordStateChanges(before);recordTransfers();}
   }
 }catch(error){if(error!==pauseChoice)throw error;}
+readingFlightHistory=false;
 return [1,2].map(p=>({
   result:DUEL.gameResult?{...DUEL.gameResult,scores:[calcScore(1).total,calcScore(2).total]}:null,
   // Source names are part of the chooser's private prompt, never a public event.
   ...(waiting?waiting.player===p&&waiting.sourceName?{effectSourceName:waiting.sourceName}:{}:
     EFFECT_TARGET_PICKER&&(EFFECT_TARGET_PICKER.rule.chooser||EFFECT_TARGET_PICKER.rule.owner)===p&&EFFECT_TARGET_PICKER.rule.sourceCard?.name?
       {effectSourceName:EFFECT_TARGET_PICKER.rule.sourceCard.name}:{}),
-  roomViewVersion:51,shuffleCounts:DUEL.shuffleCounts||[0,0],strikeCount:DUEL.strikeCount||0,strikes:DUEL.strikes||[],transferCount,transfers:visibleTransfers(p),publicHistory,cardActionCount:DUEL.publicCardActions?.length||0,cardActions:(DUEL.publicCardActions||[]).slice(-24),
+  roomViewVersion:52,shuffleCounts:DUEL.shuffleCounts||[0,0],strikeCount:DUEL.strikeCount||0,strikes:DUEL.strikes||[],transferCount,transfers:visibleTransfers(p),publicHistory,cardActionCount:DUEL.publicCardActions?.length||0,cardActions:(DUEL.publicCardActions||[]).slice(-24),
   active:DUEL.active,turn:DUEL.turn,phase:PHASES[DUEL.phIdx],reveals,countdown:DUEL.countdown,stars:DUEL.stars.slice(),trophies:(DUEL.trophies||[]).map(({id,lane,owner,card,irrigation})=>({id,lane,owner,irrigation,...(alternateArt(card)?{artId:alternateArt(card)}:{})})),
   ...(waiting?{waitingFor:waiting.player,choice:waiting.player===p?{message:waiting.message,options:waiting.options,...(waiting.shown?{shown:waiting.shown}:{}),...(waiting.names?{names:waiting.names}:{}),...(waiting.entrySide?{entrySide:waiting.entrySide}:{})}:null,
     forestSlots:[],handPlays:[],handDrops:[],moveDrops:[],handSpells:[],canAdvance:false}:{

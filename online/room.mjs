@@ -36,7 +36,7 @@ export function buildDeck(deck){
 
 function needsBattleViewRefresh(views){
   return !Array.isArray(views)||views.length!==2||views.some(view=>
-    view?.roomViewVersion!==51||!Array.isArray(view.handDrops)||!Array.isArray(view.moveDrops)||
+    view?.roomViewVersion!==52||!Array.isArray(view.handDrops)||!Array.isArray(view.moveDrops)||
     !Array.isArray(view.sides)||view.sides.length!==2||
     view.sides.some(side=>!Number.isSafeInteger(side?.wheelCount)||side.wheelCount<0||
       !Array.isArray(side.wheel)||side.wheel.length!==side.wheelCount||
@@ -53,7 +53,7 @@ function shuffle(cards){
   }
 }
 
-export function changeRoom(room,action,token,payload){
+export function changeRoom(room,action,token,payload,protectMagic=false){
   const player=room.players.find(p=>p.token===token);
   requireRule(typeof token==='string'&&/^[a-f0-9]{64}$/.test(token),'缺少玩家身分');
   if(action==='join'){
@@ -83,9 +83,10 @@ export function changeRoom(room,action,token,payload){
   if(room.phase==='battle'&&(room.views?.[0]?.roomViewVersion??0)<49)room.legacyTributePlacementCommands??=room.commands.length;
   if(room.phase==='battle'&&(room.views?.[0]?.roomViewVersion??0)<50)room.legacyAuditCommands??=room.commands.length;
   if(room.phase==='battle'&&(room.views?.[0]?.roomViewVersion??0)<51)room.legacyDecisionCommands??=room.commands.length;
+  if(room.phase==='battle'&&(room.views?.[0]?.roomViewVersion??0)<52)room.legacyFlightCommands??=room.commands.length;
   if(action==='state'){
     if(room.phase==='battle'&&needsBattleViewRefresh(room.views)){
-      room.views=runBattle(room.players,room.seed,room.commands,room.firstPlayer,room.legacyEndCommands,room.legacyEnvyCommands,room.legacyGraveCommands,room.legacyDeclarationCommands,room.legacyRulingCommands,room.legacyExtraChoiceCommands,room.legacyAttackResetCommands,room.legacySixDeclarationCommands,room.legacySixRulingCommands,room.legacyPrivateSearchCommands,room.legacyShowCommands,room.legacyRevealRulingCommands,room.legacyNorthSearchCommands,room.legacyWheelAttackCommands,room.legacyTributePlacementCommands,room.legacyAuditCommands,room.legacyDecisionCommands);
+      room.views=runBattle(room.players,room.seed,room.commands,room.firstPlayer,room.legacyEndCommands,room.legacyEnvyCommands,room.legacyGraveCommands,room.legacyDeclarationCommands,room.legacyRulingCommands,room.legacyExtraChoiceCommands,room.legacyAttackResetCommands,room.legacySixDeclarationCommands,room.legacySixRulingCommands,room.legacyPrivateSearchCommands,room.legacyShowCommands,room.legacyRevealRulingCommands,room.legacyNorthSearchCommands,room.legacyWheelAttackCommands,room.legacyTributePlacementCommands,room.legacyAuditCommands,room.legacyDecisionCommands,room.legacyFlightCommands);
       return true;
     }
     return;
@@ -153,8 +154,11 @@ export function changeRoom(room,action,token,payload){
     if(['entryResponse','magicResponse','pierceResponse'].includes(command.type)){
       requireRule(typeof payload.response==='string'&&payload.response.length<=20,'無效的回應');command.response=payload.response;
     }
+    if(protectMagic)command.protectMagic=true;
     const commands=[...room.commands,command];
-    room.views=runBattle(room.players,room.seed,commands,room.firstPlayer,room.legacyEndCommands,room.legacyEnvyCommands,room.legacyGraveCommands,room.legacyDeclarationCommands,room.legacyRulingCommands,room.legacyExtraChoiceCommands,room.legacyAttackResetCommands,room.legacySixDeclarationCommands,room.legacySixRulingCommands,room.legacyPrivateSearchCommands,room.legacyShowCommands,room.legacyRevealRulingCommands,room.legacyNorthSearchCommands,room.legacyWheelAttackCommands,room.legacyTributePlacementCommands,room.legacyAuditCommands,room.legacyDecisionCommands);
+    room.views=runBattle(room.players,room.seed,commands,room.firstPlayer,room.legacyEndCommands,room.legacyEnvyCommands,room.legacyGraveCommands,room.legacyDeclarationCommands,room.legacyRulingCommands,room.legacyExtraChoiceCommands,room.legacyAttackResetCommands,room.legacySixDeclarationCommands,room.legacySixRulingCommands,room.legacyPrivateSearchCommands,room.legacyShowCommands,room.legacyRevealRulingCommands,room.legacyNorthSearchCommands,room.legacyWheelAttackCommands,room.legacyTributePlacementCommands,room.legacyAuditCommands,room.legacyDecisionCommands,room.legacyFlightCommands);
+    // Replay needs the server marker only on commands that open a spell window.
+    if(!room.views[0]?.spellResponse)delete command.protectMagic;
     room.commands=commands;
     return;
   }
@@ -177,7 +181,11 @@ export function changeRoom(room,action,token,payload){
 export function viewRoom(room,token){
   const seat=room.players.findIndex(p=>p.token===token);
   requireRule(seat>=0,'玩家身分不符');
-  const current=room.views?.[seat];
+  let current=room.views?.[seat];
+  const gate=room.magicWindow;
+  if(!room.concession&&gate&&gate.player===seat+1&&gate.revision===room.commands.length&&gate.mode){
+    current={...current,magicPause:gate.mode,magicResponses:gate.mode==='held'?['放棄回應']:[]};
+  }
   const battle=room.concession?{...current,result:room.concession,handDrops:[],moveDrops:[],publicHistory:[
     ...(current.publicHistory||[]).slice(-99),{turn:current.turn,player:3-room.concession.winner,text:'認輸並結束對戰'}
   ]}:current;
