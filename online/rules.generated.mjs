@@ -924,13 +924,6 @@ function initData(data,sourceVersion){
   renderDeckUI();renderCards();
 }
 
-document.getElementById('fJson').onchange=async function(e){
-  var f=e.target.files.item(0);
-  if(!f)return;
-  try{initData(JSON.parse(await f.text()),'custom')}
-  catch(err){alert('JSON 格式錯誤：'+err.message)}
-};
-
 var cardPage=0;
 'sRace,sType,sCost,sTribute,qKw,cardSort'.split(',').forEach(function(id){
   document.getElementById(id).addEventListener('input',()=>{
@@ -5495,8 +5488,8 @@ function summonEffectUnit(ctx,traveler=false,played=false,fromZone=null,index=-1
   }
   if(ctx.fixedSlot&&!cells.some(c=>c.name===ctx.fixedSlot))return false;
   const chooser=ctx.positionChooser??ctx.playedBy??ctx.owner;
-  if(!ctx.fixedSlot&&chooser===ctx.owner&&summoner===chooser&&!traveler&&aiCompetitive(chooser)){
-    aiRankEntryCells(chooser,entrant,cells);
+  if(!ctx.fixedSlot&&chooser===ctx.owner&&summoner===chooser&&!traveler&&AI_ENABLED[chooser]){
+    aiRankEntryCells(chooser,entrant?.wheelOriginal||entrant,cells,ctx.enterResting);
   }
   const key=ctx.fixedSlot||cells[chooseEntryCell(chooser,ctx.owner,cells,'選擇入場位置',false,resolvingChoiceName(chooser)||(chooser===summoner?source?.name:undefined))].name;
   if(graveOwner){
@@ -10576,7 +10569,8 @@ function splitFusion(p,key,chooser=p,anyPosition=false,entrants=null){
       if(cells.length&&key[0]==='f'&&!anyPosition)break;
     }
     if(!cells.length){sendToGrave(getP(owner),card);continue;}
-    const slot=cells[chooseEntryCell(chooser,p,cells.map(k=>k.toUpperCase()),'選擇分開後的位置')];
+    const guard=chooser===p&&AI_ENABLED[p]&&aiBlockerFront(p,card,cells);
+    const slot=guard||cells[chooseEntryCell(chooser,p,cells.map(k=>k.toUpperCase()),'選擇分開後的位置')];
     const entrant=side.slots[slot]=enteringUnit(card,slot,false);entrant.cardOwner=owner;arrived.push({slot,card});
     if(slot[0]==='f')suppressOppositeText(slot[1]);
     entrants?.add(entrant);
@@ -12048,6 +12042,8 @@ function resolveEntryEffects(p,key,unit,played,afterUnitEntry=null){
   }
   const cover=()=>{
     if(key[0]!=='f'||slots[key]!==unit||xlwCannotMove(unit))return;
+    // 阻擋單位留在前排，避免剛保護好後排又因接受掩護而撤走。
+    if(AI_ENABLED[p]&&isBlocking(unit,slots,key))return;
     for(const offset of [-1,1]){
       const lane=Number(key.slice(1))+offset,from='f'+lane,to='b'+lane,guard=slots[from];
       if(!guard||slots[to])continue;
@@ -12375,8 +12371,8 @@ function clickSlot(p,key,intent=null){
           addLog(co.name+(cells.length?' 已達本回合入場上限，無法打出。':' 獻祭後已無合法空位，無法打出。'));
           return renderDuelBoard();
         }
-        const idx=chooseEntryCell(p,p,cells,'原位置已被佔用，請重新選擇入場位置',false,co.name);
-        key=cells[idx];
+        const guard=AI_ENABLED[p]&&aiBlockerFront(p,co,cells);
+        key=guard||cells[chooseEntryCell(p,p,cells,'原位置已被佔用，請重新選擇入場位置',false,co.name)];
       }
       if(PENDING.type==='deploy')st.slots[key]=enteringUnit(co,key,false);
       if(chosen?.length)st.slots[key].tributeCards=chosen.map(([,u])=>printedDuelCard(u.card));
@@ -14149,7 +14145,8 @@ function aiChooseTactic(){
   // 多部署一張要用掉手牌，敵方在下一次佈陣前也可能改變戰線。
   let arrange=canDeploy?4+stars*(urgent?7:9):0;
   if(DUEL.aiDifficulty!=='easy'&&st.slots&&Object.keys(st.slots).length){
-    const {base,best}=aiFormationPlan(p);
+    // 前排偏好只引導佈陣選位，不提高放棄進攻的意願。
+    const {base,best}=aiFormationPlan(p,false);
     if(best)arrange+=Math.max(0,best.score-base)*(urgent?.35:.65);
   }
   if(canDeploy&&!aiWinningScore(p)){
@@ -14232,9 +14229,53 @@ function aiAssaultEntry(p,card,vacated=[],allowed){
   }finally{side.slots=original;}
   return best;
 }
-function aiRankEntryCells(p,card,cells){
+// 阻擋沒有攻擊力，不能沿用攻擊單位的對位評分。只把確實能攔下的同線威脅算入保護價值。
+function aiGuardPost(p,key,rear){
+  const lane=key[1],enemy=3-p,opposing=getP(enemy).slots;
+  const protectedUnit=rear&&!rear.block;
+  let score=8+(protectedUnit?9+Math.min(6,Math.max(0,rear.star)):0);
+  for(const from of ['f'+lane,'b'+lane]){
+    const u=opposing[from];
+    if(!u||!['up','atk'].includes(u.state)||!canAttackFrom(enemy,from,u.state)||hasArmorPiercing(u,opposing,from))continue;
+    const targets=attackPositions(enemy,from);
+    if(targets.includes(key)&&!targets.includes('b'+lane)){
+      score+=protectedUnit?12:3;
+      break;
+    }
+  }
+  return score;
+}
+// 僅從已允許的前排格挑選。預演時先移除祭品，不建立入場事件或消耗場上編號。
+function aiBlockerFront(p,card,keys,vacated=[],resting=false){
+  if(!card)return null;
+  const unit={card,state:resting||card.effect?.includes('此卡以橫放狀態入場')?'rest':'up'};
+  const side=getP(p),original=side.slots;
+  const grid={...original};
+  for(const k of vacated)delete grid[k];
+  let best=null,score=-Infinity;
+  try{
+    for(const key of keys){
+      if(key[0]!=='f'||grid[key])continue;
+      const slots=side.slots={...grid,[key]:unit};
+      if(!isBlocking(unit,slots,key))continue;
+      const back='b'+key[1],ally=slots[back];
+      const rear=ally&&{block:isBlocking(ally,slots,back),star:xlwEffectiveStar(ally,p)};
+      const neighbors=[-1,1].filter(d=>slots['f'+(Number(key[1])+d)]).length;
+      const value=aiGuardPost(p,key,rear)+(/左右|相鄰/.test(card.effect||'')?neighbors:0);
+      if(value>score){best=key;score=value;}
+    }
+    return best;
+  }finally{side.slots=original;}
+}
+function aiRankEntryCells(p,card,cells,resting=false){
   if(!card||cells.length<2)return;
-  const assault=aiAssaultEntry(p,card,[],cells.map(c=>c.name));
+  const keys=cells.map(c=>c.name),guard=aiBlockerFront(p,card,keys,[],resting);
+  if(guard){
+    cells.unshift(...cells.splice(keys.indexOf(guard),1));
+    return;
+  }
+  if(!aiCompetitive(p))return;
+  const assault=aiAssaultEntry(p,card,[],keys);
   if(assault){
     cells.sort((a,b)=>assault.scores.get(b.name)-assault.scores.get(a.name));
     return;
@@ -14281,11 +14322,12 @@ function aiFindEmptyFront(vacated=[],card){
   var aiP=DUEL&&DUEL.active;
   if(!DUEL)return null;
   var st=getP(aiP),enemy=getP(aiP===1?2:1);
+  const open=k=>entryLaneAllowed(aiP,k)&&(!st.slots[k]||vacated.includes(k));
+  const forced=queenPositions(aiP,open),front=LANES_LR.map(n=>'f'+n).filter(open);
+  const guard=aiBlockerFront(aiP,card,forced.length?forced:front,vacated);
+  if(guard)return guard;
   const assault=aiAssaultEntry(aiP,card,vacated);
   if(assault)return assault.key;
-  // 保留「前排有空位就優先前排」的既有入場規則，只調整合法空位的優先順序。
-  const open=k=>entryLaneAllowed(aiP,k)&&(!st.slots[k]||vacated.includes(k));
-  const forced=queenPositions(aiP,open);
   if(forced.length)return forced[0];
   if(card&&canEnterRear(aiP,card,new Map(vacated.map(k=>[k,st.slots[k]])))){
     const shielded=LANES_LR.map(n=>'b'+n).filter(k=>open(k)&&st.slots['f'+k[1]]&&!vacated.includes('f'+k[1]));
@@ -14299,7 +14341,6 @@ function aiFindEmptyFront(vacated=[],card){
       return shielded[0];
     }
   }
-  var front=['f1','f2','f3','f4','f5'].filter(open);
   if(front.length){
     front.sort(function(a,b){
       function value(k){
@@ -14594,7 +14635,7 @@ function aiIncomingLaneThreats(p){
   }
   return threats;
 }
-function aiDefensePositionScore(slots,threats,stats,plan){
+function aiDefensePositionScore(slots,threats,stats,plan,rankGuards){
   var score=0;
   LANES_LR.forEach(function(lane){
     var front=slots['f'+lane],rear=slots['b'+lane];
@@ -14602,6 +14643,7 @@ function aiDefensePositionScore(slots,threats,stats,plan){
       const value=stats.get(u);
       score+=10*value.star+(u.state==='up'?1.2:.25)*Math.max(0,value.power);
     }
+    if(rankGuards&&front&&stats.get(front).block)score+=aiGuardPost(DUEL.active,'f'+lane,stats.get(rear));
     if(aiEasyIsland(DUEL.active)&&front&&rear&&['觀光阿姨','尪仔標','導遊姐姐'].includes(rear.card.name))score+=18;
     if(aiEasySweets(DUEL.active)&&front&&rear){
       if(rear.card.name==='巨型糖果機')score+=21;
@@ -14631,7 +14673,7 @@ function aiDefensePositionScore(slots,threats,stats,plan){
       const {power,star,block,poison}=stats.get(front);
       score+=block?Math.min(12,threat):Math.min(power*2,threat);
       if(!block&&power*4<threat&&!poison)score-=Math.max(0,star)*plan.exposure;
-      if(rear)score+=Math.max(0,stats.get(rear).star)*(block?5:2)*plan.cover;
+      if(rear&&(!rankGuards||!stats.get(rear).block))score+=Math.max(0,stats.get(rear).star)*(block?5:2)*plan.cover;
       if(poison)score+=Math.min(10,threat/2);
     }else if(rear){
       const {power,star,block,poison}=stats.get(rear);
@@ -14652,26 +14694,28 @@ function aiCanArrangeSwap(from,to){
   if(unit.state!=='up'||(displaced&&displaced.state!=='up'))return false;
   return true;
 }
-function aiFormationPlan(aiP){
+function aiFormationPlan(aiP,rankGuards=true){
   var st=getP(aiP),keys=[];
   const plan=aiPlan(aiP);
   LANES_LR.forEach(function(n){keys.push('f'+n,'b'+n);});
   const threats=aiIncomingLaneThreats(aiP);
   const original=st.slots,baseStats=new Map();
-  const positional=DUEL.aiDifficulty!=='easy'&&[...paUnits(1),...paUnits(2)].some(([,u])=>
+  const positional=Object.values(original).some(u=>u.card.name==='羞羞草')||
+    DUEL.aiDifficulty!=='easy'&&[...paUnits(1),...paUnits(2)].some(([,u])=>
     u.fairyEcho||u.goatCopies?.length||/左右|左側|右側|同排|同一排|相鄰|前排|後排|前方|戰線|旁邊|左邊|右邊|周圍/.test(u.card.effect||''));
   // Read the same positional modifiers as actual battles, without performing a move,
   // advancing the field ID sequence or triggering any entry/departure events.
   function evaluate(slots){
     try{
       st.slots=slots;
+      if(slots!==original&&!positional)return aiDefensePositionScore(slots,threats,baseStats,plan,rankGuards);
       const stats=slots===original?baseStats:new Map();
       for(const [k,u] of Object.entries(slots)){
         const {attack,star}=effectiveUnitStats(u,aiP);
         const block=isBlocking(u,slots,k);
         stats.set(u,{power:block?Math.max(0,star):attack,star,block,poison:xlw46HasEffect(u,'劇毒')});
       }
-      return aiDefensePositionScore(slots,threats,stats,plan);
+      return aiDefensePositionScore(slots,threats,stats,plan,rankGuards);
     }finally{st.slots=original;}
   }
   var base=evaluate(original),best=null;
@@ -14683,7 +14727,7 @@ function aiFormationPlan(aiP){
       var next=Object.assign({},st.slots),other=next[to];
       next[to]=next[from];
       if(other)next[from]=other;else delete next[from];
-      var score=positional?evaluate(next):aiDefensePositionScore(next,threats,baseStats,plan);
+      var score=evaluate(next);
       if(!best||score>best.score)best={from:from,to:to,score:score};
     });
   });
@@ -17004,7 +17048,8 @@ function upgradeFieldUnit(p, from, card, toHand=false) {
   if(!unit || index<0)return false;
   const free=row=>LANES_LR.map(n=>row+n).filter(key=>key===from||!side.slots[key]);
   const front=free('f'), choices=front.length?front:free('b');
-  const to=toHand?null:choices[chooseEntryCell(p,p,choices.map(key=>key.toUpperCase()),'選擇升級後的位置',false,card.name)];
+  const guard=!toHand&&AI_ENABLED[p]&&aiBlockerFront(p,card,choices,[from]);
+  const to=toHand?null:guard||choices[chooseEntryCell(p,p,choices.map(key=>key.toUpperCase()),'選擇升級後的位置',false,card.name)];
   forestDeparture(p,unit);
   delete side.slots[from];
   side.extra.splice(index,1);
@@ -19895,7 +19940,7 @@ function upgradeMachine(p,key){
       else sendToGrave(getP(m.owner),m.card,false,true);
     }
     const positions=['f','b'].map(row=>LANES_LR.map(n=>row+n).filter(k=>!side.slots[k]&&entryLaneAllowed(p,k))).find(a=>a.length);
-    if(positions)to=positions[chooseEntryCell(p,p,positions,'升級後的位置')];
+    if(positions)to=(AI_ENABLED[p]&&aiBlockerFront(p,card,positions))||positions[chooseEntryCell(p,p,positions,'升級後的位置')];
   }
   const result=robot?makeFusionCard(card,materials):card;
   side.slots[to]=enteringUnit(result,to,false);

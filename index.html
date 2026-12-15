@@ -248,8 +248,7 @@ button.sec{background:linear-gradient(180deg,#342638,#17121e);border-color:#7550
 @media (max-width:800px) and (orientation:portrait) {
  body:has(#viewDuel.active) #gameHeader { padding:3px 6px!important; gap:3px!important; }
  body:has(#viewDuel.active) #gameHeader h1,
- body:has(#viewDuel.active) #gameHeader #buildFilters,
- body:has(#viewDuel.active) #gameHeader #fJson {display:none!important}
+ body:has(#viewDuel.active) #gameHeader #buildFilters {display:none!important}
  body:has(#viewDuel.active) #gameHeader>button {min-height:28px!important;padding:3px!important;font-size:11px!important}
  #viewDuel.active {overflow-y:auto!important;overflow-x:hidden!important;padding-bottom:env(safe-area-inset-bottom,0px)!important}
  #mobileBattleNav {display:none!important}
@@ -356,7 +355,8 @@ button.sec{background:linear-gradient(180deg,#342638,#17121e);border-color:#7550
 @media(pointer:coarse){#viewBuild .xlw39-qty button{min-width:38px;min-height:40px}}
 #viewBuild .xlw39-deck-main-title{font-size:13px;color:#ffe0a0;border-bottom-color:#a67b48}
 @media(max-width:800px){
- #viewBuild.active{display:flex!important;flex-direction:column!important;overflow:hidden!important}
+ body:is([data-screen="build"],[data-screen="catalog"]) #gameHeader{flex-shrink:0}
+ #viewBuild.active{display:flex!important;flex-direction:column!important;min-height:0;overflow:hidden!important}
  #viewBuild .left{flex:0 1 43%!important;min-height:90px!important;overflow-y:auto!important}
  #viewBuild .right{flex:1 1 57%!important;width:100%!important;min-height:0!important;max-height:none!important;overflow:hidden!important;display:flex!important;flex-direction:column!important;padding:7px!important}
  #viewBuild .deck-bar,#viewBuild .stats{flex:0 0 auto}
@@ -621,14 +621,13 @@ body[data-card-scale="large"] .xlw35-dialog img{max-width:min(80vw,330px);max-he
 .battle-card-cue{position:fixed;inset:0;z-index:99999;pointer-events:none;display:grid;place-content:center;justify-items:center;gap:6px;color:white;font:600 15px system-ui}
 .battle-card-cue img{width:min(46vw,24vh,215px);border-radius:8px;box-shadow:0 6px 34px #000b}
 .battle-card-cue span{background:#151728f2;border:1px solid #be9c68;padding:5px 12px;border-radius:6px}
-#phoneFilters,#phoneDeckTools,#phoneLoadCards{display:none}
+#phoneFilters,#phoneDeckTools{display:none}
 #deckActions{display:contents}
 @media(max-width:800px) and (orientation:portrait){
-  body[data-screen="build"] :is(#phoneFilters,#phoneDeckTools,#phoneLoadCards){display:inline-block}
+  body[data-screen="build"] :is(#phoneFilters,#phoneDeckTools){display:inline-block}
   body[data-screen="build"] #phoneFilters[aria-expanded="false"]~#buildFilters{display:none!important}
   body[data-screen="build"] #gameHeader{gap:4px;padding-bottom:5px;max-height:38dvh!important;overflow-y:auto!important}
   body[data-screen="build"] #gameHeader>button{font-size:12px;min-height:32px;padding:4px 6px}
-  body[data-screen="build"] #gameHeader>button[onclick*="fJson"]{display:none}
   body[data-screen="build"] #viewBuild #cardGrid{
     flex:0 0 39%!important;min-height:0!important;grid-template-columns:repeat(auto-fill,minmax(min(92px,100%),1fr))!important;
     align-content:start;gap:5px;padding:5px;overscroll-behavior:contain
@@ -1157,9 +1156,6 @@ button.room-hand-caption{background:linear-gradient(90deg,#111a32,#233253,#111a3
 <button onclick="setMode('build')">牌組構成</button>
 <button onclick="setMode('catalog')">全卡牌圖鑑</button>
 <button class="gold" onclick="setMode('duel')">對戰</button>
-<button class="sec" onclick="document.getElementById('fJson').click()">載入 JSON</button>
-
-<input type="file" id="fJson" accept=".json" hidden>
 <button id="phoneFilters" type="button" aria-expanded="false" aria-controls="buildFilters" onclick="toggleBuildPanel(this)">搜尋與篩選</button>
 <span id="buildFilters" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
 <select id="sRace" aria-label="卡牌種族"><option value="">全部種族</option></select>
@@ -1172,7 +1168,6 @@ button.room-hand-caption{background:linear-gradient(90deg,#111a32,#233253,#111a3
 <button type="button" id="buildTerms" aria-haspopup="dialog">詞條速查</button>
 <button type="button" id="moreFilters" aria-haspopup="dialog" aria-controls="cardFilterDialog" hidden>進階篩選</button>
 <button type="button" class="sec" id="resetCardFilters" onclick="resetFilter()">重設</button>
-<button type="button" id="phoneLoadCards" class="sec" onclick="document.getElementById('fJson').click()">載入卡庫 JSON</button>
 </span>
 </header>
 
@@ -2224,13 +2219,6 @@ function initData(data,sourceVersion){return battleRun((function*(data,sourceVer
   (yield globalThis.XtcgSearch?.reload());
   (yield renderDeckUI());(yield renderCards());
 }).apply(this,arguments));}
-
-document.getElementById('fJson').onchange=async function(e){
-  var f=e.target.files.item(0);
-  if(!f)return;
-  try{initData(JSON.parse(await f.text()),'custom')}
-  catch(err){alert('JSON 格式錯誤：'+err.message)}
-};
 
 var cardPage=0;
 'sRace,sType,sCost,sTribute,qKw,cardSort'.split(',').forEach(function(id){return battleRun((function*(id){
@@ -6789,8 +6777,8 @@ function summonEffectUnit(ctx,traveler=false,played=false,fromZone=null,index=-1
   }
   if(ctx.fixedSlot&&!(yield battleIter(cells,"some",c=>{return battleRun((function*(){return (c.name===ctx.fixedSlot);}).call(this));})))return false;
   const chooser=ctx.positionChooser??ctx.playedBy??ctx.owner;
-  if(!ctx.fixedSlot&&chooser===ctx.owner&&summoner===chooser&&!traveler&&(yield aiCompetitive(chooser))){
-    (yield aiRankEntryCells(chooser,entrant,cells));
+  if(!ctx.fixedSlot&&chooser===ctx.owner&&summoner===chooser&&!traveler&&AI_ENABLED[chooser]){
+    (yield aiRankEntryCells(chooser,(yield entrant?.wheelOriginal)||entrant,cells,ctx.enterResting));
   }
   const key=ctx.fixedSlot||cells[(yield chooseEntryCell(chooser,ctx.owner,cells,'選擇入場位置',false,(yield resolvingChoiceName(chooser))||(chooser===summoner?(yield source?.name):undefined)))].name;
   if(graveOwner){
@@ -11851,7 +11839,8 @@ function splitFusion(p,key,chooser=p,anyPosition=false,entrants=null){return bat
       if(cells.length&&key[0]==='f'&&!anyPosition)break;
     }
     if(!cells.length){(yield sendToGrave((yield getP(owner)),card));continue;}
-    const slot=cells[(yield chooseEntryCell(chooser,p,(yield battleIter(cells,"map",k=>{return battleRun((function*(){return ((yield k.toUpperCase()));}).call(this));})),'選擇分開後的位置'))];
+    const guard=chooser===p&&AI_ENABLED[p]&&(yield aiBlockerFront(p,card,cells));
+    const slot=guard||cells[(yield chooseEntryCell(chooser,p,(yield battleIter(cells,"map",k=>{return battleRun((function*(){return ((yield k.toUpperCase()));}).call(this));})),'選擇分開後的位置'))];
     const entrant=side.slots[slot]=(yield enteringUnit(card,slot,false));entrant.cardOwner=owner;(yield arrived.push({slot,card}));
     if(slot[0]==='f')(yield suppressOppositeText(slot[1]));
     (yield entrants?.add(entrant));
@@ -13313,6 +13302,8 @@ function resolveEntryEffects(p,key,unit,played,afterUnitEntry=null){return battl
   }
   const cover=()=>{return battleRun((function*(){
     if(key[0]!=='f'||slots[key]!==unit||(yield xlwCannotMove(unit)))return;
+    // 阻擋單位留在前排，避免剛保護好後排又因接受掩護而撤走。
+    if(AI_ENABLED[p]&&(yield isBlocking(unit,slots,key)))return;
     for(const offset of [-1,1]){
       const lane=(yield Number((yield key.slice(1))))+offset,from='f'+lane,to='b'+lane,guard=slots[from];
       if(!guard||slots[to])continue;
@@ -13640,8 +13631,8 @@ function clickSlot(p,key,intent=null){return battleRun((function*(){
           (yield addLog(co.name+(cells.length?' 已達本回合入場上限，無法打出。':' 獻祭後已無合法空位，無法打出。')));
           return (yield renderDuelBoard());
         }
-        const idx=(yield chooseEntryCell(p,p,cells,'原位置已被佔用，請重新選擇入場位置',false,co.name));
-        key=cells[idx];
+        const guard=AI_ENABLED[p]&&(yield aiBlockerFront(p,co,cells));
+        key=guard||cells[(yield chooseEntryCell(p,p,cells,'原位置已被佔用，請重新選擇入場位置',false,co.name))];
       }
       if(PENDING.type==='deploy')st.slots[key]=(yield enteringUnit(co,key,false));
       if((yield chosen?.length))st.slots[key].tributeCards=(yield battleIter(chosen,"map",([,u])=>{return battleRun((function*(){return ((yield printedDuelCard(u.card)));}).call(this));}));
@@ -15408,7 +15399,8 @@ function aiChooseTactic(){return battleRun((function*(){
   // 多部署一張要用掉手牌，敵方在下一次佈陣前也可能改變戰線。
   let arrange=canDeploy?4+stars*(urgent?7:9):0;
   if(DUEL.aiDifficulty!=='easy'&&st.slots&&(yield Object.keys(st.slots)).length){
-    const {base,best}=(yield aiFormationPlan(p));
+    // 前排偏好只引導佈陣選位，不提高放棄進攻的意願。
+    const {base,best}=(yield aiFormationPlan(p,false));
     if(best)arrange+=(yield Math.max(0,best.score-base))*(urgent?.35:.65);
   }
   if(canDeploy&&!(yield aiWinningScore(p))){
@@ -15491,9 +15483,53 @@ function aiAssaultEntry(p,card,vacated=[],allowed){return battleRun((function*()
   }finally{side.slots=original;}
   return best;
 }).apply(this,arguments));}
-function aiRankEntryCells(p,card,cells){return battleRun((function*(p,card,cells){
+// 阻擋沒有攻擊力，不能沿用攻擊單位的對位評分。只把確實能攔下的同線威脅算入保護價值。
+function aiGuardPost(p,key,rear){return battleRun((function*(p,key,rear){
+  const lane=key[1],enemy=3-p,opposing=(yield getP(enemy)).slots;
+  const protectedUnit=rear&&!rear.block;
+  let score=8+(protectedUnit?9+(yield Math.min(6,(yield Math.max(0,rear.star)))):0);
+  for(const from of ['f'+lane,'b'+lane]){
+    const u=opposing[from];
+    if(!u||!(yield ['up','atk'].includes(u.state))||!(yield canAttackFrom(enemy,from,u.state))||(yield hasArmorPiercing(u,opposing,from)))continue;
+    const targets=(yield attackPositions(enemy,from));
+    if((yield targets.includes(key))&&!(yield targets.includes('b'+lane))){
+      score+=protectedUnit?12:3;
+      break;
+    }
+  }
+  return score;
+}).apply(this,arguments));}
+// 僅從已允許的前排格挑選。預演時先移除祭品，不建立入場事件或消耗場上編號。
+function aiBlockerFront(p,card,keys,vacated=[],resting=false){return battleRun((function*(){
+  if(!card)return null;
+  const unit={card,state:resting||(yield card.effect?.includes('此卡以橫放狀態入場'))?'rest':'up'};
+  const side=(yield getP(p)),original=side.slots;
+  const grid={...original};
+  for(const k of vacated)delete grid[k];
+  let best=null,score=-Infinity;
+  try{
+    for(const key of keys){
+      if(key[0]!=='f'||grid[key])continue;
+      const slots=side.slots={...grid,[key]:unit};
+      if(!(yield isBlocking(unit,slots,key)))continue;
+      const back='b'+key[1],ally=slots[back];
+      const rear=ally&&{block:(yield isBlocking(ally,slots,back)),star:(yield xlwEffectiveStar(ally,p))};
+      const neighbors=(yield battleIter([-1,1],"filter",d=>{return battleRun((function*(){return (slots['f'+((yield Number(key[1]))+d)]);}).call(this));})).length;
+      const value=(yield aiGuardPost(p,key,rear))+((yield /左右|相鄰/.test(card.effect||''))?neighbors:0);
+      if(value>score){best=key;score=value;}
+    }
+    return best;
+  }finally{side.slots=original;}
+}).apply(this,arguments));}
+function aiRankEntryCells(p,card,cells,resting=false){return battleRun((function*(){
   if(!card||cells.length<2)return;
-  const assault=(yield aiAssaultEntry(p,card,[],(yield battleIter(cells,"map",c=>{return battleRun((function*(){return (c.name);}).call(this));}))));
+  const keys=(yield battleIter(cells,"map",c=>{return battleRun((function*(){return (c.name);}).call(this));})),guard=(yield aiBlockerFront(p,card,keys,[],resting));
+  if(guard){
+    (yield cells.unshift(...(yield cells.splice((yield keys.indexOf(guard)),1))));
+    return;
+  }
+  if(!(yield aiCompetitive(p)))return;
+  const assault=(yield aiAssaultEntry(p,card,[],keys));
   if(assault){
     (yield cells.sort((a,b)=>{return battleRun((function*(){return ((yield assault.scores.get(b.name))-(yield assault.scores.get(a.name)));}).call(this));}));
     return;
@@ -15540,11 +15576,12 @@ function aiFindEmptyFront(vacated=[],card){return battleRun((function*(){
   var aiP=DUEL&&DUEL.active;
   if(!DUEL)return null;
   var st=(yield getP(aiP)),enemy=(yield getP(aiP===1?2:1));
+  const open=k=>{return battleRun((function*(){return ((yield entryLaneAllowed(aiP,k))&&(!st.slots[k]||(yield vacated.includes(k))));}).call(this));};
+  const forced=(yield queenPositions(aiP,open)),front=(yield battleIter((yield battleIter(LANES_LR,"map",n=>{return battleRun((function*(){return ('f'+n);}).call(this));})),"filter",open));
+  const guard=(yield aiBlockerFront(aiP,card,forced.length?forced:front,vacated));
+  if(guard)return guard;
   const assault=(yield aiAssaultEntry(aiP,card,vacated));
   if(assault)return assault.key;
-  // 保留「前排有空位就優先前排」的既有入場規則，只調整合法空位的優先順序。
-  const open=k=>{return battleRun((function*(){return ((yield entryLaneAllowed(aiP,k))&&(!st.slots[k]||(yield vacated.includes(k))));}).call(this));};
-  const forced=(yield queenPositions(aiP,open));
   if(forced.length)return forced[0];
   if(card&&(yield canEnterRear(aiP,card,new Map((yield battleIter(vacated,"map",k=>{return battleRun((function*(){return ([k,st.slots[k]]);}).call(this));})))))){
     const shielded=(yield battleIter((yield battleIter(LANES_LR,"map",n=>{return battleRun((function*(){return ('b'+n);}).call(this));})),"filter",k=>{return battleRun((function*(){return ((yield open(k))&&st.slots['f'+k[1]]&&!(yield vacated.includes('f'+k[1])));}).call(this));}));
@@ -15558,7 +15595,6 @@ function aiFindEmptyFront(vacated=[],card){return battleRun((function*(){
       return shielded[0];
     }
   }
-  var front=(yield battleIter(['f1','f2','f3','f4','f5'],"filter",open));
   if(front.length){
     (yield front.sort(function(a,b){return battleRun((function*(a,b){
       function value(k){return battleRun((function*(k){
@@ -15853,7 +15889,7 @@ function aiIncomingLaneThreats(p){return battleRun((function*(p){
   }
   return threats;
 }).apply(this,arguments));}
-function aiDefensePositionScore(slots,threats,stats,plan){return battleRun((function*(slots,threats,stats,plan){
+function aiDefensePositionScore(slots,threats,stats,plan,rankGuards){return battleRun((function*(slots,threats,stats,plan,rankGuards){
   var score=0;
   (yield battleIter(LANES_LR,"forEach",function(lane){return battleRun((function*(lane){
     var front=slots['f'+lane],rear=slots['b'+lane];
@@ -15861,6 +15897,7 @@ function aiDefensePositionScore(slots,threats,stats,plan){return battleRun((func
       const value=(yield stats.get(u));
       score+=10*value.star+(u.state==='up'?1.2:.25)*(yield Math.max(0,value.power));
     }
+    if(rankGuards&&front&&(yield stats.get(front)).block)score+=(yield aiGuardPost(DUEL.active,'f'+lane,(yield stats.get(rear))));
     if((yield aiEasyIsland(DUEL.active))&&front&&rear&&(yield ['觀光阿姨','尪仔標','導遊姐姐'].includes(rear.card.name)))score+=18;
     if((yield aiEasySweets(DUEL.active))&&front&&rear){
       if(rear.card.name==='巨型糖果機')score+=21;
@@ -15890,7 +15927,7 @@ function aiDefensePositionScore(slots,threats,stats,plan){return battleRun((func
       const {power,star,block,poison}=(yield stats.get(front));
       score+=block?(yield Math.min(12,threat)):(yield Math.min(power*2,threat));
       if(!block&&power*4<threat&&!poison)score-=(yield Math.max(0,star))*plan.exposure;
-      if(rear)score+=(yield Math.max(0,(yield stats.get(rear)).star))*(block?5:2)*plan.cover;
+      if(rear&&(!rankGuards||!(yield stats.get(rear)).block))score+=(yield Math.max(0,(yield stats.get(rear)).star))*(block?5:2)*plan.cover;
       if(poison)score+=(yield Math.min(10,threat/2));
     }else if(rear){
       const {power,star,block,poison}=(yield stats.get(rear));
@@ -15911,25 +15948,27 @@ function aiCanArrangeSwap(from,to){return battleRun((function*(from,to){
   if(unit.state!=='up'||(displaced&&displaced.state!=='up'))return false;
   return true;
 }).apply(this,arguments));}
-function aiFormationPlan(aiP){return battleRun((function*(aiP){
+function aiFormationPlan(aiP,rankGuards=true){return battleRun((function*(){
   var st=(yield getP(aiP)),keys=[];
   const plan=(yield aiPlan(aiP));
   (yield battleIter(LANES_LR,"forEach",function(n){return battleRun((function*(n){(yield keys.push('f'+n,'b'+n));}).apply(this,arguments));}));
   const threats=(yield aiIncomingLaneThreats(aiP));
   const original=st.slots,baseStats=new Map();
-  const positional=DUEL.aiDifficulty!=='easy'&&(yield battleIter([...(yield paUnits(1)),...(yield paUnits(2))],"some",([,u])=>{return battleRun((function*(){return (u.fairyEcho||(yield u.goatCopies?.length)||(yield /左右|左側|右側|同排|同一排|相鄰|前排|後排|前方|戰線|旁邊|左邊|右邊|周圍/.test(u.card.effect||'')));}).call(this));}));
+  const positional=(yield battleIter((yield Object.values(original)),"some",u=>{return battleRun((function*(){return (u.card.name==='羞羞草');}).call(this));}))||
+    DUEL.aiDifficulty!=='easy'&&(yield battleIter([...(yield paUnits(1)),...(yield paUnits(2))],"some",([,u])=>{return battleRun((function*(){return (u.fairyEcho||(yield u.goatCopies?.length)||(yield /左右|左側|右側|同排|同一排|相鄰|前排|後排|前方|戰線|旁邊|左邊|右邊|周圍/.test(u.card.effect||'')));}).call(this));}));
   // Read the same positional modifiers as actual battles, without performing a move,
   // advancing the field ID sequence or triggering any entry/departure events.
   function evaluate(slots){return battleRun((function*(slots){
     try{
       st.slots=slots;
+      if(slots!==original&&!positional)return (yield aiDefensePositionScore(slots,threats,baseStats,plan,rankGuards));
       const stats=slots===original?baseStats:new Map();
       for(const [k,u] of (yield Object.entries(slots))){
         const {attack,star}=(yield effectiveUnitStats(u,aiP));
         const block=(yield isBlocking(u,slots,k));
         (yield stats.set(u,{power:block?(yield Math.max(0,star)):attack,star,block,poison:(yield xlw46HasEffect(u,'劇毒'))}));
       }
-      return (yield aiDefensePositionScore(slots,threats,stats,plan));
+      return (yield aiDefensePositionScore(slots,threats,stats,plan,rankGuards));
     }finally{st.slots=original;}
   }).apply(this,arguments));}
   var base=(yield evaluate(original)),best=null;
@@ -15941,7 +15980,7 @@ function aiFormationPlan(aiP){return battleRun((function*(aiP){
       var next=(yield Object.assign({},st.slots)),other=next[to];
       next[to]=next[from];
       if(other)next[from]=other;else delete next[from];
-      var score=positional?(yield evaluate(next)):(yield aiDefensePositionScore(next,threats,baseStats,plan));
+      var score=(yield evaluate(next));
       if(!best||score>best.score)best={from:from,to:to,score:score};
     }).apply(this,arguments));}));
   }).apply(this,arguments));}));
@@ -18621,7 +18660,8 @@ function upgradeFieldUnit(p, from, card, toHand=false) {return battleRun((functi
   if(!unit || index<0)return false;
   const free=row=>{return battleRun((function*(){return ((yield battleIter((yield battleIter(LANES_LR,"map",n=>{return battleRun((function*(){return (row+n);}).call(this));})),"filter",key=>{return battleRun((function*(){return (key===from||!side.slots[key]);}).call(this));})));}).call(this));};
   const front=(yield free('f')), choices=front.length?front:(yield free('b'));
-  const to=toHand?null:choices[(yield chooseEntryCell(p,p,(yield battleIter(choices,"map",key=>{return battleRun((function*(){return ((yield key.toUpperCase()));}).call(this));})),'選擇升級後的位置',false,card.name))];
+  const guard=!toHand&&AI_ENABLED[p]&&(yield aiBlockerFront(p,card,choices,[from]));
+  const to=toHand?null:guard||choices[(yield chooseEntryCell(p,p,(yield battleIter(choices,"map",key=>{return battleRun((function*(){return ((yield key.toUpperCase()));}).call(this));})),'選擇升級後的位置',false,card.name))];
   (yield forestDeparture(p,unit));
   delete side.slots[from];
   (yield side.extra.splice(index,1));
@@ -21496,7 +21536,7 @@ function upgradeMachine(p,key){return battleRun((function*(p,key){
       else (yield sendToGrave((yield getP(m.owner)),m.card,false,true));
     }
     const positions=(yield battleIter((yield battleIter(['f','b'],"map",row=>{return battleRun((function*(){return ((yield battleIter((yield battleIter(LANES_LR,"map",n=>{return battleRun((function*(){return (row+n);}).call(this));})),"filter",k=>{return battleRun((function*(){return (!side.slots[k]&&(yield entryLaneAllowed(p,k)));}).call(this));})));}).call(this));})),"find",a=>{return battleRun((function*(){return (a.length);}).call(this));}));
-    if(positions)to=positions[(yield chooseEntryCell(p,p,positions,'升級後的位置'))];
+    if(positions)to=(AI_ENABLED[p]&&(yield aiBlockerFront(p,card,positions)))||positions[(yield chooseEntryCell(p,p,positions,'升級後的位置'))];
   }
   const result=robot?(yield makeFusionCard(card,materials)):card;
   side.slots[to]=(yield enteringUnit(result,to,false));
@@ -23990,11 +24030,9 @@ body:has(.fusion-picker:not([hidden])) .phase-notice {visibility:hidden}
   #gameHeader #buildFilters>*{grid-column:span 2;max-width:none!important}
   #gameHeader #buildFilters :is(#moreFilters,#resetCardFilters){grid-column:span 1;padding:3px;font-size:12px;gap:3px}
   #gameHeader #buildFilters #moreFilters svg{display:none}
-  body[data-screen="build"] #gameHeader #buildFilters :is(#buildTerms,#phoneLoadCards){grid-column:span 1;font-size:11px;padding:2px 0}
-  body[data-screen="build"] #gameHeader #buildFilters #buildTerms{order:2}
-  body[data-screen="build"] #gameHeader #buildFilters #phoneLoadCards{order:3}
   body[data-screen="build"] #gameHeader #buildFilters #moreFilters{order:1}
-  body[data-screen="build"] #gameHeader #buildFilters #resetCardFilters{order:4}
+  body[data-screen="build"] #gameHeader #buildFilters #buildTerms{order:2;grid-column:span 2}
+  body[data-screen="build"] #gameHeader #buildFilters #resetCardFilters{order:3}
   #cardGrid .search-summary{flex-wrap:nowrap;overflow:auto;scrollbar-width:thin;min-width:0}
   #cardGrid .search-summary button{flex:none;min-height:32px}
 }
