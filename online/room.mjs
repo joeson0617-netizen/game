@@ -37,6 +37,7 @@ export function buildDeck(deck){
 function needsBattleViewRefresh(views){
   return !Array.isArray(views)||views.length!==2||views.some(view=>
     view?.roomViewVersion!==52||!Array.isArray(view.handDrops)||!Array.isArray(view.moveDrops)||
+    (view.effectSourceName==='地震術'&&view.choice&&view.choice.quakePairs===undefined)||
     !Array.isArray(view.sides)||view.sides.length!==2||
     view.sides.some(side=>!Number.isSafeInteger(side?.wheelCount)||side.wheelCount<0||
       !Array.isArray(side.wheel)||side.wheel.length!==side.wheelCount||
