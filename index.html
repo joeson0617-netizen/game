@@ -1155,15 +1155,16 @@ button.room-hand-caption{background:linear-gradient(90deg,#111a32,#233253,#111a3
 <input type="file" id="fJson" accept=".json" hidden>
 <button id="phoneFilters" type="button" aria-expanded="false" aria-controls="buildFilters" onclick="toggleBuildPanel(this)">搜尋與篩選</button>
 <span id="buildFilters" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
-<select id="sRace"><option value="">全部種族</option></select>
-<select id="sType"><option value="">全部類別</option><option value="單位卡">單位卡</option><option value="魔法卡">魔法卡</option><option value="場地卡">場地卡</option><option value="額外區">僅額外牌</option></select>
+<select id="sRace" aria-label="卡牌種族"><option value="">全部種族</option></select>
+<select id="sType" aria-label="卡牌種類"><option value="">全部種類</option><option value="單位卡">單位卡</option><option value="魔法卡">魔法卡（含場地）</option><option value="場地卡">場地魔法</option><option value="額外區">額外卡</option><option value="配件卡">配件卡</option></select>
 <select id="sCost" aria-label="法力值篩選"></select>
 <select id="sTribute" aria-label="祭品數篩選"></select>
 <input id="qKw" aria-label="搜尋卡名、卡號、效果或判例" placeholder="卡名、卡號、效果或判例" style="width:170px">
 <select id="cardSort" aria-label="卡牌排序"><option value="">收錄順序</option><option value="code">卡牌編號</option><option value="race">種族</option><option value="type">種類</option><option value="cost">法力值</option></select>
 <select id="catalogDeck" aria-label="加入指定牌組" onchange="switchDeck(this.value)"></select>
 <button type="button" id="buildTerms" aria-haspopup="dialog">詞條速查</button>
-<button class="sec" onclick="resetFilter()">重設</button>
+<button type="button" id="moreFilters" aria-haspopup="dialog" aria-controls="cardFilterDialog" hidden>進階篩選</button>
+<button type="button" class="sec" id="resetCardFilters" onclick="resetFilter()">重設</button>
 <button type="button" id="phoneLoadCards" class="sec" onclick="document.getElementById('fJson').click()">載入卡庫 JSON</button>
 </span>
 </header>
@@ -2117,6 +2118,9 @@ function playableRaces(){return battleRun((function*(){
 function printedTribute(c){return battleRun((function*(c){
   return c.card_type==='單位卡'?(c.tribute_cost??0):null;
 }).apply(this,arguments));}
+function catalogKind(c){return battleRun((function*(c){
+  return (yield isMagicCard(c))?'魔法卡':c.deck_zone==='配件區(不入牌組)'?'配件卡':c.card_type;
+}).apply(this,arguments));}
 function deckCardStats(c){return battleRun((function*(c){
   if(c.card_type==='單位卡'){
     const tribute=c.name==='科學怪薑餅人'?'1–3':(yield printedTribute(c));
@@ -2210,6 +2214,7 @@ function initData(data,sourceVersion){return battleRun((function*(data,sourceVer
   }
   (yield document.getElementById('selDeclRace')).innerHTML=(yield (yield battleIter(playR,"map",function(r){return battleRun((function*(r){return '<option value="'+r+'">'+r+'</option>'}).apply(this,arguments));})).join(''));
   if((yield playR.indexOf((yield curDeck()).race))===-1&&playR.length)(yield curDeck()).race=playR[0];
+  (yield globalThis.XtcgSearch?.reload());
   (yield renderDeckUI());(yield renderCards());
 }).apply(this,arguments));}
 
@@ -2222,11 +2227,16 @@ document.getElementById('fJson').onchange=async function(e){
 
 var cardPage=0;
 'sRace,sType,sCost,sTribute,qKw,cardSort'.split(',').forEach(function(id){return battleRun((function*(id){
-  (yield (yield document.getElementById(id)).addEventListener('input',()=>{return battleRun((function*(){cardPage=0;(yield renderCards())}).call(this));}));
+  (yield (yield document.getElementById(id)).addEventListener('input',()=>{return battleRun((function*(){
+    (yield globalThis.XtcgSearch?.quick(id));
+    cardPage=0;(yield renderCards());(yield document.getElementById('cardGrid')).scrollTop=0;
+  }).call(this));}));
 }).apply(this,arguments));});
 
 function resetFilter(){return battleRun((function*(){
   (yield globalThis.XtcgLibrary?.reset());
+  (yield globalThis.XtcgSearch?.reset());
+  (yield document.getElementById('cardGrid')).scrollTop=0;
   cardPage=0;
   (yield document.getElementById('cardSort')).value='';
   (yield document.getElementById('sRace')).value='';
@@ -2400,6 +2410,7 @@ function renderTravelerGallery(){return battleRun((function*(){
 const catalogCollator=new Intl.Collator('zh-Hant',{numeric:true});
 function catalogVariant(card,query){return battleRun((function*(card,query){
   const preferred=(yield xlw43Variant(card));
+  if(globalThis.XtcgSearch)return (yield globalThis.XtcgSearch.variant(card,query,preferred));
   if(!query||!(yield xlwArtAllowed(card)))return preferred;
   const code=v=>{return battleRun((function*(){return ((yield (yield String(v.raw_code||'')).toLowerCase()));}).call(this));};
   if((yield code(preferred))===query)return preferred;
@@ -2421,10 +2432,12 @@ function renderCards(){return battleRun((function*(){
   const catalogCards=(yield battleIter(CARDS,"filter",inCardCatalog));
   var list=(yield battleIter(catalogCards,"filter",function(c){return battleRun((function*(c){
     if((yield globalThis.XtcgLibrary?.reject(c)))return false;
+    if(globalThis.XtcgSearch)return (yield globalThis.XtcgSearch.matches(c,kw));
     if(cost&&(yield String(c.mana_cost))!==cost||tribute&&(yield String((yield printedTribute(c))))!==tribute)return false;
     if(race&&(yield displayRace(c.race))!==race)return false;
     if(type==='額外區'&&!c.is_extra_card)return false;
-    if(type&&type!=='額外區'&&c.card_type!==type)return false;
+    if(type==='魔法卡'?!(yield isMagicCard(c)):type==='場地卡'?!(yield isFieldCard(c)):
+      type==='配件卡'?c.deck_zone!=='配件區(不入牌組)':type&&type!=='額外區'&&c.card_type!==type)return false;
     if(kw){
       var h=(yield (yield (yield [c.name,c.base_code,c.effect,(yield displayRuling(c))].concat(c.sub_types||[],c.magic_types||[],(yield battleIter(c.variants||[],"map",v=>{return battleRun((function*(){return (v.raw_code);}).call(this));})))).join(' ')).toLowerCase());
       if((yield h.indexOf(kw))===-1)return false;
@@ -2434,7 +2447,7 @@ function renderCards(){return battleRun((function*(){
 
   const sort=(yield document.getElementById('cardSort')).value;
   const codes=sort==='code'?new Map((yield battleIter(list,"map",c=>{return battleRun((function*(){return ([c,(yield catalogVariant(c,kw)).raw_code||c.base_code]);}).call(this));}))):null;
-  const sortValue=c=>{return battleRun((function*(){return (codes?(yield codes.get(c)):sort==='race'?(yield displayRace(c.race)):c.card_type);}).call(this));};
+  const sortValue=c=>{return battleRun((function*(){return (codes?(yield codes.get(c)):sort==='race'?(yield displayRace(c.race)):(yield catalogKind(c)));}).call(this));};
   if(sort==='cost')(yield list.sort((a,b)=>{return battleRun((function*(){return ((a.mana_cost??Infinity)-(b.mana_cost??Infinity));}).call(this));}));
   else if(sort)(yield list.sort((a,b)=>{return battleRun((function*(){return ((yield catalogCollator.compare((yield sortValue(a)),(yield sortValue(b)))));}).call(this));}));
   const size=60,pages=(yield Math.max(1,(yield Math.ceil(list.length/size))));
@@ -2459,6 +2472,7 @@ function renderCards(){return battleRun((function*(){
       (ip?'<button class="'+(al?'':'sec')+'" onclick="addCard(\''+sn+'\')">'+(al?'+加入':'跨種族')+'</button>':'')+
       '</div></div></div>';
   }).apply(this,arguments));})).join(''));
+  (yield globalThis.XtcgSearch?.summary((yield document.getElementById('cardGrid')),list.length));
   (yield globalThis.XtcgLibrary?.markFilter((yield document.getElementById('cardGrid'))));
 }).apply(this,arguments));}
 function turnCardPage(step){return battleRun((function*(step){cardPage+=step;(yield renderCards());(yield document.getElementById('cardGrid')).scrollTop=0}).apply(this,arguments));}
@@ -3627,20 +3641,21 @@ function showDetail(name,variant,trail=null){return battleRun((function*(){
   var c=(yield battleIter(CARDS,"find",function(x){return battleRun((function*(x){return x.name===name}).apply(this,arguments));}));
   if(!c)return;
   var v=variant&&(yield battleIter((yield xlwVisibleVariants(c)),"find",p=>{return battleRun((function*(){return ((yield String(p.card_id))===(yield String(variant.card_id)));}).call(this));}))||(yield xlw43Variant(c)),sn=(yield escAttr(c.name)),lim=(yield getCardLimit(c));
+  const speech=(yield globalThis.XtcgCatalogLinks?.dialogue(c,v))||{rules:(yield displayRuling(c)),lines:[]};
   (yield document.getElementById('modalBody')).innerHTML=
     '<img src="'+(yield mobileImg(v.local_image))+'" onerror="this.onerror=null;this.src=\'data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%22250%22%20height%3D%22350%22%3E%3Crect%20width%3D%22100%25%22%20height%3D%22100%25%22%20fill%3D%22%2318243c%22/%3E%3Ctext%20x%3D%2250%25%22%20y%3D%2250%25%22%20fill%3D%22white%22%20font-size%3D%2220%22%20text-anchor%3D%22middle%22%3E%E5%8D%A1%E5%9C%96%E6%9C%AA%E6%94%B6%E9%8C%84%3C/text%3E%3C/svg%3E\'" style="width:230px;border-radius:8px">'+
     '<div style="flex:1;min-width:240px;display:flex;flex-direction:column;gap:8px;font-size:13px">'+
     '<h2 style="color:#38bdf8">'+(yield xlw71Escape(c.name))+' ('+(yield xlw71Escape(v.raw_code||c.base_code))+')</h2>'+
-    '<div>種族：<b>'+c.race+'</b>｜類別：<b>'+c.card_type+'</b>｜上限：'+(lim||'不入牌組')+'</div>'+
+    '<div>種族：<b>'+c.race+'</b>｜類別：<b>'+(yield catalogKind(c))+'</b>｜上限：'+(lim||'不入牌組')+'</div>'+
     '<div>'+(yield xlw71Escape((yield deckCardStats(c))))+'</div>'+
     (c.race==='中立魔法'?'<div class="box-txt" style="color:#fbbf24">使用時機：'+(XLW43_NEUTRAL_TIMINGS[c.name]||'未標示')+'</div>':'')+
     ((yield usesUpdatedSummonPrint(c))&&v!==c.variants[0]?'<div class="box-txt" style="color:#ffce91">此異圖為舊版印刷，請依召喚階段版文字使用。</div>':'')+
     '<div class="box-txt">'+(yield xlw71Escape(c.effect||'無效果'))+'</div>'+
-    ((yield globalThis.XtcgTerms?.render(c,{ruling:(yield displayRuling(c))}))||'')+
-    '<div class="box-txt">'+(yield xlw71Escape((yield displayRuling(c))||'無判例'))+'</div>'+(yield xlw43ArtChooser(c))+
+    ((yield globalThis.XtcgTerms?.render(c,{ruling:speech.rules}))||'')+
+    (speech.rules||!speech.lines.length?'<div class="box-txt card-ruling">'+(yield xlw71Escape(speech.rules||'無判例'))+'</div>':'')+(yield xlw43ArtChooser(c))+
     ((yield isCardAllowed(c,(yield curDeck()).race))?'<button onclick="addCard(\''+sn+'\');document.getElementById(\'modal\').style.display=\'none\'">+ 加入牌組</button>':'')+
     '</div>';
-  (yield globalThis.XtcgCatalogLinks?.mount(c,v,trail));
+  (yield globalThis.XtcgCatalogLinks?.mount(c,v,trail,speech));
   (yield document.getElementById('modal')).style.display='flex';
   (yield document.getElementById('modalBody')).scrollTop=0;
 }).apply(this,arguments));}
@@ -23498,6 +23513,7 @@ body:has(.fusion-picker:not([hidden])) .phase-notice {visibility:hidden}
 .card-related{margin-top:6px;padding-top:12px;border-top:1px solid #475569}
 .card-related h3{font-size:15px;display:flex;align-items:center;gap:7px;margin:0 0 9px;color:#f9d58a}
 .card-related h3 small{color:#a0b5ce;font-weight:500;font-size:12px}
+.card-related .card-type-note{color:#b6c8dd;font-size:12px;line-height:1.5;margin:0 0 9px}
 .card-related .card-links{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:7px}
 .card-related button{display:flex;align-items:center;text-align:left;padding:5px 9px 5px 5px;gap:9px;color:#e4f1ff;white-space:normal;overflow-wrap:anywhere;font-size:13px;background:#111e32;border:1px solid #465f7b}
 .card-related button:hover,.card-related button:focus-visible,.card-detail-nav button:focus-visible{border-color:#f6c572;background:#2a374f}
@@ -23510,6 +23526,18 @@ body:has(.fusion-picker:not([hidden])) .phase-notice {visibility:hidden}
   #modalBody:has(> .card-detail-nav)>div{flex-basis:100%!important;min-width:0!important}
   .card-detail-nav button{min-height:40px;padding:6px 11px}
   .card-related button{min-height:56px;font-size:14px}
+}
+.card-dialogue{display:grid;gap:8px;margin:4px 1px 6px 8px;min-width:0}
+.card-dialogue .card-speech{position:relative;margin:0;border:1px solid #af8b53;padding:12px 15px 12px 42px;background:linear-gradient(105deg,#3b2d2b,#302630);border-radius:13px;color:#fff2d0;font:500 15px/1.65 "Microsoft JhengHei",system-ui,sans-serif;white-space:pre-wrap;overflow-wrap:anywhere;text-align:left}
+.card-speech::before{position:absolute;content:"“";font:700 44px/1 Georgia,serif;left:11px;top:6px;color:#e8b563}
+.card-speech::after{position:absolute;content:"";width:11px;height:11px;left:-7px;top:17px;background:#3b2d2b;transform:rotate(45deg);border:solid #af8b53;border-width:0 0 1px 1px}
+#modalBody .card-ruling{line-height:1.65}
+#modalBody .card-print-info{font-size:12px;line-height:1.6;color:#c0cfe5;overflow-wrap:anywhere}
+@media(max-width:580px){
+  .card-dialogue{margin:5px 0}
+  .card-dialogue .card-speech{font-size:14px;padding:10px 12px 10px 36px}
+  .card-dialogue .card-speech::before{font-size:38px;left:9px;top:6px}
+  .card-dialogue .card-speech::after{left:26px;top:-7px;transform:rotate(135deg)}
 }
 </style>
 <script>
@@ -23546,8 +23574,12 @@ body:has(.fusion-picker:not([hidden])) .phase-notice {visibility:hidden}
     for(const keys of starts.values())keys.sort((a,b)=>b.length-a.length);
     const aliases=new Map([...oldNames,...Object.entries(CARD_NAME_UPDATES).map(([old,c])=>[old,c.name])]
       .map(([old,name])=>[normalize(old),exact.get(name)]));
+    const outfielder=exact.get('緊張的外野人');
+    const isWildUnit=c=>c.card_type==='單位卡'&&c.sub_types?.includes('野人');
     function connect(c,d,reason){
       if(!c||!d||d===c)return;
+      // Keep spells that name the 野人 type, but omit 野人 units on both sides.
+      if((c===outfielder&&isWildUnit(d))||(d===outfielder&&isWildUnit(c)))return;
       const m=links.get(c);
       if(!m.has(d))m.set(d,reason);
     }
@@ -23584,13 +23616,127 @@ body:has(.fusion-picker:not([hidden])) .phase-notice {visibility:hidden}
       connect(exact.get(name),exact.get(other),'相關互動');
     // Show cards that refer to this one too. Explicit forward references come first.
     for(const [c,targets] of links)for(const d of targets.keys())connect(d,c,'提及此卡');
+    // Snapshot before adding any reciprocal links. A card that already has a
+    // named connection can be a target, but doesn't start a new type lookup.
+    const missing=visible.filter(c=>!links.get(c).size);
+    const units=new Map(),spells=new Map();
+    function tag(map,type,c){
+      if(!map.has(type))map.set(type,new Set());
+      map.get(type).add(c);
+    }
+    for(const c of visible){
+      for(const type of c.sub_types||[])if(type&&type!=='-'&&type!=='(場地)')tag(units,type,c);
+      for(const type of c.magic_types||[])if(type&&!['永久','消耗','場地'].includes(type))tag(spells,type,c);
+    }
+    const limit=10,matches=[];
+    function matchType(c,type,family){
+      // Count distinct other cards in the full catalog, never just the current
+      // search results or the first ten. Different families have separate limits.
+      const targets=[...family].filter(d=>d!==c);
+      if(targets.length&&targets.length<=limit)matches.push({c,type,targets});
+    }
+    function refersToUnit(text,key){
+      if(text.includes(key+'單位')||text.includes(key+'數量')||text.includes(key+'特殊類型')||
+         text.includes('場上的'+key+'被賦予')||text.includes('其他'+key+',')||
+         text.includes('被視為'+key+'。')||text.endsWith('被視為'+key))return true;
+      // A list can share one suffix, e.g. 花花、多肉及蕨類單位 or 運輸或塑膠單位.
+      for(const part of text.split(key).slice(1)){
+        const items=part.match(/^[、及或與和]([^，,。；;：:【】]{1,32}?)單位/u);
+        if(items&&items[1].split(/[、及或與和]/u).every(s=>units.has(s)))return true;
+      }
+      return false;
+    }
+    for(const c of missing){
+      // Only positive requirements in the printed effect. A name inside quotes,
+      // a ruling example, or an ability like 機甲合體 isn't a unit type reference.
+      const text=normalize(c.effect).replace(/「[^」]*」/gu,'。').split(/★\)/u)[0];
+      for(const [type,family] of units){
+        const key=normalize(type);
+        if(text.includes(key)&&refersToUnit(text.replaceAll('非'+key,'。'),key))matchType(c,type,family);
+      }
+      for(const [type,family] of spells){
+        const key=normalize(type);
+        if(!text.includes(key))continue;
+        const positive=text.replaceAll('非'+key,'。');
+        if(positive.includes(key+'魔法卡'))matchType(c,type,family);
+        if(positive.includes(key+'牌')||positive.includes(key+'卡')){
+          // 道具卡 includes both units and spells. The narrower 道具單位
+          // requirement above is evaluated on its own.
+          const pool=units.has(type)?new Set([...units.get(type),...family]):family;
+          matchType(c,type,pool);
+        }
+      }
+    }
+    // Materialize complete groups only. No limit on the reverse list.
+    const reasons=new Map();
+    function record(c,d,type,label){
+      if(!reasons.has(c))reasons.set(c,new Map());
+      const cards=reasons.get(c);
+      if(!cards.has(d))cards.set(d,new Map());
+      const types=cards.get(d);
+      if(!types.has(type))types.set(type,label);
+    }
+    for(const {c,type,targets} of matches.sort((a,b)=>a.targets.length-b.targets.length)){
+      for(const d of targets){
+        record(c,d,type,'具有「'+type+'」類型');
+        record(d,c,type,'卡文提及「'+type+'」');
+      }
+    }
+    for(const [c,targets] of reasons)for(const [d,types] of targets)
+      connect(c,d,types.size===1?types.values().next().value:'類型相關 · '+[...types.keys()].join('、'));
     return links;
   }
   function related(c){
     if(catalog!==CARDS){index=build(CARDS);catalog=CARDS;}
     return index.get(c);
   }
-  function mount(c,variant,trail){
+  // Some official notes also start with a star. Keep upgrade routes, print notes,
+  // errata and tournament restrictions in the original rules section.
+  const referenceNote=/^(?:升級|進化|組合「|超級賽野人\s*[–-]>|此卡面擁有|此卡牌名稱為|此卡效果需要經過|【種族菁英賽】|尊爵不凡金邊框卡|山羊點數\s*為|可視為「山羊術」使用是|將此卡放入牌組前|蒸汽世界種族必備配件|(?:蜘蛛魔盜團|博物館職員)派系|(?:航海道具|黑暗道具|「機神核心」|阿庫瑪|激動獸人)$)/;
+  // Extra print-specific lines in the archived official card pages. These are
+  // never a reason to reveal a locked illustration or to change deck artwork.
+  const printLines={
+    '21762':['殭屍喵','嗚～我是殭屍～喵～'],
+    '18611':['好野人','作為一個成功的好野人，就該有支好錶'],
+    '16245':['野豬','小名 : 高登 (沒錯，高登)'],
+    '4541':['寶寶山羊','寶寶山羊好可愛'],
+    '2961':['魔法銅像','在這張牌上，山羊術戰勝了魔法抗性'],
+    '2918':['無限山羊','畫完這張圖直接爆預算了。'],
+    '2911':['幽靈山羊','嗚~~嗚~~嗚~~(鬼叫聲)。'],
+    '2904':['飛天山羊','翅膀的用途不是飛行，而是用於在宇宙遨遊時加速。'],
+    '1966':['鬧鐘人','一位哥哥'],
+    '1340':['封印騎士','一位弟弟']
+  };
+  function dialogue(c,v){
+    const raw=displayRuling(c),lines=[];
+    let rules=raw.replace(/★\s*[)）]\s*([^★]*)/gu,(whole,part)=>{
+      const body=part.trim();
+      if(!body||referenceNote.test(body))return whole;
+      // A numbered ruling or a dated revision can follow a quote.
+      const cut=body.search(/(?:^|\s)(?:[–—-]\s*)?\d{1,2}[）)]|[（(]20\d\d[.\-/]\d{1,2}[.\-/]\d{1,2}更新[）)]/u);
+      const line=(cut<0?body:body.slice(0,cut)).trim();
+      if(!line)return whole;
+      lines.push(line);
+      return cut<0?'':body.slice(cut);
+    });
+    if(lines.length)rules=rules.replace(/\s*[–—-]\s*(?=[（(]20\d\d[.\-/])/u,' ').replace(/\s*[–—-]\s*$/u,'').replace(/\s*【原載裁定】\s*$/u,'').trim();
+    const print=printLines[v?.card_id];
+    if(print?.[0]===c.name&&(!lines.length||c.name==='好野人'||c.name==='野豬'))lines.splice(0,lines.length,print[1]);
+    return {rules,lines};
+  }
+  function addDialogue(info,lines){
+    if(!lines.length)return;
+    const speaker=document.createElement('section');
+    speaker.className='card-dialogue';speaker.setAttribute('aria-label','卡牌台詞');
+    for(const line of lines){
+      const bubble=document.createElement('blockquote');
+      bubble.className='card-speech';
+      bubble.textContent=line;
+      speaker.append(bubble);
+    }
+    info.querySelector('h2').after(speaker);
+  }
+  function mount(c,variant,trail,speech){
     const box=document.getElementById('modalBody'),panel=document.getElementById('modal');
     const nav=document.createElement('nav');
     nav.className='card-detail-nav';nav.setAttribute('aria-label','卡片導覽');
@@ -23616,6 +23762,13 @@ body:has(.fusion-picker:not([hidden])) .phase-notice {visibility:hidden}
     }
     nav.append(close);
     const info=box.lastElementChild;
+    const description=globalThis.XtcgSearch?.describePrint(c,variant);
+    if(description){
+      const line=document.createElement('div');
+      line.className='card-print-info';line.textContent=description;
+      info.querySelector('h2').after(line);
+    }
+    addDialogue(info,speech.lines);
     box.firstElementChild.alt=c.name;
     box.prepend(nav);
     const targets=related(c);
@@ -23624,6 +23777,13 @@ body:has(.fusion-picker:not([hidden])) .phase-notice {visibility:hidden}
     section.className='card-related';section.setAttribute('aria-label','相關卡片');
     const head=document.createElement('h3'),count=document.createElement('small');
     head.textContent='相關卡片';count.textContent=targets.size+' 張';head.append(count);
+    section.append(head);
+    if([...targets.values()].some(reason=>/^(具有「|卡文提及「|類型相關)/u.test(reason))){
+      const hint=document.createElement('p');
+      hint.className='card-type-note';
+      hint.textContent='依卡文和類型列出，使用時仍須符合卡上條件。';
+      section.append(hint);
+    }
     const list=document.createElement('div');list.className='card-links';
     for(const [target,reason] of targets){
       const button=document.createElement('button'),name=document.createElement('span'),note=document.createElement('small');
@@ -23640,14 +23800,393 @@ body:has(.fusion-picker:not([hidden])) .phase-notice {visibility:hidden}
       };
       list.append(button);
     }
-    section.append(head,list);info.append(section);
+    section.append(list);info.append(section);
   }
   document.addEventListener('keydown',e=>{
     if(e.key!=='Escape'||e.defaultPrevented||document.querySelector('dialog[open]'))return;
     const box=document.querySelector('#modalBody > .card-detail-nav');
     if(box&&box.offsetHeight)box.querySelector('.card-close').click();
   });
-  globalThis.XtcgCatalogLinks={related,mount,history:()=>document.querySelector('#modalBody .card-detail-nav')?.detailTrail};
+  globalThis.XtcgCatalogLinks={related,mount,dialogue,history:()=>document.querySelector('#modalBody .card-detail-nav')?.detailTrail};
+})();
+</script>
+<style>
+#gameHeader #moreFilters{display:inline-flex;gap:7px;align-items:center;justify-content:center;color:#ffdda1;border-color:#ad8150;background:#332532;white-space:nowrap}
+#gameHeader #moreFilters[hidden]{display:none}
+#gameHeader #moreFilters.has-filters{background:#f9d695;color:#281f18}
+#gameHeader #buildFilters select{max-width:190px}
+#gameHeader #buildFilters #catalogDeck{max-width:210px}
+#gameHeader #buildFilters [data-active]{border-color:#e6af57;color:#ffe7b5}
+.search-summary{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:5px}
+.search-summary button{padding:5px 9px;font-size:12px;min-height:29px;border:1px solid #91724b;background:#2a2230;color:#ffe2a3;border-radius:7px;box-shadow:none}
+.search-summary button span{padding-left:7px;color:#dfbe87}
+.search-empty{grid-column:1/-1;text-align:center;color:#bdc8dd;font-size:14px;line-height:1.7;padding:14px 6px}
+#cardFilterDialog{
+  --gold:#ffdc95;--line:#38445b;--muted:#b2c0d4;
+  margin:auto;color:#f0f4ff;background:#10182a;border:1px solid #95754e;border-radius:16px;
+  width:min(778px,95vw);height:min(635px,92dvh);max-width:none;max-height:none;padding:0;
+  box-shadow:0 16px 64px #0009;overflow:hidden;font:14px/1.5 "Microsoft JhengHei",system-ui,sans-serif
+}
+#cardFilterDialog[open]{display:grid;grid-template-rows:auto auto minmax(0,1fr) auto}
+#cardFilterDialog::backdrop{background:#030511bd}
+#cardFilterDialog button{margin:0;display:flex;align-items:center;justify-content:center;gap:6px;box-shadow:none;border-radius:8px;border:1px solid var(--line);background:#1c2840;color:#ecf2ff;min-width:0;min-height:41px;font-weight:600;font-size:14px;line-height:1.35;letter-spacing:0}
+#cardFilterDialog button:focus-visible,.search-summary button:focus-visible{outline:2px solid #65d7fb;outline-offset:-3px}
+#cardFilterDialog button:hover{border-color:#cda164}
+#cardFilterDialog button:disabled{cursor:default;opacity:.5}
+#cardFilterDialog .sf-title,#cardFilterDialog .sf-actions{display:flex;align-items:center;gap:10px;padding:14px 18px;background:#151d31}
+#cardFilterDialog .sf-title{border-bottom:1px solid var(--line)}
+#cardFilterDialog .sf-title h2{display:flex;align-items:center;gap:9px;font-size:19px;letter-spacing:1px;color:var(--gold)}
+#cardFilterDialog .sf-title button{margin-left:auto;min-height:35px;padding:4px 11px;background:transparent;color:#c2cee1}
+#cardFilterDialog .sf-sel{display:flex;align-items:center;gap:5px;padding:8px 16px;border-bottom:1px solid var(--line);overflow:auto;font-size:13px;color:var(--muted);white-space:nowrap;min-height:49px;scrollbar-width:thin}
+#cardFilterDialog .sf-sel button{flex:none;font-size:13px;padding:5px 10px;background:#392e23;border-color:#87643a;min-height:30px;color:var(--gold)}
+#cardFilterDialog .sf-main{min-height:0;display:grid;grid-template-columns:154px minmax(0,1fr)}
+#cardFilterDialog .sf-groups,#cardFilterDialog .sf-choices{overflow:auto;min-height:0;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#58667c #10182a}
+#cardFilterDialog .sf-groups{display:flex;flex-direction:column;border-right:1px solid var(--line);padding:6px 0;background:#0e1525}
+#cardFilterDialog .sf-groups button{flex:1 0 auto;min-height:37px;border-radius:0;border:0;border-left:3px solid transparent;justify-content:space-between;background:transparent;text-align:left;font-size:14px;color:#c8d4e8;padding:6px 15px;gap:2px}
+#cardFilterDialog .sf-groups button[aria-pressed=true]{color:var(--gold);background:#302931;border-left-color:#e6ab53}
+#cardFilterDialog .sf-groups button b{font-size:12px;line-height:19px;min-width:19px;text-align:center;border-radius:6px;color:#ffe4ad;background:#6a4a26}
+#cardFilterDialog .sf-choices{padding:16px 18px}
+#cardFilterDialog .sf-choices h3{font-size:16px;color:#f6e6c2;margin:0 0 10px}
+#cardFilterDialog .sf-choices h3:not(:first-child){margin-top:18px}
+#cardFilterDialog .sf-choices p{font-size:13px;color:var(--muted);line-height:1.7;margin:10px 0}
+#cardFilterDialog .sf-options{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(123px,100%),1fr));gap:8px}
+#cardFilterDialog .sf-options.is-number{grid-template-columns:repeat(auto-fit,minmax(min(90px,100%),1fr))}
+#cardFilterDialog .sf-options button{justify-content:space-between;text-align:left;padding:9px 11px;font-size:14px;overflow-wrap:anywhere;white-space:normal;min-height:43px}
+#cardFilterDialog .sf-options button[aria-pressed=true]{background:#453422;color:#ffe2a4;border-color:#ebbc63}
+#cardFilterDialog .sf-options small{font-weight:400;color:#a8bbd5;font-size:12px;font-variant-numeric:tabular-nums}
+#cardFilterDialog .sf-options button[aria-pressed=true] small{color:var(--gold)}
+#cardFilterDialog .sf-actions{border-top:1px solid var(--line)}
+#cardFilterDialog .sf-actions output{color:var(--muted);margin-right:auto;font-size:13px}
+#cardFilterDialog .sf-actions button{padding:9px 16px;font-size:14px}
+#cardFilterDialog #applyCardFilters{color:#2b1c12;border-color:#ffe2a1;background:linear-gradient(#ffdf93,#e9a452);min-width:130px}
+@media(max-width:700px){
+  #gameHeader #buildFilters{grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:4px!important}
+  #gameHeader #buildFilters>*{grid-column:span 2;max-width:none!important}
+  #gameHeader #buildFilters :is(#moreFilters,#resetCardFilters){grid-column:span 1;padding:3px;font-size:12px;gap:3px}
+  #gameHeader #buildFilters #moreFilters svg{display:none}
+  body[data-screen="build"] #gameHeader #buildFilters :is(#buildTerms,#phoneLoadCards){grid-column:span 1;font-size:11px;padding:2px 0}
+  body[data-screen="build"] #gameHeader #buildFilters #buildTerms{order:2}
+  body[data-screen="build"] #gameHeader #buildFilters #phoneLoadCards{order:3}
+  body[data-screen="build"] #gameHeader #buildFilters #moreFilters{order:1}
+  body[data-screen="build"] #gameHeader #buildFilters #resetCardFilters{order:4}
+  #cardGrid .search-summary{flex-wrap:nowrap;overflow:auto;scrollbar-width:thin;min-width:0}
+  #cardGrid .search-summary button{flex:none;min-height:32px}
+}
+@media(max-width:560px){
+  #cardFilterDialog{width:calc(100vw - 16px);height:min(680px,95dvh);border-radius:13px}
+  #cardFilterDialog .sf-title,#cardFilterDialog .sf-actions{padding:10px;gap:6px}
+  #cardFilterDialog .sf-title h2{font-size:17px}
+  #cardFilterDialog .sf-sel{padding:6px 9px;min-height:46px;font-size:12px}
+  #cardFilterDialog .sf-main{grid-template-columns:108px minmax(0,1fr)}
+  #cardFilterDialog .sf-groups button{font-size:13px;padding:6px;min-height:40px;white-space:nowrap}
+  #cardFilterDialog .sf-groups button b{min-width:15px;font-size:11px}
+  #cardFilterDialog .sf-choices{padding:12px 9px}
+  #cardFilterDialog .sf-options.is-number{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #cardFilterDialog .sf-choices h3{font-size:15px}
+  #cardFilterDialog .sf-options{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+  #cardFilterDialog .sf-options button{padding:8px 6px;font-size:13px;gap:4px}
+  #cardFilterDialog .sf-options small{font-size:11px}
+  #cardFilterDialog .sf-actions button{padding:9px 12px}
+  #cardFilterDialog .sf-actions output{font-size:12px}
+  #cardFilterDialog #applyCardFilters{min-width:108px}
+}
+@media(max-height:460px){
+  #cardFilterDialog{height:98dvh}
+  #cardFilterDialog .sf-title,#cardFilterDialog .sf-actions{padding:4px 9px}
+  #cardFilterDialog .sf-sel{min-height:37px;padding:3px 9px}
+}
+</style>
+<dialog id="cardFilterDialog" aria-labelledby="sfTitle">
+  <div class="sf-title"><h2 id="sfTitle"><svg width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h5m4 0h9M3 12h11m4 0h3M3 18h3m4 0h11"/><circle cx="10" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></svg>進階篩選</h2>
+    <button id="clearCardFilters" type="button">清除條件</button></div>
+  <div class="sf-sel" id="sfSelected" aria-label="已選條件"></div>
+  <div class="sf-main">
+    <div class="sf-groups" id="sfGroups" role="group" aria-label="篩選分類"></div>
+    <section class="sf-choices" id="sfChoices" aria-label="分類選項"></section>
+  </div>
+  <div class="sf-actions"><output id="sfCount" aria-live="polite"></output>
+    <button id="cancelCardFilters" type="button">取消</button>
+    <button id="applyCardFilters" type="button">套用篩選</button></div>
+</dialog>
+<script>
+(()=>{
+  'use strict';
+  // Only the browser needs publishing metadata. Match tags to a single print,
+  // then resolve the identity and rules against the current, corrected catalog.
+  const official={"card_version":{"積分排名卡":["20850"],"第1彈":["2904","2907","2909","2911","2913","2918","2920","2926","2928","2930","2933","2937","2939","2941","2943","2945","2949","2952","2955","2957","2959","2961","2963","2965","2967","10927","10928","2842","2844","2846","2849","2851","2853","2855","2857","2860","2862","2864","2866","2868","2870","2872","2875","2877","2879","2881","2883","2886","2888","2891","2896","2898","2900","2902","2726","2728","2732","2734","2736","2738","2740","2742","2744","2746","2748","2750","2752","2754","2756","2758","2762","2764","2766","2768","2770","2772","2774","2776","2781","2783","2653","2655","2657","2659","2661","2663","2665","2667","2669","2671","2673","2675","4595","2684","2686","2688","2690","2692","2696","2699","2710","2712","2714","2716","2719","2721","2723","2498","2500","2502","2504","2506","2508","2510","2516","2519","2521","2600","2602","2605","2608","2613","2615","2618","2620","2622","2624","2626","2628","2630","2632","2634","2636","2440","2442","2445","2447","2449","2451","2453","2455","2459","2461","2463","2465","2467","2470","2473","2474","2476","2478","2480","2482","2484","2486","2488","2490","2492","2494","2496","2383","2385","2387","2389","2391","2393","2395","2397","2399","2401","2403","2405","2407","2409","2412","2414","2416","2418","2420","2422","2424","2426","2429","2431","2433","2435","2306","2308","2310","2312","2313","2315","2316","2318","2320","2322","2324","2326","2328","2330","2332","2334","2336","2338","2340","2342","2344","2347","2376","2378","2380","1375","2197","2225","2229","2238","2240","2242","2244","2246","2248","2250","2252","2199","2257","2260","2262","2263","2265","2267","2269","2271","2273","2275","2278","2280","2282","2284","2286","2128","2130","2132","2135","2138","2140","2143","2147","2150","2152","2154","2157","2159","2161","2163","2165","2167","2171","2173","2175","2177","2181","2183","2185","2187","2189","2106","2104","2102","2100","2098","2096","2094","2091","2089","2086","2084","2082","2080","2076","2074","2072","2070","2020","1995","2017","2006","2004","2002","2108","2000","1998","3713","3704","2050","2111","1996","1964","1979","1340","1977","1975","1342","1966","1320","1962","1960","1958","1354","1318","3769","1379","1352","1335","1321","4460","2978","2980","2982","2995","2997","3034","3036","3038","3040","3042","3045","3047","3049","3051","3053","3055","3058","3060","3062","3064","3066","3068","3070","3072","3075","3077","3079","3081","3083","3085","3088","3090","3092","3094","3096"],"第2彈":["3485","3487","3489","3491","3493","3495","3498","3500","3502","3504","3507","3509","4080","3511","3513","3516","4525","3522","3520","3524","3526","3528","3531","3533","3535","3537","3539","3541","3543","3546","3549","3551","3553","3555","3557","3560","3562","3319","3387","3385","3389","3391","3393","3396","3399","3401","3403","3406","3408","3410","3413","3415","3417","3419","5025","3421","3423","3426","3428","3431","3433","3435","3437","3445","3448","3452","3450","3439","3441","3443","3455","3471","3474","3476","3478","3482","3103","3213","3215","3220","3222","3224","3226","3231","3234","3236","3241","3243","3245","3251","3253","3255","3257","3259","3264","3268","5020","3271","3289","3291","3293","3295","3301","3303","3305","3307","3309","3311","3313","3315","3317","3917","3912","3895","3897","3903","3905","3907","3909","3889","3887","3885","3883","3881","3870","3891","3868","3860","3966","3856","3854","3852","3814","3811","3696","3694","3691","3689","3687","3685","3701","3699","2298","2300","2302","3676","3671","3673","2116","2118","2120","2122","2124","2126","3667","3664","3613","3659","3655","3989","3991","1357","1369","1367","1359","1364","2984","2986","1371","2992","3920","3925"],"第3彈":["6350","6363","6102","6362","6361","6349","6360","6348","6359","6241","6347","6358","6343","8311","6357","6346","6356","5964","6355","8160","6354","6352","6353","8005","6489","6240","6487","6486","5965","6485","6100","6484","8159","6624","6345","6483","6482","6481","6480","6479","6478","6477","6476","6488","6475","5963","6474","6473","6472","6101","6471","6239","6470","6618","6619","8158","7936","6623","6344","4530","5811","5801","4524","4540","4539","5808","4535","4505","5813","4536","5818","4521","5802","4984","4986","5803","4989","4990","4991","5815","4992","5814","5805","5823","5817","4987","5819","5822","5809","4979","5825","4993","4980","5816","5804","5834","5859","5024","5836","5860","5851","5820","5861","5843","5848","5835","5850","5837","4978","5023","5841","5849","5027","5862","5855","5846","5826","5838","6059","6058","6057","6056","6055","5845","6054","6053","5840","6096","6035","6063","6062","6061","6060","5856","6034","6033","6032","6031","6030","6029","5858","6028","6027","6026","6025","6036","6011","5806","8157","8156","4526","5833","5857","5854","4542","5852","6672","6952","8060","6679","6970","8248"],"第3彈新年":["8305","8637","8942","8640","4543","8252","8256","8282","8642","8638","8284","8300","8643","8288","8263","8237","8639","8641","8261","8939","8940","8309","8941"],"第3彈虛擬":["5022","4538","5021","4982","4957","4995","5028","4988","4983","4996","4527","5026","4981","5019","4994","4522","4985"],"第4彈":["8341","8340","8339","8338","8337","8336","8335","8334","8333","8332","8342","8331","9932","8330","8329","8369","8368","8367","8366","8365","8364","8363","10711","8362","8361","8360","9933","8343","8359","8358","8357","8351","8350","8373","8344","8374","8375","8313","8267","8303","8273","8308","4528","8292","13331","4504","8275","10710","9386","8289","8235","9381","9387","9382","4544","4541","8270","8348","8296","8260","8236","8244","5824","9409","9411","9407","9410","8251","9412","8285","9408","8276","8262","9406","8278","9413","8234","9940","8298","9414","10917","8356","8265","8354","8355","8346","8241","8253","9929","9928","9927","9926","9398","8240","10805","8353","9399","5844","8259","5853","5842","10740","8654","5839","8651","8653","8280","8264","8646","8647","8649","8645","8652","10727","8656","8306","8304","8277","8310","8307","8254","8312","8295","8286","10810","8258","8293","8287","8283","10892","5812","10739","8956","8648","8268","8238","9939","10703","8297","8242","8246","10753","10718","8250","9403","8272","8347","10737","8271","8650","9401","10886","10811","8245","8255","9924","10898"],"第4彈泳裝":["10949","10948","10950","10951","13349","10959","10958","13343","13332","13334","13333","13339","13346","13341","13337","13335","10976","10807","10918","10719","10941","10702","10731","10733","10717","10882","10883","10885","10914","10738","10745","9935"],"第5彈":["13989","13988","13987","13986","13920","13985","13984","13983","13994","13982","13981","15870","13980","13979","13978","13977","14016","14364","14015","14014","14013","13993","14012","14010","14011","14009","14008","14007","13992","14006","14005","14004","14002","14363","13991","14003","14365","13990","14001","14000","14353","13999","13918","13919","13936","13931","13998","13997","15465","13995","13996","13937","13922","13927","10946","13932","13924","13930","13933","10939","10964","13330","10957","10956","10963","10955","10954","10953","10952","10971","10970","10969","10968","10962","10972","10967","10966","10965","10922","10986","10921","13336","10985","10984","10980","10979","10935","10923","10934","10933","10932","10924","10931","10930","10929","10902","10908","10907","10906","10904","10903","13347","10936","10974","10911","10889","10884","10895","10920","10919","10894","10973","10809","10707","8291","10712","8302","10797","10804","10713","9925","9941","10747","4534","10724","8281","8290","10696","10706","10721","10881","9943","10802","10728","10750","10801","9378","9383","9388","10729","9376","10742","10746","10896","10697","10701","10741","10709","9931","9379","8239","9392","9390","10887","10726","10734","10732","10722","8314","10890","10755","10705","9385","10730","10803","8247","10796","10813","14357","10736","8257","14340","9397","14341","10752","10748","14359","10715","10735","10725","9937","10891","14354","8299","14346","10704","14343"],"第6彈":["16252","16253","16254","16255","16256","16257","16258","17416","16259","16260","15691","16262","16263","17413","17010","16225","16226","16227","17420","16228","15871","16229","16230","16231","16232","15879","16233","16234","17406","15468","17409","16235","16236","16237","16238","15884","16239","16240","13921","13929","16241","16242","15880","16243","16550","15872","15688","16549","16684","16976","16170","16164","16192","16196","16199","16197","16171","16978","16551","16977","16552","16979","16553","16980","16558","16981","16195","16984","16191","15697","16987","16554","15466","16991","16207","16208","17019","16209","16210","13338","14358","10901","15875","15887","15700","10975","16215","17013","15692","16194","16220","13348","15888","13345","10977","13342","16211","17017","15685","16522","16193","17020","14355","16218","10926","15693","15690","17022","16219","16172","15696","10743","15476","15689","16983","17021","16992","15703","15881","17018","16989","15706","10808","16819","16990","16201","15886","17026","17028","17029","17030","10723","17015","16223","10814","10800","10888","17023","15475","16222","17025","15704","17027","17297","17014","16190","16198","17295","17292","17289","17279","17328","15470","17322","17016","17319","17316","17307","17313","17304","17310","17238","17343","17340","17337","15464","17024","16204","17333","15483","16206","17369","17365","17362","17352","17349","16250","17012","15707","17346","9393","8269","15876","15882","9415","14342","16245","16244","15471","13925","18185","16200","16185"],"第6彈PG2":["19312","19308","19317","18418","18428","19300","19187","18250","18874","18869","18865","18863","18861","18859","18857","18855","18853","18851","18848","18846","18844","18842","18840","18838","18836","18834","18832","18824","18820","18818","18816","18814","18812","18810","18808","18788","18776","18774","18772","18770","18768","18764","18755","18753","18751","18749","18747","18745","18743","18740","18728","18724","18721","18719","18716","18713","18711","18701","18690","18697","18695","18693","18685","18668","18666","18664","18661","18659","18655","18652","18643","18620","18618","18615","18593","18591","18611","18592","18589","18588","18584","18583","18581","18579","18577","18574","18571","18568","18565","18562","18561","18540","18544","18498","18872","18493","18489","18488","18486","18483","18477","18467","18442"],"第6彈PG2夏日泳裝":["19416","19629","19619","19614","19611","19608","19604","19600","19595","19590","19584","19581","19576","19571","19567","19557","19553","19550","19547","19542","19535","19531","19506"],"第6彈藝術":["16560","16548","16547","16556","16565","16564","16563","16562","16561","16566","16555","16559","16686","16557","16685"],"第7彈":["20843","20733","20629","20554","20561","20565","20398","20285","20281","20279","20276","20272","20269","20264","20262","20253","20249","20247","20243","20239","20236","20234","20230","20227","20224","20222","20217","20215","20213","20211","20207","20205","20203","20200","20198","20196","20191","20131","20188","20186","20184","20094","20089","20087","20084","20082","20068","20078","20069","20065","20063","20058","20056","20051","20046","20044","20034","20030","20027","20025","20023","20013","20009","19997","20002","20000","19988","19976","19986","19984","19981","19978","19967","19964","19959","19952","19948","19945","19943","19941","19933","19929","19927","19923","19921","19909","19907","19901","19899","19897","19882","19887","19885","19876","19872","19870","19862","19855","19853","19846","19849","19838","19836","19833","19829","19817","19803","19800","19806","19791","19796","19794","19780","19783","19778","19776","19774","19766","19763","19757","19745","19738","19737","19734","19731","19728","19723","19707","19706","19704","19701","19696","19693","19685","19680","19678","19467"],"第7彈PG2":["21693","21474","21473","21470","21469","21467","21463","21434","21430","21427","21425","21423","21415","21411","21409","21407","21405","21403","21398","21396","21391","21389","21385","21379","21376","21371","21369","21367","21363","21360","21358","21355","21353","21325","21323","21320","21304","21296","21294","21291","21289","21282","21271","21269","21267","21263","21254","21243","21239","21237","21231","21225","21223","21221","21219","21211","21204","21202","21198","21195","21187","21172","21169","21167","21165","21158","21156","21151","21148","21144","21142","21134","21127","21125","21122","21120","21113","21103","21102","21100","21096","21093","21085","21075","21072","21069","21066","21062","20969","20967","20965","20963","20960","20951","20949","20946","20943","20941","20930","20926","20922","20918","20905","20902","20899","20896","20894","20891","20887"],"第7彈PG2萬聖節":["21830","21827","21816","21814","21807","21808","21797","21796","21790","21787","21783","21778","21776","21772","21771","21764","21762","21759","21756","21755","21751","21747","21744","21716"],"賽季禁用卡/限制卡":["20896","20622","20620","20616","20612","20594","3236","3241","9382","4544","9411","9407","3868","3966","10805","5861","10740","3685","3671","2126","3613","9843","18026","9393","8269","10736","8257","14340","10892","5812","8157","8156","3989","3991","9384","3713","3704","7817","18185","2050","4460","8297","4465","10898"],"賽季限定卡/展場卡":["21830","21827","21816","21814","21807","21808","21797","21796","21790","21787","21783","21778","21776","21772","21771","21764","21762","21759","21756","21755","21751","21747","21744","21716","21693","20850","20843","20782","20772","20733","20629","20554","20561","20565","20398","20391","19680","19678","19312","19308","19467","19317","18418","18428","19300","19187","18250","15871","15879","16984","15870","14364","15466","15465","9932","10711","9933","8311","8160","8005","8159","8158","7936","4525","5025","13331","5020","10710","14362","4537","4991","4997","14344","10917","9396","4586","5821","2694","10905","4442","18029","10714","5847","10812","7731","10754","3969","8301","8656","8254","4231","10720","7953","18026","9393","8269","15876","15882","9415","14342","10736","8257","14340","9397","14341","10752","10748","10892","5812","10739","8956","8648","8157","8156","3989","3991","3742","3739","13925","3737","3718","9384","3713","14359","3716","10715","3704","7817","18185","2050","9938","3953","4948","6671","4236","4051","9405","9936","3933","10699","10698","4460","8297","16200","6672","6952","5827","16214","4060","4058","8060","6679","6970","8248","4465","10898","16186","16187","16188","16189","9404","8043","8067","8041","8066","4154","8644","8274","8960","9377","8279","10751","8345","10897","4163","4472","4166","4483","4169","4489","4172","4494","5810","5807","6985","6976","8039","8045","8243","8953","10744","10700","10798","9400","10893","14343"],"點數兌換卡":["21431","21413","21400","21382","21327","21297","21273","21250","21229","21209","21185","21153","21131","21109","21078","20973","20953","20932","20906","20856"]},"card_race":{"Mini(種族)":["21814","21807","21808","21430","21427","21425","21423","21415","21413","21411","21409","21407","21405","21403","21400","21398","21396","21391","21389","21385","21382","21325","21323","21320","21304","21297","21296","21294","21289","21282","21273","20089","20087","20084","20082","20068","20078","20069","20065","20063","20058","19614","19611","19608","19604","16560","16252","16548","16253","16547","16254","16255","16556","16256","16565","16257","16258","17416","16259","16260","15691","16262","16263","17413","17010","16225","16226","16227","17420","16228","15871","16229","16230","16231","16232","15879","16233","16234","17406","15468","17409","16235","16236","16237","16238","16564","15884","16239","16240","13921","13929","16241","16242","16563","15880","16243","16562","16550","15872","16561","15688","16549","16566","16684","16976","16170","16164","16192","16196","16199","16197","16171","16555","16978","16551","16559","16977","16552","16686","16979","16553","16557","16980","16558","16981","16195","16984","16191","15697","16685","16987","16554","13989","13988","13987","13986","13920","13985","13984","13983","13994","13982","13981","15870","13980","13979","13978","13977","14016","14364","14015","14014","14013","13993","14012","14010","14011","14009","14008","14007","13992","14006","14005","14004","14002","14363","13991","14003","14365","13990","14001","14000","14353","13999","15466","13918","13919","13936","13931","13998","13997","15465","13995","13996","13937","16991","13922","13927","10946","13932","13924","13930","13933","8341","8340","8339","8338","8337","8336","10949","8335","8334","8333","8332","8342","8331","9932","8330","8329","8369","8368","8367","8366","8365","8364","8363","10711","8362","8361","8360","9933","8343","8359","8358","10948","8357","8351","8350","8373","8344","10950","8374","8375"]},"card_type":{"宣言卡":[]},"card_special_attack":{"劇毒":["21327","20279","20247","20243","20239","20236","19774","18859","3555","3557","2626","9926","2278","9936","1318","8245","3088"],"貫穿":["21783","21415","21113","20203","20082","20068","19707","18848","18832","18816","18743","16565","16257","17406","16564","15884","16239","13981","8337","9933","8343","8359","6482","6239","3553","3319","3399","3445","3448","3220","3257","15888","2907","2920","2945","2963","10924","10931","3909","2868","5815","2886","2752","10889","2721","3852","2490","17027","5855","2383","3699","2431","6061","2197","2225","2181","2098","8269","1364","3704","10703","1320","4460","8297","10811","3085","4465","10898"],"遠程攻擊":["21407","21296","21169","20207","20078","20013","19738","19506","18493","17409","16235","13929","16559","16977","16552","14011","8344","10950","8374","3549","3551","3455","3471","16193","8296","2862","2883","2748","2699","10973","2476","4988","2403","10701","2273","2150","6026","2084","2082","2074","1998","9397","8157","10699","1335"],"阻擋":["21385","21127","19967","19897","19783","18250","18740","14010","6350","3511","3513","3215","3317","2937","14362","2961","17020","14355","10932","3903","2864","2900","2754","2467","2470","2412","6055","2286","8314","6032","8643","2183","2185","2080","2076","2002"]}};
+  const byId=id=>document.getElementById(id);
+  const dialog=byId('cardFilterDialog');
+  if(!dialog?.showModal)return;
+  const groups={
+    types:'卡牌種類',magicTypes:'魔法卡種類',race:'卡牌種族',subTypes:'特殊類型',
+    specialAttack:'特殊攻擊',mana:'法力值',tribute:'祭品數量',attack:'攻擊力',star:'分數',versions:'版本',rarity:'稀有度'
+  };
+  const labels={...groups,zone:'牌區'};
+  const quickIds={sRace:'race',sType:'types',sCost:'mana',sTribute:'tribute'};
+  const printKeys=new Set(['versions','rarity']);
+  const notes={
+    types:'魔法卡包含場地魔法。選「額外卡」可再搭配單位卡或魔法卡。',
+    magicTypes:'只看場地魔法請選「場地」。同一張魔法卡可能有多個種類。',
+    subTypes:'「(場地)」是部分單位的特殊類型。找場地魔法請選「魔法卡種類」。',
+    specialAttack:'包含官網標記的魔法卡與卡面有此能力的單位。可搭配卡牌種類搜尋。',
+    star:'依卡面星數篩選。X、-X 與固定的 0 分分開列出。',
+    attack:'依卡面攻擊力篩選，阻擋和攻擊力 0 分開列出。',
+    versions:'依官網收錄版本比對。版本和稀有度需符合同一張卡圖。未解鎖的異圖仍顯示初版。',
+    rarity:'同一版本可以有多個稀有度標記。未解鎖的異圖仍顯示初版。'
+  };
+  const byPrint=new Map();
+  for(const [key,items] of Object.entries(official)){
+    for(const [value,ids] of Object.entries(items)){
+      for(const id of ids){
+        const meta=byPrint.get(id)||{};
+        (meta[key]??=[]).push(value);
+        byPrint.set(id,meta);
+      }
+    }
+  }
+  // Three replacement prints are labeled 勘誤卡(展場領取) on their card pages.
+  // Two don't have an archive version tag. Don't infer a set from a different print.
+  for(const id of ['16221','16184','16185']){
+    const meta=byPrint.get(id)||{};
+    (meta.card_version??=[]).push('勘誤卡');byPrint.set(id,meta);
+  }
+  const idsFor=v=>byPrint.get(String(v.card_id))||{};
+  const keywords=['劇毒','貫穿','遠程攻擊','阻擋'];
+  const collect=arr=>Array.from(new Set(arr));
+  function specials(c,prints){
+    if(hasPrintedShield(c))return ['阻擋'];
+    const tagged=collect(prints.flatMap(p=>idsFor(p).card_special_attack||[]));
+    if(tagged.length)return tagged;
+    // Imported cards and missing site tags. Ignore grants, targets and prerequisites.
+    const header=(c.effect||'').replace(/【[^】]*】|★<[^>]*>/g,'')
+      .replace(/^此卡打出前，[^。]+。/,'').split(/使|你的|此卡|此單位|若|立即|↓|進攻時|X\s*=/)[0];
+    const words=keywords.slice(0,3).filter(word=>header.includes(word));
+    return words.length?words:['無'];
+  }
+  function record(c){
+    const units=c.card_type==='單位卡',magic=isMagicCard(c),prints=c.variants||[];
+    const race=[displayRace(c.race)];
+    const types=[catalogKind(c)];
+    if(prints.some(v=>idsFor(v).card_type?.includes('宣言卡')))types.push('宣言卡');
+    if(prints.some(v=>idsFor(v).card_race?.includes('Mini(種族)')))race.push('Mini(種族)');
+    const data={race,types,zone:c.is_extra_card?['額外區']:c.deck_zone==='主牌組'?['主牌組']:[],
+      magicTypes:magic?collect([...(c.magic_types||[]),...(isFieldCard(c)?['場地']:[])]):[],
+      mana:magic?[String(c.mana_cost??'-')]:[],tribute:units?[String(printedTribute(c))]:[],
+      attack:units?[String(printedAttackLabel(c))]:[],star:units?[String(c.star??'-')]:[],
+      specialAttack:units?specials(c,prints):collect(prints.flatMap(p=>idsFor(p).card_special_attack||[])),
+      subTypes:c.sub_types?.length?c.sub_types:units?['-']:[]};
+    if(units&&Number(c.star)>=10)data.star.push('10+');
+    const variants=prints.map(v=>({
+      v,code:String(v.raw_code||'').toLowerCase(),
+      versions:idsFor(v).card_version||[],
+      rarity:String(v.rarity||'普卡').split(/[,，]/).map(t=>t.trim()==='-'?'普卡':t.trim()).filter(Boolean)
+    }));
+    const text=[c.name,c.base_code,c.effect,displayRuling(c),...data.subTypes,...data.magicTypes].join(' ').toLowerCase();
+    return {c,data,variants,text};
+  }
+  function describePrint(c,v){
+    const row=index.get(c),print=row?.variants.find(p=>p.v===v);
+    if(!print)return '';
+    const tags=[...print.versions,...print.rarity].join(' · ');
+    const matched=matchingPrints(row,word(),applied);
+    const locked=!xlwArtAllowed(c)&&matched.length&&!matched.includes(print);
+    return tags+(locked?'　符合的是未解鎖異圖，目前顯示初版。':'');
+  }
+  const controls=byId('sfGroups'),choices=byId('sfChoices'),selected=byId('sfSelected'),more=byId('moreFilters');
+  const word=()=>byId('qKw').value.trim().toLowerCase();
+  let index=new Map(),pool={},applied={},draft={},group='types',fieldShortcut=false;
+  const count=state=>Object.values(state).reduce((n,values)=>n+values.length,0);
+  function textFor(key,v,brief=false){
+    if(key==='zone')return v==='額外區'?'額外卡':v;
+    if(key==='tribute'&&v==='0')return '免祭品';
+    if(key==='mana'&&v==='-')return '無法力值';
+    if(key==='subTypes'&&v==='-')return '無特殊類型';
+    if(key==='specialAttack'&&v==='無')return '無特殊攻擊';
+    if(brief&&['mana','tribute','attack','star'].includes(key))return labels[key]+' '+v;
+    return v;
+  }
+  const numeric=(a,b)=>Number.isFinite(+a)&&Number.isFinite(+b)?+a-+b:
+    Number.isFinite(+a)?-1:Number.isFinite(+b)?1:catalogCollator.compare(a,b);
+  function reload(){
+    index=new Map(CARDS.filter(inCardCatalog).map(c=>[c,record(c)]));
+    const all=[...index.values()];
+    pool={};
+    for(const key of Object.keys(labels)){
+      const options=collect(all.flatMap(r=>printKeys.has(key)?r.variants.flatMap(v=>v[key]):r.data[key]));
+      pool[key]=options.filter(v=>v!==''&&v!=null).sort(numeric);
+    }
+    const order={types:['單位卡','魔法卡','配件卡','宣言卡'],zone:['主牌組','額外區'],
+      race:['中立'],magicTypes:['場地','永久','消耗'],specialAttack:[...keywords,'無'],
+      versions:Object.keys(official.card_version),rarity:['普卡','C','R','SR','SSR','SSSR','ASSR','UR','Promo']};
+    for(const [key,preferred] of Object.entries(order))
+      pool[key]=collect([...preferred.filter(v=>pool[key].includes(v)),...pool[key]]);
+    // Keep the four quick controls compact and use the same values for advanced selection.
+    for(const [id,key] of Object.entries(quickIds)){
+      const dropdown=byId(id);
+      if(key==='types')continue;
+      dropdown.replaceChildren(new Option('全部'+labels[key],''));
+      for(const value of pool[key])dropdown.add(new Option(textFor(key,value,true),value));
+    }
+    applied={};fieldShortcut=false;group='types';cardPage=0;syncQuick();
+  }
+  function fits(state,key,values,ignore){
+    return key===ignore||!state[key]?.length||state[key].some(v=>values.includes(v));
+  }
+  function matchingPrints(row,query,state,ignore){
+    const need=!!query&&!row.text.includes(query);
+    return row.variants.filter(p=>(!need||p.code.includes(query))&&
+      fits(state,'versions',p.versions,ignore)&&fits(state,'rarity',p.rarity,ignore));
+  }
+  function match(row,query,state,ignore){
+    for(const key of Object.keys(state)){
+      if(!printKeys.has(key)&&!fits(state,key,row.data[key],ignore))return false;
+    }
+    if(!state.versions&&!state.rarity&&(!query||row.text.includes(query)))return true;
+    return matchingPrints(row,query,state,ignore).length>0;
+  }
+  function variant(c,query,preferred){
+    const row=index.get(c);
+    if(!row||(!query&&!applied.versions&&!applied.rarity)||!xlwArtAllowed(c))return preferred;
+    const found=matchingPrints(row,query,applied);
+    const saved=found.find(p=>p.v===preferred);
+    if(query){
+      const exact=found.find(p=>p.code===query);
+      if(exact)return exact.v;
+      const partial=found.find(p=>p.code.includes(query));
+      if(partial&&!saved?.code.includes(query))return partial.v;
+    }
+    return saved?.v||found[0]?.v||preferred;
+  }
+  function syncQuick(){
+    for(const [id,key] of Object.entries(quickIds)){
+      const el=byId(id);
+      let values=applied[key]||[];
+      if(key==='types'&&fieldShortcut)values=['場地卡'];
+      else if(key==='types'&&!values.length&&applied.zone?.[0]==='額外區')values=['額外區'];
+      el.querySelector('[data-summary]')?.remove();
+      if(values.length>1||(values[0]&&!Array.from(el.options).some(o=>o.value===values[0]))){
+        const label=values.length>1?labels[key]+' ×'+values.length:values[0];
+        const option=new Option(label,'__selected');option.disabled=true;option.dataset.summary='1';el.add(option);
+        el.value=option.value;
+      }else el.value=values[0]||'';
+      el.toggleAttribute('data-active',!!values.length);
+    }
+    const n=count(applied);
+    more.textContent='進階篩選'+(n?' · '+n:'');
+    more.classList.toggle('has-filters',!!n);
+  }
+  function quick(id){
+    const key=quickIds[id];
+    if(!key)return;
+    const value=byId(id).value;
+    delete applied[key];
+    if(key==='types'){
+      if(fieldShortcut)delete applied.magicTypes;
+      fieldShortcut=value==='場地卡';
+      delete applied.zone;
+      if(fieldShortcut){applied.types=['魔法卡'];applied.magicTypes=['場地'];}
+      else if(value==='額外區')applied.zone=['額外區'];
+      else if(value)applied.types=[value];
+    }else if(value)applied[key]=[value];
+    syncQuick();
+  }
+  function render(){
+    cardPage=0;syncQuick();renderCards();byId('cardGrid').scrollTop=0;
+  }
+  function reset(){
+    applied={};fieldShortcut=false;group='types';syncQuick();
+  }
+  function node(tag,text){
+    const el=document.createElement(tag);if(text!=null)el.textContent=text;return el;
+  }
+  function btn(label,onclick){
+    const b=node('button',label);
+    b.type='button';b.onclick=onclick;return b;
+  }
+  function toggle(state,key,value){
+    const values=state[key]||[];
+    if(values.includes(value)){
+      state[key]=values.filter(v=>v!==value);
+      if(!state[key].length)delete state[key];
+    }else state[key]=[...values,value];
+  }
+  function chips(parent,state,change){
+    for(const [key,values] of Object.entries(state))for(const value of values){
+      const label=textFor(key,value,true);
+      const b=btn(label,()=>change(key,value));b.append(node('span','×'));
+      b.setAttribute('aria-label','移除'+labels[key]+' '+label);parent.append(b);
+    }
+  }
+  function summary(grid,total){
+    if(count(applied)){
+      const bar=node('div');bar.className='search-summary';
+      chips(bar,applied,(key,value)=>{
+        toggle(applied,key,value);fieldShortcut=false;render();
+      });
+      grid.prepend(bar);
+    }
+    if(!total){
+      const message=node('p','沒有符合的卡牌，請移除部分條件或重設篩選。');
+      message.className='search-empty';grid.append(message);
+    }
+  }
+  // Preview the number of distinct cards for each option with other filters held fixed.
+  function options(key,rows,query){
+    const counts=new Map(pool[key].map(v=>[v,0]));
+    for(const row of rows){
+      if(!match(row,query,draft,key))continue;
+      const vals=printKeys.has(key)?matchingPrints(row,query,draft,key).flatMap(p=>p[key]):row.data[key];
+      for(const v of new Set(vals))counts.set(v,(counts.get(v)||0)+1);
+    }
+    const box=node('div');
+    box.className='sf-options'+(['mana','attack','star','tribute'].includes(key)?' is-number':'');
+    for(const [value,n] of counts){
+      const on=!!draft[key]?.includes(value);
+      const b=btn((on?'✓ ':'')+textFor(key,value),()=>{
+        toggle(draft,key,value);
+        update();
+        Array.from(choices.querySelectorAll('button')).find(el=>el.dataset.facet===key&&el.dataset.value===value)?.focus({preventScroll:true});
+      });
+      b.dataset.facet=key;b.dataset.value=value;b.setAttribute('aria-pressed',String(on));
+      b.append(node('small',n));box.append(b);
+    }
+    choices.append(node('h3',labels[key]),box);
+  }
+  function update(){
+    const query=word(),rows=[...index.values()].filter(r=>!globalThis.XtcgLibrary?.reject(r.c));
+    const n=rows.filter(r=>match(r,query,draft)).length;
+    const pos=choices.scrollTop;
+    selected.replaceChildren();
+    chips(selected,draft,(key,value)=>{toggle(draft,key,value);update();});
+    if(!selected.childElementCount)selected.textContent='同一欄可複選，不同欄須同時符合。';
+    for(const b of controls.children){
+      const key=b.dataset.filterGroup,amount=(draft[key]?.length||0)+(key==='types'?draft.zone?.length||0:0);
+      b.setAttribute('aria-pressed',String(key===group));
+      b.textContent=groups[key];if(amount)b.append(node('b',String(amount)));
+    }
+    choices.replaceChildren();
+    options(group,rows,query);
+    if(group==='types')options('zone',rows,query);
+    if(notes[group])choices.append(node('p',notes[group]));
+    choices.scrollTop=pos;
+    byId('sfCount').textContent='符合 '+n.toLocaleString('zh-TW')+' 張';
+  }
+  for(const [key,name] of Object.entries(groups)){
+    const b=btn(name,()=>{group=key;choices.scrollTop=0;update();});
+    b.dataset.filterGroup=key;controls.append(b);
+  }
+  more.onclick=()=>{
+    draft=structuredClone(applied);update();dialog.showModal();
+    controls.querySelector('[aria-pressed=true]').scrollIntoView({block:'nearest'});
+  };
+  byId('clearCardFilters').onclick=()=>{draft={};update();};
+  byId('cancelCardFilters').onclick=()=>dialog.close();
+  byId('applyCardFilters').onclick=()=>{
+    if(fieldShortcut&&(draft.types?.length!==1||draft.types[0]!=='魔法卡'||draft.magicTypes?.length!==1||draft.magicTypes[0]!=='場地'))fieldShortcut=false;
+    applied=draft;dialog.close();render();
+  };
+  globalThis.XtcgSearch={reload,quick,reset,variant,summary,describePrint,matches:(c,q)=>match(index.get(c),q,applied)};
+  reload();more.hidden=false;more.setAttribute('aria-label','進階篩選');
 })();
 </script>
 <style>

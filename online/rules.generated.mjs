@@ -822,6 +822,9 @@ function playableRaces(){
 function printedTribute(c){
   return c.card_type==='單位卡'?(c.tribute_cost??0):null;
 }
+function catalogKind(c){
+  return isMagicCard(c)?'魔法卡':c.deck_zone==='配件區(不入牌組)'?'配件卡':c.card_type;
+}
 function deckCardStats(c){
   if(c.card_type==='單位卡'){
     const tribute=c.name==='科學怪薑餅人'?'1–3':printedTribute(c);
@@ -917,6 +920,7 @@ function initData(data,sourceVersion){
   }
   document.getElementById('selDeclRace').innerHTML=playR.map(function(r){return '<option value="'+r+'">'+r+'</option>'}).join('');
   if(playR.indexOf(curDeck().race)===-1&&playR.length)curDeck().race=playR[0];
+  globalThis.XtcgSearch?.reload();
   renderDeckUI();renderCards();
 }
 
@@ -929,11 +933,16 @@ document.getElementById('fJson').onchange=async function(e){
 
 var cardPage=0;
 'sRace,sType,sCost,sTribute,qKw,cardSort'.split(',').forEach(function(id){
-  document.getElementById(id).addEventListener('input',()=>{cardPage=0;renderCards()});
+  document.getElementById(id).addEventListener('input',()=>{
+    globalThis.XtcgSearch?.quick(id);
+    cardPage=0;renderCards();document.getElementById('cardGrid').scrollTop=0;
+  });
 });
 
 function resetFilter(){
   globalThis.XtcgLibrary?.reset();
+  globalThis.XtcgSearch?.reset();
+  document.getElementById('cardGrid').scrollTop=0;
   cardPage=0;
   document.getElementById('cardSort').value='';
   document.getElementById('sRace').value='';
@@ -1107,6 +1116,7 @@ function renderTravelerGallery(){
 const catalogCollator=new Intl.Collator('zh-Hant',{numeric:true});
 function catalogVariant(card,query){
   const preferred=xlw43Variant(card);
+  if(globalThis.XtcgSearch)return globalThis.XtcgSearch.variant(card,query,preferred);
   if(!query||!xlwArtAllowed(card))return preferred;
   const code=v=>String(v.raw_code||'').toLowerCase();
   if(code(preferred)===query)return preferred;
@@ -1128,10 +1138,12 @@ function renderCards(){
   const catalogCards=CARDS.filter(inCardCatalog);
   var list=catalogCards.filter(function(c){
     if(globalThis.XtcgLibrary?.reject(c))return false;
+    if(globalThis.XtcgSearch)return globalThis.XtcgSearch.matches(c,kw);
     if(cost&&String(c.mana_cost)!==cost||tribute&&String(printedTribute(c))!==tribute)return false;
     if(race&&displayRace(c.race)!==race)return false;
     if(type==='額外區'&&!c.is_extra_card)return false;
-    if(type&&type!=='額外區'&&c.card_type!==type)return false;
+    if(type==='魔法卡'?!isMagicCard(c):type==='場地卡'?!isFieldCard(c):
+      type==='配件卡'?c.deck_zone!=='配件區(不入牌組)':type&&type!=='額外區'&&c.card_type!==type)return false;
     if(kw){
       var h=[c.name,c.base_code,c.effect,displayRuling(c)].concat(c.sub_types||[],c.magic_types||[],(c.variants||[]).map(v=>v.raw_code)).join(' ').toLowerCase();
       if(h.indexOf(kw)===-1)return false;
@@ -1141,7 +1153,7 @@ function renderCards(){
 
   const sort=document.getElementById('cardSort').value;
   const codes=sort==='code'?new Map(list.map(c=>[c,catalogVariant(c,kw).raw_code||c.base_code])):null;
-  const sortValue=c=>codes?codes.get(c):sort==='race'?displayRace(c.race):c.card_type;
+  const sortValue=c=>codes?codes.get(c):sort==='race'?displayRace(c.race):catalogKind(c);
   if(sort==='cost')list.sort((a,b)=>(a.mana_cost??Infinity)-(b.mana_cost??Infinity));
   else if(sort)list.sort((a,b)=>catalogCollator.compare(sortValue(a),sortValue(b)));
   const size=60,pages=Math.max(1,Math.ceil(list.length/size));
@@ -1166,6 +1178,7 @@ function renderCards(){
       (ip?'<button class="'+(al?'':'sec')+'" onclick="addCard(\''+sn+'\')">'+(al?'+加入':'跨種族')+'</button>':'')+
       '</div></div></div>';
   }).join('');
+  globalThis.XtcgSearch?.summary(document.getElementById('cardGrid'),list.length);
   globalThis.XtcgLibrary?.markFilter(document.getElementById('cardGrid'));
 }
 function turnCardPage(step){cardPage+=step;renderCards();document.getElementById('cardGrid').scrollTop=0}
@@ -2334,20 +2347,21 @@ function showDetail(name,variant,trail=null){
   var c=CARDS.find(function(x){return x.name===name});
   if(!c)return;
   var v=variant&&xlwVisibleVariants(c).find(p=>String(p.card_id)===String(variant.card_id))||xlw43Variant(c),sn=escAttr(c.name),lim=getCardLimit(c);
+  const speech=globalThis.XtcgCatalogLinks?.dialogue(c,v)||{rules:displayRuling(c),lines:[]};
   document.getElementById('modalBody').innerHTML=
     '<img src="'+mobileImg(v.local_image)+'" onerror="this.onerror=null;this.src=\'data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%22250%22%20height%3D%22350%22%3E%3Crect%20width%3D%22100%25%22%20height%3D%22100%25%22%20fill%3D%22%2318243c%22/%3E%3Ctext%20x%3D%2250%25%22%20y%3D%2250%25%22%20fill%3D%22white%22%20font-size%3D%2220%22%20text-anchor%3D%22middle%22%3E%E5%8D%A1%E5%9C%96%E6%9C%AA%E6%94%B6%E9%8C%84%3C/text%3E%3C/svg%3E\'" style="width:230px;border-radius:8px">'+
     '<div style="flex:1;min-width:240px;display:flex;flex-direction:column;gap:8px;font-size:13px">'+
     '<h2 style="color:#38bdf8">'+xlw71Escape(c.name)+' ('+xlw71Escape(v.raw_code||c.base_code)+')</h2>'+
-    '<div>種族：<b>'+c.race+'</b>｜類別：<b>'+c.card_type+'</b>｜上限：'+(lim||'不入牌組')+'</div>'+
+    '<div>種族：<b>'+c.race+'</b>｜類別：<b>'+catalogKind(c)+'</b>｜上限：'+(lim||'不入牌組')+'</div>'+
     '<div>'+xlw71Escape(deckCardStats(c))+'</div>'+
     (c.race==='中立魔法'?'<div class="box-txt" style="color:#fbbf24">使用時機：'+(XLW43_NEUTRAL_TIMINGS[c.name]||'未標示')+'</div>':'')+
     (usesUpdatedSummonPrint(c)&&v!==c.variants[0]?'<div class="box-txt" style="color:#ffce91">此異圖為舊版印刷，請依召喚階段版文字使用。</div>':'')+
     '<div class="box-txt">'+xlw71Escape(c.effect||'無效果')+'</div>'+
-    (globalThis.XtcgTerms?.render(c,{ruling:displayRuling(c)})||'')+
-    '<div class="box-txt">'+xlw71Escape(displayRuling(c)||'無判例')+'</div>'+xlw43ArtChooser(c)+
+    (globalThis.XtcgTerms?.render(c,{ruling:speech.rules})||'')+
+    (speech.rules||!speech.lines.length?'<div class="box-txt card-ruling">'+xlw71Escape(speech.rules||'無判例')+'</div>':'')+xlw43ArtChooser(c)+
     (isCardAllowed(c,curDeck().race)?'<button onclick="addCard(\''+sn+'\');document.getElementById(\'modal\').style.display=\'none\'">+ 加入牌組</button>':'')+
     '</div>';
-  globalThis.XtcgCatalogLinks?.mount(c,v,trail);
+  globalThis.XtcgCatalogLinks?.mount(c,v,trail,speech);
   document.getElementById('modal').style.display='flex';
   document.getElementById('modalBody').scrollTop=0;
 }
