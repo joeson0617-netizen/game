@@ -660,6 +660,12 @@ body[data-card-scale="large"] .xlw35-dialog img{max-width:min(80vw,330px);max-he
 .effect-source::before{content:"✦";font-size:14px}
 .effect-source span{font-size:12px;color:#ffe7b7;font-weight:600;white-space:nowrap}
 .battle-decisions .effect-source{margin:0 0 3px}
+.room-priority-auto{display:flex;align-items:center;gap:6px}
+.room-priority-auto button{flex:none;white-space:nowrap}
+@media(max-width:600px){
+  .battle-decisions .room-spell-priority{font-size:13px;line-height:1.35;margin:1px 0;overflow-wrap:anywhere}
+  .battle-decisions .room-priority-auto button{margin:0;min-height:38px}
+}
 /* While the player is picking, keep the source and the actual target cells readable. */
 body:has(#duelArea .effect-source,#roomDialog[open] .effect-source,dialog[open].card-choice .effect-source) .phase-notice{visibility:hidden}
 .battle-card-cue.stale-cue{visibility:hidden}
@@ -839,7 +845,7 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>img{scale:1.08}
 <p>單位放在各戰線的前排或後排。能進攻的直立單位可由前排或後排出擊。使用魔法時先看卡面時機，對方有機會回應；放棄回應後開始結算。</p>
 <p>手牌是你可以使用的牌，牌庫供抽牌，森林供召喚小旅人。對手能看到你的手牌張數。墓地與除外區可供雙方查看。場地卡放在場地區，額外區卡牌則依各自的條件使用。</p>
 <p>選擇佈陣時，要先按「完成佈陣移動」，再點飛天山羊進攻。全隊都不移動也能完成佈陣。完成後不能再移動隊形。</p>
-<p>線上施放魔法後，對方有回應時間。沒有合法回應時，系統會在 3 秒後自動放棄，也可按「保留思考時間」後自行放棄。有合法回應時不會倒數跳過。對手只看得到等待狀態，無法從畫面確認你手上有哪些牌。</p>
+<p>連線對戰中，施放魔法或單位入場後，對方先回應。貫穿與兩場戰鬥之間，由防守方、進攻方依序回應。每次輪到你，若沒有合法回應，系統會在 3 秒後自動放棄，也可按「保留思考時間」後自行放棄。有合法回應時不限 3 秒。對手只看得到等待狀態。</p>
 <p>額外區的牌不公開，對手只能看見張數。符合條件時，你可以選擇不發動涉及額外區的效果。蒸汽世界的能量和馬戲團的轉盤位於種族特色區。上靶的牌放進轉盤，開盤時依效果結算。</p>
 <p>場地魔法留在自己的場地區。打出新場地一般會破壞自己的舊場地。消耗魔法通常在結算後進墓地。賦予單位效果的魔法會在該單位旁顯示，直到效果到期、解除或單位離場。</p>
 <p>例如你施法後，對手放棄回應就直接結算。如果對手反制，且你有合法回應，才會詢問你。連續回應由最後發動的效果先結算。選目標時請點選亮框或中央卡圖，留意抗性與指定條件。</p>
@@ -3315,7 +3321,7 @@ function renderOnlineRoom(){return battleRun((function*(){
     (yield controls.appendChild(reference));
     if(historyBottom!==null){const list=(yield reference.querySelector('ol'));if(list)list.scrollTop=list.scrollHeight-historyBottom;}
     for(const [index,name] of (yield b.hand.entries())){
-      const unit=(yield b.handPlays?.includes(index)),spell=(yield b.handSpells?.includes(index));
+      const unit=(yield b.handPlays?.includes(index)),spell=(yield b.handSpells?.includes(index))&&(!b.battleResponsePlayer||(yield b.pierceResponses?.includes(name)));
       const options=unit&&spell?[{label:'打出單位',data:{type:'hand',index}},{label:'施放魔法',data:{type:'spell',index}}]:[];
       const printed=(yield roomPrintedCard(name,(yield b.handArt?.[index])));
       const handStats=(yield printed?.card_type)==='單位卡'?'攻'+(yield printedAttackLabel(printed))+' ★'+(printed.star??'－'):'';
@@ -3380,24 +3386,27 @@ function renderOnlineRoom(){return battleRun((function*(){
       (yield playRoomTransfers(controls,v.seat,moves,previousUnits));
       return;
     }
-    if(b.spellResponse){
-      const {player,cards}=b.spellResponse,target=(yield cards.at(-1));
+    function showPriority(player,subject,prefix=''){return battleRun((function*(){
       const status=(yield document.createElement('p'));(yield status.setAttribute('role','status'));
       status.className='room-spell-priority';
-      const waiting='等待對手 '+(yield playerLabel(player-1))+' 回應「'+target+'」';
-      status.textContent=player!==v.seat+1?waiting:
-        b.magicPause==='auto'?'「'+target+'」沒有可用回應，將自動放棄':
+      const waiting='等待對手 '+(yield playerLabel(player-1))+' 回應'+subject;
+      status.textContent=prefix+(player!==v.seat+1?waiting:
+        b.magicPause==='auto'?(subject?subject+'。':'')+'無可用回應，3 秒後自動放棄':
         b.magicPause==='passed'?'已放棄回應，等待結算':
         b.magicPause==='held'?'已保留思考時間，選擇放棄後結算':
-        '輪到你回應「'+target+'」';
-      (yield responses.appendChild(status));
+        '輪到你回應'+subject);
       if(b.magicPause==='auto'){
+        const row=(yield document.createElement('div'));row.className='room-priority-auto';
         const hold=(yield document.createElement('button'));
         hold.type='button';hold.textContent='保留思考時間';
         hold.title='暫停自動放棄。對手只會看到等待回應。';
         hold.onclick=()=>{return battleRun((function*(){return ((yield roomAction('holdMagic',{revision:v.revision})));}).call(this));};
-        (yield responses.appendChild(hold));
-      }
+        (yield row.append(status,hold));(yield responses.appendChild(row));
+      }else (yield responses.appendChild(status));
+    }).apply(this,arguments));}
+    if(b.spellResponse){
+      const {player,cards}=b.spellResponse;
+      (yield showPriority(player,'「'+(yield cards.at(-1))+'」'));
       if(cards.length>1){
         const order=(yield document.createElement('details')),summary=(yield document.createElement('summary'));
         order.dataset.roomZone='spell-order';order.open=(yield openZones.has('spell-order'));
@@ -3422,8 +3431,7 @@ function renderOnlineRoom(){return battleRun((function*(){
     if(b.canFinishTargets)(yield action((yield targetSelectionButton(b.selectedTargetCount)),{type:'finishTargets'}));
     if(b.battleResponsePlayer||(yield b.pierceResponses?.length)){
       const situation=b.betweenBattles?'下一場戰鬥開始前':'貫穿進攻後排前';
-      const actor=b.battleResponsePlayer;
-      (yield line(situation+'，'+(!actor||actor===v.seat+1?'輪到你回應':'等待對手 '+(yield playerLabel(actor-1))+' 回應'),responses));
+      (yield showPriority(b.battleResponsePlayer||v.seat+1,'',situation+'，'));
       for(const response of b.pierceResponses||[])(yield action(response,{type:'pierceResponse',response}));
     }
     for(const response of b.magicResponses||[])(yield action(response,{type:'magicResponse',response}));
@@ -3432,9 +3440,7 @@ function renderOnlineRoom(){return battleRun((function*(){
     if(b.canCancelPlacement)(yield action('取消選擇',{type:'cancelPlacement'}));
     if(b.unitEntry){
       const {player,slot,name}=b.unitEntry;
-      const text=player===v.seat+1?'輪到你回應':'等待對手 '+(yield playerLabel(player-1))+' 回應';
-      const status=(yield document.createElement('p'));(yield status.setAttribute('role','status'));
-      status.textContent=text+'「'+name+'」在 '+(yield slot.toUpperCase())+' 入場';(yield responses.appendChild(status));
+      (yield showPriority(player,'「'+name+'」在 '+(yield slot.toUpperCase())+' 入場'));
     }
     for(const response of b.entryResponses||[])(yield action(response,{type:'entryResponse',response}));
     if(b.spellResponse||b.unitEntry||(yield b.pierceResponses?.length)){
@@ -10267,6 +10273,7 @@ function xlw50AutoPassAI(){return battleRun((function*(){
   const seq=(yield DUEL?._battleSequence),w=(yield seq?.pierceWindow);
   if(!w||DUEL._magicResponse)return;
   const p=w.priority;
+  if((yield window.protectBattlePriority?.()))return;
   if(!(yield xlw78PierceOptions(p,w)).length)return (yield xlw49PassResponse(p));
   if(!AI_ENABLED[p])return;
   (yield setTimeout(()=>{return battleRun((function*(){
@@ -12815,7 +12822,7 @@ function xlw53OnSummon(p,key,unit,isHandPlay,playedBy=p,afterUnitEntry=null){ret
     const printed=(unit.card.fusionBase||unit.card).attack;
     unit.entryAttack=(yield offFieldStat(printed));
   }
-  var enemy=3-playedBy,hand=(yield battleIter((yield getP(enemy)).hand,"filter",card=>{return battleRun((function*(){return ((yield canDeclareSpell(enemy,card))&&(yield isLegalEffectTarget(p,key,{owner:enemy,sourceCard:card})));}).call(this));}));
+  var enemy=3-playedBy;
   if(isHandPlay&&(yield battleIter((yield effectDefinitions(unit.card)),"some",def=>{return battleRun((function*(){return (def.timing==='immediate'&&def.sourceOnly);}).call(this));}))){
     for(const [slot,mushroom] of (yield paUnits(enemy))){
       if(mushroom.card.name!=='驚嚇蘑菇'||(yield getP(enemy)).slots[slot]!==mushroom)continue;
@@ -12825,6 +12832,17 @@ function xlw53OnSummon(p,key,unit,isHandPlay,playedBy=p,afterUnitEntry=null){ret
       }).call(this));}));
     }
   }
+  // One effect can place several units before returning to the scheduler.
+  // Don't overwrite a pending entry. Recheck the remaining hand at each turn.
+  const offer=()=>{return battleRun((function*(){return ((yield offerEntryResponse(p,key,unit,isHandPlay,playedBy,afterUnitEntry)));}).call(this));};
+  if((yield window.protectBattlePriority?.())&&DUEL._summonResponse){
+    (yield (DUEL._pendingEntries??=[]).push(offer));
+    return true;
+  }
+  return (yield offer());
+}).apply(this,arguments));}
+function offerEntryResponse(p,key,unit,isHandPlay,playedBy,afterUnitEntry){return battleRun((function*(p,key,unit,isHandPlay,playedBy,afterUnitEntry){
+  const enemy=3-playedBy,hand=(yield battleIter((yield getP(enemy)).hand,"filter",card=>{return battleRun((function*(){return ((yield canDeclareSpell(enemy,card))&&(yield isLegalEffectTarget(p,key,{owner:enemy,sourceCard:card})));}).call(this));}));
   var small=(yield battleIter((yield getP(enemy)).hand,"some",c=>{return battleRun((function*(){return (c.name==='小陷阱'&&(yield canDeclareSpell(enemy,c)));}).call(this));}))&&(yield smallTrapTargets(enemy)).length>0;
   var interrupt=isHandPlay&&(yield battleIter(hand,"some",function(c){return battleRun((function*(c){return c.name==='打斷你一下';}).apply(this,arguments));}));
   // 第五十七階段：原始攻擊力與原始星數均不超過 1 才能發動。
@@ -12832,7 +12850,7 @@ function xlw53OnSummon(p,key,unit,isHandPlay,playedBy=p,afterUnitEntry=null){ret
   const tax=(yield (yield fieldCardTypes(p,key)).includes('機械'))&&(yield battleIter(hand,"some",c=>{return battleRun((function*(){return (c.name==='碳稅');}).call(this));}));
   const beer=(yield battleIter(hand,"some",c=>{return battleRun((function*(){return (c.name==='神奇啤酒');}).call(this));}))&&((yield paZeroTribute(unit.card))||(yield getP(enemy).fieldCard?.name)==='虛擬酒館');
   const sky=isHandPlay&&(yield battleIter(hand,"some",c=>{return battleRun((function*(){return (c.name==='星空');}).call(this));}));
-  if(!small&&!interrupt&&!stone&&!tax&&!beer&&!sky){
+  if(!small&&!interrupt&&!stone&&!tax&&!beer&&!sky&&!(yield window.protectBattlePriority?.())){
     (yield resolveEntryEffects(p,key,unit,isHandPlay,afterUnitEntry));
     return false;
   }
@@ -13007,6 +13025,7 @@ function resolveEntryEffects(p,key,unit,played,afterUnitEntry=null){return battl
 }).apply(this,arguments));}
 function xlw53Continue(w){return battleRun((function*(w){
   (yield resolveEntryEffects(w.p,w.key,w.unit,w.isHandPlay,w.afterUnitEntry));
+  while(!DUEL._summonResponse&&(yield DUEL._pendingEntries?.length))(yield (yield DUEL._pendingEntries.shift())());
   (yield resolveEffectQueue());
   (yield renderDuelBoard());
   if(AI_ENABLED[DUEL.active]&&!DUEL._summonResponse)(yield aiTakeTurn(300));
@@ -23034,7 +23053,10 @@ body:not([data-screen="build"]) #buildTerms{display:none}
     const variant=card.variants?.[0];
     if(variant?.local_image){
       const img=node('img');img.alt='';img.src=mobileImg(variant.local_image);img.loading='lazy';
-      intro.append(img);
+      if(document.getElementById('firstLesson')?.open&&scope==='lesson'){
+        const preview=node('button','ft-lookup-art');preview.type='button';
+        preview.setAttribute('aria-label','放大查看'+card.name);preview.append(img);intro.append(preview);
+      }else intro.append(img);
     }
     desc.append(node('h3','',card.name),node('div','lookup-stat',deckCardStats(card)),node('p','',card.effect||'無效果'));
     intro.append(desc);box.append(intro);
@@ -23720,10 +23742,56 @@ body:not([data-screen="build"]) #buildTerms{display:none}
   #firstLesson .ft-missions{gap:7px}
   #firstLesson .ft-mission{padding-block:6px;grid-template-columns:40px 1fr auto}
 }
+/* Visible cards are inspectable without advancing the lesson. */
+#firstLesson .ft-zoom{display:flex;align-items:center;justify-content:center;gap:5px;padding-inline:10px;color:#ffe2a2;border-color:#a78954;background:#322f31;white-space:nowrap}
+#firstLesson .ft-zoom svg{width:16px;height:16px}
+#firstLesson .ft-zoom[hidden],#firstLesson.ft-browse .ft-zoom{display:none}
+#firstLesson .ft-art[data-ft-card]:not(button *){cursor:zoom-in}
+#firstLesson .ft-art[data-ft-card]{touch-action:manipulation}
+#firstLesson button:has([data-ft-card]),#firstLesson [data-ft-card]{-webkit-tap-highlight-color:transparent}
+#ftCardViewer .ft-timing{display:block;color:#ffe2a2;font-size:15px;font-weight:650;margin-bottom:4px}
+#termResults button.ft-lookup-art{background:none;box-shadow:none;padding:0;border:0;max-width:32%;flex:none;cursor:zoom-in}
+#termResults .ft-lookup-art img{display:block;width:100%;max-width:105px}
+@media(max-width:475px){
+  #firstLesson:not(.ft-browse) .ft-top:has(.ft-zoom:not([hidden])) h2{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  #firstLesson .ft-zoom{padding-inline:6px}
+}
+#ftCardViewer{color:#eef5ff;font:16px/1.55 system-ui,"Microsoft JhengHei",sans-serif;margin:auto;padding:0;
+  width:min(760px,96vw);max-width:100vw;max-height:94dvh;border:1px solid #6a89a8;border-radius:18px;
+  background:#0e1c32;box-shadow:0 24px 90px #0009;text-align:left;overflow:hidden}
+#ftCardViewer[open]{display:flex;flex-direction:column}
+#ftCardViewer::backdrop{background:#030918ce;backdrop-filter:blur(5px)}
+#ftCardViewer button{color:#e9f4ff;font:600 15px/1.25 system-ui,sans-serif;min-height:42px;min-width:46px;
+  background:#203855;border:1px solid #536d8b;padding:7px 13px;border-radius:10px;touch-action:manipulation}
+#ftCardViewer button:focus-visible{outline:2px solid #7ce5df;outline-offset:2px}
+#ftCardViewer header,#ftCardViewer footer{display:flex;align-items:center;justify-content:space-between;flex:none;padding:9px 16px;gap:8px;background:#101d33}
+#ftCardViewer header{border-bottom:1px solid #324766}
+#ftCardViewer h3{font-size:20px;color:#ffe2a2;line-height:1.3;margin:0}
+#ftCardViewer footer{border-top:1px solid #324766;color:#bcd1ea;font-size:14px}
+#ftCardViewer footer[hidden]{display:none}
+#ftCardViewer .ft-reader{display:grid;grid-template-columns: minmax(0,47%) 1fr;align-items:start;gap:20px;
+  overflow:auto;overscroll-behavior:contain;padding:16px;background:radial-gradient(ellipse at 12% 35%,#203e58,transparent 70%)}
+#ftCardViewer img{display:block;width:auto;max-width:100%;max-height:65dvh;justify-self:center;border-radius:10px;box-shadow:0 10px 24px #02081688;-webkit-touch-callout:none}
+#ftCardViewer img[hidden]{display:none}
+#ftCardViewer .ft-details{min-width:0;overflow-wrap:anywhere}
+#ftCardViewer .ft-stats{font-weight:650;font-size:15px;color:#82e5dc}
+#ftCardViewer .ft-effect{font-size:17px;margin:8px 0 12px;white-space:pre-line}
+#ftCardViewer .ft-note{border-left:3px solid #e5c17e;background:#ffffff08;padding:7px 10px;color:#dceafb;font-size:15px}
+#ftCardViewer .ft-note strong{display:block;color:#ffe2a2;font-size:14px}
+#ftCardViewer .term-guide{margin:12px 0 0}
+#ftCardViewer .term-row dd{font-size:15px;line-height:1.5}
+@media(max-width:610px) and (orientation:portrait){
+  #ftCardViewer{width:min(96vw,460px);max-height:97dvh;border-radius:14px}
+  #ftCardViewer header,#ftCardViewer footer{padding:7px 12px}
+  #ftCardViewer .ft-reader{grid-template-columns:100%;gap:13px;padding:13px}
+  #ftCardViewer img{max-height:46dvh}
+  #ftCardViewer h3{font-size:18px}
+}
 </style>
 <dialog id="firstLesson" aria-labelledby="ft-title">
   <div class="ft-top">
     <h2 id="ft-title">新手教學</h2>
+    <button type="button" class="ft-zoom" hidden aria-haspopup="dialog" aria-controls="ftCardViewer" title="放大看卡，手機連點兩下，電腦按右鍵"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6M7 10h6M10 7v6"/></svg>看卡</button>
     <button type="button" class="ft-push ft-menu-btn" data-ft="menu" aria-expanded="false" aria-controls="ft-index">課程</button>
     <button type="button" class="ft-lab-btn" data-ft="lab" aria-pressed="false">實戰練習</button>
     <button type="button" class="ft-quiet" data-ft="rules">查規則</button>
@@ -23743,6 +23811,19 @@ body:not([data-screen="build"]) #buildTerms{display:none}
     </div>
   </div>
 </dialog>
+<dialog id="ftCardViewer" aria-labelledby="ftCardHeading">
+  <header><h3 id="ftCardHeading" aria-live="polite"></h3><button type="button" data-view="close" autofocus>返回練習</button></header>
+  <div class="ft-reader" tabindex="0">
+    <img alt="" draggable="false">
+    <div class="ft-details">
+      <div class="ft-stats"></div>
+      <p class="ft-effect"></p>
+      <div class="ft-note"><strong>讀卡提示</strong><span></span></div>
+      <div class="ft-terms"></div>
+    </div>
+  </div>
+  <footer><button type="button" data-view="prev">‹ 上一張</button><span></span><button type="button" data-view="next">下一張 ›</button></footer>
+</dialog>
 <script>
 document.addEventListener('DOMContentLoaded',()=>{
   // Each frame is a deterministic teaching example. It never borrows a live duel or writes a deck.
@@ -23752,11 +23833,134 @@ document.addEventListener('DOMContentLoaded',()=>{
   const menu=el('[data-ft=menu]'),back=el('[data-ft=prev]'),hint=el('[data-ft=hint]');
   const storageKey='xtcg-first-lesson-v2';
   const esc=xlw71Escape;
-  const units=['見習劍士','野人','小旅人','新手村阿姨','石巨人','青龍','見習弓箭手','飛天山羊'];
+  const units=['見習劍士','野人','小旅人','新手村阿姨','石巨人','青龍','見習弓箭手'];
   const spells=['振奮藥水','削弱藥水','魔法反制','法術保護','起來重打','盾牌人偶','法術解析'];
-  const [sword,wild,child,aunt,giant,dragon,bow,goat]=units;
+  const [sword,wild,child,aunt,giant,dragon,bow]=units;
   const [boost,weaken,counter,protect,ready,shield,analyze]=spells;
   const cards=new Map(DEFAULT_CARDS.filter(c=>units.includes(c.name)||spells.includes(c.name)).map(c=>[c.name,c]));
+  // The gallery only reads the current scene. It never uses a solution,
+  // an opponent's face-down card, or the live game's hands.
+  const viewer=document.getElementById('ftCardViewer'),zoom=el('.ft-zoom');
+  const field=q=>viewer.querySelector(q);
+  const notes=new Map([
+    [child,'可從森林召喚。小旅人戰敗時回到森林，墓地不會多一張牌。'],
+    [wild,'攻擊力決定戰鬥勝負，星數計入分數。這兩個數字剛好都是 3。'],
+    [sword,'4 攻用來戰鬥，3 星計入分數。攻擊力高低和得分分開看。'],
+    [aunt,'留意觸發時機。要有我方單位升級，才會召喚小旅人。'],
+    [giant,'貫穿要先看進攻目標後方是否還有單位。兩場戰鬥之間還能使用符合時機的魔法。'],
+    [dragon,'貫穿和飛行是兩個不同能力。下方可以分別查看。'],
+    [bow,'選擇進攻對象時，先看遠程攻擊可以指定哪些位置。'],
+    [boost,'可以指定場上單位。選之前先確認是誰要戰鬥，並留意加攻持續到何時。'],
+    [weaken,'在我方防守階段使用。先比較進攻和防守的攻擊力，同攻時進攻方獲勝。'],
+    [counter,'等敵方打出魔法，再決定要不要反制。已經結算的魔法無法補反制。'],
+    [protect,'打出時從消耗與永久效果擇一。消耗用來回應這次魔法，永久用來保護單位。'],
+    [ready,'轉正會改變擺放方向。後排單位不在這張牌的效果範圍內。'],
+    [shield,'指定的是敵方進攻者。它橫放後，這次進攻不會進入戰鬥。'],
+    [analyze,'先確認階段。對方要在自己的防守階段使用魔法，你才能用這張牌回應。']
+  ]);
+  let gallery=[],at=0,pending;
+  const toolsForCard='手機連點兩下或電腦按右鍵看大圖';
+  const sceneCards=()=>[...new Set([...scene.querySelectorAll('[data-ft-card],[data-ft-ref]')].map(n=>n.dataset.ftCard||n.dataset.ftRef).filter(n=>cards.has(n)))];
+  function renderPreview(){
+    const name=gallery[at],c=cards.get(name),image=field('img');
+    const variant=name===child?travelerPrints.get(selectedTravelerArt())?.variant||c.variants[0]:c.variants[0];
+    field('h3').textContent=name;
+    field('[data-view=close]').textContent=library?.open?'返回詞條':root.classList.contains('ft-training')?'返回練習':'返回教學';
+    image.alt=name+'卡圖';image.hidden=false;
+    image.onerror=()=>{image.hidden=true;};
+    image.src=mobileImg(variant.local_image);
+    field('.ft-stats').textContent=name===child?'森林 · 攻擊力 1 · 星數 1':deckCardStats(c);
+    const timing=(c.effect||'').match(/^\[\s*使用時機\s*[:：]\s*(.*?)\s*\]\s*(.*)$/s);
+    const effect=field('.ft-effect');
+    effect.textContent=c.effect||'無額外卡面效果';
+    if(timing){
+      const when=document.createElement('span');when.className='ft-timing';
+      when.textContent='使用時機　'+timing[1].replaceAll('/','／');
+      const text=timing[2].replace(/^消耗\)\s*:\s*/,'消耗　').replace(/\s*或是\s*永久\)\s*:\s*/,'\n永久　');
+      effect.replaceChildren(when,text);
+    }
+    field('.ft-note span').textContent=notes.get(name)||'依卡面說明處理。';
+    field('.ft-terms').innerHTML=globalThis.XtcgTerms?.render(c,{ruling:displayRuling(c)})||'';
+    field('footer').hidden=gallery.length<2;
+    field('footer span').textContent=(at+1)+' / '+gallery.length;
+    field('.ft-reader').scrollTop=0;
+  }
+  function cancelTap(){
+    clearTimeout(pending?.timer);pending=null;delete root.dataset.ftPending;
+  }
+  function inspect(name){
+    cancelTap();
+    gallery=sceneCards();
+    if(!gallery.length||name&&!gallery.includes(name))return;
+    at=Math.max(0,gallery.indexOf(name));
+    renderPreview();
+    if(!viewer.open)viewer.showModal();
+  }
+  function turnCard(delta){
+    at=(at+delta+gallery.length)%gallery.length;
+    renderPreview();
+  }
+  field('[data-view=prev]').onclick=()=>turnCard(-1);
+  field('[data-view=next]').onclick=()=>turnCard(1);
+  field('[data-view=close]').onclick=()=>viewer.close();
+  viewer.addEventListener('keydown',e=>{
+    if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();turnCard(e.key==='ArrowLeft'?-1:1);}
+  });
+  viewer.addEventListener('click',e=>{
+    if(e.target!==viewer)return;
+    const r=viewer.getBoundingClientRect();
+    if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)viewer.close();
+  });
+  zoom.onclick=()=>inspect();
+  root.addEventListener('close',()=>{cancelTap();if(viewer.open)viewer.close();});
+  root.addEventListener('cancel',cancelTap);
+  const library=document.getElementById('termLibrary');
+  library?.addEventListener('click',e=>{
+    const button=e.target.closest('.ft-lookup-art');
+    if(button&&root.open)inspect(button.closest('[data-name]').dataset.name);
+  });
+  function preparePreviews(){
+    cancelTap();
+    for(const b of scene.querySelectorAll('button')){
+      if(b.querySelector('.ft-art'))continue;
+      const name=[...cards.keys()].find(n=>b.textContent.trim()===n);
+      if(name)b.dataset.ftRef=name;
+    }
+    for(const n of scene.querySelectorAll('[data-ft-card],[data-ft-ref]'))n.title=toolsForCard;
+    zoom.hidden=!sceneCards().length;
+  }
+  new MutationObserver(preparePreviews).observe(scene,{childList:true});
+  function previewItem(t){
+    if(!scene.contains(t))return null;
+    const item=t.closest('[data-ft-card],[data-ft-ref]');
+    if(item)return item;
+    const images=t.closest('button,.ft-mini')?.querySelectorAll('[data-ft-card]');
+    return images?.length===1?images[0]:null;
+  }
+  function touch(e){return e.pointerType==='touch'||e.sourceCapabilities?.firesTouchEvents||(!e.pointerType&&matchMedia('(pointer:coarse)').matches);}
+  root.addEventListener('contextmenu',e=>{
+    const item=previewItem(e.target);
+    if(!item)return;
+    e.preventDefault();cancelTap();
+    if(!touch(e))inspect(item.dataset.ftCard||item.dataset.ftRef);
+  });
+  // Defer only direct touch selections. Keyboard and mouse choices remain instant.
+  root.addEventListener('click',e=>{
+    const item=previewItem(e.target),button=e.target.closest('button[data-ft]');
+    const previous=pending?.item;
+    cancelTap();
+    if(!item)return;
+    const name=item.dataset.ftCard||item.dataset.ftRef;
+    if(!button){inspect(name);return;}
+    if(!e.detail||!touch(e))return;
+    e.preventDefault();e.stopImmediatePropagation();
+    if(item===previous){inspect(name);return;}
+    root.dataset.ftPending='1';
+    pending={item,timer:setTimeout(()=>{
+      cancelTap();
+      if(root.open&&scene.contains(button)&&!viewer.open&&!guide.open)button.click();
+    },330)};
+  },true);
   function art(name){
     const variants=cards.get(name).variants;
     const v=name===child?travelerPrints.get(selectedTravelerArt())?.variant||variants[0]:variants[0];
@@ -23911,7 +24115,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     {id:'map',title:'認識對戰畫面',steps:[
       locate('先找自己的手牌','結算時，總分高的人獲勝。先用這張簡圖認路。上半部是對手，下半部是你。請點下方亮框中的「我的手牌」。',
         'hand','點最下方有三張小卡的手牌區。'),
-      locate('找我方前排的劍士','正式對戰時，手機連點兩下、電腦按右鍵能看卡牌大圖。靠近中間星星的是前排，外側是後排。點我方前 3 的劍士。',
+      locate('找我方前排的劍士','按「看卡」能放大讀效果，也能用手機連點卡圖或電腦按右鍵。靠近星星的是前排。請單點我方前 3 的劍士。',
         'pf3','找 ★ 3 正下方的黃色卡片。'),
       locate('誰和你在同一條戰線？','中間的 ★ 3 是戰線編號，卡牌下方的星數才計分。連線時左右順序可能相反。請沿著劍士往上看，點同一線的野人。',
         'ef3','從劍士往上，跨過中央的 ★ 3，點對方前排的牌。'),
@@ -24156,11 +24360,11 @@ document.addEventListener('DOMContentLoaded',()=>{
     for(const ch of chapters)for(const s of ch.steps){
       if(/^q\d$/.test(s.answer)||ch.id==='review')catalog.set(cardKey(ch,s),s);
     }
-    const ids=['guard','strike','pierce','flank','chain','hidden'];
-    const labels=['救下小旅人','誰該出擊？','擋住貫穿','飛天山羊出擊','救回盾牌人偶','看得見的回應'];
-    const covers=[child,sword,giant,goat,shield,boost];
+    const ids=['guard','strike','pierce','formation','chain','hidden'];
+    const labels=['救下小旅人','誰該出擊？','擋住貫穿','後排反攻','救回盾牌人偶','看得見的回應'];
+    const covers=[child,sword,giant,wild,shield,boost];
     const about=['選擇防守魔法、應對反制並指定目標','決定進攻人選，比較戰後分數','比較第一戰前和兩戰之間的施法時機',
-      '完成佈陣移動，從後排發動進攻','看懂三張魔法的結算順序','相同的等待畫面，兩種不同的結果'];
+      '比較兩種站位，下回合從後排反攻','看懂三張魔法的結算順序','相同的等待畫面，兩種不同的結果'];
     const achieved=new Set(),mistakes=new Set();
     let temporary=false;
     try{
@@ -24376,81 +24580,144 @@ document.addEventListener('DOMContentLoaded',()=>{
       else buttons[1].push('ft-go');
       show({tag:labels[i],counter:'✓ 達成目標',title,copy,content,buttons,note:'按「上一步」可以回看最後的選擇。'});
     }
-    function flank(){
-      const tag=labels[3],ours={f1:child,f2:goat,f4:child},theirs={f1:child,f3:wild};
-      const moved={f1:child,b3:goat,f4:child},position={ours,theirs,phase:3,turn:'佈陣移動'};
-      const declare=()=>show({tag,counter:'3 / 3　宣告',title:'選一個單位進攻',
-        copy:'佈陣已完成。前 1 和後 3 都有對手，但只有卡文允許的單位能在佈陣時進攻。',
-        content:board({...position,ours:moved,turn:'佈陣後進攻'}),
-        help:'飛天山羊可以從後排進攻。點我方後 3。',highlight:['pb3'],
+    function formation(){
+      const tag=labels[3],ours={f2:wild,f3:child,f4:child},theirs={f1:child,f3:wild};
+      const placed={f3:child,b3:wild,f4:child},after={b3:wild,f4:child},enemy={...theirs,f5:child};
+      const setup={ours,theirs,phase:3,turn:'佈陣移動'},foeRest={ef3:'rest'};
+      const compare=(title,copy,left)=>show({tag,counter:'比較另一種走法',title,copy,
+        content:board({ours:left,theirs:enemy,phase:1,turn:'戰鬥結果',poses:foeRest}),
+        buttons:[['undo','回到剛才的選擇','ft-go']],
+        choose(k){if(k==='undo')click('prev');else retry('點「回到剛才的選擇」，比較另一種做法。');}});
+      const counterattack=()=>show({tag,counter:'4 / 4　反攻',title:'第 3 線派誰出擊？',
+        copy:'已選擇進攻。對方的野人雖然橫放，防守時仍有 3 攻。點一個能打贏牠的單位。',
+        content:board({ours:placed,theirs:enemy,phase:3,turn:'我方進攻',poses:foeRest,marks:{pf3:'move',pb3:'move'}}),
+        help:'後排直立單位也能進攻。後 3 的野人有 3 攻，同攻時進攻方獲勝。',highlight:['pb3'],
         choose(k){
-          if(k!=='pb3')return retry(k==='pf1'?'小旅人雖然有目標，卻沒有佈陣進攻的能力。':k==='pf4'?'第 4 線沒有目標，小旅人也不能在佈陣時進攻。':'要先點我方的飛天山羊。');
-          show({tag,counter:'已宣告',title:'山羊斜放，準備交戰',
-            copy:'兩邊都是 3 攻。同攻時進攻方獲勝。這次雙方都不使用魔法，看看對手防守後的結果。',
-            content:board({...position,ours:moved,turn:'已宣告進攻',poses:{pb3:'slope'},marks:{ef3:'threat'}}),
+          if(k==='pf3')return compare('小旅人戰敗，少了 1 分','1 攻打不贏 3 攻，小旅人回森林。試試另一個同線的直立單位。',after);
+          if(k!=='pb3')return retry(k==='pf4'?'第 4 線沒有進攻目標。請比較第 3 線兩個單位的攻擊力。':'請選下半部第 3 線的我方單位。');
+          show({tag,counter:'已宣告',title:'從後排斜放進攻',
+            copy:'前排有自己人，後排仍能進攻。雙方都是 3 攻，這次都不用魔法。猜猜誰會留下？',
+            content:board({ours:placed,theirs:enemy,phase:3,turn:'我方進攻',poses:{...foeRest,pb3:'slope'},marks:{ef3:'threat'}}),
             buttons:[['resolve','看戰鬥結果','ft-go']],
             choose(k){
-              if(k!=='resolve')return retry('已斜放的山羊不能重複宣告。點「看戰鬥結果」。');
-              cleared(3,'後排山羊打贏了野人','野人進墓地，對手從 4 分降到 1 分。山羊橫放後仍有 1 星，我方保住 3 分。',
-                board({ours:moved,theirs:{f1:child},phase:1,turn:'對手防守',poses:{pb3:'rest'}}));
+              if(k!=='resolve')return retry('已斜放的野人不能重複宣告。點「看戰鬥結果」。');
+              cleared(3,'守住 3 星，反攻成功','同攻時進攻方獲勝。敵方野人進墓地，對手從 5 分降到 2 分。我方野人橫放，仍計 3 星。',
+                board({ours:placed,theirs:{f1:child,f5:child},phase:1,turn:'對手防守',poses:{pb3:'rest'}}));
             }});
         }});
-      const finish=()=>show({tag,counter:'2 / 3　確認',title:'先完成整隊的移動',
-        copy:'飛天山羊已對準野人。按「完成佈陣移動」後，這次就不能再調整隊形，接著才決定要不要進攻。',
-        content:board({...position,ours:moved}),buttons:[['lock','完成佈陣移動','ft-go']],
-        help:'即使不移動，也要先完成佈陣，飛天山羊才可進攻。',highlight:['lock'],
-        choose(k){if(k==='lock')declare();else retry('現在還在佈陣，點單位是選擇移動。先按「完成佈陣移動」。');}});
-      show({tag,counter:'1 / 3　移動',title:'把山羊移到後 3',
-        copy:'這回合選了佈陣，已補上小旅人。飛天山羊能在佈陣後進攻。先點上回合入場的山羊，讓牠對準野人。',
-        content:board({...position,ages:{pf2:'上回合',pf1:'本回合',pf4:'本回合'}}),
-        buttons:[['lock','完成佈陣移動']],help:'點我方前 2 的飛天山羊，再點後 3。',highlight:['pf2'],
+      const refill=()=>show({tag,counter:'3 / 4　補位',title:'補回剛失去的 1 星',
+        copy:'小旅人戰敗回森林，敵方野人橫放。現在是召喚階段，從森林補一個小旅人到野人正前方。',
+        content:board({ours:after,theirs:enemy,phase:2,turn:'我方召喚',poses:foeRest,marks:entryMarks(after)}),
+        help:'點第 3 線的黃色框框，補上前 3。',highlight:['pf3'],
         choose(k){
-          if(k==='lock')return retry('現在完成也合法，但第 2 線沒有目標。先把山羊移到第 3 線。');
-          if(k!=='pf2')return retry(['pf1','pf4'].includes(k)?'這隻小旅人本回合從前排入場，現在不能移到後排。':'先點我方前 2 的山羊，才能選目的地。');
-          show({tag,counter:'已選山羊',title:'點與野人同一線的後排',
-            copy:'後排也能進攻。找出野人所在的戰線，點我方後排空格。再點一次山羊可取消。',
-            content:board({...position,lit:['pf2'],marks:{pb3:'move'}}),help:'點第 3 線下方的後 3。',highlight:['pb3'],
+          if(k==='pf3')counterattack();
+          else retry(k.startsWith('pb')?'前排還有空格，小旅人應先從前排入場。':'要守住野人，請點我方第 3 線的前排空格。');
+        }});
+      const predict=()=>show({tag,counter:'2 / 4　防守',title:'哪個單位會先迎戰？',
+        copy:'對手在前 5 召喚小旅人，接著派野人進攻。輪到你防守，請點出第 3 線會先受到攻擊的單位。',
+        content:board({ours:placed,theirs:enemy,phase:1,turn:'我方防守',poses:{ef3:'slope'}}),
+        help:'看敵方野人正前方。第 3 線前排還有人，先由小旅人防守。',highlight:['pf3'],
+        choose(k){
+          if(k==='pf3')refill();
+          else retry(k==='pb3'?'同一線前排還有單位，敵方野人無法越過前排。':'沿著斜放野人所在的戰線，找我方最靠近星星的單位。');
+        }});
+      const finish=()=>show({tag,counter:'1 / 4　佈陣',title:'野人站到小旅人身後',
+        copy:'這回合選了佈陣，不能再選進攻。完成移動，換對手行動。看看這個站位能否保住野人。',
+        content:board({...setup,ours:placed}),buttons:[['lock','完成佈陣移動','ft-go']],
+        help:'按「完成佈陣移動」，接著看對手如何進攻。',highlight:['lock'],
+        choose(k){if(k==='lock')predict();else retry('先按「完成佈陣移動」。下個我方回合再選進攻。');}});
+      show({tag,counter:'1 / 4　佈陣',title:'保住野人，準備反攻',
+        copy:'這回合已選佈陣。對手打算進攻第 3 線。先點能移到後排的單位，準備下回合反攻。',
+        content:board({...setup,ages:{pf2:'上回合',pf3:'本回合',pf4:'本回合'}}),
+        buttons:[['lock','完成佈陣移動']],help:'前 2 的野人上回合就入場了，可以移到後排。',highlight:['pf2'],
+        choose(k){
+          if(k==='lock')return retry('第 2 線沒有目標，先把野人移到第 3 線。');
+          if(k!=='pf2')return retry(['pf3','pf4'].includes(k)?'小旅人本回合從前排入場，這回合不能移到後排。':'先選我方上回合入場的野人。');
+          show({tag,counter:'已選野人',title:'換到前排，還是退到後排？',
+            copy:'試著點第 3 線的前排或後排，比較野人能否活到下回合。再點野人可取消。',
+            content:board({...setup,lit:['pf2'],marks:{pf3:'move',pb3:'move'}}),
+            help:'把野人放在小旅人身後，點我方後 3。',highlight:['pb3'],
             choose(k){
-              if(k==='pf2'){click('prev');return feedback('已取消移動，山羊仍在前 2。');}
+              if(k==='pf2'){click('prev');return feedback('已取消移動，野人留在前 2。');}
+              if(k==='pf3')return compare('換到前排，損失 3 星','換位後，敵方野人下回合攻擊前 3。雙方同攻，進攻方獲勝。我方野人進墓地，只剩 2 分。',{f2:child,f4:child});
               if(k==='pb3')finish();
-              else retry(k==='pf3'?'前 3 也能對準野人。這次練習從後排進攻，請點後 3。':'看星星下的數字，找出我方後 3。');
+              else retry('請點我方第 3 線的綠框，試試兩個不同的站位。');
             }});
         }});
     }
     function chain(){
       const tag=labels[4],first=[shield,'我方先打出'],second=[analyze,'對手反制','ft-foe'];
+      const forecast=()=>show({tag,counter:'試算戰果',title:'如果不再出牌，誰會留下？',
+        copy:'對手剛打出法術解析。假設你放棄回應，雙方也都不用其他牌，猜猜戰鬥結束後的盤面。',
+        content:board(defending),buttons:[['both','雙方都留下'],['wild','只剩野人']],
+        help:'人偶如果無效，野人就會進攻。比較雙方攻擊力。',
+        choose(k){
+          if(k!=='both'&&k!=='wild')return retry('按下方按鈕，預測這一戰的結果。');
+          show({tag,counter:'放棄回應的結果',title:k==='wild'?'猜對了，只剩野人':'人偶被反制，擋不住野人',
+            copy:'3 攻野人打贏 1 攻小旅人。牠回森林，你從 1 分降到 0 分，法術保護還在手上。試試另一種打法。',
+            content:board({...defending,ours:{},poses:{ef3:'rest'},turn:'我方少 1 分'}),
+            buttons:[['start-chain','回到出牌前','ft-go']],note:'試算不計入達標。回到剛才的選擇，試著守住 1 分。'});
+        }});
       const target=()=>show({tag,counter:'3 / 3　指定',title:'盾牌人偶要擋誰？',
-        copy:'法術保護先讓法術解析無效，盾牌人偶得以結算。請點正在進攻的敵方單位，讓它橫放。',
+        copy:'現在輪到盾牌人偶生效。請在戰場上點出它的合法目標，阻止這次進攻。',
         content:board({...defending,marks:{ef3:'place'}}),help:'要停止攻擊，點斜放的野人。',highlight:['ef3'],
         choose(k){
           if(k!=='ef3')return retry(k==='pf3'?'人偶要讓進攻者橫放，不能指定防守的小旅人。':'目標是上方斜放的野人。');
-          cleared(4,'進攻無效，小旅人留下','野人橫放，沒有發生戰鬥。兩邊單位都留在場上，分數也不變。',
+          cleared(4,'進攻無效，保住 1 分','法術保護讓解析無效，人偶再讓野人橫放。沒發生戰鬥，小旅人就留在場上。',
             board({...defending,poses:{ef3:'rest'},turn:'進攻已停止'}));
         }});
       const order=()=>show({tag,counter:'2 / 3　結算',title:'哪張魔法最先結算？',
-        copy:'左到右是打出順序。雙方都不再回應，最後打出的魔法先結算。請點卡圖，演練結算順序。',
+        copy:'從左到右依次打出三張牌，雙方都不再回應。請點選第一張要處理的魔法。',
         content:sequence([first,second,[protect,'我方再回應']]),help:'先處理最右邊的法術保護。',highlight:['card-'+protect],
         choose(k){
           if(k!=='card-'+protect)return retry(k==='card-'+shield?'人偶最先打出，要等反制處理完才結算。':'解析受到法術保護的反制，要等保護先結算。');
           show({tag,counter:'2 / 3　結算',title:'哪一張還能生效？',
-            copy:'法術保護抵銷了對手的法術解析。請點還有效、而且尚未結算的魔法。',
+            copy:'先處理最後打出的法術保護。它讓法術解析無效。接下來，還有哪一張魔法等著生效？',
             content:sequence([[shield,'等待結算'],[analyze,'已無效','ft-spent'],[protect,'已結算','ft-spent']]),
             help:'法術解析已失效。點盾牌人偶。',highlight:['card-'+shield],
             choose(k){if(k==='card-'+shield)target();else retry(k==='card-'+analyze?'解析已無效，不能再阻止人偶。':'法術保護已經結算，不會再發動一次。');}});
         }});
-      show({tag,counter:'1 / 3　回應',title:'保住剛打出的盾牌人偶',
-        copy:'你在防守階段用人偶阻止野人，對手立刻打出法術解析。點一張手牌，用消耗效果抵銷解析。',
-        content:sequence([first,second,[protect,'我的手牌']]),buttons:[['pass','放棄回應']],
+      show({tag,counter:'1 / 3　回應',title:'這 1 分守得住嗎？',
+        copy:'3 攻野人正進攻你的 1 攻小旅人。你用盾牌人偶防守，對手打出法術解析。要出手牌，還是放棄回應？',
+        content:sequence([first,second,[protect,'我的手牌']]),buttons:[['pass','放棄回應'],['forecast','試算戰果']],
         help:'用法術保護的消耗效果，讓對手的解析無效。',highlight:['card-'+protect],
         choose(k){
-          if(k==='card-'+protect)order();
-          else retry(k==='pass'?'放棄後人偶會無效，野人將打贏小旅人。試試保護人偶。':k==='card-'+analyze?'法術解析是對手打出的，請選自己的手牌。':'人偶已打出，現在需要保護它。');
+          if(k==='forecast')return forecast();
+          if(k==='card-'+protect)return order();
+          retry(k==='pass'?'人偶會無效，野人會打贏小旅人。可按「試算戰果」看結果。':k==='card-'+analyze?'法術解析是對手打出的，請選自己的手牌。':'人偶已打出，現在需要保護它。');
         }});
     }
     function hidden(){
       const tag=labels[5],position={ours:{f3:child,f1:child},theirs:{f3:wild,f1:child},phase:2};
+      function tryResponder(){
+        const original=page,depth=stack.length;
+        const finish=held=>show({tag,counter:'換位練習',title:'對方能確定你沒有反制嗎？',
+          copy:held?'你保留時間，再按放棄。對方只看到等待，接著藥水生效。':'你沒按任何按鈕。3 秒後系統自動放棄，對方的藥水生效。',
+          content:history('對方看見的過程',[['對手','使用振奮藥水'],['畫面','等待你回應'],['結果','振奮藥水結算']]),
+          buttons:[['sure','一定沒反制'],['unsure','無法確定']],
+          help:'想想看，有反制牌的人能不能也選擇放棄？',
+          choose(k){
+            if(k==='sure')return retry('就算有反制，也可以留給下一次。對方只知道你沒打出牌。');
+            if(k!=='unsure')return;
+            page=original;stack.length=depth;display();
+            feedback('答對了！有合法回應也可放棄，而且不受 3 秒限制。');
+          }});
+        show({tag,counter:'換位練習',title:'輪到你了，沒有可用回應',
+          copy:'另開一個例子。對方使用振奮藥水，你沒有可用的回應。想多考慮一下，還是讓系統自動放棄？',
+          content:history('只有你看得到',[['現在','沒有可用回應'],['3 秒後','自動放棄，除非先保留時間']]),
+          buttons:[['hold-time','保留思考時間'],['auto-pass','快轉 3 秒']],
+          note:'這裡用按鈕模擬等待，不會真的倒數。',
+          choose(k){
+            if(k==='auto-pass')return finish(false);
+            if(k!=='hold-time')return;
+            show({tag,counter:'換位練習',title:'已保留思考時間',
+              copy:'倒數已停止。你有更多時間思考，仍然沒有牌可以回應。想好後，請自行放棄回應。',
+              content:history('雙方的畫面',[['你','已保留思考時間'],['對手','等待你回應']]),
+              buttons:[['manual-pass','放棄回應','ft-go']],choose(k){if(k==='manual-pass')finish(true);}});
+          }});
+      }
       const chooseTarget=answered=>show({tag,counter:'選擇目標',title:'讓第 3 線的小旅人變強',
-        copy:(answered?'法術保護使魔法反制無效。':'對方沒出牌，直接結算藥水，保護留在手上。')+'點一個金框單位，讓它增加 3 攻。',
+        copy:(answered?'法術保護使魔法反制無效。':'對方放棄回應，你留住了法術保護。')+'振奮藥水生效了。點一個金框單位，讓它增加 3 攻。',
         content:board({...position,marks:marksFor(['pf1','pf3','ef1','ef3'])}),
         help:'點我方前 3 的小旅人，牠就能打贏野人。',highlight:['pf3'],
         choose(k){
@@ -24462,16 +24729,17 @@ document.addEventListener('DOMContentLoaded',()=>{
             content:field,buttons:[['other-hand','再試一次','ft-go']],choose(k){if(k==='other-hand')wait(true);}});
         }});
       const respond=()=>show({tag,counter:'輪到你回應',title:'對手打出了魔法反制',
-        copy:'現在看得見對方打出的卡了。你有合法的回應，點手牌保住振奮藥水。',
+        copy:'這次對手真的出牌了。你有合法回應，不受 3 秒限制。哪張牌能保住振奮藥水？',
         content:sequence([[boost,'我方已打出'],[counter,'對手已打出','ft-foe'],[protect,'我的手牌']]),
         help:'用法術保護抵銷反制。',highlight:['card-'+protect],
         choose(k){if(k==='card-'+protect)chooseTarget(true);else retry('前兩張已打出，請點還在手上的法術保護。');}});
       function wait(answered){
         show({tag,counter:'等待回應',title:'現在輪到對方決定',
-          copy:'對手的手牌是非公開資訊。光看等待時間，無法判斷對手有沒有反制。先看對方怎麼做。',
+          copy:'對手有 3 張手牌，現在能知道對方有沒有反制嗎？可以先換到回應方的視角試試。',
           content:sequence([[boost,'我方已打出'],[null,'3 張未公開','ft-foe'],[protect,'我的手牌']]),
-          buttons:[['observe','看對方的行動','ft-go']],help:'等對方真的打出牌，才能決定怎麼回應。',highlight:['observe'],
+          buttons:[['swap-seat','換我回應'],['observe','看對方的行動','ft-go']],help:'等對方真的打出牌，才能決定怎麼回應。',highlight:['observe'],
           choose(k){
+            if(k==='swap-seat')return tryResponder();
             if(k==='observe')return answered?respond():chooseTarget(false);
             retry(k==='back-card'?'看不見對方的手牌，只有張數是公開的。':k==='card-'+protect?'對方還沒打出反制，先保留法術保護。':'藥水已打出。等對手回應完再選目標。');
           }});
@@ -24499,7 +24767,7 @@ document.addEventListener('DOMContentLoaded',()=>{
       if(k==='list')return list();
       if(k.startsWith('start-')){
         const id=k.slice(6);
-        if(ids.includes(id))start({guard,strike,pierce,flank,chain,hidden}[id]);
+        if(ids.includes(id))start({guard,strike,pierce,formation,chain,hidden}[id]);
         return;
       }
       if(k==='hint'){

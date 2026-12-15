@@ -1,17 +1,20 @@
 import { changeRoom,viewRoom } from './room.mjs';
 import {createFeedbackInbox,feedbackObject} from './feedback.mjs';
 
-// Both seats see one pending spell and one revision, even when the server
-// passes for the responder. No client timer or client-supplied time is trusted.
+// The responder's options and pass time stay private. All three kinds of
+// priority are serialized by the room transaction and use the server clock.
 const priorityMs=3000;
-function openMagicWindow(room,now){
+function openResponseWindow(room,now){
   delete room.magicWindow;
-  const views=room.views;
-  const player=views?.[0]?.spellResponse?.player;
-  if(!player||views[0].result||views[0].waitingFor)return;
-  const options=views[player-1]?.magicResponses;
+  const view=room.views?.[0];
+  if(!view||view.result||view.waitingFor||room.concession)return;
+  // A spell cast on entry or between battles takes priority over its parent.
+  const type=view.spellResponse?'magicResponse':view.unitEntry?'entryResponse':'pierceResponse';
+  const player=view.spellResponse?.player??view.unitEntry?.player??view.battleResponsePlayer;
+  if(!player)return;
+  const options=room.views[player-1][type+'s'];
   if(!options?.includes('放棄回應'))return;
-  room.magicWindow={player,revision:room.commands.length,until:now+priorityMs,
+  room.magicWindow={type,player,revision:room.commands.length,until:now+priorityMs,
     mode:options.length===1?'auto':null};
 }
 export function applyRoomRequest(room,token,body,now=Date.now()){
@@ -26,6 +29,7 @@ export function applyRoomRequest(room,token,body,now=Date.now()){
   if(action==='holdMagic'||gate){
     const seat=room.players.findIndex(p=>p.token===token);
     if(seat<0||!(/^[a-f0-9]{64}$/).test(token))throw Error('玩家身分不符');
+    const type=gate?.type||'magicResponse'; // v52 saved spell windows have no type
     const active=gate&&room.phase==='battle'&&!room.concession&&gate.revision===room.commands.length;
     if(action==='holdMagic'){
       if(!active||gate.player!==seat+1||gate.mode!=='auto'||body.revision!==gate.revision||now>=gate.until)
@@ -36,14 +40,20 @@ export function applyRoomRequest(room,token,body,now=Date.now()){
     if(active&&action==='state'&&now>=gate.until&&['auto','passed'].includes(gate.mode)){
       // Normal polling by either seat also handles a disconnected responder.
       changeRoom(room,'play',room.players[gate.player-1].token,
-        {revision:gate.revision,type:'magicResponse',response:'放棄回應'},true);
-      openMagicWindow(room,now);
+        {revision:gate.revision,type,response:'放棄回應'},true);
+      openResponseWindow(room,now);
       return result(true);
     }
     if(active&&action==='play'){
-      // The caster cannot probe a private pass with an out-of-turn command.
-      if(seat+1!==gate.player||body.type!=='magicResponse'||gate.mode==='passed'||gate.mode==='auto')
-        throw Error('目前正在等待魔法回應');
+      // Also accept the hand shortcut on older clients, but only for cards
+      // offered by this battle window. Use the same resolution as its button.
+      if(type==='pierceResponse'&&body.type==='spell'&&seat+1===gate.player&&Number.isSafeInteger(body.index)){
+        const view=room.views[seat],name=view.hand[body.index];
+        if(view.handSpells.includes(body.index)&&view.pierceResponses.includes(name))
+          body={...body,type,response:name};
+      }
+      if(seat+1!==gate.player||body.type!==type||gate.mode==='passed'||gate.mode==='auto')
+        throw Error(type==='magicResponse'?'目前正在等待魔法回應':'目前正在等待對戰回應');
       if(body.revision!==gate.revision)throw Error('對戰已更新，請重新查看');
       if(body.response==='放棄回應'&&now<gate.until){
         gate.mode='passed';
@@ -52,7 +62,7 @@ export function applyRoomRequest(room,token,body,now=Date.now()){
     }
   }
   const changed=changeRoom(room,action==='create'?'join':action,token,body,true);
-  if(action==='play'||action==='mulligan'&&room.phase==='battle')openMagicWindow(room,now);
+  if(action==='play'||action==='mulligan'&&room.phase==='battle')openResponseWindow(room,now);
   if(room.concession||room.phase==='closed')delete room.magicWindow;
   return result(changed??(action!=='state'));
 }

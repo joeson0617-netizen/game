@@ -53,7 +53,7 @@ function shuffle(cards){
   }
 }
 
-export function changeRoom(room,action,token,payload,protectMagic=false){
+export function changeRoom(room,action,token,payload,protectResponses=false){
   const player=room.players.find(p=>p.token===token);
   requireRule(typeof token==='string'&&/^[a-f0-9]{64}$/.test(token),'缺少玩家身分');
   if(action==='join'){
@@ -154,11 +154,17 @@ export function changeRoom(room,action,token,payload,protectMagic=false){
     if(['entryResponse','magicResponse','pierceResponse'].includes(command.type)){
       requireRule(typeof payload.response==='string'&&payload.response.length<=20,'無效的回應');command.response=payload.response;
     }
-    if(protectMagic)command.protectMagic=true;
+    if(protectResponses){
+      command.protectMagic=true;
+      command.protectPriority=true;
+    }
     const commands=[...room.commands,command];
     room.views=runBattle(room.players,room.seed,commands,room.firstPlayer,room.legacyEndCommands,room.legacyEnvyCommands,room.legacyGraveCommands,room.legacyDeclarationCommands,room.legacyRulingCommands,room.legacyExtraChoiceCommands,room.legacyAttackResetCommands,room.legacySixDeclarationCommands,room.legacySixRulingCommands,room.legacyPrivateSearchCommands,room.legacyShowCommands,room.legacyRevealRulingCommands,room.legacyNorthSearchCommands,room.legacyWheelAttackCommands,room.legacyTributePlacementCommands,room.legacyAuditCommands,room.legacyDecisionCommands,room.legacyFlightCommands);
-    // Replay needs the server marker only on commands that open a spell window.
-    if(!room.views[0]?.spellResponse)delete command.protectMagic;
+    // Preserve v52 spell replays separately. A unit may enter before a
+    // synchronous choice in the same card effect pauses the replay.
+    const view=room.views[0];
+    if(!view.spellResponse)delete command.protectMagic;
+    if(!view.unitEntry&&!view.battleResponsePlayer&&!view.waitingFor)delete command.protectPriority;
     room.commands=commands;
     return;
   }
@@ -184,7 +190,8 @@ export function viewRoom(room,token){
   let current=room.views?.[seat];
   const gate=room.magicWindow;
   if(!room.concession&&gate&&gate.player===seat+1&&gate.revision===room.commands.length&&gate.mode){
-    current={...current,magicPause:gate.mode,magicResponses:gate.mode==='held'?['放棄回應']:[]};
+    const options=(gate.type||'magicResponse')+'s';
+    current={...current,magicPause:gate.mode,handSpells:[],[options]:gate.mode==='held'?['放棄回應']:[]};
   }
   const battle=room.concession?{...current,result:room.concession,handDrops:[],moveDrops:[],publicHistory:[
     ...(current.publicHistory||[]).slice(-99),{turn:current.turn,player:3-room.concession.winner,text:'認輸並結束對戰'}

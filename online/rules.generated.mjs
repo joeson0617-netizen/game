@@ -2061,7 +2061,7 @@ function renderOnlineRoom(){
     controls.appendChild(reference);
     if(historyBottom!==null){const list=reference.querySelector('ol');if(list)list.scrollTop=list.scrollHeight-historyBottom;}
     for(const [index,name] of b.hand.entries()){
-      const unit=b.handPlays?.includes(index),spell=b.handSpells?.includes(index);
+      const unit=b.handPlays?.includes(index),spell=b.handSpells?.includes(index)&&(!b.battleResponsePlayer||b.pierceResponses?.includes(name));
       const options=unit&&spell?[{label:'打出單位',data:{type:'hand',index}},{label:'施放魔法',data:{type:'spell',index}}]:[];
       const printed=roomPrintedCard(name,b.handArt?.[index]);
       const handStats=printed?.card_type==='單位卡'?'攻'+printedAttackLabel(printed)+' ★'+(printed.star??'－'):'';
@@ -2126,24 +2126,27 @@ function renderOnlineRoom(){
       playRoomTransfers(controls,v.seat,moves,previousUnits);
       return;
     }
-    if(b.spellResponse){
-      const {player,cards}=b.spellResponse,target=cards.at(-1);
+    function showPriority(player,subject,prefix=''){
       const status=document.createElement('p');status.setAttribute('role','status');
       status.className='room-spell-priority';
-      const waiting='等待對手 '+playerLabel(player-1)+' 回應「'+target+'」';
-      status.textContent=player!==v.seat+1?waiting:
-        b.magicPause==='auto'?'「'+target+'」沒有可用回應，將自動放棄':
+      const waiting='等待對手 '+playerLabel(player-1)+' 回應'+subject;
+      status.textContent=prefix+(player!==v.seat+1?waiting:
+        b.magicPause==='auto'?(subject?subject+'。':'')+'無可用回應，3 秒後自動放棄':
         b.magicPause==='passed'?'已放棄回應，等待結算':
         b.magicPause==='held'?'已保留思考時間，選擇放棄後結算':
-        '輪到你回應「'+target+'」';
-      responses.appendChild(status);
+        '輪到你回應'+subject);
       if(b.magicPause==='auto'){
+        const row=document.createElement('div');row.className='room-priority-auto';
         const hold=document.createElement('button');
         hold.type='button';hold.textContent='保留思考時間';
         hold.title='暫停自動放棄。對手只會看到等待回應。';
         hold.onclick=()=>roomAction('holdMagic',{revision:v.revision});
-        responses.appendChild(hold);
-      }
+        row.append(status,hold);responses.appendChild(row);
+      }else responses.appendChild(status);
+    }
+    if(b.spellResponse){
+      const {player,cards}=b.spellResponse;
+      showPriority(player,'「'+cards.at(-1)+'」');
       if(cards.length>1){
         const order=document.createElement('details'),summary=document.createElement('summary');
         order.dataset.roomZone='spell-order';order.open=openZones.has('spell-order');
@@ -2168,8 +2171,7 @@ function renderOnlineRoom(){
     if(b.canFinishTargets)action(targetSelectionButton(b.selectedTargetCount),{type:'finishTargets'});
     if(b.battleResponsePlayer||b.pierceResponses?.length){
       const situation=b.betweenBattles?'下一場戰鬥開始前':'貫穿進攻後排前';
-      const actor=b.battleResponsePlayer;
-      line(situation+'，'+(!actor||actor===v.seat+1?'輪到你回應':'等待對手 '+playerLabel(actor-1)+' 回應'),responses);
+      showPriority(b.battleResponsePlayer||v.seat+1,'',situation+'，');
       for(const response of b.pierceResponses||[])action(response,{type:'pierceResponse',response});
     }
     for(const response of b.magicResponses||[])action(response,{type:'magicResponse',response});
@@ -2178,9 +2180,7 @@ function renderOnlineRoom(){
     if(b.canCancelPlacement)action('取消選擇',{type:'cancelPlacement'});
     if(b.unitEntry){
       const {player,slot,name}=b.unitEntry;
-      const text=player===v.seat+1?'輪到你回應':'等待對手 '+playerLabel(player-1)+' 回應';
-      const status=document.createElement('p');status.setAttribute('role','status');
-      status.textContent=text+'「'+name+'」在 '+slot.toUpperCase()+' 入場';responses.appendChild(status);
+      showPriority(player,'「'+name+'」在 '+slot.toUpperCase()+' 入場');
     }
     for(const response of b.entryResponses||[])action(response,{type:'entryResponse',response});
     if(b.spellResponse||b.unitEntry||b.pierceResponses?.length){
@@ -9034,6 +9034,7 @@ function xlw50AutoPassAI(){
   const seq=DUEL?._battleSequence,w=seq?.pierceWindow;
   if(!w||DUEL._magicResponse)return;
   const p=w.priority;
+  if(window.protectBattlePriority?.())return;
   if(!xlw78PierceOptions(p,w).length)return xlw49PassResponse(p);
   if(!AI_ENABLED[p])return;
   setTimeout(()=>{
@@ -11595,8 +11596,7 @@ function xlw53OnSummon(p,key,unit,isHandPlay,playedBy=p,afterUnitEntry=null){
     const printed=(unit.card.fusionBase||unit.card).attack;
     unit.entryAttack=offFieldStat(printed);
   }
-  var enemy=3-playedBy,hand=getP(enemy).hand.filter(card=>
-    canDeclareSpell(enemy,card)&&isLegalEffectTarget(p,key,{owner:enemy,sourceCard:card}));
+  var enemy=3-playedBy;
   if(isHandPlay&&effectDefinitions(unit.card).some(def=>def.timing==='immediate'&&def.sourceOnly)){
     for(const [slot,mushroom] of paUnits(enemy)){
       if(mushroom.card.name!=='驚嚇蘑菇'||getP(enemy).slots[slot]!==mushroom)continue;
@@ -11606,6 +11606,18 @@ function xlw53OnSummon(p,key,unit,isHandPlay,playedBy=p,afterUnitEntry=null){
       });
     }
   }
+  // One effect can place several units before returning to the scheduler.
+  // Don't overwrite a pending entry. Recheck the remaining hand at each turn.
+  const offer=()=>offerEntryResponse(p,key,unit,isHandPlay,playedBy,afterUnitEntry);
+  if(window.protectBattlePriority?.()&&DUEL._summonResponse){
+    (DUEL._pendingEntries??=[]).push(offer);
+    return true;
+  }
+  return offer();
+}
+function offerEntryResponse(p,key,unit,isHandPlay,playedBy,afterUnitEntry){
+  const enemy=3-playedBy,hand=getP(enemy).hand.filter(card=>
+    canDeclareSpell(enemy,card)&&isLegalEffectTarget(p,key,{owner:enemy,sourceCard:card}));
   var small=getP(enemy).hand.some(c=>c.name==='小陷阱'&&canDeclareSpell(enemy,c))&&smallTrapTargets(enemy).length>0;
   var interrupt=isHandPlay&&hand.some(function(c){return c.name==='打斷你一下';});
   // 第五十七階段：原始攻擊力與原始星數均不超過 1 才能發動。
@@ -11613,7 +11625,7 @@ function xlw53OnSummon(p,key,unit,isHandPlay,playedBy=p,afterUnitEntry=null){
   const tax=fieldCardTypes(p,key).includes('機械')&&hand.some(c=>c.name==='碳稅');
   const beer=hand.some(c=>c.name==='神奇啤酒')&&(paZeroTribute(unit.card)||getP(enemy).fieldCard?.name==='虛擬酒館');
   const sky=isHandPlay&&hand.some(c=>c.name==='星空');
-  if(!small&&!interrupt&&!stone&&!tax&&!beer&&!sky){
+  if(!small&&!interrupt&&!stone&&!tax&&!beer&&!sky&&!window.protectBattlePriority?.()){
     resolveEntryEffects(p,key,unit,isHandPlay,afterUnitEntry);
     return false;
   }
@@ -11789,6 +11801,7 @@ function resolveEntryEffects(p,key,unit,played,afterUnitEntry=null){
 }
 function xlw53Continue(w){
   resolveEntryEffects(w.p,w.key,w.unit,w.isHandPlay,w.afterUnitEntry);
+  while(!DUEL._summonResponse&&DUEL._pendingEntries?.length)DUEL._pendingEntries.shift()();
   resolveEffectQueue();
   renderDuelBoard();
   if(AI_ENABLED[DUEL.active]&&!DUEL._summonResponse)aiTakeTurn(300);
@@ -20328,6 +20341,7 @@ let readingFlightHistory=true;
 window.replayingLegacyFlight=()=>readingFlightHistory&&legacyFlightCommands>0&&cursor<=legacyFlightCommands;
 // Only the server adds this marker. Replaying old commands must not insert new pass choices.
 window.protectMagicPriority=()=>commands[cursor-1]?.protectMagic===true;
+window.protectBattlePriority=()=>commands[cursor-1]?.protectPriority===true;
 const publicHistory=[];
 window.roomPublicEvent=(player,text,reveal=null,inspection=null)=>{
   publicHistory.push({turn:DUEL.turn,player,text,...(reveal?{reveal}:inspection?{inspection}:{})});
