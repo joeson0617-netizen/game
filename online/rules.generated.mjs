@@ -7,7 +7,7 @@ export function rollOpeningRps(random=Math.random){
   }while(a===b);
   return {moves:[moves[a],moves[b]],winner:(a-b+3)%3===1?1:2,rounds};
 }
-export function runBattle(players,seed,commands,firstPlayer=1,legacyEndCommands=0,legacyEnvyCommands=0,legacyGraveCommands=0,legacyDeclarationCommands=0,legacyRulingCommands=0,legacyExtraChoiceCommands=0,legacyAttackResetCommands=0,legacySixDeclarationCommands=0,legacySixRulingCommands=0,legacyPrivateSearchCommands=0,legacyShowCommands=0,legacyRevealRulingCommands=0,legacyNorthSearchCommands=0,legacyWheelAttackCommands=0,legacyTributePlacementCommands=0,legacyAuditCommands=0,legacyDecisionCommands=0,legacyFlightCommands=0){
+export function runBattle(players,seed,commands,firstPlayer=1,legacyEndCommands=0,legacyEnvyCommands=0,legacyGraveCommands=0,legacyDeclarationCommands=0,legacyRulingCommands=0,legacyExtraChoiceCommands=0,legacyAttackResetCommands=0,legacySixDeclarationCommands=0,legacySixRulingCommands=0,legacyPrivateSearchCommands=0,legacyShowCommands=0,legacyRevealRulingCommands=0,legacyNorthSearchCommands=0,legacyWheelAttackCommands=0,legacyTributePlacementCommands=0,legacyAuditCommands=0,legacyDecisionCommands=0,legacyFlightCommands=0,legacyExileCommands=0){
 const {document,window,localStorage,Math,setTimeout,clearTimeout,alert,prompt,confirm,drain}=makeHost(seed);
 
 var MOBILE_IMAGES={};
@@ -2118,6 +2118,9 @@ function renderOnlineRoom(){
         const cancel=entrySlots.indexOf('放棄選擇');
         if(cancel>=0)action('取消移動',{type:'choice',index:cancel});
       }
+      else if(b.choice?.fusion&&!b.result&&window.XtcgFusionPicker){
+        window.XtcgFusionPicker.room(controls,phaseBar,roomSession,v);
+      }
       else if(b.choice){
         const panel=document.createElement('section');controls.appendChild(panel);
         choiceContents(panel,b.choice.message,b.choice.options,b.choice.names,index=>roomAction('play',{type:'choice',index,revision:v.revision}),earlyBannerMarkup(b.sides,v.seat+1,b.result),b.effectSourceName,b.choice.shown);
@@ -2673,11 +2676,12 @@ function canFinishTacticSequence(p){
   if(DUEL.tacticSequence==='started')return true;
   // 飛天山羊可在全隊完成佈陣後進攻。維持原位時也要能明確結束移動。
   return DUEL.tacticMode==='arrange'&&!DUEL.tacticSequence&&!window.replayingLegacyFlight?.()&&
-    (DUEL.tacticDeployDone||!canStandardSummon(p))&&
+    (DUEL.tacticDeployDone||!requiresStandardPlay(p))&&
     Object.values(getP(p).slots).some(u=>u&&goatAbilityCount(p,u,'飛天山羊')>0);
 }
 function finishTacticSequence(p){
   if(!canFinishTacticSequence(p))return false;
+  if(DUEL.tacticMode==='arrange')DUEL.tacticDeployDone=true;
   DUEL.tacticSequence='finished';
   PENDING=null;
   addLog(DUEL.tacticMode==='attack'?'進攻宣告完成。':'佈陣移動完成。');
@@ -2686,7 +2690,7 @@ function finishTacticSequence(p){
 function tacticAttackAllowed(p,key){
   if(DUEL.active!==p||DUEL.phIdx!==3)return false;
   if(DUEL.tacticMode==='attack')return DUEL.tacticSequence!=='finished';
-  if(DUEL.tacticMode!=='arrange'||!DUEL.tacticDeployDone&&canStandardSummon(p))return false;
+  if(DUEL.tacticMode!=='arrange'||!DUEL.tacticDeployDone&&requiresStandardPlay(p))return false;
   const side=getP(p);
   const flightReady=DUEL.tacticSequence==='finished'||window.replayingLegacyFlight?.();
   return (flightReady&&goatAbilityCount(p,side.slots[key],'飛天山羊')>0)||side.slots[key]?.wildAttack===DUEL.turn+'|'+p||equipmentCount(side.slots[key],'滑板鞋')&&!side.shoeAttackStarted||
@@ -4258,7 +4262,13 @@ function exileRemovedCard(owner,card,fromField=false,causeOwner=resolvingSource?
   if(isSmallTraveler(card)){forestDeparture(owner,{card});return true;}
   if(allowCardEffect&&card.name==='鈾238'&&side.uraniumTurn!==stamp){
     side.uraniumTurn=stamp;
-    summonEffectUnit({owner,card},false,false,[card],0);
+    // 無空位時召喚流程已自行送墓。入場上限則在取牌前就會返回，不能遺失這張已離開牌庫的牌。
+    const pending=[card];
+    summonEffectUnit({owner,card},false,false,pending,0);
+    if(pending.length&&!window.replayingLegacyExile?.()){
+      const destination=sendToGrave(side,pending.pop());
+      reportBattleReason(owner,'鈾238 · 因入場限制無法召喚 → '+destination);
+    }
     return false;
   }
   (side.exile??=[]).push(card);
@@ -6330,7 +6340,7 @@ function chooseZoneCard(owner,cards,eligible,message,optional=false,options={}){
     const names=indexes.map(i=>hidden?null:cards[i].card?.name||cards[i].unit?.card?.name||cards[i].name);
     if(optional)labels.push('放棄選擇');
     const select=window.xlwRoomChoice||window.localBattleChoice;
-    return indexes[select(owner,message,labels,names,options?.entrySide,options?.sourceName??resolvingChoiceName(owner),options?.shown)]??-1;
+    return indexes[select(owner,message,labels,names,options?.entrySide,options?.sourceName??resolvingChoiceName(owner),options?.shown,options?.fusion)]??-1;
   }
   const menu=indexes.map((index,i)=>(i+1)+'. '+cards[index].name).join('\n');
   while(true){
@@ -6500,8 +6510,8 @@ registerCardEffect('天氣晴',{timing:'magic',actions:[{type:'CUSTOM',run:funct
    if(index<0)return false;target=options[index];
  }
  var player=getP(target),card=player.fieldCard;
- if(fieldResistsDestruction(player)){addLog('天氣晴：'+card.name+' 具有破壞抗性。');return true;}
- destroyField(target);addLog('天氣晴：P'+target+' 的場地 '+card.name+' 被破壞。');return true;
+ if(fieldResistsDestruction(player)){reportBattleReason(target,'天氣晴 · 場地「'+card.name+'」具有破壞抗性，留在場上。');return true;}
+ destroyField(target,(target===ctx.owner?'使用':'對手使用')+'「天氣晴」');return true;
 }}]});
 registerCardEffect('力場保護',{timing:'magic',actions:[{type:'CUSTOM',run:function(ctx){
  var player=getP(ctx.owner),field=player.fieldCard;
@@ -7718,8 +7728,8 @@ function aiOpeningBonus(p,c,intel){
 }
 function aiHandValue(p,c){
   const side=getP(p),copies=side.hand.filter(x=>x.name===c.name).length;
+  if(aiReservedBomber(p,c))return 19;
   if(aiCompetitive(p)){
-    if(c.name==='魔法炸彈客'&&aiSaveBomber(p))return 19;
     if(c.name==='山羊術')return 19;
     if(c.name==='法力回收壺'&&side.grave.some(x=>isMagicCard(x)&&aiRecoveryValue(p,x)>=36))return 16;
   }
@@ -8054,6 +8064,11 @@ function startMainPhase(p){
   emitCardEvent('main_phase',{player:p,detail:{stage:'start'}});
 }
 
+// 詳細規則十二、2 及十三、6：能否略過只看公開狀態，不能從是否有合法手牌推斷。
+// 因效果無法召喚小旅人或沒有入場位置時，仍可自願選擇合法的標準打出。
+function requiresStandardPlay(p){
+  return hasFreeSlot(p)&&canUseTraveler(p);
+}
 function canStandardSummon(p){
   if(entryLimitReached(p))return false;
   if(hasFreeSlot(p)&&canUseTraveler(p))return true;
@@ -8392,10 +8407,10 @@ function advancePhase(deferEndEffects=false){
     }
     enterMainPhase(p);
   }else if(DUEL.phIdx===2){
-    if(!DUEL.stdSummonDone&&canStandardSummon(p)){
+    if(!DUEL.stdSummonDone&&requiresStandardPlay(p)){
       return alert('依官方規則，召喚階段結束前必須進行一次標準打出（從手牌打出單位或從森林召喚小旅人）。若確實無法入場，請先確認場上沒有空位或受效果限制。');
     }
-    if(!DUEL.stdSummonDone){addLog('P'+p+' 因沒有可用入場位置，略過標準打出。');}
+    if(!DUEL.stdSummonDone)reportBattleReason(p,'無法從森林召喚小旅人，略過標準打出。');
     for(const [key,unit] of paUnits(p)){
       if(key.startsWith('f')&&fieldTextCount(p,unit,'盾甲騎士 巨蟹座')&&unit.state!=='up'&&
          getP(p).slots['b'+key.slice(1)]&&paMay(p,'召喚階段結束，轉正盾甲騎士？'))unit.state='up';
@@ -8417,7 +8432,7 @@ function advancePhase(deferEndEffects=false){
     }
   }else if(DUEL.phIdx===3){
     if(!DUEL.tacticMode)return addLog('請先選擇戰術進攻或佈陣。');
-    if(DUEL.tacticMode==='arrange'&&!DUEL.tacticDeployDone&&canStandardSummon(p)){
+    if(DUEL.tacticMode==='arrange'&&!DUEL.tacticDeployDone&&requiresStandardPlay(p)){
       return alert('依官方規則，戰術佈陣前必須先進行一次無需祭品的標準打出（或召喚小旅人）；若確實無法執行，才可直接佈陣。');
     }
     if(DUEL.tacticMode==='attack'&&!declaredTacticAttack(p)){
@@ -9508,21 +9523,45 @@ function hasDestructionResistance(unit,side,reason){
   };
   return printedProtection(card)||borrowedGoats(side===DUEL.p1?1:2,unit).some(printedProtection);
 }
-function repairFusion(p,u){
-  const side=getP(p),parts=[{card:u.card.fusionBase,owner:u.cardOwner||p},...u.card.fusionMaterials];
+function reportBattleReason(p,message){
+  addLog('P'+p+' '+message);
+  window.roomPublicEvent?.(p,message);
+}
+function repairFusion(p,key,u){
+  const side=getP(p),field=side.fieldCard,slot=key.toUpperCase();
+  const parts=[{card:u.card.fusionBase,owner:u.cardOwner||p,isToken:u.isToken},...u.card.fusionMaterials];
+  const warning=parts.length===2&&u.mechaFusion&&u.captives?.length?
+    '維修後解除機甲合體，'+(u.captives.every(c=>isSmallTraveler(c.card))?
+      '被綁架的小旅人會回到森林。':'被綁架的卡會送往墓地。'):'';
   const i=AI_ENABLED[p]?parts.reduce((best,m,j)=>xlwAiUnitValue(m)<xlwAiUnitValue(parts[best])?j:best,0):
-    chooseZoneCard(p,parts.map(m=>m.card),()=>true,'緊急維修廠：選擇棄掉的合體單位卡',true);
-  if(i<0)return false;
+    chooseZoneCard(p,parts.map(m=>m.card),()=>true,
+      slot+'「'+u.card.name+'」將被破壞。可棄掉一張合體單位卡，讓其餘單位留在原位。'+warning+'放棄則不維修。',
+      true,{sourceName:field.name});
+  if(i<0){
+    reportBattleReason(p,'緊急維修廠 · 放棄維修 '+slot+'「'+u.card.name+'」，繼續處理破壞。');
+    return false;
+  }
   const [discard]=parts.splice(i,1),[top,...materials]=parts;
   recordFieldEffect(side);
+  presentCard(p,field,'效果發動');
+  // 維修保留同一個場上單位和賦予，不重新入場，也不發動分開效果。
   u.card=materials.length?makeFusionCard(top.card,materials):top.card;
   u.cardOwner=top.owner;
+  u.isToken=!!top.isToken||isSmallTraveler(top.card);
   if(!materials.length&&u.mechaFusion){
     delete u.mechaFusion;
-    for(const part of u.captives?.splice(0)||[])sendToGrave(getP(part.owner),part.card,false,'captive');
+    for(const part of u.captives?.splice(0)||[]){
+      const destination=sendToGrave(getP(part.owner),part.card,false,'captive');
+      reportBattleReason(part.owner,'緊急維修廠 · '+slot+' 不再是機甲合體，被綁架的「'+part.card.name+'」→ '+destination);
+    }
   }
-  if(discard.isToken||isSmallTraveler(discard.card))forestDeparture(discard.owner,{card:discard.card,isToken:discard.isToken});
-  else sendToGrave(getP(discard.owner),discard.card,false,true);
+  let destination;
+  if(discard.isToken||isSmallTraveler(discard.card)){
+    forestDeparture(discard.owner,{card:discard.card,isToken:discard.isToken});
+    destination='森林';
+  }else destination=sendToGrave(getP(discard.owner),discard.card,false,true);
+  reportBattleReason(p,'緊急維修廠 · 棄掉「'+discard.card.name+'」→ '+
+    (discard.owner===p?'':'對手的')+destination+'，'+(materials.length?'合體單位':'')+'「'+top.card.name+'」留在 '+slot+'。');
   return true;
 }
 let resolvingSource=null;
@@ -9631,11 +9670,11 @@ function destroyUnit(p,key,reason,battleOpponent=null,afterDestruction=null,used
     unitReward(p,Object.keys(st.slots).filter(k=>fieldCardTypes(p,k).includes('酒客')).length);
   }
   // 場地效果優先於場上單位，成功維修時保留載體的賦予與能源。
-  if(reason!=='獻祭'&&st.fieldCard?.name==='緊急維修廠'&&u.card.fusionBase){
+  if(reason!=='獻祭'&&st.fieldCard?.name==='緊急維修廠'&&u.card.fusionBase&&u.card.fusionMaterials?.length){
     const original=u.card,destroyedTypes=fieldCardTypes(p,key).slice();
     u.leavingByDestruction=true;
-    const repaired=repairFusion(p,u);
-    delete u.leavingByDestruction;
+    let repaired;
+    try{repaired=repairFusion(p,key,u);}finally{delete u.leavingByDestruction;}
     if(repaired){
       emitCardEvent('after_destruction',{player:p,slot:key,card:original,detail:{reason,destroyedTypes,battle:reason==='戰鬥破壞'},after:afterDestruction});
       return true;
@@ -9871,7 +9910,7 @@ function finishUnitDeparture(p,key,u,reason,cause=resolvingSource,battleOpponent
     addLog('恐怖祭司將祭品「'+u.card.name+'」改為除外。');
   }else if(reason==='獻祭'&&u.card.name==='河童'&&paMay(p,'將河童打在敵方場地區？',!fieldResistsDestruction(getP(3-p)))){
     const enemy=getP(3-p),owner=u.cardOwner||p;
-    if(enemy.fieldCard&&!destroyField(3-p))sendToGrave(getP(owner),u.card);
+    if(enemy.fieldCard&&!destroyField(3-p,'對手的「河童」進入場地區'))sendToGrave(getP(owner),u.card);
     else{
       enemy.fieldCard=u.card;enemy.fieldOwner=owner;
       addLog('河童進入 P'+(3-p)+' 的場地區。');
@@ -10471,7 +10510,9 @@ function runMachineFusionPhase(p,entrants=null,settings={}){
     const planFusion=!prior&&!entrants&&!settings.single&&!settings.handCard&&!settings.mandatory&&aiEasyMachine(p);
     const machinePick=planFusion?aiMachinePair(p,options):null;
     if(planFusion)options=machinePick?[machinePick.option]:[];
-    const i=chooseZoneCard(p,options,()=>true,'選擇發動機械合體的單位與目的位置；取消結束合體階段',!AI_ENABLED[p]&&!settings.mandatory,true);
+    // Keep one authoritative pair index for replays. The client shows the legal parts in stages.
+    const fusion=!AI_ENABLED[p]&&!settings.handCard?options.map(({from,to,dest,extra})=>({from,to,dest,extra})):null;
+    const i=chooseZoneCard(p,options,()=>true,'選擇發動機械合體的單位與目的位置；取消結束合體階段',!AI_ENABLED[p]&&!settings.mandatory,{fusion});
     if(i<0){
       if(prior)DUEL.fusionPhase=prior;else delete DUEL.fusionPhase;
       renderDuelBoard();settings.after?.();
@@ -10837,7 +10878,7 @@ function emptyFieldStorage(side){
   for(const part of cards)if(!isSmallTraveler(part.card))sendToGrave(getP(part.owner),part.card);
     else forestDeparture(part.owner,{card:part.card});
 }
-function destroyField(p){
+function destroyField(p,cause='場地被破壞'){
   watchContinuousFields();
   const side=getP(p),card=side.fieldCard;
   if(!card||fieldResistsDestruction(side))return false;
@@ -10845,7 +10886,8 @@ function destroyField(p){
   emptyFieldStorage(side);
   const owner=side.fieldOwner||p;
   delete side.fieldOwner;
-  sendToGrave(getP(owner),card,false,true);
+  const destination=sendToGrave(getP(owner),card,false,true);
+  reportBattleReason(p,cause+' · 場地「'+card.name+'」被破壞 → '+(owner===p?'':'對手的')+destination);
   if(card.name==='如月車站'){
     const cards=side.stationContents||[];delete side.stationContents;delete side.stationUseTurn;
     const ctx={owner:p,card};
@@ -10865,12 +10907,12 @@ function playField(p,idx,origin=getP(p).hand){
   var st=getP(p),card=origin[idx];
   if(!isFieldCard(card))return alert('這不是場地類型卡牌。');
   if(fieldResistsDestruction(st)){
-    sendToGrave(st,origin.splice(idx,1)[0]);
-    addLog('原場地具有破壞抗性，新場地「'+card.name+'」進入墓地。');
+    const destination=sendToGrave(st,origin.splice(idx,1)[0]);
+    reportBattleReason(p,'原場地「'+st.fieldCard.name+'」具有破壞抗性，新場地「'+card.name+'」→ '+destination);
     renderDuelBoard();return;
   }
   const incoming=origin.splice(idx,1)[0];
-  if(st.fieldCard)destroyField(p);
+  if(st.fieldCard)destroyField(p,'改用「'+incoming.name+'」');
   st.protectedField=null;
   st.fieldCard=incoming;
   st.energy=Math.min(st.energy||0,energyLimit(st));
@@ -11148,10 +11190,12 @@ function useMagicBomber(p){
   const bomber=side.hand[i];
   declareGravesBeforeAbility(p,bomber.name);
   exileRemovedCard(p,side.hand.splice(i,1)[0]);
-  exileRemovedCard(p,side.deck.shift());
+  // 此反制仍算成功，即使牌庫頂的鈾238以自身效果改為召喚。
+  const topExiled=exileRemovedCard(p,side.deck.shift());
   watchEnvy(p,bomber);
   target.negated=true;target.exileOnResolution=true;
-  addLog('P'+p+' 以魔法炸彈客無效並除外「'+target.card.name+'」。');
+  const payment=topExiled?'除外自身與牌庫頂一張牌':'除外自身，牌庫頂的鈾238改為召喚';
+  reportBattleReason(p,'魔法炸彈客 · '+payment+'，使「'+target.card.name+'」無效並除外。');
   w._aiPassAuthorized=true;
   try{xlw52Pass(p);}finally{w._aiPassAuthorized=false;}
   return true;
@@ -11163,6 +11207,7 @@ function finishResponseCard(player,card,target){
 }
 function finishNegatedGoat(p,card,target){
   const destination=finishResponseCard(p,card,target),side=getP(p),original=printedDuelCard(card);
+  if(isFieldCard(card))reportBattleReason(p,'場地「'+card.name+'」被反制，未進入場地區 → '+destination);
   if(card.name!=='山羊術'||destination!=='墓地')return;
   const stamp=DUEL.turn+'|'+DUEL.active;
   const visit=side.graveVisits?.get(original);
@@ -11231,12 +11276,11 @@ function aiRecoveryValue(p,card){
   return 8+4*(Number(card.mana_cost)||0);
 }
 function aiSaveBomber(p){
-  const side=getP(p),intel=aiOpponentIntel(p);
-  if(!intel||!side.deck.length||DUEL.countdown&&DUEL.stars?.[3])return false;
-  // No spell left to answer: the two-star body can now be worth more.
-  return intel.ready.some(isMagicCard)||intel.deck.some(isMagicCard)||
-    intel.hand.some(c=>c.effect?.includes('視為山羊術'))||
-    intel.extra.some(c=>isMagicCard(c)&&intel.ready.some(x=>x.effect?.includes(c.name)));
+  // 反制要除外己方牌庫頂一張。只看目前剩餘張數，倒數期間也保留。
+  return getP(p).deck.length>0;
+}
+function aiReservedBomber(p,c){
+  return AI_ENABLED[p]&&c.name==='魔法炸彈客'&&aiSaveBomber(p);
 }
 function aiCounterPlan(p,w,ordinary){
   const intel=aiOpponentIntel(p),side=getP(p),last=w.stack.at(-1)||w.originalTarget;
@@ -12094,7 +12138,7 @@ function clickSlot(p,key,intent=null){
 
     if(PENDING.type==='move'){
       if(key===PENDING.from){PENDING=null;return renderDuelBoard();}
-      if(DUEL.phIdx!==3||DUEL.tacticMode!=='arrange'||(!DUEL.tacticDeployDone&&canStandardSummon(p))){PENDING=null;return alert('佈陣前必須先打出一個單位或從森林召喚小旅人。');}
+      if(DUEL.phIdx!==3||DUEL.tacticMode!=='arrange'||(!DUEL.tacticDeployDone&&requiresStandardPlay(p))){PENDING=null;return alert('佈陣前必須先打出一個單位或從森林召喚小旅人。');}
       var mu=st.slots[PENDING.from];
       if(!mu)return;
       if(!isLegalPendingCell(p,key))return alert('此單位具有無法移動限制，不能進行佈陣移動或交換。');
@@ -12105,6 +12149,7 @@ function clickSlot(p,key,intent=null){
 
       const origin=PENDING.from,swapped=st.slots[key];
       if(paMoveUnit(p,origin,key)){
+        DUEL.tacticDeployDone=true;
         DUEL.tacticSequence='started';
         window.roomPublicEvent?.(p,origin.toUpperCase()+' '+mu.card.name+
         (swapped?' 與 '+key.toUpperCase()+' '+swapped.card.name+' 換位':' 移至 '+key.toUpperCase()));
@@ -12120,7 +12165,7 @@ function clickSlot(p,key,intent=null){
   if(!u)return;
   var c=u.card;
   var ca=tacticAttackAllowed(p,key)&&(attackTarget(p,key)||slideAttacks(p,key).length);
-  var cm=(DUEL.tacticSequence!=='finished'&&p===DUEL.active&&DUEL.phIdx===3&&DUEL.tacticMode==='arrange'&&!st.shoeAttackStarted&&(DUEL.tacticDeployDone||!canStandardSummon(p)));
+  var cm=(DUEL.tacticSequence!=='finished'&&p===DUEL.active&&DUEL.phIdx===3&&DUEL.tacticMode==='arrange'&&!st.shoeAttackStarted&&(DUEL.tacticDeployDone||!requiresStandardPlay(p)));
   if(AI_ENABLED[p])return;
   if(ca&&intent!=='move'&&(intent==='attack'||!cm||confirm('使「'+c.name+'」進攻？取消則選擇佈陣移動。'))){
     const targets=legalAttackPositions(p,key);
@@ -12197,7 +12242,7 @@ function isLegalPendingCell(p,key,pending=PENDING){
   }
   if(pending.type==='move'){
     if(st.shoeAttackStarted||DUEL.tacticSequence==='finished')return false;
-    if(DUEL.phIdx!==3||DUEL.tacticMode!=='arrange'||(!DUEL.tacticDeployDone&&canStandardSummon(p)))return false;
+    if(DUEL.phIdx!==3||DUEL.tacticMode!=='arrange'||(!DUEL.tacticDeployDone&&requiresStandardPlay(p)))return false;
     if(key===pending.from)return false;
     var moving=st.slots[pending.from];
     if(!moving||!xlwCanMovePair(moving,st.slots[key])||[moving,st.slots[key]].some(u=>hasBattleText(p,u,'妖精狙擊手 昆狄')))return false;
@@ -12829,6 +12874,7 @@ function renderDuelBoard(){
     if(historyOffset)historyList.scrollTop=historyOffset;
   }
   if(INSP_CARD)setInsp(INSP_CARD.name,INSP_CARD.artId);
+  window.XtcgFusionPicker?.redraw(DUEL);
 }
 
 function setInsp(n,artId){
@@ -12861,11 +12907,10 @@ function aiPhaseGuard(){
 function aiPassImpossibleSummon(isTactic){
   var aiP=DUEL&&DUEL.active;
   if(!DUEL||DUEL.active!==aiP)return;
-  // 無空位時，既有階段規則允許跳過標準打出。
-  if(!canStandardSummon(aiP)){
+  if(!requiresStandardPlay(aiP)){
     if(isTactic)DUEL.tacticDeployDone=true;
     else DUEL.stdSummonDone=true;
-    addLog('P'+aiP+' AI 無可用入場位置，略過本次打出。');
+    reportBattleReason(aiP,'無法從森林召喚小旅人，略過標準打出。');
   }
 }
 
@@ -13714,10 +13759,13 @@ function aiAttackPlan(options){
 }
 function aiChooseTactic(){
   const p=DUEL.active,st=getP(p),op=getP(3-p),options=aiAttackCandidates(),attack=aiAttackPlan(options);
+  // 森林受限且只有魔法炸彈客可打出時，保留反制，優先選擇進攻。
+  if(options.length&&!canUseTraveler(p)&&st.hand.some(c=>aiReservedBomber(p,c)&&standardMaterials(p,c))&&
+     !st.hand.some(c=>!aiReservedBomber(p,c)&&standardMaterials(p,c))&&!skeletonPlays(p).length)return 'attack';
   if(!attack.first)return 'arrange';
   if(aiChiefDeck(p)&&aiChiefArrange(p,attack.first))return 'arrange';
   const units=Object.keys(st.slots).length-Object.keys(op.slots).length;
-  const summons=st.hand.filter(c=>c.card_type==='單位卡'&&standardMaterials(p,c,true)&&!handTributeCost(st,c));
+  const summons=st.hand.filter(c=>c.card_type==='單位卡'&&!aiReservedBomber(p,c)&&standardMaterials(p,c,true)&&!handTributeCost(st,c));
   const stars=Math.max(canUseTraveler(p)?1:0,...summons.map(c=>Number(c.star)||0));
   const canDeploy=hasFreeSlot(p)&&(summons.length||canUseTraveler(p));
   const hard=DUEL.aiDifficulty==='hard',normal=DUEL.aiDifficulty==='normal';
@@ -14051,7 +14099,7 @@ function aiDeploymentBonus(p,c,tributes){
   if(!aiCompetitive(p))return 0;
   const side=getP(p),enemy=getP(3-p);
   const room=10-Object.keys(side.slots).length+tributes.length-1;
-  const follow=other=>other!==c&&paIsUnitCard(other)&&paZeroTribute(other);
+  const follow=other=>other!==c&&paIsUnitCard(other)&&!aiReservedBomber(p,other)&&paZeroTribute(other);
   let bonus=0;
   const intel=aiOpponentIntel(p);
   if(intel){
@@ -14067,7 +14115,6 @@ function aiDeploymentBonus(p,c,tributes){
     if(c.name==='寶寶野人'&&room>=2&&!entryLimitReached(p,2)&&side.hand.filter(a=>follow(a)&&wildCard(a)).length>=2)bonus+=80;
     if(c.name==='好大雞排'&&side.hand.some(a=>a!==c&&aiBenefitsFromReveal(p,a)))bonus+=36;
   }
-  if(c.name==='魔法炸彈客'&&aiSaveBomber(p))bonus-=35;
   if(c.name==='次元突擊喵'&&paUnits(p).some(([k,u])=>!tributes.includes(k)&&u.state==='up'&&canSneak(p,k,u)))bonus-=16;
   if(c.name==='黑喵'&&Object.keys(enemy.slots).length>=2)bonus+=20;
   if(c.name==='雙子喵'&&side.hand.some(a=>['虎老大','黑幫首喵 凱特琳'].includes(a.name)))bonus+=27;
@@ -14108,7 +14155,7 @@ function aiSummon(isTactic,skipGraveGuard=false){
   const candidates=[];
   for(const [i,c] of st.hand.entries()){
     if(skipGraveGuard&&c.name==='守墓神')continue;
-    if(c.name==='魔法炸彈客'&&aiCompetitive(aiP)&&aiSaveBomber(aiP))continue;
+    if(aiReservedBomber(aiP,c))continue;
     const materials=standardMaterials(aiP,c,true);
     if(!materials)continue;
     if(c.name==='羊頭惡魔 大巴'){
@@ -14480,7 +14527,7 @@ paOnPlay('女獸人 卡煞',ctx=>{
   for(const [,unit] of paUnits(ctx.owner))if(unit.card.sub_types?.includes('人型'))unit.state='up';
 });
 paOnPlay('智慧野人',ctx=>paSearchToHand(ctx.owner,['grave'],isMagicCard));
-paOnPlay('向日葵小妹',ctx=>destroyField(ctx.opponent));
+paOnPlay('向日葵小妹',ctx=>destroyField(ctx.opponent,'對手打出「'+ctx.card.name+'」'));
 paOnSelf('爆破獸人','battle_success',ctx=>{
   if(ctx.owner===ctx.event.detail.attackPlayer)unitReward(ctx.owner,3);
   if(getP(ctx.owner).slots[ctx.slot]===ctx.event.detail.winnerUnit)destroyUnit(ctx.owner,ctx.slot,ctx.card.name);
@@ -15345,7 +15392,7 @@ paOnSelf('晴天娃娃','sacrifice',ctx=>{
   const fields=[ctx.opponent,ctx.owner].filter(p=>getP(p).fieldCard).map(p=>({p,name:'P'+p+' '+getP(p).fieldCard.name}));
   if(!fields.length)return;
   const i=fields.length===1?0:chooseZoneCard(ctx.owner,fields,()=>true,'選擇要破壞的場地牌');
-  destroyField(fields[i].p);
+  destroyField(fields[i].p,(fields[i].p===ctx.owner?'':'對手')+'獻祭「'+ctx.card.name+'」');
 });
 paOnSelf('製風龜龜','sacrifice',ctx=>{
   if(paMay(ctx.owner,'以製風龜龜推擠敵方前排？'))pushChosenFront(ctx);
@@ -17724,7 +17771,7 @@ paOnPlay('縱火旅人',ctx=>{
   const side=getP(ctx.owner);
   if(side.fieldCard?.name!=='魔法森林')return;
   const stars=(side.fieldContents||[]).reduce((sum,m)=>sum+(Number(m.card.star)||0),0);
-  if(destroyField(ctx.owner))unitReward(ctx.owner,stars);
+  if(destroyField(ctx.owner,ctx.card.name))unitReward(ctx.owner,stars);
 });
 paOnPlay('複製旅人',ctx=>{
   const actions=[];
@@ -17871,7 +17918,7 @@ function playValkyrie(p,card){
 paRegister('妖精女武神 瓦蓮娜','battle_success',ctx=>duelDraw(ctx.owner,1),{condition:ctx=>ctx.event.player===ctx.owner&&ctx.event.detail.attackPlayer===ctx.owner&&ctx.event.sourceCard?.race==='妖精'});
 paOnPlay('妖精女王 梅瑟琳',ctx=>{
   const p=ctx.owner,hand=getP(p).hand;
-  const i=chooseSearchCard(p,hand,c=>paIsUnitCard(c)&&paZeroTribute(c)&&handUnitCondition(p,c),'額外打出免祭品單位，可選後排');
+  const i=chooseSearchCard(p,hand,c=>paIsUnitCard(c)&&!aiReservedBomber(p,c)&&paZeroTribute(c)&&handUnitCondition(p,c),'額外打出免祭品單位，可選後排');
   if(i>=0)summonEffectUnit(ctx,false,true,hand,i,true);
 });
 paOnSelf('詛咒黑妖精','grave_entry',ctx=>paPick(ctx,{controller:'opponent'},u=>paMod(u,{attack:-3,...paUntilTurnEnd(1)})),{zone:'grave'});
@@ -18035,7 +18082,7 @@ paSpell('託夢',{run(ctx){
 paSpellOnUnit('噓你世界',{controller:'self',filter:paType('虛擬')},(ctx,u,p,k)=>{
   if(!paReturnUnit(ctx,p,k))return;
   const hand=getP(p).hand;
-  const i=chooseSearchCard(p,hand,c=>paIsUnitCard(c)&&!c.sub_types?.includes('虛擬')&&paZeroTribute(c)&&handUnitCondition(p,c),'額外打出非虛擬且無須祭品的單位');
+  const i=chooseSearchCard(p,hand,c=>paIsUnitCard(c)&&!aiReservedBomber(p,c)&&!c.sub_types?.includes('虛擬')&&paZeroTribute(c)&&handUnitCondition(p,c),'額外打出非虛擬且無須祭品的單位');
   if(i>=0)summonEffectUnit(ctx,false,true,hand,i);
 });
 function jewelPrisoners(p){
@@ -19439,7 +19486,8 @@ function giantPurge(ctx){
       emptyFieldStorage(side);
       for(const c of side.stationContents||[])sendToGrave(side,c);
       delete side.stationContents;delete side.stationUseTurn;
-      sendToGrave(getP(owner),field,false,true);
+      const dest=sendToGrave(getP(owner),field,false,true);
+      reportBattleReason(q,'對手發動「'+ctx.card.name+'」 · 場地「'+field.name+'」→ '+(owner===q?'':'對手的')+dest);
     }
     return;
   }
@@ -20337,6 +20385,8 @@ window.replayingLegacyWheelAttack=()=>legacyWheelAttackCommands>0&&cursor<=legac
 window.replayingLegacyTributePlacement=()=>legacyTributePlacementCommands>0&&cursor<=legacyTributePlacementCommands;
 window.replayingLegacyAudit=()=>legacyAuditCommands>0&&cursor<=legacyAuditCommands;
 window.replayingLegacyDecisions=()=>legacyDecisionCommands>0&&cursor<=legacyDecisionCommands;
+// 重播已結算的舊指令時維持原墓地數量，以免改變後續選擇的索引。
+window.replayingLegacyExile=()=>legacyExileCommands>0&&cursor<=legacyExileCommands;
 let readingFlightHistory=true;
 window.replayingLegacyFlight=()=>readingFlightHistory&&legacyFlightCommands>0&&cursor<=legacyFlightCommands;
 // Only the server adds this marker. Replaying old commands must not insert new pass choices.
@@ -20378,12 +20428,12 @@ function visibleTransfers(viewer){
   return transfers.map(({from,to,name,artId})=>({from:endpoint(from),to:endpoint(to),...((!from||face(from))&&face(to)?{name,...(artId?{artId}:{})}:{})}));
 }
 const pauseChoice=Symbol('room choice');
-window.xlwRoomChoice=(player,message,options,names,entrySide,sourceName=resolvingChoiceName(player),shown)=>{
+window.xlwRoomChoice=(player,message,options,names,entrySide,sourceName=resolvingChoiceName(player),shown,fusion)=>{
   if(startingDrop)throw Error('此卡需要另外選擇，請點選手牌打出');
   recordTransfers(true);
   const answer=commands[cursor];
   if(!answer){
-    waiting={player,message,options,sourceName,...(shown?{shown}:{}),...(names?{names}: {}),...(entrySide?{entrySide}:{})};
+    waiting={player,message,options,sourceName,...(fusion?{fusion}:{}),...(shown?{shown}:{}),...(names?{names}: {}),...(entrySide?{entrySide}:{})};
     throw pauseChoice;
   }
   if(answer.type!=='choice'||answer.player!==player||!Number.isInteger(answer.index)||answer.index<0||answer.index>=options.length)
@@ -20404,8 +20454,8 @@ function forestSlots(p){
 function canAdvance(p){
   return DUEL.active===p&&!DUEL.gameResult&&!PENDING&&!EFFECT_TARGET_PICKER&&!DUEL._magicResponse&&!DUEL._summonResponse&&
     !EFFECT_ENGINE.waiting&&!EFFECT_ENGINE.current&&!DUEL.endPhaseSteps&&!DUEL._battleSequence&&!DUEL.fusionPhase&&
-    (DUEL.phIdx===2?(DUEL.stdSummonDone||!canStandardSummon(p)):
-      DUEL.phIdx===3?(DUEL.tacticMode==='arrange'&&(DUEL.tacticDeployDone||!canStandardSummon(p))||
+    (DUEL.phIdx===2?(DUEL.stdSummonDone||!requiresStandardPlay(p)):
+      DUEL.phIdx===3?(DUEL.tacticMode==='arrange'&&(DUEL.tacticDeployDone||!requiresStandardPlay(p))||
         DUEL.tacticMode==='attack'&&declaredTacticAttack(p)):
       DUEL.phIdx===1||DUEL.phIdx===4);
 }
@@ -20429,7 +20479,7 @@ function pendingCells(p){
 }
 function moveSources(p){
   if(!canSelectMainAction(p,true)||DUEL.phIdx!==3||DUEL.tacticMode!=='arrange'||getP(p).shoeAttackStarted||
-     !DUEL.tacticDeployDone&&canStandardSummon(p))return [];
+     !DUEL.tacticDeployDone&&requiresStandardPlay(p))return [];
   return Object.keys(getP(p).slots).filter(from=>{
     const move={type:'move',p,from};
     return LANES_LR.some(n=>isLegalPendingCell(p,'f'+n,move)||isLegalPendingCell(p,'b'+n,move));
@@ -20633,7 +20683,7 @@ return [1,2].map(p=>({
       {effectSourceName:EFFECT_TARGET_PICKER.rule.sourceCard.name}:{}),
   roomViewVersion:52,shuffleCounts:DUEL.shuffleCounts||[0,0],strikeCount:DUEL.strikeCount||0,strikes:DUEL.strikes||[],transferCount,transfers:visibleTransfers(p),publicHistory,cardActionCount:DUEL.publicCardActions?.length||0,cardActions:(DUEL.publicCardActions||[]).slice(-24),
   active:DUEL.active,turn:DUEL.turn,phase:PHASES[DUEL.phIdx],reveals,countdown:DUEL.countdown,stars:DUEL.stars.slice(),trophies:(DUEL.trophies||[]).map(({id,lane,owner,card,irrigation})=>({id,lane,owner,irrigation,...(alternateArt(card)?{artId:alternateArt(card)}:{})})),
-  ...(waiting?{waitingFor:waiting.player,choice:waiting.player===p?{message:waiting.message,options:waiting.options,...(waiting.shown?{shown:waiting.shown}:{}),...(waiting.names?{names:waiting.names}:{}),...(waiting.entrySide?{entrySide:waiting.entrySide}:{})}:null,
+  ...(waiting?{waitingFor:waiting.player,choice:waiting.player===p?{message:waiting.message,options:waiting.options,...(waiting.fusion?{fusion:waiting.fusion}:{}),...(waiting.shown?{shown:waiting.shown}:{}),...(waiting.names?{names:waiting.names}:{}),...(waiting.entrySide?{entrySide:waiting.entrySide}:{})}:null,
     forestSlots:[],handPlays:[],handDrops:[],moveDrops:[],handSpells:[],canAdvance:false}:{
   forestSlots:forestSlots(p),canAdvance:canAdvance(p),canContinueBattle:canContinueMultiBattle(p),redirectSlots:defenseRedirectOptions(p),
   abilities:mainUnitOptions(p).map(({slot,label})=>({slot,label})),canFinishTargets:canFinishTargets(p),
