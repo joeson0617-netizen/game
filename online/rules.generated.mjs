@@ -3194,6 +3194,11 @@ const AI_RACE_CORES={
   藝術品:'三腳鼎|拿波崙|向日葵小妹|摩艾石巨像|鎧甲擺件|尿尿小男童|吶喊的人|頸部痠痛的女人|博物館保全|兩位陌生人|哭泣的女人|番茄之子|博物館'
 };
 // Keep the original arena lists intact. Only substitute units in the CPU copy.
+const AI_HARD_CORES={
+  碳碳族:'吹碳子|旅人卡丁車|下車鈴旅人|大樹|綠色消費人|一雙免洗筷|滅碳器|旅人噴碳車|吸管接龍|旅人公車|旅人電動車|旅人消防車',
+  甜點王國:'抹茶蛋糕|草莓蛋糕|糖果旅人|馬卡|鬆餅博士|水晶糖|甜甜圈先生|糕點分切師|千層派|巨大薑餅人|甜點將軍|巨型糖果機',
+  獸人:'挑釁獸人|菜刀哥|女獸人 卡煞|獸人血戰幫 嗜血獸人|破甲獸人|背刺獸人|扎克|符咒獸人|委託者 戴比|獸人弓箭手|獸人粉絲'
+};
 const AI_SUPPORT_SLOT={
   植物園:'宮廷蕨侍女',馬戲團:'特技表演者助手',虛擬世界:'山賊 詐欺師',發電獸:'開開關關旅人',
   山羊族:'黑山羊',骷髏人:'幽靈人口',甜點王國:'巨大薑餅人',獸人:'背刺獸人'
@@ -3284,7 +3289,7 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound){
   const plans=Object.values(AI_ARENA).filter(d=>d.race===race);
   const pick=hard&&race==='喵喵賊'?AI_ARENA.pack:hard&&race==='進化野人'?AI_ARENA.wild:
     hard&&race==='妖精'&&s.power>=2?AI_ARENA.aries:plans[round%plans.length];
-  const core=(pick?.main||AI_RACE_CORES[race]||'').split('|');
+  const core=(pick?.main||hard&&AI_HARD_CORES[race]||AI_RACE_CORES[race]||'').split('|');
   if(pick&&level!=='easy'){
     const substitutions=AI_ARENA_UNITS[race];
     for(const [i,n] of core.entries()){
@@ -4093,6 +4098,17 @@ function chooseAiEffectTarget(choices,rule){
   if(!Array.isArray(choices)||!choices.length)return null;
   const legal=choices.filter(t=>isLegalEffectTarget(t.player,t.slot,rule));
   let preferred=legal;
+  if(rule.sourceCard?.name==='滅碳器'&&(rule.chooser||rule.owner)===rule.owner){
+    const choice=aiRecycleCarbon(rule.owner,rule.sourceCard);
+    const pick=choice&&legal.find(t=>t.player===choice.player&&t.slot===choice.slot);
+    if(pick)return pick;
+  }
+  if(rule.sourceCard?.name==='獸人爺爺'&&aiHardRace(rule.owner,'獸人')&&(rule.chooser||rule.owner)===rule.owner){
+    const from=getP(rule.owner).slots[rule.sourceSlot];
+    const choice=from&&aiGrandpaReturn(rule.owner,from);
+    const pick=choice&&legal.find(t=>t.player===rule.owner&&t.slot===choice);
+    if(pick)return pick;
+  }
   if(aiEasyGoat(rule.owner)&&(rule.chooser||rule.owner)===rule.owner&&['山羊術','魔王山羊術'].includes(rule.sourceCard?.name)){
     const best=aiFlockTarget(rule.owner,rule.sourceCard,legal);
     if(best)return best.target;
@@ -5675,6 +5691,11 @@ function summonEffectUnit(ctx,traveler=false,played=false,fromZone=null,index=-1
   }
   if(ctx.fixedSlot&&!cells.some(c=>c.name===ctx.fixedSlot))return false;
   const chooser=ctx.positionChooser??ctx.playedBy??(traveler&&!window.replayingLegacyTreasure?.()?summoner:ctx.owner);
+  if(!ctx.fixedSlot&&traveler&&chooser!==ctx.owner&&ctx.card?.name==='委託者 戴比'&&aiHardRace(chooser,'獸人')){
+    // Choose only among legal entry cells. The second summon sees the first traveler.
+    const value=cell=>aiDebbieLane(chooser,cell.name);
+    cells.sort((a,b)=>value(b)-value(a));
+  }
   if(!ctx.fixedSlot&&chooser===ctx.owner&&summoner===chooser&&!traveler&&AI_ENABLED[chooser]){
     aiRankEntryCells(chooser,entrant?.wheelOriginal||entrant,cells,ctx.enterResting);
   }
@@ -6499,7 +6520,8 @@ function useTransport(p,slot,target){
     if(choice.move){
       if(side.slots[slot]?.card===source)paMoveUnit(p,slot,target);
     }else if(target==='grave'){
-      const index=chooseZoneCard(p,side.grave,c=>c.card_type==='單位卡'&&c.sub_types?.includes('碳'),'選擇召喚的碳單位',false,{sourceName:source.name});
+      const white=aiHardRace(p,'碳碳族')?side.grave.findIndex(c=>c.name==='白碳子'):-1;
+      const index=white>=0?white:chooseZoneCard(p,side.grave,c=>c.card_type==='單位卡'&&c.sub_types?.includes('碳'),'選擇召喚的碳單位',false,{sourceName:source.name});
       if(index>=0)summonEffectUnit({owner:p,card:source},false,false,side.grave,index);
     }else if(isLegalEffectTarget(choice.player,target,{owner:p,sourceCard:source,expectedUnit:original})){
       if(choice.player===p)original.state='up';
@@ -7517,6 +7539,9 @@ function aiIslandValue(p,c,tributes=[]){
 function aiEasyGarden(p){return aiStarterProfile(p)==='official_seed_20';}
 function aiEasyCarbon(p){return aiStarterProfile(p)==='official_seed_19';}
 function aiEasySweets(p){return aiStarterProfile(p)==='official_seed_12';}
+function aiHardRace(p,race){
+  return aiCompetitive(p)&&!window.XLW_ROOM_SERVER&&!window.xlwRoomChoice&&getP(p).race===race;
+}
 function aiSweetsValue(p,c){
   const side=getP(p);
   switch(c.name){
@@ -7632,9 +7657,40 @@ function aiCarbonValue(p,c){
   if(c.name==='莉茲'&&getP(p).deck.length>4)return 6;
   return 0;
 }
+function aiRecycleCarbon(p,card){
+  if(!aiHardRace(p,'碳碳族'))return null;
+  const side=getP(p);
+  return listLegalEffectTargets({owner:p,sourceCard:card,controller:'self',filter:paCarbon}).filter(t=>{
+    const u=side.slots[t.slot];
+    return aiUnitScore(p,u)<0&&!hasDestructionResistance(u,side,card.name)&&!protectedByBanana(p,t.slot);
+  }).sort((a,b)=>aiUnitScore(p,side.slots[a.slot])-aiUnitScore(p,side.slots[b.slot]))[0];
+}
+function aiWantsCarbon(p,zones){
+  const side=getP(p);
+  if(!hasFreeSlot(p)||entryLimitReached(p))return false;
+  if(zones.some(zone=>side[zone].some(c=>c.name==='白碳子')))return true;
+  if(aiCarbonCanConvert(p,zones.includes('grave')))return true;
+  if(DUEL.countdown)return false;
+  if(paUnits(p).some(([,u])=>u.card.name==='滅碳器')&&side.extra.some(c=>c.name==='白碳子'))return true;
+  return side.hand.some(c=>paIsUnitCard(c)&&handTributeCost(side,c)>0&&
+    handTributeCost(side,c)<=paUnits(p).length+1&&c.race==='碳碳族');
+}
 function aiCarbonTransport(p){
   const side=getP(p),score=o=>{
-    if(o.target==='grave')return aiCarbonCanConvert(p,true)?1:-1;
+    if(o.target==='grave')return (aiHardRace(p,'碳碳族')?aiWantsCarbon(p,['grave']):aiCarbonCanConvert(p,true))?1:-1;
+    if(aiHardRace(p,'碳碳族')){
+      const u=getP(o.player).slots[o.target];
+      if(o.move){
+        if(u||side.slots[o.slot].state!=='up'||DUEL.phIdx!==2)return -1;
+        const opposition=getP(3-p).slots;
+        const clear=k=>!opposition['f'+k[1]]&&!opposition['b'+k[1]];
+        if(!clear(o.slot)||clear(o.target))return -1;
+        const to=opposition['f'+o.target[1]]?'f'+o.target[1]:'b'+o.target[1];
+        const target=opposition[to];
+        return !xlw46HasEffect(target,'劇毒')&&winsBattle(side.slots[o.slot],target,xlwEffectiveAttack(side.slots[o.slot],p),defendingStrength(target,3-p,to))?aiFieldValue(3-p,target):0;
+      }
+      return u?aiFieldValue(o.player,u):0;
+    }
     const u=side.slots[o.target];
     return u?aiFieldValue(p,u):0;
   };
@@ -8236,6 +8292,11 @@ function aiOpeningBonus(p,c,intel){
   }
   if(intel){
     if(aiBoardEngines.has(c.name))return 35;
+    if(side.race==='甜點王國'){
+      if(['草莓蛋糕','抹茶蛋糕'].includes(c.name))return 22;
+      if(c.name==='千層派'&&side.hand.some(paDevour))return 24;
+    }
+    if(side.race==='碳碳族'&&['大樹','綠色消費人','下車鈴旅人'].includes(c.name))return 24;
     if(c.name==='破甲小兵'&&intel.ready.some(aiSuppliesBlock))return 20;
     if(c.name==='天氣晴'&&intel.ready.some(isFieldCard))return 18;
     if(c.name==='笨手笨腳的維修員'&&intel.ready.some(x=>x.card_type==='單位卡'&&/合體/.test(x.effect)))return 18;
@@ -12794,7 +12855,7 @@ function clickSlot(p,key,intent=null){
             return renderDuelBoard();
           }
           const part=foodFusionMaterial(p,slot,PENDING.chefChoice?.k===slot?PENDING.chefChoice.stat:
-            aiEasySweets(p)?'star':null);
+            aiEasySweets(p)||aiHardRace(p,'甜點王國')&&offFieldStat((unit.card.fusionBase||unit.card).star)>0?'star':null);
           if(part)materials.push(part);else destroyUnit(p,slot,'獻祭');
         }
         if(materials.length)co=makeFusionCard(co,materials);
@@ -14040,7 +14101,8 @@ function aiDefenseOutcome(p,attacker,key,atkDelta=0,defDelta=0){
   return (enemyLoss?aiFieldValue(3-p,attacker):0)-(ownLoss?aiFieldValue(p,defender):0)-10*reward;
 }
 function usesAiDefenseTargets(p,card){
-  return DUEL?.phIdx===1&&DUEL.active===p&&['削弱藥水','睡眠反擊拳','盾牌人偶','以小博大','大大術'].includes(card?.name);
+  return DUEL?.phIdx===1&&DUEL.active===p&&(['削弱藥水','睡眠反擊拳','盾牌人偶','以小博大','大大術'].includes(card?.name)||
+    card?.name==='拐杖糖寶劍'&&aiHardRace(p,'甜點王國'));
 }
 // 「以小博大」看同一場交戰。阻擋沒有攻擊力，只有破甲打阻擋時才改比目前星數。
 function canSlayBigger({attacker,defender,from,to},p,attack=xlwEffectiveAttack(attacker,3-p)){
@@ -14069,12 +14131,20 @@ function aiDefenseSpellTargets(p,card,combo=null){
   for(const pair of incomingPairs(p)){
     const slot=weaken?pair.from:pair.to;
     if(card.name==='大大術'&&!paTraveler(pair.defender.card,pair.defender))continue;
+    if(card.name==='拐杖糖寶劍'&&pair.defender.card.race!=='甜點王國')continue;
     if(!isLegalEffectTarget(player,slot,{owner:p,sourceCard:card}))continue;
     const boost=card.name==='大大術'?4:3;
     const initial=aiDefenseOutcome(p,pair.attacker,pair.to);
     let gain=aiDefenseOutcome(p,pair.attacker,pair.to,weaken?-3:0,weaken?0:boost)-initial;
     // Only the caster can plan from its own hand. Re-evaluate after the first
     // spell resolves instead of committing both spells in advance.
+    if(combo&&card.name==='拐杖糖寶劍'&&gain<=0&&aiHardRace(p,'甜點王國')){
+      const next=getP(p).hand.find(c=>c!==card&&c.name===card.name);
+      if(next&&canDeclareSpell(p,next,combo==='plan'?card:null)){
+        const swing=aiDefenseOutcome(p,pair.attacker,pair.to,0,6)-initial;
+        if(swing>=45)gain=swing-30;
+      }
+    }
     if(combo&&weaken&&gain<=0&&aiPlansAssault(p)){
       const next=getP(p).hand.find(c=>c.name==='睡眠反擊拳');
       if(next&&xlw43MagicTiming(next,p)&&canDeclareSpell(p,next,combo==='plan'?card:null)&&
@@ -14166,7 +14236,7 @@ function aiTakeTurn(delay=500){
       if(johnSlot&&upgradeJohn(aiP,johnSlot))return aiTakeTurn(600);
     }
     if(DUEL.phIdx===2){
-      const transport=aiEasyCarbon(aiP)?aiCarbonTransport(aiP):transportOptions(aiP)[0];
+      const transport=aiEasyCarbon(aiP)||aiHardRace(aiP,'碳碳族')?aiCarbonTransport(aiP):transportOptions(aiP)[0];
       if(transport&&useTransport(aiP,transport.slot,transport.target))return aiTakeTurn(600);
       const station=stationOptions(aiP)[0];
       if(station&&useStation(aiP,station.source,station.first,station.second))return aiTakeTurn(600);
@@ -14271,11 +14341,49 @@ function aiFieldValue(p,u){
 }
 // Estimate public, deterministic victory rewards without firing effects or examining either hand.
 // Positive values always favor the attacker, even for rewards granted on a loss.
+function aiDebbieLane(p,key){
+  const n=key[1],enemy=getP(3-p).slots;
+  if(key[0]==='b'&&enemy['f'+n])return -10;
+  const own=getP(p).slots;
+  const scores=['f'+n,'b'+n].map(k=>{
+    const u=own[k];
+    if(!canAttackFrom(p,k,'up'))return 0;
+    const power=xlwEffectiveAttack(u,p);
+    if(power<2)return 0;
+    const pierce=u.card.name==='菜刀哥';
+    return 10+Math.min(4,power)+(pierce?8:0)+(fixedBattleRewards.has(u.card.name)?6:0)+
+      (enemy['b'+n]?(pierce?4:-17):0);
+  });
+  return Math.max(...scores)+(key[0]==='f'?1:0);
+}
+function aiGrandpaReturn(p,u){
+  const side=getP(p),from=paUnits(p).find(([,other])=>u===other)?.[0];
+  if(!from||u.state!=='up'||DUEL.active!==p||DUEL.turn===1||side.noAttackTurn===DUEL.turn||DUEL.tacticMode==='arrange')return null;
+  // Do not recall a scoring unit just to increase an already winning attack.
+  const worth=()=>aiAttackCandidates(from).some(a=>a.canWin&&a.score>0);
+  if(worth())return null;
+  const saved=side.slots;
+  const targets=paUnits(p).filter(([k,v])=>u!==v&&isOrcUnit(v.card)&&aiUnitScore(p,v)<=2&&
+    !v.card.fusionBase&&!v.captives?.length&&!v.attachments?.length&&
+    isLegalEffectTarget(p,k,{owner:p,sourceCard:u.card})&&
+    !(v.state==='up'&&aiAttackCandidates(k).some(a=>a.canWin&&a.score>0)))
+    .sort(([,a],[,b])=>aiFieldValue(p,a)-aiFieldValue(p,b));
+  try{
+    for(const [k] of targets){
+      side.slots={...saved,[from]:{...u,paMods:[...(u.paMods||[]),{attack:2}]}};
+      delete side.slots[k];
+      if(worth())return k;
+    }
+  }finally{side.slots=saved;}
+  return null;
+}
 function aiBattleReward(p,from,attacker,to,defender,win){
   const winner=win?attacker:defender,loser=win?defender:attacker,key=win?from:to;
   const side=getP(win?p:3-p),name=winner.card.name,prize=win?orcPrize(winner):0;
   const rule=fixedBattleRewards.get(name);
   let reward=rule&&(!rule.attackOnly||win)?rule.amount+prize:0;
+  const boost=aiHardRace(win?p:3-p,'獸人')?rewardBoosters(win?p:3-p):0;
+  if(reward)reward+=boost;
   for(const owner of [p,3-p]){
     const units=Object.values(getP(owner).slots);
     const hosts=units.filter(u=>u?.card.name==='紅星盃鬥技場主持人').length;
@@ -14297,7 +14405,7 @@ function aiBattleReward(p,from,attacker,to,defender,win){
       const strength=defenseAttack(defender,3-p);
       if(strength>0)reward+=strength+prize;
     }
-    if(name==='菜刀哥'&&!hasDestructionResistance(defender,getP(3-p),'戰鬥破壞'))reward+=1+prize;
+    if(name==='菜刀哥'&&!hasDestructionResistance(defender,getP(3-p),'戰鬥破壞'))reward+=1+prize+boost;
     if(name==='爆破獸人')reward+=3+prize;
     if(['雷哥','獸人血戰幫 士氣獸人'].includes(name))reward+=1+prize;
     if(winner.card.fusionMaterials?.some(m=>m.card.name==='背背獸人'))reward+=2;
@@ -14957,7 +15065,12 @@ function aiTributePlan(p,card,materials,needed){
     if(aiEasySkull(p))loss-=aiSkullDiscount(p,u);
     if(aiPlansAssault(p)&&u.card.name==='幽靈喵'&&card.race==='喵喵賊')loss-=18;
     if(aiCompetitive(p)&&!DUEL.countdown&&aiBoardEngines.has(u.card.name))loss+=36;
-    if(card.effect?.includes('吞食合體'))loss-=8*xlwEffectiveStar(u,p);
+    if(aiHardRace(p,'甜點王國')){
+      // Only the material's exposed printed stat survives, never its attachments.
+      if(hasDevour(u))loss-=10*offFieldStat((u.card.fusionBase||u.card).star)+10;
+      if(u.card.name==='糖果旅人'&&!entryLimitReached(p,1))loss-=20;
+      if(['水晶糖','甜甜圈先生'].includes(u.card.name))loss+=18;
+    }else if(card.effect?.includes('吞食合體'))loss-=8*xlwEffectiveStar(u,p);
     if(u.card.effect?.includes('被獻祭時'))loss-=6;
     return {key,loss,value:tributeValue(side,card,u),space:entryLaneAllowed(p,key)};
   });
@@ -15010,6 +15123,26 @@ function aiDeploymentBonus(p,c,tributes){
   const intel=aiOpponentIntel(p);
   if(intel){
     if(!DUEL.countdown&&aiBoardEngines.has(c.name))bonus+=50;
+    if(side.race==='甜點王國'){
+      const ready=tributes.some(k=>hasDevour(side.slots[k]))||paUnits(p).some(([k,u])=>!tributes.includes(k)&&u.card.fusionBase);
+      if(c.name==='甜點將軍'&&!ready&&side.hand.some(paDevour))bonus-=42;
+      if(ready&&['水晶糖','甜甜圈先生','甜點將軍'].includes(c.name))bonus+=20;
+      if(c.name==='巨型糖果機'&&room>0&&!entryLimitReached(p,1)){
+        const hits=side.deck.slice(0,3).filter(x=>paIsUnitCard(x)&&x.race==='甜點王國');
+        bonus+=22*Math.min(room,hits.length);
+      }
+    }
+    if(side.race==='碳碳族'){
+      if(c.name==='大樹'&&room>0&&!entryLimitReached(p,1))bonus+=44;
+      if(c.name==='滅碳器'&&paUnits(p).some(([,u])=>paCarbon(u.card)&&aiUnitScore(p,u)<0))bonus+=28;
+      if(c.name==='綠色消費人'&&!DUEL.countdown)bonus+=24;
+      if(c.name==='下車鈴旅人'&&!DUEL.countdown)bonus+=18;
+      if(paCarbon(c)&&offFieldStat(c.star)<0)bonus-=55;
+    }
+    if(side.race==='獸人'){
+      if(c.name==='女獸人 卡煞')bonus+=20*paUnits(p).filter(([k,u])=>!tributes.includes(k)&&u.state==='rest'&&u.card.sub_types?.includes('人型')).length;
+      if(c.name==='委託者 戴比'&&(DUEL.countdown||side.noAttackTurn===DUEL.turn))bonus-=32;
+    }
     if(intel.available.has('打斷你一下')&&c.effect?.includes('立即'))bonus-=15;
     if(intel.revival&&/除外/.test(c.effect||''))bonus+=20;
     if(intel.available.has('山羊術')&&/魔法抗性|不會被.*魔法卡選為目標/.test(c.effect||''))bonus+=15;
@@ -15836,7 +15969,8 @@ function paSearchToHand(p, zones, eligible, message, { optional, shuffle = true,
 // 召喚（played=true 代表額外打出，會觸發立即效果）。
 function paSummonFrom(ctx, p, zones, eligible, message, { optional, played = false } = {}) {
   if (!hasFreeSlot(p)) return false;
-  const rank=aiEasyHospital(p)&&ctx.card.name==='誤診的亡靈醫生'?aiHospitalRevive:
+  const rank=aiHardRace(p,'碳碳族')&&eligible===paCarbon?c=>offFieldStat(c.star):
+    aiEasyHospital(p)&&ctx.card.name==='誤診的亡靈醫生'?aiHospitalRevive:
     aiPlansAssault(p)&&['喵女','寶寶野人','妖精女王 梅瑟琳'].includes(ctx.card.name)?c=>{
     if(c.name==='次元突擊喵'&&paUnits(3-p).some(([,u])=>xlwEffectiveAttack(u)<=2))return 100;
     return aiPrintedValue(p,c)+(c.name==='公關姐姐喵'?20:0)-(c.name==='魔法炸彈客'?30:0);
@@ -16816,9 +16950,11 @@ paOnPlay('巨大寶特瓶',ctx=>{
   }}]);
 });
 paOnPlay('一雙免洗筷', ctx => {
+  if(aiHardRace(ctx.owner,'碳碳族')&&!aiWantsCarbon(ctx.owner,['hand','grave']))return;
   if (paMay(ctx.owner, '召喚手牌或墓地的 1 個碳單位？',!aiEasyCarbon(ctx.owner)||aiCarbonCanConvert(ctx.owner))) paSummonFrom(ctx, ctx.owner, ['hand', 'grave'], paCarbon, '召喚碳單位');
 });
 paOnPlay('塑膠袋浪人', ctx => {
+  if(aiHardRace(ctx.owner,'碳碳族')&&!aiWantsCarbon(ctx.owner,['hand','deck']))return;
   if (!paMay(ctx.owner, '從手牌或牌庫召喚 1 個碳單位？')) return;
   paSummonFrom(ctx, ctx.owner, ['hand', 'deck'], paCarbon, '召喚碳單位');
   shufflePDeck(ctx.owner);
@@ -17231,7 +17367,7 @@ paOnPlay('大樹',ctx=>{
       const location=paUnits(p).find(([,u])=>u===rider)?.[0];
       if(!location||!canBoardTraveler(rider))return;
       const cars=boardingTargets(p,ctx.card,1);
-      if(!cars.length||!paMay(p,'讓剛召喚的「'+rider.card.name+'」上車？',returnsToForest(rider)&&(!aiEasyCarbon(p)||aiCarbonBoard(p)),rider.card))return;
+      if(!cars.length||!paMay(p,'讓剛召喚的「'+rider.card.name+'」上車？',returnsToForest(rider)&&(!(aiEasyCarbon(p)||aiHardRace(p,'碳碳族'))||aiCarbonBoard(p)),rider.card))return;
       const index=chooseZoneCard(p,cars,()=>true,'選擇運輸單位');
       if(index<0)return;
       boardTraveler(p,location,cars[index].key);
@@ -17241,12 +17377,13 @@ paOnPlay('大樹',ctx=>{
 for(const [name,zones] of [['旅人噴碳車',['deck']],['吸管接龍',['hand','deck']]]){
   paOnPlay(name,ctx=>{
     if(aiEasyCarbon(ctx.owner)&&!aiCarbonCanConvert(ctx.owner))return;
+    if(aiHardRace(ctx.owner,'碳碳族')&&!aiWantsCarbon(ctx.owner,zones))return;
     if(!paMay(ctx.owner,'尋找碳單位並召喚？',paHas(ctx.owner,'deck',paCarbon)||zones.includes('hand')&&paHas(ctx.owner,'hand',paCarbon)))return;
     paSummonFrom(ctx,ctx.owner,zones,paCarbon,'選擇碳單位');
     shufflePDeck(ctx.owner);
   });
 }
-paAbility('節能補充員',{label:'讓場上的小旅人上車',repeat:true,ai:p=>!aiEasyCarbon(p)||aiCarbonBoard(p),
+paAbility('節能補充員',{label:'讓場上的小旅人上車',repeat:true,ai:p=>!(aiEasyCarbon(p)||aiHardRace(p,'碳碳族'))||aiCarbonBoard(p),
   canUse:(p,u)=>boardingTargets(p,u.card,1).length&&boardingTravelers(p,u.card).length,
   run:ctx=>{
     const p=ctx.owner,travelers=boardingTravelers(p,ctx.card),cars=boardingTargets(p,ctx.card,1);
@@ -18152,7 +18289,7 @@ function paValue(t) {
 paOwnPhase('滅碳器', 'main_phase', ctx => {
   const rule = { controller: 'self', filter: paCarbon };
   if (!paHasTarget(ctx.owner, ctx.card, rule) || !paHas(ctx.owner, 'extra', c => c.name === '白碳子') ||
-      !paMay(ctx.owner, '滅碳器：破壞 1 碳單位並將白碳子洗回牌庫？', false)) return;
+      !paMay(ctx.owner, '滅碳器：破壞 1 碳單位並將白碳子洗回牌庫？', !!aiRecycleCarbon(ctx.owner,ctx.card))) return;
   paPick(ctx, rule, (_u, p, key) => paDestroyThen(p, key, '滅碳器', () => {
     const found = paTake(ctx.owner, ['extra'], c => c.name === '白碳子', '取得白碳子');
     if (found) { getP(ctx.owner).deck.push(found.card); shufflePDeck(ctx.owner); }
@@ -19438,6 +19575,7 @@ paOwnPhase('獸人獵犬','main_phase',ctx=>{
   });
 });
 paAbility('獸人爺爺',{label:'使其他獸人回手並強化自己',
+  ai:(p,u)=>!aiHardRace(p,'獸人')||!!aiGrandpaReturn(p,u),
   canUse:(p,u)=>paUnits(p).some(([k,v])=>u!==v&&isOrcUnit(v.card)&&isLegalEffectTarget(p,k,{owner:p,sourceCard:u.card})),
   run(ctx,u){paPick(ctx,{controller:'self',otherThanSource:true,filter:isOrcUnit},(v,p,k)=>{
     if(paReturnUnit(ctx,p,k)&&paStillHere(ctx))paMod(u,{attack:2,...paUntilTurnEnd(1)});
