@@ -7,7 +7,7 @@ export function rollOpeningRps(random=Math.random){
   }while(a===b);
   return {moves:[moves[a],moves[b]],winner:(a-b+3)%3===1?1:2,rounds};
 }
-export function runBattle(players,seed,commands,firstPlayer=1,legacyEndCommands=0,legacyEnvyCommands=0,legacyGraveCommands=0,legacyDeclarationCommands=0,legacyRulingCommands=0,legacyExtraChoiceCommands=0,legacyAttackResetCommands=0,legacySixDeclarationCommands=0,legacySixRulingCommands=0,legacyPrivateSearchCommands=0,legacyShowCommands=0,legacyRevealRulingCommands=0,legacyNorthSearchCommands=0,legacyWheelAttackCommands=0,legacyTributePlacementCommands=0,legacyAuditCommands=0,legacyDecisionCommands=0,legacyFlightCommands=0,legacyExileCommands=0,legacySneakCommands=0,legacyResolutionCommands=0,legacyTreasureCommands=0,legacySoulCommands=0){
+export function runBattle(players,seed,commands,firstPlayer=1,legacyEndCommands=0,legacyEnvyCommands=0,legacyGraveCommands=0,legacyDeclarationCommands=0,legacyRulingCommands=0,legacyExtraChoiceCommands=0,legacyAttackResetCommands=0,legacySixDeclarationCommands=0,legacySixRulingCommands=0,legacyPrivateSearchCommands=0,legacyShowCommands=0,legacyRevealRulingCommands=0,legacyNorthSearchCommands=0,legacyWheelAttackCommands=0,legacyTributePlacementCommands=0,legacyAuditCommands=0,legacyDecisionCommands=0,legacyFlightCommands=0,legacyExileCommands=0,legacySneakCommands=0,legacyResolutionCommands=0,legacyTreasureCommands=0,legacySoulCommands=0,legacyFriendCommands=0){
 const {document,window,localStorage,Math,setTimeout,clearTimeout,alert,prompt,confirm,drain}=makeHost(seed);
 
 var MOBILE_IMAGES={};
@@ -1916,7 +1916,8 @@ function renderOnlineRoom(){
       const rails=['left','right'].map(edge=>{
         const rail=document.createElement('div');rail.className='room-zone-rail';rail.dataset.edge=edge;zones.appendChild(rail);return rail;
       });
-      const grave=s.grave.map(c=>({...c,label:c.name+(c.count>1?'（計 '+c.count+' 張）':'')}));
+      const grave=s.grave;
+      const countLabels=i===v.seat&&!b.result?(b.boardActions||[]):[];
       for(const [key,label,count,cards] of [
         ['grave','墓地',grave.length,grave],['exile','除外區',s.exile.length,s.exile],
         ['deck','牌庫',s.deckCount,null],['extra','額外區',s.extraCount,i===v.seat?b.extra:null],['wheel','轉盤區',s.wheelCount??0,s.wheel]
@@ -1944,7 +1945,7 @@ function renderOnlineRoom(){
           const list=document.createElement('ul');
           for(const [index,c] of cards.entries()){
             const item=document.createElement('li');item.dataset.roomCard=c.name||c;item.textContent=c.label||c.name||c;list.appendChild(item);
-            if(key==='grave')item.insertAdjacentHTML('beforeend',soulMarkup(soulPoints(c)));
+            if(key==='grave')item.insertAdjacentHTML('beforeend',soulMarkup(soulPoints(c))+graveCountBadge(c,index,c.count||1)+graveControlButtons(countLabels,index+1));
             const artId=c.artId||(key==='extra'?b.extraArt?.[index]:key==='exile'?s.exileArt?.[index]:null);
             if(artId)item.dataset.artId=artId;
             const print=roomPrintedCard(item.dataset.roomCard,artId);
@@ -1957,11 +1958,16 @@ function renderOnlineRoom(){
             const totals=document.createElement('li');totals.className='grave-totals';
             totals.textContent='單位卡合計 '+s.graveTotals[0]+' 張，其中不死族 '+s.graveTotals[1]+' 張';
             const index=b.boardActions?.indexOf('宣告墓地張數')??-1;
-            if(i===v.seat&&!b.result&&index>=0){
+            if(i===v.seat&&!b.result&&index>=0&&(grave.some(c=>c.name==='幽靈人口')||!countLabels.some(l=>l.startsWith('小骷的朋友：')))){
               const declare=document.createElement('button');declare.textContent='宣告墓地張數';
               declare.onclick=()=>play({type:'boardAction',index});totals.appendChild(declare);
             }
+            totals.insertAdjacentHTML('beforeend',graveControlButtons(countLabels));
             list.prepend(totals);
+            for(const btn of list.querySelectorAll('[data-grave-control]'))btn.onclick=event=>{
+              event.stopPropagation();
+              play({type:'boardAction',index:Number(btn.dataset.graveControl)});
+            };
           }
           if(hasSoulGaps(soulTotals)){
             const totals=document.createElement('li');totals.className='grave-totals soul-options';
@@ -2180,7 +2186,7 @@ function renderOnlineRoom(){
     else if(b.placement==='move')line('點選綠框移動，再點原單位取消。',responses);
     else if(b.placement==='deploy'||roomForestPick&&b.forestSlots.length)line(deployHint(b.placement!=='deploy'),responses);
     let cardActions=phaseBar;
-    const optionalCount=(b.boardActions?.filter(label=>label!=='宣告墓地張數').length||0)+(b.abilities?.length||0)+(b.machineUpgrades?.length||0)+(b.skeletonPlays?.length||0);
+    const optionalCount=(b.boardActions?.filter(label=>!underGraveMenu(label)).length||0)+(b.abilities?.length||0)+(b.machineUpgrades?.length||0)+(b.skeletonPlays?.length||0);
     if(!b.waitingFor&&optionalCount>2){
       cardActions=document.createElement('details');cardActions.className='room-card-actions';cardActions.dataset.roomZone='card-actions';
       cardActions.open=openZones.has('card-actions');
@@ -2268,7 +2274,7 @@ function renderOnlineRoom(){
     for(const from of slideSources)if(b.moveSources?.includes(from))action(from.toUpperCase()+' 滑行進攻',{type:'pickSlide',from});
     if(b.finishTacticLabel)action(b.finishTacticLabel,{type:'finishTactic'});
     if(b.fieldAction)action(b.fieldAction,{type:'fieldAction'});
-    for(const [index,label] of (b.boardActions||[]).entries())if(label!=='宣告墓地張數')action(label,{type:'boardAction',index});
+    for(const [index,label] of (b.boardActions||[]).entries())if(!underGraveMenu(label))action(label,{type:'boardAction',index});
     if(b.canShowBreakfast)action('展示最後的早餐並抽牌',{type:'showBreakfast'});
     if(b.canFuse)action('進入機械合體階段',{type:'fusion'});
     for(const upgrade of b.machineUpgrades||[])action(upgrade.slot.toUpperCase()+' 升級為'+upgrade.name,{type:'machineUpgrade',slot:upgrade.slot});
@@ -2373,7 +2379,7 @@ const confirmedGameRulings={
   '北小妹':'先取出選中的麻將單位卡給敵方檢視，重洗剩餘牌庫後再把該卡放回牌庫頂。這次尋找不算展示，不觸發展示相關效果。',
   '彩虹山羊':'只借用己方場上其他山羊的非立即卡面效果，不能借用敵方守墓神。借用小桃取得的複製被金牛座壓制時立即消失，金牛座離開也不恢復。',
   '蒸汽魔盜團 金屬帽':'依卡圖於「被破壞時」發動。自身裝備蒸汽心臟且兩種代替破壞都可用時，可選心臟、金屬帽或放棄，只結算選中的能力。',
-  '小骷的朋友':'墓地可宣告算 1 或 3 張不死族，不能折抵 3 張指定卡名。胖骷伯爵計算原始星數時，每張實體卡仍為 1 星。',
+  '小骷的朋友':'我方小骷進攻或防守戰鬥成功，可從額外區送最多 3 張朋友進墓地。墓地可宣告算 1 或 3 張不死族，不能折抵 3 張指定卡名。胖骷伯爵計算原始星數時，每張實體卡仍為 1 星。每張先計 1 張，從墓地改數或打開逐次詢問，就能在雙方打出卡、使用魔法或發動效果前重選。',
   '幽靈人口':'墓地可宣告算 1 或 2 張不死族。胖骷伯爵計算原始星數時，每張實體卡仍為 1 星，不能單獨湊滿 2 星。',
   '守墓神':'一次效果使多張卡離開同一墓地只棄 1 張。糖果女孩混選墓地與額外區時，未棄牌只阻止墓地的召喚，額外區仍可入場。',
   '脫逃':'本次進攻時指敵方防守階段。進墓抽牌保留，最後一戰抽到的脫逃可立即使用。合體單位被破壞後分開，上下方的卡都不能以脫逃回手。',
@@ -3785,6 +3791,8 @@ function resolveEffectQueue(){
             item.context.legacyEnvy=true;
             watchEnvy(item.owner,item.card,'效果發動',false,true);
           }
+        }else if(item.definition.graveBoundTarget&&item.definition.actions[0]?.type==='CUSTOM'&&!window.replayingLegacyFriend?.()){
+          // These handlers announce only after the final target check and any optional cost decision.
         }else if(!item.definition.silent){
           const firstAction=item.definition.actions[0];
           item.deferPresentation=firstAction?.type==='SELECT_TARGET';
@@ -3808,7 +3816,11 @@ function resolveEffectQueue(){
           rule.singleUnitSource??=item.context.sourceUnit||{cardOwner:item.context.effectOwner};
         if(rule.otherThanSource)rule.sourceSlot=item.slot;
         var targets=listLegalEffectTargets(rule);
-        if(targets.length&&item.publicTrigger&&item.deferPresentation&&declareBeforePublicEffect(item))
+        // A prior grave declaration can conceal the only target of a low-stat
+        // effect. On a new activation let its controller change that count.
+        const bounded=item.deferPresentation&&item.definition.graveBoundTarget&&!window.replayingLegacyFriend?.();
+        if(item.deferPresentation&&(item.publicTrigger||bounded)&&
+            (targets.length||bounded&&canLowerGraveTarget(rule))&&declareBeforePublicEffect(item))
           targets=listLegalEffectTargets(rule);
         if(!targets.length){
           addLog('沒有合法效果目標：'+item.card.name);
@@ -4481,23 +4493,81 @@ function graveMultiplicity(side,card){
 function graveUnitCount(side,undeadOnly=false){
   return side.grave.reduce((n,c)=>n+(c.card_type==='單位卡'&&(!undeadOnly||c.sub_types?.includes('不死族'))?graveMultiplicity(side,c):0),0);
 }
+function setGraveCount(p,card,count){
+  const side=getP(p),index=side.grave.indexOf(card);
+  if(index<0||graveMaximum(card)===1||![1,graveMaximum(card)].includes(count))return;
+  const current=graveMultiplicity(side,card);
+  if(current===count)return;
+  if(count>1)(side.expandedGrave??=new WeakSet()).add(card);
+  else side.expandedGrave?.delete(card);
+  addLog('P'+p+' 宣告墓地「'+card.name+'」算 '+count+' 張。');
+  if(!window.replayingLegacyFriend?.())window.roomPublicEvent?.(p,'墓地第 '+(index+1)+' 張「'+card.name+'」計數 '+current+' → '+count+' 張');
+}
+function canEditGraveCounts(p){
+  return !!DUEL&&!AI_ENABLED[p]&&!DUEL.gameResult&&!EFFECT_ENGINE.resolving&&!EFFECT_ENGINE.waiting&&
+    !PENDING&&!EFFECT_TARGET_PICKER&&!DUEL.enemyAim&&!DUEL._magicResponse&&!DUEL._summonResponse&&
+    !DUEL._battleSequence&&!DUEL.entryPick&&!DUEL.fusionPhase;
+}
+function graveCountActions(p){
+  const side=getP(p),actions=[];
+  const friends=side.grave.filter(c=>c.name==='小骷的朋友');
+  if(!friends.length)return actions;
+  const add=(label,run)=>actions.push({label,run});
+  add(side.askFriendCounts?'小骷的朋友：逐次詢問已開':'小骷的朋友：逐次詢問已關',()=>{side.askFriendCounts=!side.askFriendCounts;});
+  if(friends.length>1)for(const n of [1,3]){
+    if(friends.some(c=>graveMultiplicity(side,c)!==n))
+      add('小骷的朋友：全部計 '+n+' 張',()=>friends.forEach(c=>setGraveCount(p,c,n)));
+  }
+  for(const c of friends){
+    const n=graveMultiplicity(side,c)===1?3:1;
+    add('小骷的朋友：第 '+(side.grave.indexOf(c)+1)+' 張改計 '+n+' 張',()=>setGraveCount(p,c,n));
+  }
+  return actions;
+}
+function underGraveMenu(label){
+  return label==='宣告墓地張數'||label.startsWith('小骷的朋友：');
+}
+function graveCountBadge(card,index,n){
+  return graveMaximum(card)>1?'<span class="grave-declared" data-grave-count="'+n+'">第 '+(index+1)+' 張 · 計 '+n+' 張</span>':'';
+}
+function graveControlButtons(labels,position=0){
+  let html='';
+  labels.forEach((label,i)=>{
+    if(!label.startsWith('小骷的朋友：'))return;
+    const text=label.slice('小骷的朋友：'.length);
+    const specific=text.match(/^第 (\d+) 張改計/);
+    if(Number(specific?.[1]||0)!==position)return;
+    const toggle=text.startsWith('逐次詢問');
+    html+='<button type="button" class="friend-count-button" data-grave-control="'+i+'" aria-label="'+xlw71Escape(label)+'"'+
+      (toggle?' aria-pressed="'+text.endsWith('開')+'"':'')+'>'+xlw71Escape(specific?text.replace(/^第 \d+ 張/,''):text)+'</button>';
+  });
+  return html&&!position?'<div class="friend-options"><strong>小骷的朋友</strong>'+html+'</div>':html;
+}
+function canRedeclareGrave(side,card){
+  return graveMaximum(card)>1&&(card.name!=='小骷的朋友'||side.askFriendCounts||window.replayingLegacyFriend?.()||
+    (DUEL.p1===side?AI_ENABLED[1]:AI_ENABLED[2]));
+}
 function declareGraveCounts(p,reason,aiExpand=true){
   const side=getP(p);
   for(const [index,card] of side.grave.entries()){
     const max=graveMaximum(card);
     if(max===1)continue;
+    // Remember each physical friend's last declaration; a new visit starts at 1.
+    if(reason==='變更墓地張數'){
+      if(max===3&&!window.replayingLegacyFriend?.()&&side.grave.some(c=>c.name==='幽靈人口'))continue;
+    }else if(!canRedeclareGrave(side,card))continue;
     const current=graveMultiplicity(side,card);
     const expand=paMay(p,reason+'：P'+p+' 墓地第 '+(index+1)+' 張「'+card.name+'」目前算 '+current+' 張。確定算 '+max+' 張，取消算 1 張。',aiExpand,card);
-    if(expand)(side.expandedGrave??=new WeakSet()).add(card);
-    else side.expandedGrave?.delete(card);
-    if(current!==graveMultiplicity(side,card))addLog('P'+p+' 宣告墓地「'+card.name+'」算 '+graveMultiplicity(side,card)+' 張。');
+    setGraveCount(p,card,expand?max:1);
   }
 }
 function declareGravesBeforeHandPlay(p,card){
   if(!card||!paIsUnitCard(card)||entryLimitReached(p))return;
   for(const owner of [p,3-p]){
     const guard=card.name==='守墓神'&&DUEL.active===p&&DUEL.phIdx===2&&owner!==p;
-    if(guard||!AI_ENABLED[owner])declareGraveCounts(owner,card.name+'打出前',false);
+    if(owner===p&&AI_ENABLED[owner]&&['骷髏拳擊手','骷髏女士'].includes(card.name))
+      declareGraveCounts(owner,card.name+'打出前',true);
+    else if(guard||!AI_ENABLED[owner])declareGraveCounts(owner,card.name+'打出前',false);
   }
 }
 function declareBeforeOwnGraveCount(p,name){
@@ -4847,7 +4917,7 @@ for(const [name,controller,filter] of [
   ['黑網刺客 極樂','any',card=>card.sub_types?.includes('虛擬')],
   ['燃煤發電獸','opponent',(_card,unit)=>xlwEffectiveAttack(unit)<=2]
 ]){
-  registerCardEffect(name,{timing:'immediate',sourceOnly:true,actions:[
+  registerCardEffect(name,{timing:'immediate',sourceOnly:true,graveBoundTarget:name==='燃煤發電獸',actions:[
     {type:'SELECT_TARGET',required:true,rule:{controller,filter}},
     {type:'DESTROY',target:'selected',reason:name}
   ]});
@@ -5145,8 +5215,14 @@ function publicAttackRestrictions(){
   }
   return limits;
 }
+// 先完成墓地張數宣告，才通知「嫉妒」等會回應單位效果的卡。
+function announceAfterGraveWindow(ctx){
+  declareNewGraveWindow(ctx);
+  announceZoneEffect(ctx);
+}
 for(const [name,timing] of [['和平巨人','magic'],['座敷童子','immediate']]){
-  registerCardEffect(name,{timing,sourceOnly:true,actions:[{type:'CUSTOM',run(ctx){
+  registerCardEffect(name,{timing,sourceOnly:true,silent:timing==='immediate',actions:[{type:'CUSTOM',run(ctx){
+    if(timing==='immediate')announceAfterGraveWindow(ctx);
     const side=getP(ctx.opponent),turn=nextTurnNumber(ctx.opponent);
     if(side.noAttackTurn!==turn||!side.noAttackSources)side.noAttackSources=[];
     if(!side.noAttackSources.includes(name))side.noAttackSources.push(name);
@@ -6128,10 +6204,15 @@ function declareBeforePublicEffect(item){
   if(window.replayingLegacyGrave?.())return false;
   return declareGravesBeforeAbility(item.owner,item.card.name);
 }
+function declareNewGraveWindow(ctx){
+  if(ctx.graveCountsDeclared||window.replayingLegacyFriend?.())return false;
+  ctx.graveCountsDeclared=true;
+  return declareGravesBeforeAbility(ctx.owner,ctx.card.name);
+}
 function declareGravesBeforeAbility(p,name){
   let redeclared=false;
   for(const owner of [p,3-p]){
-    if(!AI_ENABLED[owner]&&getP(owner).grave.some(c=>graveMaximum(c)>1)){
+    if(!AI_ENABLED[owner]&&getP(owner).grave.some(c=>canRedeclareGrave(getP(owner),c))){
       declareGraveCounts(owner,name+'發動前',false);
       redeclared=true;
     }
@@ -6586,7 +6667,7 @@ registerCardEffect('馬戲團劇場',{timing:'main_phase',condition:ctx=>ctx.eve
   }}]});
 registerCardEffect('馬戲團劇場',{timing:'end_phase',condition:ctx=>ctx.event.player===ctx.owner&&getP(ctx.owner).lastSpinTurn===(DUEL._xlw66TurnSerial||0),
   actions:[{type:'MODIFY_SCORE',amount:1}]});
-registerCardEffect('自爆猴子',{timing:'wheel_entry',sourceOnly:true,actions:[
+registerCardEffect('自爆猴子',{timing:'wheel_entry',sourceOnly:true,graveBoundTarget:true,actions:[
   {type:'SELECT_TARGET',required:true,rule:{controller:'opponent',filter:(_card,unit,p)=>xlwEffectiveStar(unit,p)<=2}},
   {type:'DESTROY',required:true,target:'selected',reason:'自爆猴子'}
 ]});
@@ -6713,8 +6794,16 @@ function chooseZoneCard(owner,cards,eligible,message,optional=false,options={}){
     // This option is granted exclusively by the resolving effect. The server
     // returns these options only to the chooser, never in the shared history.
     const hidden=cards===getP(3-owner).hand&&options?.viewOpponentHand!==true;
-    const labels=indexes.map((i,n)=>hidden?'對手手牌 '+(n+1):
-      String(options?.entrySide?(cards[i].k??cards[i].key??cards[i].name):cards[i].name));
+    const labels=indexes.map((i,n)=>{
+      if(hidden)return '對手手牌 '+(n+1);
+      if(!options?.entrySide&&graveMaximum(cards[i])>1){
+        for(const side of [getP(owner),getP(3-owner)]){
+          const pos=side?.grave?.indexOf(cards[i])??-1;
+          if(pos>=0)return '墓地第 '+(pos+1)+' 張 · '+cards[i].name+'（計 '+graveMultiplicity(side,cards[i])+' 張）';
+        }
+      }
+      return String(options?.entrySide?(cards[i].k??cards[i].key??cards[i].name):cards[i].name);
+    });
     // Serialize face identifiers only for eligible choices and only to the chooser.
     // Never resolve a blind pick against a label, a deck, or another player's hand.
     const faces=indexes.map(i=>{
@@ -8472,7 +8561,7 @@ function canStandardSummon(p){
 }
 function coversUndeadCost(side,materials,cost,allowDeclaration){
   if(!cost)return true;
-  const singles=materials.filter(c=>allowDeclaration||graveMultiplicity(side,c)===1).length;
+  const singles=materials.filter(c=>graveMultiplicity(side,c)===1||allowDeclaration&&canRedeclareGrave(side,c)).length;
   return singles>=cost||cost===2&&materials.some(c=>(allowDeclaration?graveMaximum(c):graveMultiplicity(side,c))===2);
 }
 function skeletonPlays(p,allowDeclaration=true,handCard=null){
@@ -8495,7 +8584,7 @@ function skeletonPlays(p,allowDeclaration=true,handCard=null){
     if(!card)continue;
     if(AI_ENABLED[p]&&zone==='grave'&&hasGraveGuard(p)&&!side.hand.length)continue;
     const materials=side.grave.filter(c=>c!==card&&(zone==='extra'?c.name==='小骷的朋友':paUndead(c)));
-    if(zone==='extra'?materials.filter(c=>allowDeclaration||graveMultiplicity(side,c)===1).length>=cost:coversUndeadCost(side,materials,cost,allowDeclaration))
+    if(zone==='extra'?materials.filter(c=>graveMultiplicity(side,c)===1||allowDeclaration&&canRedeclareGrave(side,c)).length>=cost:coversUndeadCost(side,materials,cost,allowDeclaration))
       options.push({name,zone,cost,card,materials});
   }
   return options;
@@ -8672,7 +8761,7 @@ function handUnitCondition(p,card,allowGraveDeclaration=false){
     case '革命旅人':return [2,3].includes(DUEL.phIdx)&&travelerCount(side,p)+travelerCount(other,p)>=5;
     case '彩虹山羊':return [2,3].includes(DUEL.phIdx)&&Object.keys(side.slots).filter(k=>goatUnitAt(p,k)).length>=4;
     case '守墓神':return DUEL.phIdx===2&&(allowGraveDeclaration?
-      other.grave.reduce((sum,c)=>sum+(paIsUnitCard(c)?graveMaximum(c):0),0):graveUnitCount(other))>=3;
+      other.grave.reduce((sum,c)=>sum+(paIsUnitCard(c)?(canRedeclareGrave(other,c)?graveMaximum(c):graveMultiplicity(other,c)):0),0):graveUnitCount(other))>=3;
     case '北極雪怪 椰革':return units.filter(u=>u.card.sub_types?.includes('電廠')).reduce((sum,u)=>sum+xlwEffectiveStar(u,p),0)>=10;
     case '巨大小丑氣球':return side.lastSpinTurn===(DUEL._xlw66TurnSerial||0)&&side.spinsThisTurn>=3;
     default:return card.tribute_cost!=='★';
@@ -9220,9 +9309,12 @@ registerCardEffect('牧山羊犬',{timing:'immediate',sourceOnly:true,actions:[{
   if(i>=0)summonEffectUnit(ctx,false,false,grave,i);
 }}]});
 registerCardEffect('旅人騎羊',{timing:'battle_success',sourceOnly:true,actions:Array.from({length:2},()=>({type:'CUSTOM',run:ctx=>summonEffectUnit(ctx,true)}))});
-registerCardEffect('羊商人',{timing:'immediate',sourceOnly:true,actions:[{type:'CUSTOM',run(ctx){
+registerCardEffect('羊商人',{timing:'immediate',sourceOnly:true,silent:true,actions:[{type:'CUSTOM',run(ctx){
+  announceAfterGraveWindow(ctx);
   const side=getP(ctx.owner),eligible=c=>c.race==='山羊族'&&c.card_type==='單位卡';
-  const draw=AI_ENABLED[ctx.owner]?side.deck.length>0||!side.grave.some(eligible):confirm('抽兩張牌？取消可改選墓地的山羊族單位回手。');
+  // 判例允許選擇當下沒有實際作用的選項，兩項都要保留。
+  const draw=AI_ENABLED[ctx.owner]?side.deck.length>0||!side.grave.some(eligible):
+    askCardConfirmation(ctx.owner,'羊商人：抽兩張牌？取消可改選墓地的山羊族單位回手。',['抽 2 張牌','回收山羊族單位'],ctx.card);
   if(draw){duelDraw(ctx.owner,2);return;}
   const i=chooseZoneCard(ctx.owner,side.grave,eligible,'回收山羊族單位');
   if(i>=0)recoverGraveAt(ctx.owner,i);
@@ -10076,11 +10168,18 @@ function destroyUnit(p,key,reason,battleOpponent=null,afterDestruction=null,used
     renderDuelBoard();return true;
   }
   if(reason!=='獻祭'&&u.card.name==='小骷的好麻吉疊疊樂'){
-    const eligible=singleGraveTarget(p,u.card.name,c=>c.name==='小骷的朋友',false);
-    if(st.grave.some(eligible)&&paMay(p,'將墓地一張小骷的朋友放回額外區，使破壞無效？')){
-      const i=chooseZoneCard(p,st.grave,eligible,'選擇放回額外區的小骷的朋友');
-      st.extra.push(st.grave.splice(i,1)[0]);
-      return false;
+    const legacy=window.replayingLegacyFriend?.(),friend=c=>c.name==='小骷的朋友';
+    if(legacy||st.grave.some(friend)){
+      const eligible=singleGraveTarget(p,u.card.name,friend,false);
+      if(st.grave.some(eligible)&&paMay(p,'將墓地一張小骷的朋友放回額外區，使破壞無效？')){
+        if(!legacy)announceZoneEffect({owner:p,card:u.card,event:{timing:'被破壞前'}});
+        // 嫉妒本身也會開啟宣告時機。若不再有單張朋友，不能移動別張牌來支付。
+        const i=chooseZoneCard(p,st.grave,eligible,'選擇放回額外區的小骷的朋友',false,{sourceName:u.card.name});
+        if(i>=0){
+          st.extra.push(st.grave.splice(i,1)[0]);
+          return false;
+        }
+      }
     }
   }
   if(reason!=='獻祭'&&u.card.name==='酒醉的富豪'){
@@ -10688,7 +10787,7 @@ for(const [name,zone,limit,eligible] of [
 }
 registerCardEffect('熊頭幫老大',{timing:'main_phase',condition:ctx=>ctx.event.player===ctx.owner&&ctx.event.detail.stage==='start',
   actions:[{type:'CUSTOM',run:ctx=>{unitReward(ctx.owner,Object.values(getP(ctx.owner).slots).reduce((sum,u)=>sum+(u.captives?.length||0),0));}}]});
-registerCardEffect('夜行黑妖精',{timing:'immediate',sourceOnly:true,actions:[
+registerCardEffect('夜行黑妖精',{timing:'immediate',sourceOnly:true,graveBoundTarget:true,actions:[
   {type:'SELECT_TARGET',required:true,rule:{controller:'opponent',filter:(_c,u)=>xlwEffectiveAttack(u)<=-2}},
   {type:'CUSTOM',run(ctx){const t=ctx.selectedTarget,u=getP(ctx.owner).slots[ctx.slot];
     if(u?.card===ctx.card&&isLegalEffectTarget(t.player,t.slot,ctx.selectedTargetRule))kidnapUnit(u,t.player,t.slot);}}
@@ -11024,7 +11123,7 @@ registerCardEffect('機甲女僕',{timing:'machine_fusion',
   condition:ctx=>ctx.owner===ctx.event.player&&ctx.event.detail.mecha&&ctx.slot!==ctx.event.sourceSlot,
   actions:[{type:'CUSTOM',run:ctx=>summonEffectUnit(ctx,true)}]});
 for(const name of ['古代機神遺骸 右手','古代機神遺骸 左手']){
-  registerCardEffect(name,{timing:'fusion_participant',sourceOnly:true,
+  registerCardEffect(name,{timing:'fusion_participant',sourceOnly:true,graveBoundTarget:name==='古代機神遺骸 左手',
     condition:ctx=>ctx.event.detail.participants.some(t=>machineParts(t.unit).some(isMachineCore)),
     actions:[{type:'CUSTOM',run(ctx){
       const p=ctx.owner;
@@ -11033,7 +11132,7 @@ for(const name of ['古代機神遺骸 右手','古代機神遺骸 左手']){
         if(i>=0)recoverGraveAt(p,i);
       }else{
         const rule={controller:'opponent',filter:(_c,u,owner)=>xlwEffectiveStar(u,owner)<=1};
-        if(paHasTarget(p,ctx.card,rule))paPick(ctx,rule,(_u,owner,key)=>destroyUnit(owner,key,name));
+        if(activateGraveBoundTarget(ctx,rule))paPick(ctx,rule,(_u,owner,key)=>destroyUnit(owner,key,name));
       }
     }}]});
 }
@@ -12754,7 +12853,7 @@ function clickSlot(p,key,intent=null){
 }
 
 function editGraveCounts(p){
-  if(!DUEL||DUEL.gameResult||AI_ENABLED[p]||EFFECT_ENGINE.resolving)return;
+  if(!canEditGraveCounts(p))return;
   declareGraveCounts(p,'變更墓地張數');
   renderDuelBoard();openZone(p,'grave');
 }
@@ -12762,16 +12861,25 @@ function openZone(p,z){
   if(z==='deck'||(p===2&&z==='extra')){alert('此區域為隱藏資訊，只能查看卡牌數量，不能檢視全部卡牌。');return;}
   var st=getP(p),nm={deck:'牌庫',grave:'墓地',exile:'除外區',extra:'額外區',wheel:'轉盤區'},arr=z==='wheel'?publicWheel(st[z]):st[z];
   const soulTotals=z==='grave'?graveSoulPoints(arr):null;
+  const editable=z==='grave'&&canEditGraveCounts(p);
+  const countActions=editable?graveCountActions(p):[],countLabels=countActions.map(a=>a.label);
   document.getElementById('modalBody').innerHTML=
     '<div style="width:100%"><h2 style="color:#38bdf8;margin-bottom:8px">P'+p+' '+nm[z]+'（'+arr.length+' 張）'+soulMarkup(soulTotals)+'</h2>'+
     (hasSoulGaps(soulTotals)?'<p class="soul-options">亡魂總數可為 '+soulTotals.join('、')+'</p>':'')+
     (z==='grave'&&arr.some(c=>graveMaximum(c)>1)?'<p>單位卡合計 '+graveUnitCount(st)+' 張，其中不死族 '+graveUnitCount(st,true)+' 張</p>'+
-      (!AI_ENABLED[p]?'<button onclick="editGraveCounts('+p+')">宣告墓地張數</button>':''):'')+
-    '<div class="zone-grid">'+arr.map(function(c){
+      (editable&&arr.some(c=>c.name==='幽靈人口')?'<button onclick="editGraveCounts('+p+')">宣告墓地張數</button>':'')+graveControlButtons(countLabels):'')+
+    '<div class="zone-grid">'+arr.map(function(c,index){
       var v=c.variants[0];
       return '<div class="zone-item" data-preview-card="'+xlw71Escape(c.name)+'" data-preview-art="'+xlw71Escape(v.card_id)+'" onmouseover="setInsp(this.dataset.previewCard,this.dataset.previewArt)">'+
-      '<img src="'+mobileImg(v.local_image)+'" onerror="this.onerror=null;this.src=\'data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%22250%22%20height%3D%22350%22%3E%3Crect%20width%3D%22100%25%22%20height%3D%22100%25%22%20fill%3D%22%2318243c%22/%3E%3Ctext%20x%3D%2250%25%22%20y%3D%2250%25%22%20fill%3D%22white%22%20font-size%3D%2220%22%20text-anchor%3D%22middle%22%3E%E5%8D%A1%E5%9C%96%E6%9C%AA%E6%94%B6%E9%8C%84%3C/text%3E%3C/svg%3E\'"><div>'+c.name+'</div>'+(z==='grave'?soulMarkup(soulPoints(c)):'')+'</div>';
+      '<img src="'+mobileImg(v.local_image)+'" onerror="this.onerror=null;this.src=\'data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%22250%22%20height%3D%22350%22%3E%3Crect%20width%3D%22100%25%22%20height%3D%22100%25%22%20fill%3D%22%2318243c%22/%3E%3Ctext%20x%3D%2250%25%22%20y%3D%2250%25%22%20fill%3D%22white%22%20font-size%3D%2220%22%20text-anchor%3D%22middle%22%3E%E5%8D%A1%E5%9C%96%E6%9C%AA%E6%94%B6%E9%8C%84%3C/text%3E%3C/svg%3E\'"><div>'+c.name+'</div>'+(z==='grave'?soulMarkup(soulPoints(c))+graveCountBadge(c,index,graveMultiplicity(st,c))+graveControlButtons(countLabels,index+1):'')+'</div>';
     }).join('')+'</div></div>';
+  if(editable)for(const btn of document.getElementById('modalBody').querySelectorAll('[data-grave-control]'))btn.onclick=event=>{
+    event.stopPropagation();
+    if(!canEditGraveCounts(p)||getP(p)!==st)return;
+    const i=Number(btn.dataset.graveControl),action=countActions[i];
+    if(!action||graveCountActions(p)[i]?.label!==action.label)return;
+    action.run();renderDuelBoard();openZone(p,z);
+  };
   if(z!=='extra'&&globalThis.XtcgLibrary?.appendZoneZoom){
     const list=document.getElementById('modalBody');
     list.querySelectorAll('.zone-item').forEach((item,i)=>XtcgLibrary.appendZoneZoom(item,arr[i]));
@@ -12986,7 +13094,7 @@ function standardDropSlots(p,index){
   if(!card||card.card_type!=='單位卡'||handTributeCost(side,card)!==0||
     ['妖精女武神 瓦蓮娜','核能發電獸','古代機神巨人','偽裝喵'].includes(card.name)||
     crossFieldCat(card)||crossFieldUnit(card)||extraHandPlays(p).includes(card))return [];
-  if([1,2].some(owner=>getP(owner).grave.some(c=>graveMaximum(c)>1))||
+  if([1,2].some(owner=>getP(owner).grave.some(c=>canRedeclareGrave(getP(owner),c)))||
     standardMaterials(p,card)===null||skeletonPlays(p,false,card).some(o=>o.card===card))return [];
   const deploy={type:'deploy',p,idx:index,card,isStd:true};
   return LANES_LR.flatMap(lane=>['f'+lane,'b'+lane]).filter(slot=>isLegalPendingCell(p,slot,deploy));
@@ -14902,7 +15010,9 @@ function aiSummon(isTactic,skipGraveGuard=false){
     else for(const slot of best.tributes)if(PENDING?.type==='tribute'&&!PENDING.tributes.has(slot))clickSlot(aiP,slot);
     if(PENDING?.tributes)key=aiFindEmptyFront([...PENDING.tributes.keys()],best.c);
     clickSlot(aiP,key);
-    xlwAiReason('召喚',best.c.name+' → '+key.toUpperCase()+'；攻擊 '+attackLabel(offFieldStat(best.c.attack))+'，星數 '+(Number(best.c.star)||0));
+    const entered=st.slots[key];
+    const stats=entered?.card?.name===best.c.name?effectiveUnitStats(entered,aiP):null;
+    xlwAiReason('召喚',best.c.name+' → '+key.toUpperCase()+(stats?'，攻擊 '+attackLabel(stats.attack)+'，星數 '+stats.star:''));
     renderDuelBoard();
     return true;
   }
@@ -15454,6 +15564,31 @@ function paQueue(ctx, actions) {
   if (EFFECT_ENGINE.resolving) EFFECT_ENGINE.queue.unshift(item);
   else { EFFECT_ENGINE.queue.push(item); resolveEffectQueue(); }
 }
+// Probe only upper bounds on the opponent's stars/attack. Keep all other
+// modifiers and protections, and restore the actual declaration before asking.
+function canLowerGraveTarget(rule){
+  const q=3-rule.owner,side=getP(q),saved=side.expandedGrave;
+  if(AI_ENABLED[q]||!saved)return false;
+  const canChange=c=>canRedeclareGrave(side,c);
+  const expanded=side.grave.filter(c=>saved.has(c));
+  if(!expanded.some(canChange))return false;
+  try{
+    side.expandedGrave=new WeakSet(expanded.filter(c=>!canChange(c)));
+    return listLegalEffectTargets(rule).length>0;
+  }
+  finally{side.expandedGrave=saved;}
+}
+function activateGraveBoundTarget(ctx,rule,optional=false){
+  if(window.replayingLegacyFriend?.())return paHasTarget(ctx.owner,ctx.card,rule);
+  const preview={...rule,owner:ctx.owner,sourceCard:ctx.card,singleUnitSource:ctx.sourceUnit||{cardOwner:ctx.effectOwner}};
+  if(!listLegalEffectTargets(preview).length&&!canLowerGraveTarget(preview))return false;
+  if(optional&&!paMay(ctx.owner,optional))return false;
+  declareNewGraveWindow(ctx);
+  if(!listLegalEffectTargets(preview).length)return false;
+  announceZoneEffect(ctx);
+  // 嫉妒 may open another declaration before the target is actually selected.
+  return listLegalEffectTargets(preview).length>0;
+}
 // 指定場上單位；沿用共用目標合法性與抗性判定。
 function paPick(ctx, rule, then, onCancel) {
   // paPick queues a silent continuation. Re-evaluate its legal targets after both
@@ -15465,15 +15600,8 @@ function paPick(ctx, rule, then, onCancel) {
     const preview={...rule,owner:ctx.owner,sourceCard:ctx.card,sourceSlot:ctx.slot};
     if(ctx.card.card_type==='單位卡'&&rule.selectedCount==null)preview.singleUnitSource??=ctx.sourceUnit;
     // A previously increased star value can itself hide the only legal target.
-    const canReduceStars=()=>{
-      if(!nested||!['炸骷','航海道具 不定時水雷'].includes(ctx.card.name))return false;
-      const side=getP(ctx.opponent),saved=side.expandedGrave;
-      if(AI_ENABLED[ctx.opponent]||!side.grave.some(c=>saved?.has(c)))return false;
-      // Probe the minimum through the real target filter, including other star bonuses.
-      try{side.expandedGrave=null;return listLegalEffectTargets(preview).length>0;}
-      finally{side.expandedGrave=saved;}
-    };
-    if(listLegalEffectTargets(preview).length||canReduceStars()){
+    const lowStars=nested&&['炸骷','航海道具 不定時水雷'].includes(ctx.card.name);
+    if(listLegalEffectTargets(preview).length||lowStars&&canLowerGraveTarget(preview)){
       ctx.graveTargetDeclared=true;
       declareTriggeredGraves(ctx.owner,ctx.card.name);
     }
@@ -16355,8 +16483,11 @@ paOnSelf('紅衣女孩','sacrifice',ctx=>{
   paPick(ctx,{controller:'opponent',filter:(c,u,p,k)=>k!==ctx.slot&&paZeroTribute(c)&&xlwCanMovePair(u,getP(p).slots[ctx.slot])},
     (_u,p,k)=>paMoveUnit(p,k,ctx.slot,ctx.owner));
 });
-paOnSelf('魔貨車','sacrifice',ctx=>paPickMany(ctx,{controller:'opponent',filter:(_c,u,p)=>xlwEffectiveStar(u,p)<=2},
-  2,(_u,p,k)=>destroyUnit(p,k,ctx.card.name),null,2));
+paOnSelf('魔貨車','sacrifice',ctx=>{
+  const rule={controller:'opponent',filter:(_c,u,p)=>xlwEffectiveStar(u,p)<=2};
+  if(!window.replayingLegacyFriend?.()&&!activateGraveBoundTarget(ctx,rule))return;
+  paPickMany(ctx,rule,2,(_u,p,k)=>destroyUnit(p,k,ctx.card.name),null,2);
+},{graveBoundTarget:true});
 paOnSelf('如月站長','sacrifice',ctx=>{
   const p=ctx.owner,side=getP(p);
   if(side.fieldCard?.name!=='如月車站'||!paMay(p,'召喚車站下方所有單位並使如月車站進墓？'))return;
@@ -16621,10 +16752,10 @@ paRegister('山賊老大 史派瓦','unit_shuffled',ctx=>{
   const p=ctx.owner,u=getP(p).slots[ctx.slot],stamp=DUEL.turn+'|'+p;
   if(!u||u.banditTurn===stamp)return;
   const rule={controller:'opponent',filter:(_c,v,q)=>!travelerWeight(v,q,ctx.effectOwner)&&xlwEffectiveAttack(v)<=3};
-  if(!paHasTarget(p,ctx.card,rule))return;
+  if(!activateGraveBoundTarget(ctx,rule))return;
   u.banditTurn=stamp;
   paPick(ctx,rule,(_v,q,key)=>{if(shuffleFieldUnit(ctx,q,key))duelDraw(p,1);});
-},{condition:ctx=>DUEL.active===ctx.owner&&ctx.event.player===ctx.owner});
+},{graveBoundTarget:true,condition:ctx=>DUEL.active===ctx.owner&&ctx.event.player===ctx.owner});
 paRegister('菇菇魔法師','destroyed',ctx=>{
   const p=ctx.owner,u=getP(p).slots[ctx.slot],stamp=DUEL.turn+'|'+DUEL.active;
   if(!u||u.mushroomTurn===stamp)return;
@@ -16690,9 +16821,12 @@ function summonGraveBatch(ctx,picked,{played=false,after}={}){
   if(after)actions.push({type:'CUSTOM',run:after});
   paQueue(ctx,actions);
 }
-paOnPlay('用愛發電獸',ctx=>{
+paOnSelf('用愛發電獸','immediate',ctx=>{
   const p=ctx.owner,side=getP(p);
-  const options=side.grave.filter(c=>paIsUnitCard(c)&&c.sub_types?.includes('電廠')&&paZeroTribute(c)&&allowsSummonSource(c,ctx.card));
+  const eligible=c=>paIsUnitCard(c)&&c.sub_types?.includes('電廠')&&paZeroTribute(c)&&allowsSummonSource(c,ctx.card);
+  if(!window.replayingLegacyFriend?.()&&!side.grave.some(eligible))return;
+  announceAfterGraveWindow(ctx);
+  const options=side.grave.filter(eligible);
   const selected=[];
   while(options.length&&selected.length<2){
     if(aiEasyPower(p))options.sort((a,b)=>aiPowerRecall(p,b)-aiPowerRecall(p,a));
@@ -16701,7 +16835,7 @@ paOnPlay('用愛發電獸',ctx=>{
     selected.push(options.splice(i,1)[0]);
   }
   summonGraveBatch(ctx,selected);
-});
+},{silent:true});
 paOnPlay('骷髏法師 古爾', ctx => {
   const picked=chooseCountedGraveUnits(ctx.owner,ctx.card.name,c=>paUndead(c)&&allowsSummonSource(c,ctx.card),2,'選擇要召喚的不死族');
   summonGraveBatch(ctx,picked);
@@ -16772,6 +16906,8 @@ paOwnPhase('聖骷男爵','main_phase',ctx=>{
   });
 });
 function managerExile(ctx){
+  const legacy=window.replayingLegacyFriend?.();
+  if(legacy)announceZoneEffect(ctx);
   const {event,owner:p}=ctx,side=getP(p),winner=event.detail.winnerUnit;
   const key=paUnits(p).find(([,u])=>u===winner)?.[0];
   if(!key||!paStillHere(ctx)||key===ctx.slot||event.player!==p||
@@ -16779,6 +16915,7 @@ function managerExile(ctx){
     !isLegalEffectTarget(p,key,{owner:p,sourceCard:ctx.card}))return;
   const stars=event.detail.winnerStar??xlwEffectiveStar(winner,p);
   if(!paMay(p,'除外'+winner.card.name+'並得到 '+stars+' 點獎勵？',stars>0))return;
+  if(!legacy)announceAfterGraveWindow(ctx);
   delete side.slots[key];
   for(const e of winner.xlw46Enchantments||[])sendToGrave(getP(e.owner),e.card,false,true);
   const parts=moveUnitCardsToZone(p,winner,'exile');
@@ -16787,12 +16924,21 @@ function managerExile(ctx){
     unitReward(p,stars);
   }
 }
-paRegister('墓園園長 阿古拉','battle_success',managerExile,{condition:ctx=>ctx.event.player===ctx.owner&&ctx.event.sourceSlot!==ctx.slot});
+paRegister('墓園園長 阿古拉','battle_success',managerExile,{silent:true,condition:ctx=>ctx.event.player===ctx.owner&&ctx.event.sourceSlot!==ctx.slot});
 paOnSelf('擲骨者','battle_success',ctx=>{
   const p=ctx.owner,side=getP(p),event=ctx.event;
+  const legacy=window.replayingLegacyFriend?.();
+  if(legacy)announceZoneEffect(ctx);
   if(!hasFreeSlot(p)||event.detail.attackPlayer!==p||!paStillHere(ctx))return;
-  const eligible=singleGraveTarget(p,ctx.card.name,c=>paUndead(c)&&c.star!=null&&offFieldStat(c.star)<=3&&allowsSummonSource(c,ctx.card),false);
-  const i=chooseZoneCard(p,side.grave,eligible,'召喚墓地三星以下的不死族',!AI_ENABLED[p]);
+  const revivable=c=>paUndead(c)&&c.star!=null&&offFieldStat(c.star)<=3&&allowsSummonSource(c,ctx.card);
+  if(!legacy&&(entryLimitReached(p)||!side.grave.some(revivable)))return;
+  const eligible=singleGraveTarget(p,ctx.card.name,revivable,false);
+  if(!legacy){
+    if(!side.grave.some(eligible)||!paMay(p,'發動擲骨者，召喚墓地 1 張 3★ 以下的不死族？',true,ctx.card))return;
+    // 單張宣告已處理。接受發動後先讓嫉妒回應，再選擇召喚對象。
+    announceZoneEffect(ctx);
+  }
+  const i=chooseZoneCard(p,side.grave,eligible,'召喚墓地三星以下的不死族',!!legacy&&!AI_ENABLED[p]);
   if(i<0)return;
   const unit=summonEffectUnit(ctx,false,false,side.grave,i);
   if(unit?.card.name!=='墓園園長 阿古拉')return;
@@ -16801,7 +16947,7 @@ paOnSelf('擲骨者','battle_success',ctx=>{
   if(!slot||!later(ctx.slot))return;
   const context={...effectSnapshot(p,slot,unit.card),event};
   const item={event,owner:p,slot,card:unit.card,context,zone:'battlefield',
-    definition:{actions:[{type:'CUSTOM',run:managerExile}]}};
+    definition:{silent:true,actions:[{type:'CUSTOM',run:managerExile}]}};
   let index=0;
   while(index<EFFECT_ENGINE.queue.length){
     const next=EFFECT_ENGINE.queue[index];
@@ -16809,7 +16955,7 @@ paOnSelf('擲骨者','battle_success',ctx=>{
     index++;
   }
   EFFECT_ENGINE.queue.splice(index,0,item);
-});
+},{silent:true});
 paOwnPhase('盜墓賊','end_phase',ctx=>{
   const p=ctx.owner,side=getP(p);
   if(!paUnits(p).some(([,u])=>fieldUnitName(u)==='守墓神'))return;
@@ -17125,12 +17271,13 @@ paOnSelf('三腳鼎','rested',ctx=>{
 paOnSelf('摩艾石巨像','battle_success',ctx=>paPick(ctx,{controller:'any'},u=>restUnit(u)));
 paOnSelf('航海道具 蒸汽船','attack_declared',ctx=>{
   const {owner:p,opponent:q,slot:key}=ctx,ship=getP(p).slots[key];
-  if(key[0]!=='f'||!isLegalEffectTarget(q,key,{owner:p,sourceCard:ctx.card,filter:(_c,u)=>xlwEffectiveStar(u,q)<=2}))return;
+  const rule={controller:'opponent',filter:(_c,u,owner,k)=>k===key&&xlwEffectiveStar(u,owner)<=2};
+  if(key[0]!=='f'||!activateGraveBoundTarget(ctx,rule))return;
   paDestroyThen(q,key,ctx.card.name,()=>{
     const rear='b'+key.slice(1);
     if(getP(p).slots[key]===ship&&!getP(p).slots[rear])paMoveUnit(p,key,rear);
   });
-});
+},{graveBoundTarget:true});
 paOnSelf('蒸汽魔道具船','attack_declared',ctx=>{
   const p=ctx.owner,side=getP(p),key=ctx.slot,lane=Number(key[1]);
   if(!ctx.sourceUnit||side.slots[key]!==ctx.sourceUnit)return;
@@ -17809,9 +17956,12 @@ paOnSelf('馬戲團團長', 'destroyed', ctx => {
 paOwnPhase('旅店常客','main_phase',ctx=>paTravelers(ctx,ctx.owner,1));
 paOwnPhase('蘭蘭', 'main_phase', ctx => {
   const side=getP(ctx.owner),unit=side.slots[ctx.slot],stamp=DUEL.turn+'|'+ctx.owner;
+  const legacy=window.replayingLegacyFriend?.();
+  if(legacy)announceZoneEffect(ctx);
   if(!side.fieldCard||!unit||unit.lanTurn===stamp||!paMay(ctx.owner,'蘭蘭：抽一張牌？'))return;
+  if(!legacy)announceAfterGraveWindow(ctx);
   unit.lanTurn=stamp;duelDraw(ctx.owner,1);
-});
+},undefined,{silent:true});
 paOwnPhase('氣球妖精', 'main_phase', ctx => {
   const unit=ctx.sourceUnit,stamp=DUEL.turn+'|'+DUEL.active;
   if(unit&&unit.balloonTurn!==stamp&&paUnits(ctx.owner).some(([,u])=>u.card.race==='妖精'&&xlwEffectiveStar(u,ctx.owner)>=4)){
@@ -17822,10 +17972,13 @@ paOwnPhase('啦啦隊獸人', 'main_phase', ctx => {
   for (const [key, u] of paUnits(ctx.owner)) if (key[0] === ctx.slot?.[0] && isOrcUnit(u.card) && u.state === 'rest') u.state = 'up';
 });
 for(const name of ['雷哥','激動野人'])paOwnPhase(name,'main_phase',ctx=>{
+  announceAfterGraveWindow(ctx);
   const u=getP(ctx.owner).slots[ctx.slot];if(u?.card===ctx.card)u.state='up';
-});
-for (const name of ['雷哥', '獸人血戰幫 士氣獸人']) paRegister(name, 'battle_success', ctx => { unitReward(ctx.owner,1); },
-  { sourceOnly: true, condition: ctx => ctx.event.detail.attackPlayer === ctx.owner });
+},undefined,{silent:true});
+for (const name of ['雷哥', '獸人血戰幫 士氣獸人']) paRegister(name, 'battle_success', ctx => {
+  announceAfterGraveWindow(ctx);
+  unitReward(ctx.owner,1);
+},{silent:true,sourceOnly:true,condition:ctx=>ctx.event.detail.attackPlayer===ctx.owner});
 paOnPlay('獸人血戰幫 士氣獸人', ctx => paPick(ctx, { controller: 'self', otherThanSource: true, filter: (c, u) => isOrcUnit(c) && u.state !== 'up' },
   unit => { unit.state = 'up'; }));
 paRegister('死亡節女士 黛絲', 'main_phase', ctx => {
@@ -18174,13 +18327,23 @@ paOnSelf('次元炸骷','grave_entry',ctx=>{
 },{zone:'grave'});
 paOnSelf('惡靈幫 巨棍骷','battle_success',ctx=>{
   const grave=getP(ctx.owner).grave,rule={controller:'opponent',filter:(_c,u)=>xlwEffectiveStar(u,ctx.opponent)<=2};
-  if(!paHasTarget(ctx.owner,ctx.card,rule))return;
+  const preview={...rule,owner:ctx.owner,sourceCard:ctx.card,singleUnitSource:ctx.sourceUnit};
+  const legacy=window.replayingLegacyFriend?.();
+  if(legacy){
+    if(!paHasTarget(ctx.owner,ctx.card,rule))return;
+  }else if(!listLegalEffectTargets(preview).length&&!canLowerGraveTarget(preview))return;
   const eligible=singleGraveTarget(ctx.owner,ctx.card.name,paIsUnitCard,false);
+  // Selecting the one-card cost already gave both players their declaration.
+  // Do not offer exile if the last legal target just rose above two stars.
+  if(!legacy&&!listLegalEffectTargets(preview).length)return;
   const i=chooseZoneCard(ctx.owner,grave,eligible,'可除外墓地單位以破壞敵方二星以下單位',!AI_ENABLED[ctx.owner]);
-  if(i>=0)exileGraveCards(ctx,ctx.owner,[grave[i]],ok=>{
+  if(i<0)return;
+  const chosen=grave[i];
+  if(!legacy)announceZoneEffect(ctx);
+  exileGraveCards(ctx,ctx.owner,[chosen],ok=>{
     if(ok)paPick(ctx,rule,(_u,p,key)=>destroyUnit(p,key,ctx.card.name));
   });
-},{condition:ctx=>ctx.event.detail.attackPlayer===ctx.owner});
+},{graveBoundTarget:true,condition:ctx=>ctx.event.detail.attackPlayer===ctx.owner});
 paOwnPhase('骷髏阿姨', 'end_phase', ctx => {
   const eligible=singleGraveTarget(ctx.owner,ctx.card.name,paUndead,false);
   const found=paChooseZone(ctx.owner,['grave'],eligible,'除外的不死族');
@@ -18930,6 +19093,7 @@ function watchEnvy(actor,card,label='效果發動',isPublic=true,replayOnly=fals
     if(replayOnly&&!window.replayingLegacyEnvy?.())break;
     if(u.card.name!=='神罰七宗罪 嫉妒'||u.envyStamp===stamp||u.leavingByDestruction||!side.deck?.length||
       !paMay(p,'查看自己的牌庫並尋找「'+name+'」？',side.deck.some(c=>c.name===name)))continue;
+    declareNewGraveWindow({owner:p,card:u.card});
     u.envyStamp=stamp;
     paSearchToHand(p,['deck'],c=>c.name===name,'尋找「'+name+'」',{source:u.card.name});
     offerRedEye(actor);
@@ -20159,9 +20323,11 @@ paOnPlay('糖果女孩',ctx=>{
   }})));
 });
 paOnSelf('跳跳糖','sacrifice',ctx=>{
-  if(paMay(ctx.owner,'破壞敵方二星以下單位？'))paPick(ctx,{controller:'opponent',filter:(_c,u,p)=>xlwEffectiveStar(u,p)<=2},
-    (_u,q,k)=>destroyUnit(q,k,ctx.card.name));
-});
+  const rule={controller:'opponent',filter:(_c,u,p)=>xlwEffectiveStar(u,p)<=2};
+  const ask='破壞敵方二星以下單位？';
+  if(window.replayingLegacyFriend?.()?paMay(ctx.owner,ask):activateGraveBoundTarget(ctx,rule,ask))
+    paPick(ctx,rule,(_u,q,k)=>destroyUnit(q,k,ctx.card.name));
+},{graveBoundTarget:true});
 paOnPlay('黑暗甜點界 地獄辣椒糖',ctx=>{
   const targets=paUnits(ctx.owner).filter(([,u])=>(u.cardOwner||ctx.owner)===ctx.owner&&xlwEffectiveAttack(u)<=1);
   for(const [k,u] of targets)if(getP(ctx.owner).slots[k]===u)destroyUnit(ctx.owner,k,ctx.card.name);
@@ -21146,6 +21312,7 @@ window.replayingLegacySneak=()=>legacySneakCommands>0&&cursor<=legacySneakComman
 window.replayingLegacyResolution=()=>legacyResolutionCommands>0&&cursor<=legacyResolutionCommands;
 // Preserve hand indices and resolved effects of commands submitted before the treasure fix.
 window.replayingLegacySouls=()=>cursor<legacySoulCommands;
+window.replayingLegacyFriend=()=>legacyFriendCommands>0&&cursor<=legacyFriendCommands;
 window.replayingLegacyTreasure=()=>legacyTreasureCommands>0&&cursor<=legacyTreasureCommands;
 let readingFlightHistory=true;
 window.replayingLegacyFlight=()=>readingFlightHistory&&legacyFlightCommands>0&&cursor<=legacyFlightCommands;
@@ -21397,8 +21564,11 @@ function extraBoardActions(p){
   const add=(label,run)=>actions.push({label,run});
   if(waiting||DUEL.gameResult||EFFECT_ENGINE.resolving||EFFECT_ENGINE.waiting||PENDING||EFFECT_TARGET_PICKER||DUEL.enemyAim||DUEL._magicResponse||DUEL._summonResponse||DUEL._battleSequence)return actions;
   const side=getP(p);
-  if(side.grave.some(c=>graveMaximum(c)>1))add('宣告墓地張數',()=>declareGraveCounts(p,'變更墓地張數'));
-  if(DUEL.active!==p)return actions;
+  // Keep existing action indices stable for saved matches. New controls go last.
+  const editable=canEditGraveCounts(p);
+  if((editable||window.replayingLegacyFriend())&&side.grave.some(c=>graveMaximum(c)>1))add('宣告墓地張數',()=>declareGraveCounts(p,'變更墓地張數'));
+  const counts=editable?graveCountActions(p):[];
+  if(DUEL.active!==p)return actions.concat(counts);
   const upgrade=fieldUpgradeName(p);
   if(upgrade)add('場地升級為'+upgrade,()=>upgradeActiveField(p));
   if(canShowRoller(p))add('展示直排輪熊熊並上靶',()=>showRoller(p));
@@ -21420,7 +21590,7 @@ function extraBoardActions(p){
   for(const o of stationStorageOptions(p))add('如月車站收容 '+o.slot.toUpperCase(),()=>storeAtKisaragi(p,o.slot));
   for(const o of transportOptions(p))add(o.slot.toUpperCase()+' 下車'+o.amount+' → '+o.target,()=>useTransport(p,o.slot,o.target));
   for(const o of stationOptions(p))add('上車 '+o.first.toUpperCase()+'、'+o.second.toUpperCase(),()=>useStation(p,o.source,o.first,o.second));
-  return actions;
+  return actions.concat(counts);
 }
 function canFinishTargets(p){
   const rule=EFFECT_TARGET_PICKER?.rule;
