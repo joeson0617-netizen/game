@@ -1776,7 +1776,8 @@ function renderOnlineRoom(){
     };
     refresh();actions.append(ok,reset,count);controls.appendChild(actions);
   }else if(v.phase==='battle'){
-    const b=v.battle.result?{...v.battle,forestSlots:[],pendingCells:[],moveSources:[],effectTargets:[],attacks:[],handPlays:[],handSpells:[]}:v.battle;
+    const b=v.battle.result?{...v.battle,forestSlots:[],pendingCells:[],moveSources:[],effectTargets:[],attacks:[],slides:[],handPlays:[],handSpells:[]}:v.battle;
+    const sliding=!b.result&&roomAttackPick?.type==='slideAttack'&&roomAttackPick;
     const entrySide=!b.result&&b.choice?.entrySide;
     const entrySlots=entrySide?b.choice.options.map(k=>k.toLowerCase()):[];
     if(!b.result)window.showPhaseChange?.(roomSession,b.turn,b.active,b.phase,v.seat+1,document.getElementById('roomDialog'),roomSawOpening);
@@ -1792,6 +1793,11 @@ function renderOnlineRoom(){
     const play=data=>{
       if(data.type==='spell'&&b.hand[data.index]==='盾牌人偶'&&b.shieldNotice&&
          !confirm(b.shieldNotice+'\n仍要使用「盾牌人偶」嗎？'))return;
+      if(data.type==='pickSlide'){
+        if(roomBusy||roomView?.revision!==v.revision)return;
+        roomAttackPick={...slidePick(v.seat+1,data.from,b.attacks||[],b.slides),code:roomSession.code,revision:v.revision};
+        renderOnlineRoom();return;
+      }
       if(data.type==='pickAttacker'){
         roomAttackPick=roomAttackPick?.from===data.from?null:{code:roomSession.code,revision:v.revision,from:data.from};
         renderOnlineRoom();return;
@@ -1799,9 +1805,6 @@ function renderOnlineRoom(){
       roomAttackPick=null;roomAction('play',{...data,revision:v.revision});
     };
     const targetLabel=target=>attackPositionLabel(target,b.trophies);
-    function slideLabel(move){
-      return move.from.toUpperCase()+' → '+move.to.toUpperCase()+(move.target?' · 進攻 '+targetLabel(move.target):move.opponentChooses?' · 對手指定進攻位置':' · 進攻受阻');
-    }
     function tile(parent,className,name,label,data,accessible,artId,options=[]){
       const el=document.createElement(data||options.length?'button':'div');
       el.className=className;
@@ -1868,7 +1871,7 @@ function renderOnlineRoom(){
           const label=starLaneLabel(lane,b.stars[5-lane],b.trophies,owners);
           star.innerHTML=starLaneMarkup(lane,xlw71Escape(label),starLaneCards(lane,b).length,true);
           star.classList.toggle('flipped',!!b.stars[5-lane]);stars.appendChild(star);
-          if(roomAttackPick)for(const cup of b.trophies||[]){
+          if(roomAttackPick&&!sliding)for(const cup of b.trophies||[]){
             const from=roomAttackPick.from;
             if(Number(cup.lane)!==lane||!b.attacks?.some(a=>a.from===from&&a.target===cup.id))continue;
             const pick=document.createElement('button');pick.type='button';
@@ -2000,7 +2003,9 @@ function renderOnlineRoom(){
       for(const row of (i===v.seat?['f','b']:['b','f']))for(const lane of visibleLanes(v.seat+1,v.firstPlayer).map(Number)){
         const slot=row+lane,u=s.slots[slot],key=slot.toUpperCase(),side=i+1;
         let data,label=key;
-        if(entrySide===side&&entrySlots.includes(slot)){
+        if(sliding){
+          data=slideCellAction(sliding,side,slot);
+        }else if(entrySide===side&&entrySlots.includes(slot)){
           data={type:'choice',index:entrySlots.indexOf(slot)};label=entryLabel(b.choice.message)+(i===v.seat?'己方 ':'敵方 ')+key;
         }
         else if(i===v.seat&&b.placement==='move'&&b.moveFrom===slot&&b.canCancelPlacement){
@@ -2018,14 +2023,15 @@ function renderOnlineRoom(){
         }
         else if(i===v.seat){
           const attacks=b.attacks?.filter(a=>a.from===slot);
-          if(attacks?.length===1){const target=attacks[0].target;data={type:'attack',from:slot,target};label=target?key+' 進攻 '+targetLabel(target):key+' 宣告進攻（對手指定）';}
+          if(b.slides?.some(o=>o.from===slot)){data={type:'pickSlide',from:slot};label=key+' 滑行進攻';}
+          else if(attacks?.length===1){const target=attacks[0].target;data={type:'attack',from:slot,target};label=target?key+' 進攻 '+targetLabel(target):key+' 宣告進攻（對手指定）';}
           else if(attacks?.length>1){data={type:'pickAttacker',from:slot};label=key+' 選擇進攻目標';}
         }
         const caption=u?key+' '+u.name+' · 攻 '+attackLabel(u.attack)+' · ★ '+u.star+(u.textSuppressed?' · 卡文失效':'')+(u.attachments?.length?' · 附加 '+u.attachments.length:''):key;
         const state={up:'直立',atk:'進攻',rest:'橫放'}[u?.state];
         const artName=u?.printedName||u?.name;
         const options=[];
-        if(u&&i===v.seat&&!b.waitingFor&&!b.result&&!b.placement&&data?.type!=='move'){
+        if(!sliding&&u&&i===v.seat&&!b.waitingFor&&!b.result&&!b.placement&&data?.type!=='move'){
           for(const [index,ability] of (b.abilities||[]).entries()){
             if(ability.slot===slot)options.push({label:ability.label,data:{type:'ability',index}});
           }
@@ -2033,9 +2039,6 @@ function renderOnlineRoom(){
             if(upgrade.slot===slot)options.push({label:'升級為'+upgrade.name,data:{type:'machineUpgrade',slot}});
           }
           if(b.redirectSlots?.includes(slot))options.push({label:'轉移進攻目標',data:{type:'redirect',slot}});
-          for(const slide of b.slides||[]){
-            if(slide.from===slot)options.push({label:'滑行 '+slideLabel(slide),data:{type:'slide',...slide}});
-          }
           if(options.length&&data)options.unshift({label,data});
         }
         if(u?.captives?.length&&(options.length||data)&&!b.waitingFor&&!b.placement&&data?.type!=='move'&&!b.effectTargets?.length&&!roomAttackPick){
@@ -2050,7 +2053,7 @@ function renderOnlineRoom(){
         if(data?.type==='cancelPlacement')cell.classList.add('move-origin');
         if(data?.type==='pickAttacker')cell.setAttribute('aria-pressed',String(roomAttackPick?.from===slot));
         cell.dataset.slot=slot;if(u)cell.dataset.state=u.state;
-        if(u&&i===v.seat&&(b.moveDrops?.some(o=>o.from===slot)||b.attacks?.some(o=>o.from===slot&&/^[fb][1-5]$/.test(o.target))))cell.dataset.canDrag='unit';
+        if(!sliding&&u&&i===v.seat&&(b.moveDrops?.some(o=>o.from===slot)||b.attacks?.some(o=>o.from===slot&&/^[fb][1-5]$/.test(o.target))))cell.dataset.canDrag='unit';
         const old=u?.fieldId?previousById.get(u.fieldId):previousUnits.get(side+'/'+slot),image=cell.querySelector('img');
         if(u){
           const printed=roomPrintedCard(artName,u.artId),stats=cell.lastElementChild;
@@ -2064,7 +2067,7 @@ function renderOnlineRoom(){
             stats.appendChild(stat);
           }
           cell.insertAdjacentHTML('beforeend',cornerMarkup(u,u.badges,true));
-          if(u.captives?.length&&!data&&!options.length){
+          if(!sliding&&u.captives?.length&&!data&&!options.length){
             cell.tabIndex=0;cell.setAttribute('role','button');
             cell.onclick=()=>window.previewRoomCard(cell);
             cell.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();cell.click();}};
@@ -2109,12 +2112,12 @@ function renderOnlineRoom(){
     controls.appendChild(reference);
     if(historyBottom!==null){const list=reference.querySelector('ol');if(list)list.scrollTop=list.scrollHeight-historyBottom;}
     for(const [index,name] of b.hand.entries()){
-      const unit=b.handPlays?.includes(index),spell=b.handSpells?.includes(index)&&(!b.battleResponsePlayer||b.pierceResponses?.includes(name));
+      const unit=!sliding&&b.handPlays?.includes(index),spell=!sliding&&b.handSpells?.includes(index)&&(!b.battleResponsePlayer||b.pierceResponses?.includes(name));
       const options=unit&&spell?[{label:'打出單位',data:{type:'hand',index}},{label:'施放魔法',data:{type:'spell',index}}]:[];
       const printed=roomPrintedCard(name,b.handArt?.[index]);
       const handStats=printed?.card_type==='單位卡'?'攻'+printedAttackLabel(printed)+' ★'+(printed.star??'－'):'';
       const handTile=tile(hand,'room-card',name,handStats,unit?{type:'hand',index}:spell?{type:'spell',index}:null,(unit?'打出 ':spell?'施放 ':'')+name,b.handArt?.[index],options);
-      if(b.handDrops?.some(o=>o.index===index))handTile.dataset.canDrag='hand';
+      if(!sliding&&b.handDrops?.some(o=>o.index===index))handTile.dataset.canDrag='hand';
     }
     mountRoomInspector(controls,reference);
     if(b.result)return;
@@ -2139,7 +2142,18 @@ function renderOnlineRoom(){
       status.textContent=b.targetChooser&&b.targetChooser!==v.seat+1?'等待對手 '+playerLabel(b.targetChooser-1)+' 選擇效果目標':'輪到你選擇效果目標，請點選戰場上亮框的位置';
       responses.appendChild(status);
     }
-    if(b.attacks?.length)line(roomAttackPick?'點選進攻目標，或改選另一名進攻者。':'點選己方直立單位，依你選的順序逐一宣告進攻。',responses);
+    if(sliding){
+      bindSlideCells(arena,phaseBar,sliding,b.trophies,action=>{
+        if(roomBusy||roomAttackPick!==sliding||roomView?.revision!==v.revision||roomSession?.code!==sliding.code)return;
+        if(action.type==='cancelSlide')roomAttackPick=null;
+        else if(action.type==='slideTargets')sliding.to=action.to;
+        else return play(action);
+        renderOnlineRoom();
+      });
+      playRoomTransfers(controls,v.seat,moves,previousUnits);
+      return;
+    }
+    if(b.attacks?.length||b.slides?.length)line(roomAttackPick?'點選進攻目標，或改選另一名進攻者。':'點選己方直立單位，依你選的順序逐一宣告進攻。',responses);
     if(b.finishTacticLabel==='完成進攻宣告'&&!b.attacks?.length&&!b.slides?.length)
       line('可以完成進攻宣告。已進攻的單位即使轉正，本回合也不能再次主動進攻，卡片另有說明時例外。',responses);
     if(b.placement==='tribute')line(Number.isInteger(b.tributeRemaining)?'選擇祭品，還需 '+b.tributeRemaining+' 個祭品':'請選擇祭品',responses);
@@ -2158,7 +2172,7 @@ function renderOnlineRoom(){
       let parent=phaseBar;
       if(['boardAction','ability','machineUpgrade','skeleton'].includes(data.type))parent=cardActions;
       if(['choice','redirect','finishTargets','magicResponse','entryResponse','pierceResponse','nextBattle'].includes(data.type))parent=responses;
-      button.onclick=()=>roomAction('play',{...data,revision:v.revision});parent.appendChild(button);
+      button.onclick=()=>play(data);parent.appendChild(button);
     }
     if(b.waitingFor){
       if(b.choice?.quakePairs?.length){
@@ -2171,7 +2185,7 @@ function renderOnlineRoom(){
       else if(entrySide){
         line(entryHint(entrySide,v.seat+1,b.choice.message),responses);
         const cancel=entrySlots.indexOf('放棄選擇');
-        if(cancel>=0)action('取消移動',{type:'choice',index:cancel});
+        if(cancel>=0)action(b.choice.message==='向後滑行再進攻'?'原地進攻':'取消移動',{type:'choice',index:cancel});
       }
       else if(b.choice?.fusion&&!b.result&&window.XtcgFusionPicker){
         window.XtcgFusionPicker.room(controls,phaseBar,roomSession,v);
@@ -2214,10 +2228,11 @@ function renderOnlineRoom(){
     }else if(b.declaredSpell)line('魔法回應 · '+b.declaredSpell,responses);
     for(const [index,ability] of (b.abilities||[]).entries())action(ability.slot.toUpperCase()+' · '+ability.label,{type:'ability',index});
     // A tap during formation always starts a move. Keep special attacks available separately.
-    for(const attack of b.attacks||[])if(b.moveSources?.includes(attack.from)){
+    const slideSources=new Set((b.slides||[]).map(o=>o.from));
+    for(const attack of b.attacks||[])if(b.moveSources?.includes(attack.from)&&!slideSources.has(attack.from)){
       action(attack.from.toUpperCase()+(attack.target?' 進攻 '+targetLabel(attack.target):' 宣告進攻（對手指定）'),{type:'attack',...attack});
     }
-    for(const slide of b.slides||[])if(b.moveSources?.includes(slide.from))action('滑行 '+slideLabel(slide),{type:'slide',...slide});
+    for(const from of slideSources)if(b.moveSources?.includes(from))action(from.toUpperCase()+' 滑行進攻',{type:'pickSlide',from});
     if(b.finishTacticLabel)action(b.finishTacticLabel,{type:'finishTactic'});
     if(b.fieldAction)action(b.fieldAction,{type:'fieldAction'});
     for(const [index,label] of (b.boardActions||[]).entries())if(label!=='宣告墓地張數')action(label,{type:'boardAction',index});
@@ -6433,9 +6448,10 @@ function entryHint(side,viewer,message){
   return message+'，請點選'+(side===viewer?'己方':'對方')+'戰場上的'+target+'。';
 }
 function isMoveChoice(message){
-  return /移動|移到|目的位置|敵方位置|持有者場上/.test(message);
+  return /移動|移到|目的位置|敵方位置|持有者場上|滑行/.test(message);
 }
 function entryLabel(message){
+  if(message==='向後滑行再進攻')return '滑行至 ';
   return isMoveChoice(message)?'移動至 ':'入場 ';
 }
 // Keep the first tap local. Only the second tap submits the original index of
@@ -8567,7 +8583,7 @@ function completeTurnDraw(p){
 }
 
 function humanAdvancePhase(){
-  if(EFFECT_TARGET_PICKER||DUEL?._summonResponse||DUEL?._battleSequence)return;
+  if(EFFECT_TARGET_PICKER||DUEL?._summonResponse||DUEL?._battleSequence||PENDING?.type==='slideAttack')return;
   if(!DUEL||DUEL._magicResponse||DUEL.active!==1||AI_ENABLED[DUEL.active])return;
   if(confirmPhaseAdvance(PHASES[DUEL.phIdx]))advancePhase();
 }
@@ -8584,7 +8600,7 @@ function enterEndPhase(p,deferEndEffects){
 }
 function advancePhase(deferEndEffects=false){
   if(!DUEL||DUEL.gameResult||EFFECT_TARGET_PICKER)return;
-  if(DUEL?.enemyAim||PENDING?.type==='rangedAttack')return;
+  if(DUEL?.enemyAim||PENDING?.type==='rangedAttack'||PENDING?.type==='slideAttack')return;
   if(DUEL.fusionPhase)return addLog('請先完成機械合體階段。');
   if(DUEL._summonResponse)return addLog('請先完成單位入場回應。');
   if(DUEL._magicResponse||EFFECT_ENGINE.waiting||EFFECT_ENGINE.current||EFFECT_ENGINE.queue.length||DUEL._battleSequence)return addLog('請先完成目前的效果結算。');
@@ -12197,6 +12213,90 @@ function showUnitActionMenu(parent,name,options,select){
   menu.addEventListener('close',()=>menu.remove(),{once:true});
   parent.appendChild(menu);menu.showModal();
 }
+// The destination is a preview until the player has picked a complete attack.
+// Both clients use the same route list. A cancelled preview consumes no action.
+function slidePick(p,from,attacks,slides){
+  const routes=attacks.filter(a=>a.from===from).map(a=>({type:'attack',from,target:a.target}));
+  for(const a of slides)if(a.from===from)routes.push({type:'slide',from,to:a.to,target:a.target,opponentChooses:a.opponentChooses});
+  return {type:'slideAttack',p,from,to:null,routes};
+}
+function slideDestination(pick,to){
+  const choices=pick.routes.filter(r=>(r.to||r.from)===to);
+  if(choices.length>1)return {type:'slideTargets',to};
+  return choices[0];
+}
+function slideCellAction(pick,side,slot){
+  if(side===pick.p){
+    if(slot===pick.from)return {type:'cancelSlide'};
+    if(!pick.to)return slideDestination(pick,slot);
+    if(slot===pick.to)return {type:'slideTargets',to:null};
+  }else if(pick.to){
+    return pick.routes.find(r=>(r.to||r.from)===pick.to&&r.target===slot);
+  }
+}
+function bindSlideCells(area,panel,pick,trophies,play){
+  const guide=document.createElement('div'),hint=document.createElement('span');
+  guide.className='slide-guide';hint.setAttribute('role','status');
+  hint.textContent=pick.to?(pick.to===pick.from?'原地進攻':'滑行至 '+pick.to.toUpperCase())+'，請點選紅框目標。':'滑行進攻，請點選我方黃框空格。';
+  guide.appendChild(hint);
+  function button(label,action){
+    const el=document.createElement('button');el.type='button';el.textContent=label;
+    el.onclick=()=>play(action);guide.appendChild(el);
+  }
+  if(pick.to){
+    for(const cup of trophies||[]){
+      const action=slideCellAction(pick,3-pick.p,cup.id);
+      if(action)button('進攻'+attackPositionLabel(cup.id,trophies),action);
+    }
+    button('上一步',{type:'slideTargets',to:null});
+  }else{
+    const stay=slideDestination(pick,pick.from);
+    if(stay)button('原地進攻',stay);
+  }
+  button('取消',{type:'cancelSlide'});
+  panel.appendChild(guide);
+  for(const cell of area.querySelectorAll('.md-cell[data-unit-slot],.room-grid .room-cell[data-slot]')){
+    const side=Number(cell.closest('[data-player]').dataset.player),slot=cell.dataset.unitSlot||cell.dataset.slot;
+    const action=slideCellAction(pick,side,slot);
+    cell.removeAttribute('data-can-drag');
+    cell.classList.remove('xlw36-attacker','xlw36-target','dim-target');
+    if(!action){cell.classList.add('slide-dim');continue;}
+    const key=slot.toUpperCase();
+    let label;
+    if(action.type==='cancelSlide'){
+      cell.classList.add('move-origin');label='取消滑行 '+key;
+    }else if(side!==pick.p){
+      cell.classList.add('xlw36-target','slide-aim');label='進攻 '+key;
+    }else if(pick.to){
+      cell.classList.add('slide-selected');label='重選滑行位置 '+key;
+    }else{
+      const blocked=action.type==='slide'&&action.target===null&&!action.opponentChooses;
+      cell.classList.add('hl','entry-target','slide-destination');
+      cell.dataset.slideLabel=blocked?'受阻':'滑行';
+      label='滑行至 '+key+(blocked?'（魔王女參謀阻止進攻）':action.opponentChooses?'（對手指定進攻位置）':'');
+    }
+    cell.title=label;
+    cell.setAttribute('aria-label',label);
+    if(cell.tagName!=='BUTTON'){
+      cell.setAttribute('role','button');cell.tabIndex=0;
+      cell.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();cell.click();}};
+    }
+    cell.onclick=()=>play(action);
+  }
+}
+function applyLocalSlide(pick,action){
+  if(!action||PENDING!==pick||DUEL.gameResult)return;
+  const {p,from,unit}=pick;
+  if(!tacticAttackAllowed(p,from)||getP(p).slots[from]!==unit||action.type==='cancelSlide')PENDING=null;
+  else if(action.type==='slideTargets')pick.to=action.to;
+  else{
+    PENDING=null;
+    if(action.type==='slide')slideAndAttack(p,from,action.to,action.target);
+    else if(enemyAims(p,unit))requestEnemyAim(p,from);
+    else declareAttack(p,from,action.target);
+  }
+  renderDuelBoard();
+}
 function activateBoardSlot(p,key){
   if(AI_ENABLED[p]||!canSelectMainAction(p,true))return clickSlot(p,key);
   const unit=getP(p).slots[key];
@@ -12233,6 +12333,7 @@ function clickSlot(p,key,intent=null){
     if(AI_ENABLED[aim.player])aiTakeTurn(300);
     return renderDuelBoard();
   }
+  if(PENDING?.type==='slideAttack')return applyLocalSlide(PENDING,slideCellAction(PENDING,p,key));
   if(PENDING?.type==='rangedAttack'){
     const choice=PENDING;
     if(!tacticAttackAllowed(choice.p,choice.from)||getP(choice.p).slots[choice.from]!==choice.unit){
@@ -12428,16 +12529,18 @@ function clickSlot(p,key,intent=null){
   if(ca&&intent!=='move'&&(intent==='attack'||!cm||confirm('使「'+c.name+'」進攻？取消則選擇佈陣移動。'))){
     const targets=legalAttackPositions(p,key);
     const slides=slideAttacks(p,key);
-    if(targets.some(t=>laneTrophy(t))&&!slides.length){
+    if(slides.length){
+      const delegated=enemyAims(p,u);
+      const attacks=delegated&&targets.length?[{from:key,target:null}]:targets.map(target=>({from:key,target}));
+      const routes=delegated?Array.from(new Map(slides.map(o=>[o.to,{from:key,to:o.to,target:null,opponentChooses:!!o.target}])).values()):
+        slides.map(o=>({from:key,...o}));
+      PENDING={...slidePick(p,key,attacks,routes),unit:u};
+    }else if(targets.some(t=>laneTrophy(t))){
       const options=targets.map(target=>({target,name:laneTrophy(target)?'紅星獎盃（灌溉 '+laneTrophy(target).irrigation+'）':target.toUpperCase()+' '+getP(3-p).slots[target].card.name}));
       const i=options.length===1?0:chooseZoneCard(p,options,()=>true,'選擇進攻目標',true);
       if(i>=0)declareAttack(p,key,options[i].target);
     }else if(enemyAims(p,u)&&targets.length)requestEnemyAim(p,key);
-    else if(slides.length){
-      const options=targets.map(target=>({target,name:'原地進攻 '+attackPositionLabel(target,DUEL.trophies)})).concat(slides.map(o=>({...o,name:'滑行至 '+o.to.toUpperCase()+(o.target?' 並進攻 '+attackPositionLabel(o.target,DUEL.trophies):'（魔王女參謀阻止進攻）')})));
-      const i=chooseZoneCard(p,options,()=>true,'選擇進攻位置',true);if(i<0)return;
-      const o=options[i];if(o.to)slideAndAttack(p,key,o.to,o.target);else declareAttack(p,key,o.target);
-    }else if(hasBattleText(p,u,'首席勇者'))declareAttack(p,key,targets[0]);
+    else if(hasBattleText(p,u,'首席勇者'))declareAttack(p,key,targets[0]);
     else if(targets.length>1)PENDING={type:'rangedAttack',p,from:key,unit:u};
     else declareAttack(p,key,targets[0]);
     renderDuelBoard();
@@ -12642,7 +12745,7 @@ function render3DSide(p){
       const changed=Number.isFinite(stats.attack)&&Number.isFinite(baseAttack)&&stats.attack!==baseAttack;
       var legal=isLegalPendingCell(p,k);
       const moving=isT&&PENDING.type==='move'&&PENDING.from===k;
-      var attackTurn=DUEL&&DUEL.phIdx===3&&!AI_ENABLED[DUEL.active];
+      var attackTurn=DUEL&&DUEL.phIdx===3&&!AI_ENABLED[DUEL.active]&&PENDING?.type!=='slideAttack';
       var ownAttack=attackTurn&&tacticAttackAllowed(p,k)&&(attackTarget(p,k)||slideAttacks(p,k).length);
       var enemyTarget=DUEL.enemyAim?p!==DUEL.active&&legalAttackPositions(DUEL.active,DUEL.enemyAim.from).includes(k):attackTurn&&p!==DUEL.active&&
         (PENDING?.type==='rangedAttack'?legalAttackPositions(DUEL.active,PENDING.from).includes(k):
@@ -13121,6 +13224,11 @@ function renderDuelBoard(){
 
   var ic=INSP_CARD||CARDS[0],iv=ic?ic.variants[0]:{local_image:'',image_url:''};
 
+  const sliding=!DUEL.gameResult&&PENDING?.type==='slideAttack'&&PENDING;
+  if(sliding){
+    decisions=xlw36Tip='';
+    wh='<div class="md-phase-wheel">'+phaseStrip(DUEL.turn,DUEL.active,1,PHASES[DUEL.phIdx])+'</div>';
+  }
   const pick=!DUEL.gameResult&&DUEL.entryPick;
   if(EFFECT_TARGET_PICKER&&!DUEL.gameResult){
     decisions=effectSourceHeading(EFFECT_TARGET_PICKER.rule.sourceCard?.name)+decisions;
@@ -13129,7 +13237,7 @@ function renderDuelBoard(){
     decisions=effectSourceHeading(pick.sourceName);
     if(!pick.quakePairs)decisions+='<p role="status">'+xlw71Escape(entryHint(pick.side,1,pick.message))+'</p>';
     const cancel=pick.slots.indexOf('放棄選擇');
-    if(cancel>=0)decisions+='<button onclick="DUEL.entryPick?.choose('+cancel+')">取消移動</button>';
+    if(cancel>=0)decisions+='<button onclick="DUEL.entryPick?.choose('+cancel+')">'+(pick.message==='向後滑行再進攻'?'原地進攻':'取消移動')+'</button>';
     wh='<div class="md-phase-wheel">'+phaseStrip(DUEL.turn,DUEL.active,1,PHASES[DUEL.phIdx])+
       '<button class="sec" onclick="resetDuelSetup()">結束對局</button></div>';
     xlw36Tip='';
@@ -13169,7 +13277,10 @@ function renderDuelBoard(){
       globalThis.XtcgLibrary.responses(panel,source,labels,false);
     }
   }
-  if(pick?.quakePairs){
+  if(sliding){
+    const area=document.getElementById('duelArea');
+    bindSlideCells(area,area.querySelector('.md-phase-wheel'),sliding,DUEL.trophies,action=>applyLocalSlide(sliding,action));
+  }else if(pick?.quakePairs){
     const area=document.getElementById('duelArea');
     for(const el of area.querySelectorAll('.md-cell:not([data-unit-slot]),.md-hcard,.md-hud button,.md-hud [onclick]'))el.inert=true;
     bindQuakeCells(area,area.querySelector('.battle-decisions'),pick);
@@ -18894,7 +19005,10 @@ function forceOrcMask(ctx){
     side.effectDeclaresAttack=true;
     if(!attackTarget(p,key,key))return;
     const back='b'+key[1];
-    if(slideAttacks(p,key).some(o=>o.to===back&&o.target===key)&&paMay(p,'向後滑行再進攻？',false)){
+    // The mask only permits the square directly behind this unit. Keep the
+    // original replay indices (0 = slide, 1 = stay) and AI preference.
+    if(slideAttacks(p,key).some(o=>o.to===back&&o.target===key)&&
+      chooseEntryCell(p,p,[back],'向後滑行再進攻',true,'挑釁獸人的面具')===0){
       slideAndAttack(p,key,back,key);return;
     }
     declareAttack(p,key,key,null);
