@@ -3183,17 +3183,22 @@ const AI_RACE_CORES={
   虛擬世界:'醉拳小子|山賊 詐欺師|VR玩家|小幫主|闆娘助手|不醉翁|酒醉的魔法蘑菇|復活的亡靈蘑菇|釀酒酒客|女武神|黑網刺客 極樂|虛擬大蘑菇王',
   碳碳族:'吹碳子|旅人卡丁車|節能補充員|下車鈴旅人|藍碳王|塑膠袋浪人|一雙免洗筷|滅碳器|旅人噴碳車|吸管接龍|旅人公車|旅人電動車',
   發電獸:'天然氣發電獸|森林發電獸|太陽能發電獸|用愛發電獸|風力發電獸|風力發電獸|碳排放收集獸|開開關關旅人|能源執法者|重裝電砲獸|重裝電砲獸|永續能源世界',
-  妖怪村莊:'伽椰美子|如月站長|掃把精|紅衣女孩|獨眼小僧|貞美子|靈異驅魔師|虎姑媽|獨眼大僧|雪女|九尾妖狐|土蜘蛛|恐怖的井',
+  妖怪村莊:'伽椰美子|恐怖錄影帶|掃把精|紅衣女孩|獨眼小僧|貞美子|靈異驅魔師|虎姑媽|獨眼大僧|雪女|九尾妖狐|土蜘蛛|恐怖的井',
   山羊族:'紅山羊|藍山羊|黑山羊|喵山羊|複製山羊 小桃|旅人騎羊|太空羊妹妹|宇宙山羊 隕石羊|魔法山羊|鋼鐵山羊|羊商人|羊頭惡魔 大巴',
-  蒸汽世界:'黑暗商人 皮皮|蒸汽城堡守衛|蒸汽旅客|蒸汽火砲兵|蒸汽滑行兵|蒸氣鑽頭兵|蒸汽魔盜團 通電寶|蒸汽衝刺兵|蒸汽魔盜團 砲塔龜艦長|蒸汽半械人|蒸汽機器人|蒸汽坦克',
+  蒸汽世界:'黑暗商人 皮皮|蒸汽城堡守衛|通電道具 電能方塊|蒸汽火砲兵|蒸汽滑行兵|蒸氣鑽頭兵|蒸汽魔盜團 通電寶|蒸汽衝刺兵|蒸汽魔盜團 砲塔龜艦長|蒸汽半械人|蒸汽機器人|蒸汽坦克',
   骷髏人:'墓園園長 阿古拉|小骷|中骷|胖骷伯爵|骷髏拳擊手|擲骨者|炸骷|幽靈人口|好戰骷|死亡節女士 黛絲|大骷|骷妖',
-  機械軍團:'星兔號狙擊手-R|星兔機甲號-X|機械大豬|戰鬥支援機器人|抗性機器人|噪音機器人|機械美杜莎|磁場搗亂機|機械女孩 蔓蒂|星兔女士號-W|星兔浪人號-S|人口安全局審查員',
+  機械軍團:'星兔號狙擊手-R|星兔機甲號-X|X-200|戰鬥支援機器人|抗性機器人|噪音機器人|機械美杜莎|磁場搗亂機|機械女孩 蔓蒂|星兔女士號-W|星兔浪人號-S|人口安全局審查員',
   甜點王國:'抹茶蛋糕|草莓蛋糕|巧克力士|馬卡|鬆餅博士|水晶糖|甜甜圈先生|拐杖糖海賊|糕點分切師|千層派|巨大薑餅人|甜點將軍|糖果城堡',
   獸人:'挑釁獸人|菜刀哥|女獸人 卡煞|獸人血戰幫 嗜血獸人|破甲獸人|背刺獸人|扎克|符咒獸人|委託者 戴比|獸人弓箭手|獸人粉絲|獸人爺爺',
   特殊旅人:'金白藍旅人|魔法旅人|太空旅人|被追殺的旅人|中旅人|旅店常客|讀書旅人|有健身的小旅人|派對旅人|烙旅人|討拍旅人|戰爭旅人',
   藝術品:'三腳鼎|拿波崙|向日葵小妹|摩艾石巨像|鎧甲擺件|尿尿小男童|吶喊的人|頸部痠痛的女人|博物館保全|兩位陌生人|哭泣的女人|番茄之子|博物館'
 };
 // Keep the original arena lists intact. Only substitute units in the CPU copy.
+const AI_SUPPORT_SLOT={
+  植物園:'宮廷蕨侍女',馬戲團:'特技表演者助手',虛擬世界:'山賊 詐欺師',發電獸:'開開關關旅人',
+  山羊族:'黑山羊',骷髏人:'幽靈人口',甜點王國:'巨大薑餅人',獸人:'背刺獸人'
+};
+const aiBoardEngines=new Set(['觀光阿姨','花園阿姨','旅店常客','播種小童']);
 const AI_ARENA_UNITS={
   進化野人:{'智慧野人':'學會魔法的野人','第一次綁架的野人':'學會魔法的野人','學會戰術的野人':'超級賽野人'},
   喵喵賊:{'醫療喵':'保喵','騎士喵':'保喵','叮噹喵':'魔拳喵喵'},
@@ -3289,6 +3294,9 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound){
     if(race==='歡樂島')core.push('龍虎派師姐');
     if(race==='喵喵賊'&&!core.includes('魔拳喵喵'))core.push('魔拳喵喵');
   }
+  // Reserve renewable tribute material where the core has few ways to
+  // deploy a second unit. Leave the matchup answers and racial engine intact.
+  const supportSlot=hard&&AI_SUPPORT_SLOT[race];
   const counters=[];
   if(hard){
     const answers=[[s.block,'破甲小兵'],[s.fusion,'笨手笨腳的維修員'],[s.grave/2,'封印騎士'],
@@ -3299,6 +3307,7 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound){
   // Leave space for the race core, free units, and at least one defensive response.
   // Multiple copies are intentional only for units that allow them (超載).
   for(const name of new Set(core)){
+    if(supportSlot===name&&add('觀光阿姨'))continue;
     const card=byName.get(name);
     if(card?.race!==race||main>=13)continue;
     const copies=Math.min(getCardLimit(card),13-main,core.filter(n=>n===name).length);
@@ -4048,6 +4057,7 @@ function scoreAiEffectTarget(target,rule){
     if(ownFront)enemyPressure+=Math.max(0,attack-aiUnitPower(ownFront))*2;
   }
   const name=rule.sourceCard?.name;
+  if(opponent&&name==='黑網刺客 極樂'&&aiPlansAssault(rule.owner))return aiAssassinTarget(target.player,target.slot)?100000+aiFieldValue(target.player,unit):-100000;
   if(opponent&&aiEasyIsland(rule.owner)){
     if(name==='東北季風')return aiIslandEdge(rule.owner,rule.sourceCard,target.slot);
     if(['珍珠ㄋㄟ茶','V領黑熊'].includes(name))
@@ -4104,7 +4114,7 @@ function chooseAiEffectTarget(choices,rule){
     const own=pair&&legal.find(t=>t.player===rule.owner&&t.slot===pair.slot);
     if(own)return own;
   }
-  if(aiEasyMachine(rule.owner)&&(rule.chooser||rule.owner)===rule.owner&&rule.sourceCard?.name==='X-200'){
+  if(aiPlansFusion(rule.owner)&&(rule.chooser||rule.owner)===rule.owner&&rule.sourceCard?.name==='X-200'){
     const enemy=getP(3-rule.owner);
     const best=legal.filter(t=>t.player!==rule.owner&&!hasDestructionResistance(enemy.slots[t.slot],enemy,'X-200 合體效果'))
       .sort((a,b)=>aiFieldValue(b.player,enemy.slots[b.slot])-aiFieldValue(a.player,enemy.slots[a.slot]))[0];
@@ -4136,7 +4146,7 @@ function chooseAiEffectTarget(choices,rule){
     if(pick)return pick;
   }
   if(usesAiDefenseTargets(rule.owner,rule.sourceCard)&&(rule.chooser||rule.owner)===rule.owner){
-    const best=aiDefenseSpellTargets(rule.owner,rule.sourceCard)[0];
+    const best=aiDefenseSpellTargets(rule.owner,rule.sourceCard,'resolve')[0];
     const target=best&&legal.find(t=>t.player===best.player&&t.slot===best.slot);
     if(target)return target;
   }
@@ -5097,7 +5107,7 @@ registerCardEffect('蒸汽大砲',{timing:'magic',actions:[{type:'CUSTOM',run(ct
   const slots=getP(ctx.opponent).slots;
   const lanes=['1','2','3','4','5'].map(name=>({name}));
   if(AI_ENABLED[ctx.owner])lanes.sort((a,b)=>{
-    if(aiEasySteam(ctx.owner))return aiSteamLane(ctx.owner,b.name)-aiSteamLane(ctx.owner,a.name);
+    if(aiEasySteam(ctx.owner)||aiPlansAssault(ctx.owner))return aiSteamLane(ctx.owner,b.name)-aiSteamLane(ctx.owner,a.name);
     const value=lane=>['f','b'].reduce((sum,row)=>sum+(slots[row+lane.name]?1:0),0);
     return value(b)-value(a);
   });
@@ -7406,7 +7416,7 @@ function aiKnownReplyRisk(p,intel,attacker,defender,atk,def,from,to,forecast){
   if(combined)defenses.push(.87);
   if(!defenses.length&&!stopped)return 0;
   const answers=own.hand.filter(c=>['終極無效化','魔法反制','法術解析'].includes(c.name)).length;
-  const bomb=own.deck.length&&own.hand.some(c=>c.name==='魔法炸彈客')?1:0;
+  const bomb=aiReliableBomber(p,null,true)?1:0;
   const cover=bomb+Math.max(0,answers-Number(cards.has('法術保護'))-Number(cards.has('終極無效化')));
   const scale=cover>=defenses.length+Number(stopped)?.12:1;
   const loss=Math.max(0,...defenses),risk=Math.max(loss,stopped?.72:0);
@@ -8087,14 +8097,18 @@ function aiPowerDeployment(p,c){
   }
 }
 
+function aiPlansFusion(p){
+  return aiEasyMachine(p)||aiPlansAssault(p)&&getP(p).race==='機械軍團';
+}
 function aiMachinePair(p,options){
   const side=getP(p),enemy=getP(3-p),slots=side.slots;
   // Only spend a unit when a real fusion payoff outweighs keeping both bodies.
+  const advanced=aiPlansAssault(p);
   const support=paUnits(p).some(([,u])=>u.card.name==='機械師 瑪琪');
   let best=null;
   for(const option of options){
     const {from,to,dest,extra}=option;
-    if(dest||extra||!entryLaneAllowed(p,to))continue;
+    if(dest||(extra&&!advanced)||!entryLaneAllowed(p,to))continue;
     const parts=[slots[from],slots[to]];
     if(!parts.every(u=>u&&!u.card.fusionBase&&u.state!=='atk'))continue;
     const x=parts.find(u=>u.card.name==='X-200');
@@ -8121,6 +8135,25 @@ function aiMachinePair(p,options){
       if(!defense&&stat)value+=3;
       if(!stat&&defense&&defense.state==='up'&&aiUnitScore(3-p,defense)<Number(b.star))value-=24;
       if(defense&&threat>=(stat?base:power)&&defense.state==='up')value-=12;
+      if(advanced){
+        // Preserve board points and useful attachments. Prefer a real trigger
+        // or a favorable battle to simply combining the first legal pair.
+        if(parts.some(u=>u.captives?.length||u.xlw46Enchantments?.length))continue;
+        const isPart=name=>a.name===name||b.name===name;
+        if(paUnits(p).some(([,u])=>u.card.name==='機械女孩 蔓蒂'))value+=11;
+        if(isPart('星兔機甲號-X'))value+=10*Math.min(extra?3:1,paUnits(3-p).filter(([,u])=>u.state==='up').length);
+        if(a.name==='星兔號狙擊手-R'||a.name==='星兔女士號-W')value+=6;
+        if(extra){
+          const passenger=slots[extra];
+          if(!passenger||passenger.captives?.length||passenger.card.fusionBase||passenger.state==='atk')continue;
+          value-=16+aiUnitPower(passenger)+(passenger.xlw46Enchantments?.length?12:0);
+          const ronin=parts.find(v=>v.card.name==='星兔浪人號-S');
+          if(ronin&&paUnits(3-p).some(([k,u])=>isLegalEffectTarget(3-p,k,{owner:p,sourceCard:ronin.card})&&
+            !hasDestructionResistance(u,enemy,'星兔浪人號機甲合體')&&!protectedByBanana(3-p,k)))value+=45;
+          if(a.name==='星兔女士號-W')value+=22;
+          if(a.name==='星兔號狙擊手-R'&&defense&&enemy.hand.length)value+=12;
+        }
+      }
       if(value>0&&(!best||value>best.value))best={value,option,top,stat};
     }
   }
@@ -8202,6 +8235,7 @@ function aiOpeningBonus(p,c,intel){
     if(c.name==='瘟疫喵'&&!['骷髏人','妖怪村莊','虛擬世界'].includes(getP(3-p).race))return 4;
   }
   if(intel){
+    if(aiBoardEngines.has(c.name))return 35;
     if(c.name==='破甲小兵'&&intel.ready.some(aiSuppliesBlock))return 20;
     if(c.name==='天氣晴'&&intel.ready.some(isFieldCard))return 18;
     if(c.name==='笨手笨腳的維修員'&&intel.ready.some(x=>x.card_type==='單位卡'&&/合體/.test(x.effect)))return 18;
@@ -11039,7 +11073,7 @@ function runMachineFusionPhase(p,entrants=null,settings={}){
       }
     }
     if(settings.single&&phase.names.size)options=[];
-    const planFusion=!prior&&!entrants&&!settings.single&&!settings.handCard&&!settings.mandatory&&aiEasyMachine(p);
+    const planFusion=!prior&&!entrants&&!settings.single&&!settings.handCard&&!settings.mandatory&&aiPlansFusion(p);
     const machinePick=planFusion?aiMachinePair(p,options):null;
     if(planFusion)options=machinePick?[machinePick.option]:[];
     // Keep one authoritative pair index for replays. The client shows the legal parts in stages.
@@ -11844,6 +11878,12 @@ function aiSaveBomber(p){
 function aiReservedBomber(p,c){
   return AI_ENABLED[p]&&c.name==='魔法炸彈客'&&aiSaveBomber(p);
 }
+// Only call with hard-mode scouting. A replacement summon does not negate a spell.
+function aiReliableBomber(owner,response,nextTurn=false){
+  const side=getP(owner);
+  return (response?canUseMagicBomber(owner,response):side.deck.length>0&&side.hand.some(c=>c.name==='魔法炸彈客'))&&
+    (nextTurn?side.deck[0].name!=='鈾238':!replacesExileWithSummon(side,side.deck[0]));
+}
 function aiCounterPlan(p,w,ordinary){
   const intel=aiOpponentIntel(p),side=getP(p),last=w.stack.at(-1)||w.originalTarget;
   if(!intel)return 'normal';
@@ -11853,15 +11893,13 @@ function aiCounterPlan(p,w,ordinary){
   const stakes=aiSpellStakes(effect.player,effect.card);
   if(stakes<=0)return 'pass';
   // 困難模式才可預判可見的牌庫頂。一般回應選單不能洩漏牌庫頂。
-  const reliableBomber=(owner,response)=>canUseMagicBomber(owner,response)&&
-    !replacesExileWithSummon(getP(owner),getP(owner).deck[0]);
-  const bomber=reliableBomber(p,w);
+  const bomber=aiReliableBomber(p,w);
   if(!bomber)return 'normal';
   // A second counter only matters if it can actually be declared at this timing.
   // The bomber removes the top spell and closes the stack without another response.
   const q=3-p,reply=ordinary&&side.hand[counterHandIndex(p,ordinary,w)];
   const next=reply&&{...w,priority:q,stack:[...w.stack,{player:p,kind:'counter',card:reply}]};
-  const protectedPlay=next&&(reliableBomber(q,next)||counterNames.some(n=>xlw57CounterLegal(q,n,next,
+  const protectedPlay=next&&(aiReliableBomber(q,next)||counterNames.some(n=>xlw57CounterLegal(q,n,next,
     (side.spellValueUsed||0)+(Number(reply.mana_cost)||0)))||spiritMageOptions(q,next).length>0);
   const recycle=effect.player===q&&effect.card===last.card&&
     (intel.ready.some(c=>c.name==='法力回收壺'&&c!==w.card)||last.card.name==='山羊術'&&
@@ -13740,13 +13778,13 @@ function aiGoatCounterRisk(p,intel,card){
     u.card.name==='木馬病毒'&&u.virusTurn!==stamp)))return true;
   if(!aiExpectsCounter(p,intel,card))return false;
   const w={player:p,card,priority:q,stack:[],originalTarget:{player:p,card,negated:false}};
-  if(canUseMagicBomber(q,w)||spiritMageOptions(q,w).length||
+  if(aiReliableBomber(q,w)||spiritMageOptions(q,w).length||
     card.mana_cost!=null&&intel.wheel.length-1>Number(card.mana_cost)&&circleMageOptions(q,w).length)return true;
   const total=(side.spellValueTurn===stamp?side.spellValueUsed||0:0)+(Number(card.mana_cost)||0);
   const counters=intel.hand.filter(c=>xlw57CounterLegal(q,c.name,w,total));
   if(!counters.length)return false;
   const reply={...w,priority:p,stack:[{player:q,card:counters[0]}]};
-  if(canUseMagicBomber(p,reply))return false;
+  if(aiReliableBomber(p,reply))return false;
   return side.hand.filter(c=>xlw57CounterLegal(p,c.name,reply)&&canDeclareSpell(p,c,card)).length<counters.length;
 }
 // A resolved 山羊術 replaces the target, it does not simply destroy it. Estimate
@@ -13816,7 +13854,7 @@ function aiShouldCast(p,card){
   if(!card||!xlw43MagicTiming(card,p))return false;
   const side=getP(p),enemy=getP(3-p),name=card.name;
   if(isFieldCard(card))return aiWantsField(p,card);
-  if(name==='和平巨人'&&(aiEasyHospital(p)||aiEasyTavern(p)||aiEasyCats(p)))
+  if(name==='和平巨人'&&(aiEasyHospital(p)||aiEasyTavern(p)||aiEasyCats(p)||aiPlansAssault(p)&&!aiCompetitive(p)))
     return enemy.noAttackTurn!==nextTurnNumber(3-p)&&
       paUnits(p).length>=2&&(DUEL.countdown||paUnits(3-p).length>=2);
   if(aiEasyHospital(p)){
@@ -13963,12 +14001,12 @@ function aiExpectsCounter(p,intel,card){
   const total=(side.spellValueTurn===stamp?side.spellValueUsed||0:0)+(Number(card.mana_cost)||0);
   const w={player:p,card,priority:opp,stack:[],originalTarget:{player:p,card,negated:false}};
   if(intel.hand.some(c=>counterNames.includes(c.name)&&xlw57CounterLegal(opp,c.name,w,total))||
-     canUseMagicBomber(opp,w)||spiritMageOptions(opp,w).length)return true;
+     aiReliableBomber(opp,w)||spiritMageOptions(opp,w).length)return true;
   return card.mana_cost!=null&&card.mana_cost!==''&&intel.wheel.length-1>Number(card.mana_cost)&&
     circleMageOptions(opp,w).length>0;
 }
 function aiMagicChoices(p,allowed){
-  const options=getP(p).hand.map((card,index)=>({card,index})).filter(o=>(!allowed||allowed.includes(o.card.name))&&aiShouldCast(p,o.card));
+  const options=getP(p).hand.map((card,index)=>({card,index})).filter(o=>(!allowed||allowed.includes(o.card.name))&&canDeclareSpell(p,o.card)&&aiShouldCast(p,o.card));
   const intel=options.length>1&&aiOpponentIntel(p);
   for(const o of options){
     o.priority=isFieldCard(o.card)?5+aiFieldUtility(p,o.card):0;
@@ -13978,7 +14016,7 @@ function aiMagicChoices(p,allowed){
       continue;
     }
     if(aiPlansAssault(p)&&isAttackPotion(o.card))o.priority=5;
-    if(usesAiDefenseTargets(p,o.card))o.priority=aiDefenseSpellTargets(p,o.card)[0]?.gain??-1;
+    if(usesAiDefenseTargets(p,o.card))o.priority=aiDefenseSpellTargets(p,o.card,'plan')[0]?.gain??-1;
     else if(intel&&o.priority>=0){
       // Draw out a known counter before committing our removal or field.
       if(['招魂','法力回收壺','振奮藥水'].includes(o.card.name)&&aiExpectsCounter(p,intel,o.card))o.priority+=18;
@@ -14024,7 +14062,7 @@ function aiStopAttackTargets(p,card){
   }
   return targets.sort((a,b)=>b.gain-a.gain);
 }
-function aiDefenseSpellTargets(p,card){
+function aiDefenseSpellTargets(p,card,combo=null){
   if(card.name==='盾牌人偶'||card.name==='以小博大')return aiStopAttackTargets(p,card);
   const weaken=card.name==='削弱藥水',player=weaken?3-p:p;
   const values=new Map();
@@ -14033,7 +14071,18 @@ function aiDefenseSpellTargets(p,card){
     if(card.name==='大大術'&&!paTraveler(pair.defender.card,pair.defender))continue;
     if(!isLegalEffectTarget(player,slot,{owner:p,sourceCard:card}))continue;
     const boost=card.name==='大大術'?4:3;
-    const gain=aiDefenseOutcome(p,pair.attacker,pair.to,weaken?-3:0,weaken?0:boost)-aiDefenseOutcome(p,pair.attacker,pair.to);
+    const initial=aiDefenseOutcome(p,pair.attacker,pair.to);
+    let gain=aiDefenseOutcome(p,pair.attacker,pair.to,weaken?-3:0,weaken?0:boost)-initial;
+    // Only the caster can plan from its own hand. Re-evaluate after the first
+    // spell resolves instead of committing both spells in advance.
+    if(combo&&weaken&&gain<=0&&aiPlansAssault(p)){
+      const next=getP(p).hand.find(c=>c.name==='睡眠反擊拳');
+      if(next&&xlw43MagicTiming(next,p)&&canDeclareSpell(p,next,combo==='plan'?card:null)&&
+          isLegalEffectTarget(p,pair.to,{owner:p,sourceCard:next})&&aiDefenseOutcome(p,pair.attacker,pair.to,0,3)<=initial){
+        const swing=aiDefenseOutcome(p,pair.attacker,pair.to,-3,3)-initial;
+        if(swing>=45)gain=swing-30;
+      }
+    }
     values.set(slot,(values.get(slot)||0)+gain);
   }
   return [...values].filter(([,gain])=>gain>10).map(([slot,gain])=>({slot,gain,player})).sort((a,b)=>b.gain-a.gain);
@@ -14101,7 +14150,7 @@ function aiTakeTurn(delay=500){
       if(useFieldAction(aiP))return aiTakeTurn(600);
       const upgrade=machineUpgrades(aiP)[0];
       if(upgrade&&upgradeMachine(aiP,upgrade.k))return aiTakeTurn(600);
-      if(canBeginMachineFusion(aiP)&&(!aiEasyMachine(aiP)||aiMachinePair(aiP,machineFusionPairs(aiP,{names:new Set()})))&&beginMachineFusion(aiP))return aiTakeTurn(600);
+      if(canBeginMachineFusion(aiP)&&(!aiPlansFusion(aiP)||aiMachinePair(aiP,machineFusionPairs(aiP,{names:new Set()})))&&beginMachineFusion(aiP))return aiTakeTurn(600);
       if(canUseGoatFountain(aiP)&&Object.keys(getP(aiP).slots).some(k=>goatUnitAt(aiP,k))&&useGoatFountain(aiP))return aiTakeTurn(600);
       if(canPlaceBlackHole(aiP)&&placeBlackHole(aiP))return aiTakeTurn(600);
       if(canCastSunGoat(aiP)&&!getP(aiP).fieldCard&&castSunGoat(aiP))return;
@@ -14412,7 +14461,7 @@ function aiAttackCandidates(onlySlot){
   if(!DUEL)return [];
   var st=getP(aiP),op=getP(aiP===1?2:1);
   const intel=aiOpponentIntel(aiP);
-  const riskRate=intel?0:Math.min(1,aiDefenseRisk(aiP)*aiPlan(aiP).risk*(DUEL.aiDifficulty==='normal'?.55:1));
+  const riskRate=intel?0:Math.min(1,aiDefenseRisk(aiP)*aiPlan(aiP).risk*(DUEL.aiDifficulty==='normal'?.92:1));
   const committedLoss=aiCommittedReplyLoss(aiP,intel);
   const committed=new Set(),trophyDamage=aiCommittedTrophyDamage(aiP);
   for(const [from,u] of Object.entries(st.slots)){
@@ -14471,7 +14520,7 @@ function aiAttackCandidates(onlySlot){
       if(gain>=0)score+=chance*(18+8*Math.min(7,gain));
       if(!aiVulnerableAttacker(aiP,k))score+=10;
     }
-    if(aiCompetitive(aiP)&&!trophy&&canWin&&attacker.card.race==='喵喵賊'&&canSneak(aiP,k,attacker)){
+    if(aiPlansAssault(aiP)&&!trophy&&canWin&&attacker.card.race==='喵喵賊'&&canSneak(aiP,k,attacker)){
       // A successful escape removes this unit's stars but can trigger free units.
       const follow=st.hand.some(c=>['老喵','驚喜喵','次元突擊喵','叮噹喵'].includes(c.name));
       const twice=attacker.card.name==='雙子喵'||st.hand.some(c=>c.name==='偷襲匕首');
@@ -14584,6 +14633,16 @@ function aiChooseTactic(){
   if(aiEasyPower(p)&&canDeploy&&!attack.first.cup&&attack.score<55&&
      !attack.first.rearTarget&&(!attack.first.canWin||!op.slots[attack.first.targetKey]||aiUnitScore(3-p,op.slots[attack.first.targetKey])<3)&&
       new Set(options.filter(t=>t.canWin&&t.score>=20).map(t=>t.targetKey)).size<2)return 'arrange';
+  // A covered rear attacker can remove a high-value target while keeping
+  // its front line intact. Do not pass that exchange for another body.
+  if((normal||hard)&&!DUEL.countdown&&!op.earlyCondition&&!attack.first.cup&&
+     attack.first.key[0]==='b'&&st.slots['f'+attack.first.key[1]]&&attack.first.canWin&&attack.first.score>0&&
+     aiUnitScore(3-p,attack.first.target)>=3&&!hasDestructionResistance(attack.first.target,op,'戰鬥破壞'))return 'attack';
+  if((normal||hard)&&canDeploy&&!attack.first.cup&&!attack.first.rearTarget&&!op.earlyCondition&&stars>=2&&!attack.first.safeLead){
+    // Value the second deployment against a single low-impact attack.
+    const wins=new Set(options.filter(o=>o.canWin&&o.score>=20).map(o=>o.targetKey));
+    if(wins.size<2&&attack.score<Math.min(56,12+stars*10))return 'arrange';
+  }
   if(aiEasyMachine(p)&&canDeploy&&attack.score<85){
     // Build material for a fusion unless several lanes offer profitable attacks.
     const targets=new Set(options.filter(t=>t.canWin&&t.score>=22).map(t=>t.targetKey));
@@ -14618,7 +14677,7 @@ function aiChooseTactic(){
   const preserveLead=ahead&&canDeploy&&(units>=3||calcScore(p).total+stars>=20);
   const aggressive=aiPlansAssault(p)&&aiAssaultRaces.has(st.race)&&!DUEL.countdown&&!preserveLead&&attack.first.canWin;
   const assaultWeight=aiFormationRaces.has(st.race)?1.12:normal?1.22:1.32;
-  const pressure=aiPlan(p).attack*(hard?1.12:normal?1.65:1.25)*(aggressive?assaultWeight:1);
+  const pressure=aiPlan(p).attack*(hard?1:normal?1.14:1.25)*(aggressive?assaultWeight:1);
   const urgency=urgent?1.35:!ahead?1.1:1;
   return attack.score*pressure*urgency>arrange?'attack':'arrange';
 }
@@ -14856,6 +14915,10 @@ function aiFindEmptyFront(vacated=[],card){
   rear.sort((a,b)=>merit.get(b)-merit.get(a)||a.localeCompare(b));
   return rear[0];
 }
+function aiAssassinTarget(p,key){
+  const side=getP(p);
+  return !hasDestructionResistance(side.slots[key],side,'黑網刺客 極樂')&&!protectedByBanana(p,key);
+}
 function aiTributePlan(p,card,materials,needed){
   const side=getP(p),needsSpace=!hasFreeSlot(p),options=materials.map(key=>{
     const u=side.slots[key];
@@ -14892,16 +14955,29 @@ function aiTributePlan(p,card,materials,needed){
       if(['重組小兵','莉茲'].includes(u.card.name))loss-=6;
     }
     if(aiEasySkull(p))loss-=aiSkullDiscount(p,u);
-    if(aiCompetitive(p)&&u.card.name==='幽靈喵'&&card.race==='喵喵賊')loss-=18;
+    if(aiPlansAssault(p)&&u.card.name==='幽靈喵'&&card.race==='喵喵賊')loss-=18;
+    if(aiCompetitive(p)&&!DUEL.countdown&&aiBoardEngines.has(u.card.name))loss+=36;
     if(card.effect?.includes('吞食合體'))loss-=8*xlwEffectiveStar(u,p);
     if(u.card.effect?.includes('被獻祭時'))loss-=6;
     return {key,loss,value:tributeValue(side,card,u),space:entryLaneAllowed(p,key)};
   });
-  if(needed<=0||!options.length)return {keys:[],loss:0};
+  // Check the forced destruction after paying tributes. Sacrificing VR玩家
+  // can remove the virtual type from every opposing unit.
+  function useful(keys){
+    if(card.name!=='黑網刺客 極樂'||!aiPlansAssault(p))return true;
+    const original=side.slots;
+    try{
+      side.slots={...original};
+      for(const key of keys)delete side.slots[key];
+      return listLegalEffectTargets({owner:p,sourceCard:card,controller:'opponent',filter:c=>c.sub_types?.includes('虛擬')})
+        .some(t=>aiAssassinTarget(t.player,t.slot));
+    }finally{side.slots=original;}
+  }
+  if(needed<=0||!options.length)return useful([])?{keys:[],loss:0}:null;
   let best=null;
   function visit(start,left,keys,loss,space){
     if(left<=0){
-      if((space||!needsSpace)&&(!best||loss<best.loss))best={keys,loss};
+      if((space||!needsSpace)&&(!best||loss<best.loss)&&useful(keys))best={keys,loss};
       return;
     }
     for(let i=start;i<options.length;i++){
@@ -14926,13 +15002,14 @@ function aiDeploymentBonus(p,c,tributes){
   if(aiEasyPower(p))return aiPowerDeployment(p,c);
   if(aiEasySteam(p))return aiSteamDeployment(p,c,tributes);
   if(aiEasyMachine(p))return aiMachineDeployment(p,c,tributes);
-  if(!aiCompetitive(p))return 0;
+  if(!aiPlansAssault(p))return 0;
   const side=getP(p),enemy=getP(3-p);
   const room=10-Object.keys(side.slots).length+tributes.length-1;
   const follow=other=>other!==c&&paIsUnitCard(other)&&!aiReservedBomber(p,other)&&paZeroTribute(other);
   let bonus=0;
   const intel=aiOpponentIntel(p);
   if(intel){
+    if(!DUEL.countdown&&aiBoardEngines.has(c.name))bonus+=50;
     if(intel.available.has('打斷你一下')&&c.effect?.includes('立即'))bonus-=15;
     if(intel.revival&&/除外/.test(c.effect||''))bonus+=20;
     if(intel.available.has('山羊術')&&/魔法抗性|不會被.*魔法卡選為目標/.test(c.effect||''))bonus+=15;
@@ -14942,7 +15019,7 @@ function aiDeploymentBonus(p,c,tributes){
   if(room>0&&!entryLimitReached(p,1)){
     if(c.name==='喵女'&&side.hand.some(a=>follow(a)&&/(?:^|\s|<)偷襲(?:\s|>|$)/.test(a.effect)))bonus+=56;
     if(c.name==='妖精女王 梅瑟琳'&&side.hand.some(follow))bonus+=36;
-    if(c.name==='寶寶野人'&&room>=2&&!entryLimitReached(p,2)&&side.hand.filter(a=>follow(a)&&wildCard(a)).length>=2)bonus+=80;
+    if(c.name==='寶寶野人'&&room>=2&&!entryLimitReached(p,2)&&side.hand.filter(a=>follow(a)&&wildCard(a)).length>=2)bonus+=108;
     if(c.name==='好大雞排'&&side.hand.some(a=>a!==c&&aiBenefitsFromReveal(p,a)))bonus+=36;
   }
   if(c.name==='次元突擊喵'&&paUnits(p).some(([k,u])=>!tributes.includes(k)&&u.state==='up'&&canSneak(p,k,u)))bonus-=16;
@@ -15760,7 +15837,7 @@ function paSearchToHand(p, zones, eligible, message, { optional, shuffle = true,
 function paSummonFrom(ctx, p, zones, eligible, message, { optional, played = false } = {}) {
   if (!hasFreeSlot(p)) return false;
   const rank=aiEasyHospital(p)&&ctx.card.name==='誤診的亡靈醫生'?aiHospitalRevive:
-    aiCompetitive(p)&&['喵女','寶寶野人','妖精女王 梅瑟琳'].includes(ctx.card.name)?c=>{
+    aiPlansAssault(p)&&['喵女','寶寶野人','妖精女王 梅瑟琳'].includes(ctx.card.name)?c=>{
     if(c.name==='次元突擊喵'&&paUnits(3-p).some(([,u])=>xlwEffectiveAttack(u)<=2))return 100;
     return aiPrintedValue(p,c)+(c.name==='公關姐姐喵'?20:0)-(c.name==='魔法炸彈客'?30:0);
   }:null;
@@ -15977,6 +16054,10 @@ aiShouldCast = function (p, card) {
     if(card.name==='法術保護'&&!paUnits(p).some(([,u])=>aiUnitScore(p,u)>=5))return false;
     if(card.name==='復活術'&&(!hasFreeSlot(p)||entryLimitReached(p)))return false;
   }
+  if(aiPlansAssault(p)&&card){
+    if(['表演還沒結束','飛機大砲'].includes(card.name))return aiClownMagic(p,card);
+    if(card.name==='深夜限定秀')return aiShowSpin(p,card);
+  }
   if(aiEasyClown(p)&&card){
     if(['表演還沒結束','飛機大砲'].includes(card.name))return aiClownMagic(p,card);
     if(card.name==='法術保護'&&!paUnits(p).some(([,u])=>aiUnitScore(p,u)>=5))return false;
@@ -15988,7 +16069,7 @@ aiShouldCast = function (p, card) {
     if(card.name==='法術保護'&&!paUnits(p).some(([,u])=>aiUnitScore(p,u)>=4))return false;
     if(card.name==='山羊術'&&!paUnits(3-p).some(([,u])=>aiUnitScore(3-p,u)>=(DUEL.countdown?2:4)))return false;
   }
-  if(aiEasySteam(p)&&card){
+  if(card&&(aiEasySteam(p)||aiPlansAssault(p)&&['蒸汽大砲','裝備升級'].includes(card.name))){
     if(!aiSteamSpend(p,card))return false;
     if(card.name==='蒸汽大砲')return xlw43MagicTiming(card,p)&&canDeclareSpell(p,card);
   }
