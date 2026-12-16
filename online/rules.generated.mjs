@@ -7,7 +7,7 @@ export function rollOpeningRps(random=Math.random){
   }while(a===b);
   return {moves:[moves[a],moves[b]],winner:(a-b+3)%3===1?1:2,rounds};
 }
-export function runBattle(players,seed,commands,firstPlayer=1,legacyEndCommands=0,legacyEnvyCommands=0,legacyGraveCommands=0,legacyDeclarationCommands=0,legacyRulingCommands=0,legacyExtraChoiceCommands=0,legacyAttackResetCommands=0,legacySixDeclarationCommands=0,legacySixRulingCommands=0,legacyPrivateSearchCommands=0,legacyShowCommands=0,legacyRevealRulingCommands=0,legacyNorthSearchCommands=0,legacyWheelAttackCommands=0,legacyTributePlacementCommands=0,legacyAuditCommands=0,legacyDecisionCommands=0,legacyFlightCommands=0,legacyExileCommands=0,legacySneakCommands=0,legacyResolutionCommands=0,legacyTreasureCommands=0,legacySoulCommands=0,legacyFriendCommands=0,legacyWildCommands=0){
+export function runBattle(players,seed,commands,firstPlayer=1,legacyEndCommands=0,legacyEnvyCommands=0,legacyGraveCommands=0,legacyDeclarationCommands=0,legacyRulingCommands=0,legacyExtraChoiceCommands=0,legacyAttackResetCommands=0,legacySixDeclarationCommands=0,legacySixRulingCommands=0,legacyPrivateSearchCommands=0,legacyShowCommands=0,legacyRevealRulingCommands=0,legacyNorthSearchCommands=0,legacyWheelAttackCommands=0,legacyTributePlacementCommands=0,legacyAuditCommands=0,legacyDecisionCommands=0,legacyFlightCommands=0,legacyExileCommands=0,legacySneakCommands=0,legacyResolutionCommands=0,legacyTreasureCommands=0,legacySoulCommands=0,legacyFriendCommands=0,legacyWildCommands=0,legacyZoneReturnCommands=0){
 const {document,window,localStorage,Math,setTimeout,clearTimeout,alert,prompt,confirm,drain}=makeHost(seed);
 
 var MOBILE_IMAGES={};
@@ -635,7 +635,7 @@ function xlw60CastCleanse(p,idx,origin=getP(p).hand){
 function removeGrantedMagic(unit,p){
   const enchants=unit.xlw46Enchantments||[];
   unit.xlw46Enchantments=[];
-  for(const e of enchants)if(e.card)sendToGrave(getP(e.owner||p),e.card,false,true);
+  for(const e of enchants)if(e.card)sendBoardCardToGrave(p,e.owner||p,e.card,'attachment');
   unit.xlw45Mods=(unit.xlw45Mods||[]).filter(m=>m.sourceCard?.card_type!=='魔法卡');
   unit.xlw45AttackMod=unit.xlw45Mods.reduce((sum,m)=>sum+(Number(m.value)||0),0);
   if(unit.paMods)unit.paMods=unit.paMods.filter(m=>m.source!=='magic');
@@ -649,12 +649,12 @@ function grantLabel(mod){
 function attachTimedSpell(unit,card,owner,label){
   (unit.xlw46Enchantments??=[]).push({card,name:card.name,owner,timed:true,label});
 }
-function releaseExpiredSpells(unit){
+function releaseExpiredSpells(unit,p){
   const expired=(unit.xlw46Enchantments||[]).filter(e=>e.timed&&
     !unit.xlw45Mods?.some(m=>m.sourceCard===e.card)&&!unit.paMods?.some(m=>m.spellCard===e.card));
   if(!expired.length)return;
   unit.xlw46Enchantments=unit.xlw46Enchantments.filter(e=>!expired.includes(e));
-  for(const e of expired)sendToGrave(getP(e.owner),e.card,false,true);
+  for(const e of expired)sendBoardCardToGrave(p,e.owner,e.card,'attachment');
 }
 function xlw47EnchantMarkup(unit){
  var list=(unit&&unit.xlw46Enchantments)||[];
@@ -4268,7 +4268,7 @@ function executeEffectAction(action,ctx){
       if(!u) return false;
       rewardBeforeReturn(target.player||p,u);
       delete getP(target.player||p).slots[target.slot];
-      for(const e of u.xlw46Enchantments||[])sendToGrave(getP(e.owner),e.card,false,true);
+      for(const e of u.xlw46Enchantments||[])sendBoardCardToGrave(target.player||p,e.owner,e.card,'attachment');
       moveUnitCardsToZone(target.player||p,u,'hand');
       addLog(returnsToForest(u)?'小旅人因回手效果回到森林。':u.card.name+' 因效果返回手牌。'); return true;
     case 'MODIFY_SCORE':
@@ -4306,7 +4306,7 @@ function executeEffectAction(action,ctx){
       if(!u)return false;
       var owner=target.player||p, ownerState=getP(owner);
       delete ownerState.slots[target.slot];
-      for(const e of u.xlw46Enchantments||[])sendToGrave(getP(e.owner),e.card,false,true);
+      for(const e of u.xlw46Enchantments||[])sendBoardCardToGrave(owner,e.owner,e.card,'attachment');
       moveUnitCardsToZone(owner,u,'deck',action.position!=='bottom');
       addLog(isSmallTraveler(u.card)||u.isToken?'小旅人回到森林。':u.card.name+' 因效果返回牌庫'+(action.position==='bottom'?'底':'頂')+'。');
       return true;
@@ -4466,7 +4466,7 @@ function suppressOppositeText(lane,first=DUEL.active){
       u.passengerLimit=0;
       departPassengers(3-p,u);
     }
-    for(const captive of u.captives?.splice(0)||[])sendToGrave(getP(captive.owner),captive.card,false,'captive');
+    for(const captive of u.captives?.splice(0)||[])sendBoardCardToGrave(3-p,captive.owner,captive.card,'captive');
   }
 }
 function refreshOppositeText(){
@@ -4476,11 +4476,66 @@ function refreshOppositeText(){
     if(a&&b)suppressOppositeText(lane);
   }
 }
+// 升級、成長與成功結算後直接放入除外區的原卡也要記錄來源。
+// 只按這次入區更新，不能讓重新入區或靜默歸還沿用先前的除外紀錄。
+function placeInExile(owner,card,causeOwner,legacyDirect=false){
+  const side=getP(owner);
+  (side.exile??=[]).push(card);
+  if(legacyDirect&&window.replayingLegacyZoneReturn?.())return;
+  const stamp=DUEL.turn+'|'+DUEL.active;
+  if(side.exileStamp!==stamp){side.exileStamp=stamp;side.ownEffectExiles=new Map();}
+  side.ownEffectExiles.set(card,causeOwner===owner);
+}
+// 詳規十之七：先在控制者一側判定這次入區。歸還只搬動原牌，不再引發入區效果。
+// 墓地的實卡版本供脫逃等追蹤使用，與本回合的進墓次數分開。
+function markGraveVisit(side,card){
+  (side.graveVisits??=new WeakMap()).set(card,(side.graveVisits?.get(card)||0)+1);
+}
+function returnEnteredCard(p,owner,zone,card,top=false){
+  if(!owner||owner===p)return;
+  const side=getP(p),list=side[zone],i=top?list.indexOf(card):list.lastIndexOf(card);
+  if(i<0)return;
+  list.splice(i,1);
+  const home=getP(owner);
+  if(zone==='exile'){
+    placeInExile(owner,card,null);
+    return;
+  }
+  if(zone==='grave'){
+    side.expandedGrave?.delete(card);
+    home.expandedGrave?.delete(card);
+    markGraveVisit(home,card);
+  }
+  const dest=home[zone]??=[];
+  if(top)dest.unshift(card);else dest.push(card);
+}
+function sendBoardCardToGrave(p,owner,card,origin=true,crystal=null,borrowed=[]){
+  owner=card.foreignOwner||owner||p;
+  if(window.replayingLegacyZoneReturn?.()){
+    const prior=origin==='stored'||origin==='failed'?false:origin==='captive'?origin:true;
+    return sendToGrave(getP(owner),card,false,prior,crystal,null,borrowed);
+  }
+  // 盜墓賊的「不須歸還」只用於指定進入對手墓地的效果，和離場歸還分開。
+  return sendToGrave(getP(p),card,false,origin,crystal,null,borrowed,owner);
+}
+function exileBoardCard(p,owner,card,causeOwner,fromField=true){
+  owner=card.foreignOwner||owner||p;
+  if(window.replayingLegacyZoneReturn?.())return exileRemovedCard(owner,card,fromField,causeOwner);
+  return exileRemovedCard(p,card,fromField,causeOwner,true,owner);
+}
+function moveUpgradeCard(p,owner,card){
+  if(window.replayingLegacyZoneReturn?.())return placeInExile(owner,card,p,true);
+  placeInExile(p,card,p,true);
+  returnEnteredCard(p,owner,'exile',card);
+}
 function replacesExileWithSummon(side,card){
   return card?.name==='鈾238'&&side.uraniumTurn!==DUEL.turn+'|'+DUEL.active;
 }
-function exileRemovedCard(owner,card,fromField=false,causeOwner=resolvingSource?.effectOwner??resolvingSource?.owner,allowCardEffect=true){
-  owner=card.foreignOwner||owner;
+function exileRemovedCard(owner,card,fromField=false,causeOwner=resolvingSource?.effectOwner??resolvingSource?.owner,allowCardEffect=true,returnOwner=null){
+  if(card.foreignOwner&&!returnOwner){
+    if(window.replayingLegacyZoneReturn?.())owner=card.foreignOwner;
+    else returnOwner=card.foreignOwner;
+  }
   const side=getP(owner),stamp=DUEL.turn+'|'+DUEL.active;
   card=printedDuelCard(card);
   if(isSmallTraveler(card)){forestDeparture(owner,{card});return true;}
@@ -4488,20 +4543,19 @@ function exileRemovedCard(owner,card,fromField=false,causeOwner=resolvingSource?
     side.uraniumTurn=stamp;
     // 無空位時召喚流程已自行送墓。入場上限則在取牌前就會返回，不能遺失這張已離開牌庫的牌。
     const pending=[card];
-    summonEffectUnit({owner,card},false,false,pending,0);
+    summonEffectUnit({owner,card,originalOwner:returnOwner!==owner?returnOwner:null},false,false,pending,0);
     if(pending.length&&!window.replayingLegacyExile?.()){
-      const destination=sendToGrave(side,pending.pop());
+      const destination=returnOwner?sendBoardCardToGrave(owner,returnOwner,pending.pop(),'failed'):sendToGrave(side,pending.pop());
       reportBattleReason(owner,'鈾238 · 因入場限制無法召喚 → '+destination);
     }
     return false;
   }
-  (side.exile??=[]).push(card);
-  if(side.exileStamp!==stamp){side.exileStamp=stamp;side.ownEffectExiles=new Map();}
-  side.ownEffectExiles.set(card,causeOwner===owner);
+  placeInExile(owner,card,causeOwner);
   if(fromField&&card.name==='魔王城小兵'){
     side.hand.push(side.exile.pop());
     gainReward(side,2);
-  }
+    returnEnteredCard(owner,returnOwner,'hand',card);
+  }else returnEnteredCard(owner,returnOwner,'exile',card);
   return true;
 }
 function returnsToForest(unit){
@@ -4516,6 +4570,13 @@ function emitUnitShuffled(p,key,unit){
   if((unit.cardOwner||p)!==p&&!returnsToForest(unit)&&!window.replayingLegacyRulings?.())return;
   emitCardEvent('unit_shuffled',{player:p,slot:key,card:unit.card});
 }
+function placeBoardCard(p,owner,zone,card,top=false){
+  // 洗回牌庫是例外，直接洗回持有者牌庫，雙方都不觸發洗回。
+  const first=zone==='deck'||window.replayingLegacyZoneReturn?.()?owner:p;
+  const dest=getP(first)[zone]??=[];
+  if(top)dest.unshift(card);else dest.push(card);
+  returnEnteredCard(first,owner,zone,card,top);
+}
 function moveUnitCardsToZone(p,unit,zone,top=false){
   forestDeparture(p,unit);
   releaseCaptives(p,unit);
@@ -4523,9 +4584,8 @@ function moveUnitCardsToZone(p,unit,zone,top=false){
     .filter(part=>!part.isToken&&!isSmallTraveler(part.card)).map(part=>({owner:part.owner,card:printedDuelCard(part.card)}));
   for(const part of parts){
     const {card,owner}=part;
-    if(zone==='exile'){part.exiled=exileRemovedCard(owner,card,true);continue;}
-    const dest=getP(owner)[zone]??=[];
-    if(top)dest.unshift(card);else dest.push(card);
+    if(zone==='exile'){part.exiled=exileBoardCard(p,owner,card);continue;}
+    placeBoardCard(p,owner,zone,card,top);
   }
   return parts;
 }
@@ -4694,13 +4754,13 @@ function permitGraveExit(p,excluded=null,guardDiscards=null){
   addLog('守墓神：P'+p+' 棄掉「'+discarded.name+'」。');
   return true;
 }
-function recoverGraveAt(p,index){
+function recoverGraveAt(p,index,recipient=p){
   const side=getP(p),card=side.grave[index];
   const visit=side.graveVisits?.get(card);
   if(!card||!permitGraveExit(p))return false;
   const pos=side.grave.indexOf(card);
   if(pos<0||side.graveVisits?.get(card)!==visit)return false;
-  addRecoveredCard(p,side.grave.splice(pos,1)[0]);
+  addRecoveredCard(recipient,side.grave.splice(pos,1)[0]);
   return true;
 }
 function fairyGraveEntry(p,card,entryDetail,crystal,muted){
@@ -4742,7 +4802,7 @@ function fairyGraveEntry(p,card,entryDetail,crystal,muted){
   if(entryFirst)trigger(exchange);else exchange();
 }
 function sendFieldUnitToGrave(p,unit,crystal=null,borrowed=borrowedGoats(p,unit)){
-  const destination=sendToGrave(getP(unit.cardOwner||p),unit.card,false,true,crystal,null,borrowed);
+  const destination=sendBoardCardToGrave(p,unit.cardOwner||p,unit.card,true,crystal,borrowed);
   if(destination==='墓地'&&unit.card.name==='雙面幻影 雙子座 亞子'&&!window.replayingLegacyAudit?.()){
     // 變為其他卡與整場送墓也經過這裡。等當前效果結算完再選擇平子及入場位置。
     const side=getP(p),twin=c=>c.name==='雙面幻影 雙子座 平子';
@@ -4755,13 +4815,18 @@ function sendFieldUnitToGrave(p,unit,crystal=null,borrowed=borrowedGoats(p,unit)
   }
   return destination;
 }
-function sendToGrave(side,card,fromWheel=false,fieldOrigin=false,crystal=null,foreignOwner=null,borrowed=[]){
-  const fromField=!!fieldOrigin,wasUnit=fieldOrigin===true&&paIsUnitCard(card);
+function sendToGrave(side,card,fromWheel=false,fieldOrigin=false,crystal=null,foreignOwner=null,borrowed=[],returnOwner=null){
+  const fromField=!!fieldOrigin&&fieldOrigin!=='failed',wasUnit=fieldOrigin===true&&paIsUnitCard(card);
   const muted=!!card.taurusOriginal;
-  if(card.foreignOwner)side=getP(card.foreignOwner);
+  if(card.foreignOwner&&!returnOwner){
+    if(window.replayingLegacyZoneReturn?.())side=getP(card.foreignOwner);
+    else returnOwner=card.foreignOwner;
+  }
   if(card.fusionBase){
     for(const part of card.fusionMaterials){
-      if(!part.isToken&&!isSmallTraveler(part.card))sendToGrave(getP(part.owner),part.card,fromWheel,fieldOrigin);
+      if(part.isToken||isSmallTraveler(part.card))continue;
+      if(returnOwner)sendBoardCardToGrave(side===DUEL.p1?1:2,part.owner,part.card,fieldOrigin);
+      else sendToGrave(getP(part.owner),part.card,fromWheel,fieldOrigin);
     }
     if(isSmallTraveler(card.fusionBase))return '森林';
     card=card.fusionBase;
@@ -4772,7 +4837,8 @@ function sendToGrave(side,card,fromWheel=false,fieldOrigin=false,crystal=null,fo
     if(fieldOrigin!==true)forestDeparture(side===DUEL.p1?1:2,{card});
     return '森林';
   }
-  if(DUEL&&(side===DUEL.p1||side===DUEL.p2)&&paIsUnitCard(card)&&!isSmallTraveler(card)){
+  // 山羊術等在場上視為單位。先依離場前身分決定替代，入區的則是原版卡。
+  if(DUEL&&(side===DUEL.p1||side===DUEL.p2)&&(paIsUnitCard(card)||wasUnit&&!window.replayingLegacyZoneReturn?.())){
     const p=side===DUEL.p1?1:2;
     const replace=side.fieldCard?.name==='快樂墓園'&&paMay(p,'以快樂墓園將「'+card.name+'」改為除外？',!card.sub_types?.includes('不死族'),card);
     for(const [,u] of paUnits(p))if(u.card.name==='靈骷召喚師'){
@@ -4784,12 +4850,12 @@ function sendToGrave(side,card,fromWheel=false,fieldOrigin=false,crystal=null,fo
     }
     if(replace){
       recordFieldEffect(side);
-      if(exileRemovedCard(p,card,false,p)){gainReward(side,1);return '除外區';}
+      if(exileRemovedCard(p,card,wasUnit&&!window.replayingLegacyZoneReturn?.(),p,true,returnOwner)){gainReward(side,1);return '除外區';}
       return '替代效果';
     }
   }
   if(!muted&&!fromWheel&&/^上靶(?:\s|$)/.test(card.effect||'')){
-    putOnWheel(side,[card]);return '轉盤';
+    putOnWheel(side,[card],returnOwner);return '轉盤';
   }
   const vanish=!muted&&[card,...borrowed].some(c=>/(?:^|\s)消逝(?:[。\s]|$)/.test(c.effect||''));
   const destination=vanish?'額外區':'墓地';
@@ -4803,11 +4869,11 @@ function sendToGrave(side,card,fromWheel=false,fieldOrigin=false,crystal=null,fo
     }
   }
   if(!vanish&&DUEL&&(DUEL.p1===side||DUEL.p2===side)){
-    (side.graveVisits??=new WeakMap()).set(card,(side.graveVisits?.get(card)||0)+1);
+    markGraveVisit(side,card);
     const owner=DUEL.p1===side?1:2;
     const stamp=DUEL.turn+'|'+DUEL.active;
     if(DUEL.graveEntryTurn!==stamp){DUEL.graveEntryTurn=stamp;DUEL.graveEntries=0;DUEL.nonFieldGraveOwners=new Set();}
-    if(!fromField)DUEL.nonFieldGraveOwners.add(foreignOwner||owner);
+    if(!fromField)DUEL.nonFieldGraveOwners.add(foreignOwner||returnOwner||owner);
     DUEL.graveEntries++;
     if(!muted&&card.name==='廢墟探險家')duelDraw(owner,1);
     const entryDetail={fromField,wasUnit};
@@ -4819,12 +4885,13 @@ function sendToGrave(side,card,fromWheel=false,fieldOrigin=false,crystal=null,fo
           summonEffectUnit({owner,card:cat},false,true,side.hand,i);
       }})));
     }
-    if(!muted&&card.name==='喵玩具')recoverGraveAt(owner,side.grave.length-1);
+    if(!muted&&card.name==='喵玩具')recoverGraveAt(owner,side.grave.lastIndexOf(card),returnOwner||owner);
     if(card.race==='妖精'&&paIsUnitCard(card)&&(crystal||paUnits(owner).some(([,u])=>fieldUnitName(u)==='妖精女武神 瓦蓮娜')))
       fairyGraveEntry(owner,card,entryDetail,crystal,muted);
     else if(!muted&&effectDefinitions(card).some(d=>d.timing==='grave_entry'))
       emitCardEvent('grave_entry',{player:owner,card,onlySourceAbility:true,detail:entryDetail});
   }
+  if(returnOwner)returnEnteredCard(side===DUEL.p1?1:2,returnOwner,vanish?'extra':'grave',card);
   return destination;
 }
 function activateRegisteredMagic(p,idx,origin=getP(p).hand){
@@ -4842,7 +4909,7 @@ function activateRegisteredMagic(p,idx,origin=getP(p).hand){
   });
   const finish={silent:true,oncePerEvent:false,actions:[{type:'CUSTOM',run(){
     if(timingContext.event.onBattlefield)return;
-    if(timingContext.event.exileOnResolution){st.exile.push(printedDuelCard(card));return;}
+    if(timingContext.event.exileOnResolution){placeInExile(p,printedDuelCard(card),p,true);return;}
     const destination=sendToGrave(st,card);
     addLog('魔法卡 '+card.name+' 結算完畢，進入'+destination+'。');
   }}]};
@@ -5708,7 +5775,8 @@ function summonEffectUnit(ctx,traveler=false,played=false,fromZone=null,index=-1
     if(graveOwner)return false;
     if(fromZone&&index>=0&&index<fromZone.length){
       const entry=fromZone.splice(index,1)[0],card=entry.wheelOriginal||entry;
-      const destination=sendToGrave(getP(entry.wheelOwner||ctx.originalOwner||ctx.playedBy||ctx.owner),card,false,ctx.fromCaptivity?'captive':false);
+      const owner=entry.wheelOwner||ctx.originalOwner||ctx.playedBy||ctx.owner;
+      const destination=sendBoardCardToGrave(ctx.owner,owner,card,ctx.fromCaptivity?'captive':'failed');
       addLog(card.name+' 無入場位置，進入'+destination+'。');
     }
     return false;
@@ -6087,7 +6155,7 @@ function returnSouls(ctx,goals,after=[]){
     const opts=targets.map(t=>({name:'P'+t.player+' '+t.slot.toUpperCase()+' '+getP(t.player).slots[t.slot].card.name,...t}));
     const t=opts[chooseZoneCard(p,opts,()=>true,'選擇變為亡靈的單位',false,true)],board=getP(t.player),u=board.slots[t.slot];
     if(!isLegalEffectTarget(t.player,t.slot,rule))return;
-    for(const a of u.xlw46Enchantments||[])sendToGrave(getP(a.owner),a.card,false,true);
+    for(const a of u.xlw46Enchantments||[])sendBoardCardToGrave(t.player,a.owner,a.card,'attachment');
     if(u.card.fusionBase||!u.isToken&&!isSmallTraveler(u.card))sendFieldUnitToGrave(t.player,u);
     forestDeparture(t.player,u);releaseCaptives(t.player,u);
     const newUnit=enteringUnit(side.hand.splice(side.hand.indexOf(e.card),1)[0],t.slot,false);
@@ -6373,11 +6441,11 @@ function growPlant(p,slot,name){
 function resolvePlantGrowth(p,slot,name){
   const side=getP(p),original=side.slots[slot],index=side.extra.findIndex(c=>c.name===name);
   const card=side.extra.splice(index,1)[0];
-  getP(original.cardOwner||p).exile.push(printedDuelCard(original.card.fusionBase||original.card));
+  moveUpgradeCard(p,original.cardOwner||p,printedDuelCard(original.card.fusionBase||original.card));
   for(const part of original.card.fusionMaterials||[]){
-    if(!part.isToken&&!isSmallTraveler(part.card))sendToGrave(getP(part.owner),part.card,false,true);
+    if(!part.isToken&&!isSmallTraveler(part.card))sendBoardCardToGrave(p,part.owner,part.card);
   }
-  for(const attachment of original.xlw46Enchantments||[])sendToGrave(getP(attachment.owner),attachment.card,false,true);
+  for(const attachment of original.xlw46Enchantments||[])sendBoardCardToGrave(p,attachment.owner,attachment.card,'attachment');
   side.slots[slot]=enteringUnit(card,slot,false);
   releaseCaptives(p,original);
   departPassengers(p,original);
@@ -6656,7 +6724,7 @@ function wheelTransform(ctx,old,p,key,bear,substitute=null){
   const side=getP(p);
   if(side.slots[key]!==old)return;
   delete side.slots[key];releaseCaptives(p,old);
-  for(const e of old.xlw46Enchantments||[])sendToGrave(getP(e.owner),e.card,false,true);
+  for(const e of old.xlw46Enchantments||[])sendBoardCardToGrave(p,e.owner,e.card,'attachment');
   forestDeparture(p,old);
   if(old.card.fusionBase||!old.isToken&&!isSmallTraveler(old.card))sendFieldUnitToGrave(p,old);
   const card=bear?ctx.card:substitute||forestTravelerCard(p);
@@ -7112,7 +7180,7 @@ function xlw45ExpireMods(endedPlayer){
    return true;
   });
   u.xlw45AttackMod=u.xlw45Mods.reduce(function(a,m){return a+(Number(m.value)||0);},0);
-  releaseExpiredSpells(u);
+  releaseExpiredSpells(u,p);
  });});
 }
 // ================== 共用卡牌效果引擎結束 ==================
@@ -7289,7 +7357,7 @@ registerCardEffect('麻祖',{timing:'immediate',sourceOnly:true,actions:[{type:'
     if(side.slots[key]!==unit)continue;
     delete side.slots[key];
     releaseCaptives(p,unit);
-    for(const attachment of unit.xlw46Enchantments||[])sendToGrave(getP(attachment.owner),attachment.card,false,true);
+    for(const attachment of unit.xlw46Enchantments||[])sendBoardCardToGrave(p,attachment.owner,attachment.card,'attachment');
     const parts=moveUnitCardsToZone(p,unit,'deck');
     for(const part of parts)owners.add(part.owner);
     count+=parts.length+Number(returnsToForest(unit));
@@ -9422,7 +9490,7 @@ function castFieldGoat(ctx,kind){
   if(aunt)side.auntGoatTurn=stamp;
   delete side.slots[ctx.slot];
   releaseCaptives(p,u);
-  for(const a of u.xlw46Enchantments||[])sendToGrave(getP(a.owner),a.card,false,true);
+  for(const a of u.xlw46Enchantments||[])sendBoardCardToGrave(p,a.owner,a.card,'attachment');
   const [first,...rest]=u.card.fusionMaterials||[];
   if(first){
     const remainder=enteringUnit(rest.length?makeFusionCard(first.card,rest):first.card,ctx.slot,false);
@@ -9462,7 +9530,7 @@ for(const name of ['山羊術','魔王山羊術'])registerCardEffect(name,{timin
     const t=ctx.selectedTarget;
     if(!isLegalEffectTarget(t.player,t.slot,ctx.selectedTargetRule))return;
     const board=getP(t.player),old=board.slots[t.slot];
-    for(const a of old.xlw46Enchantments||[])sendToGrave(getP(a.owner),a.card,false,true);
+    for(const a of old.xlw46Enchantments||[])sendBoardCardToGrave(t.player,a.owner,a.card,'attachment');
     if(old.card.fusionBase||!old.isToken&&!isSmallTraveler(old.card))sendFieldUnitToGrave(t.player,old);
     forestDeparture(t.player,old);
     releaseCaptives(t.player,old);
@@ -9602,7 +9670,7 @@ registerCardEffect('時空小山羊',{timing:'immediate',sourceOnly:true,actions
     for(const key of [ctx.slot,t.slot]){
       const unit=side.slots[key];
       delete side.slots[key];
-      for(const a of unit.xlw46Enchantments||[])sendToGrave(getP(a.owner),a.card,false,true);
+      for(const a of unit.xlw46Enchantments||[])sendBoardCardToGrave(ctx.owner,a.owner,a.card,'attachment');
       for(const part of moveUnitCardsToZone(ctx.owner,unit,'exile')){
         if(part.exiled&&part.owner===ctx.owner&&part.card.card_type==='單位卡')cards.push(part.card);
       }
@@ -10078,7 +10146,7 @@ function resumeBattleSequence(){
         if(!window.replayingLegacySneak?.())b.sneakCopies=borrowedGoats(seq.attacker,b.attacker);
         rewardBeforeReturn(seq.attacker,b.attacker);
         delete getP(seq.attacker).slots[b.ak];
-        for(const e of b.attacker.xlw46Enchantments||[])sendToGrave(getP(e.owner),e.card,false,true);
+        for(const e of b.attacker.xlw46Enchantments||[])sendBoardCardToGrave(seq.attacker,e.owner,e.card,'attachment');
         moveUnitCardsToZone(seq.attacker,b.attacker,'hand');
         recordSneakSuccess(seq,b,1,true);
         return;
@@ -10283,7 +10351,7 @@ function repairFusion(p,key,u){
   if(!materials.length&&u.mechaFusion){
     delete u.mechaFusion;
     for(const part of u.captives?.splice(0)||[]){
-      const destination=sendToGrave(getP(part.owner),part.card,false,'captive');
+      const destination=sendBoardCardToGrave(p,part.owner,part.card,'captive');
       reportBattleReason(part.owner,'緊急維修廠 · '+slot+' 不再是機甲合體，被綁架的「'+part.card.name+'」→ '+destination);
     }
   }
@@ -10291,7 +10359,7 @@ function repairFusion(p,key,u){
   if(discard.isToken||isSmallTraveler(discard.card)){
     forestDeparture(discard.owner,{card:discard.card,isToken:discard.isToken});
     destination='森林';
-  }else destination=sendToGrave(getP(discard.owner),discard.card,false,true);
+  }else destination=sendBoardCardToGrave(p,discard.owner,discard.card);
   reportBattleReason(p,'緊急維修廠 · 棄掉「'+discard.card.name+'」→ '+
     (discard.owner===p?'':'對手的')+destination+'，'+(materials.length?'合體單位':'')+'「'+top.card.name+'」留在 '+slot+'。');
   return true;
@@ -10342,7 +10410,7 @@ function replaceSteamDestruction(p,key,u,onlySlot){
       if(selected&&spendEnergy(p,2)){
         const heart=u.xlw46Enchantments.splice(u.xlw46Enchantments.indexOf(selected),1)[0];
         watchEnvy(p,printedDuelCard(u.card));
-        sendToGrave(getP(heart.owner),heart.card,false,true);return true;
+        sendBoardCardToGrave(p,heart.owner,heart.card,'attachment');return true;
       }
     }
     if(!hatReady||(together&&choice!==1))continue;
@@ -10385,7 +10453,7 @@ function destroyUnit(p,key,reason,battleOpponent=null,afterDestruction=null,used
   }
   if(reason==='戰鬥破壞'&&hasBattleText(3-p,battleOpponent,'騎士喵','封印騎士')){
     delete st.slots[key];
-    for(const e of u.xlw46Enchantments||[])sendToGrave(getP(e.owner),e.card,false,true);
+    for(const e of u.xlw46Enchantments||[])sendBoardCardToGrave(p,e.owner,e.card,'attachment');
     moveUnitCardsToZone(p,u,'exile');
     addLog(battleOpponent.card.name+'使「'+u.card.name+'」'+(u.isToken||isSmallTraveler(u.card)?'回到森林。':'被除外。'));
     renderDuelBoard();return true;
@@ -10454,12 +10522,12 @@ function destroyUnit(p,key,reason,battleOpponent=null,afterDestruction=null,used
     if(caramel&&paMay(p,'將焦糖脆片送墓代替本次破壞？')){
       const others=u.card.fusionMaterials.filter(m=>m!==caramel);
       u.card=others.length?makeFusionCard(u.card.fusionBase,others):u.card.fusionBase;
-      sendToGrave(getP(caramel.owner),caramel.card,false,true);
+      sendBoardCardToGrave(p,caramel.owner,caramel.card);
       return false;
     }
     if(self&&u.card.name==='阿修羅機械獨角仙'&&u.card.fusionBase&&paMay(p,'使其他合體卡進入墓地，代替破壞並發動機械合體？')){
       const parts=u.card.fusionMaterials;u.card=u.card.fusionBase;
-      for(const m of parts)sendToGrave(getP(m.owner),m.card,false,true);
+      for(const m of parts)sendBoardCardToGrave(p,m.owner,m.card);
       runMachineFusionPhase(p,new Set([u]),{single:true,mandatory:true});
       return false;
     }
@@ -10595,7 +10663,7 @@ function settleUnitDestruction(p,key,u,reason,battleOpponent,afterDestruction,st
         const others=u.card.fusionMaterials.filter(m=>m!==pastry);
         u.card=others.length?makeFusionCard(pastry.card,others):pastry.card;
         u.cardOwner=pastry.owner;delete u.leavingByDestruction;
-        sendToGrave(getP(owner),top,false,true);
+        sendBoardCardToGrave(p,owner,top);
       }
       if(upgraded||keep||u.upgradedDuringDestruction||finishUnitDeparture(p,key,u,reason,cause,battleOpponent)){
         if(blueReward)unitReward(3-p,3*blueReward,3-p,blueReward);
@@ -10636,7 +10704,7 @@ function finishUnitDeparture(p,key,u,reason,cause=resolvingSource,battleOpponent
   if(!recycled)releaseCaptives(p,u);
   (u.xlw46Enchantments||[]).forEach(function(e){
     if(e.name==='賞金'&&reason==='戰鬥破壞')gainReward(getP(e.owner),3);
-    const destination=sendToGrave(getP(e.owner),e.card,false,true);
+    const destination=sendBoardCardToGrave(p,e.owner,e.card,'attachment');
     addLog(e.name+' 隨附加單位離場進入 P'+e.owner+' '+destination+'。');
   });
 
@@ -10647,7 +10715,7 @@ function finishUnitDeparture(p,key,u,reason,cause=resolvingSource,battleOpponent
     addLog('恐怖祭司將祭品「'+u.card.name+'」改為除外。');
   }else if(reason==='獻祭'&&u.card.name==='河童'&&paMay(p,'將河童打在敵方場地區？',!fieldResistsDestruction(getP(3-p)))){
     const enemy=getP(3-p),owner=u.cardOwner||p;
-    if(enemy.fieldCard&&!destroyField(3-p,'對手的「河童」進入場地區'))sendToGrave(getP(owner),u.card);
+    if(enemy.fieldCard&&!destroyField(3-p,'對手的「河童」進入場地區'))sendBoardCardToGrave(p,owner,u.card,'failed');
     else{
       enemy.fieldCard=u.card;enemy.fieldOwner=owner;
       addLog('河童進入 P'+(3-p)+' 的場地區。');
@@ -10680,7 +10748,7 @@ function finishUnitDeparture(p,key,u,reason,cause=resolvingSource,battleOpponent
     }
     if(recycled){
       if(destination==='墓地'&&effectDefinitions(u.fairyEcho).some(d=>d.timing==='grave_entry')){
-        emitCardEvent('grave_entry',{player:u.cardOwner||p,card:u.card,fairyEcho:u.fairyEcho,detail:{fromField:true},after:()=>releaseCaptives(p,u)});
+        emitCardEvent('grave_entry',{player:window.replayingLegacyZoneReturn?.()?u.cardOwner||p:p,card:u.card,fairyEcho:u.fairyEcho,detail:{fromField:true},after:()=>releaseCaptives(p,u)});
       }else releaseCaptives(p,u);
     }
     if(u.card.name==='水鬼'&&destination==='墓地'&&reason!=='獻祭'){
@@ -10705,7 +10773,13 @@ function finishUnitDeparture(p,key,u,reason,cause=resolvingSource,battleOpponent
       if(st.backupTurn!==stamp){st.backupTurn=stamp;st.backupCards=[];}
       st.backupCards.push({owner:graveOwner,card:graveCard,visit:nextVisit});
     }
-    addLog(u.card.name+' 因'+reason+'進入'+destination+'。');
+    let returned='';
+    if(graveOwner!==p&&!window.replayingLegacyZoneReturn?.()){
+      const home=getP(graveOwner);
+      const area=[['grave','墓地'],['exile','除外區'],['extra','額外區'],['hand','手牌']].find(([zone])=>home[zone]?.includes(graveCard));
+      if(area)returned='，歸還 P'+graveOwner+' 的'+area[1];
+    }
+    addLog(u.card.name+' 因'+reason+'進入'+destination+returned+'。');
   }
 
   // 舊房間已結算的抽牌數及時間點會影響之後的手牌索引。
@@ -10752,19 +10826,19 @@ function foodFusionMaterial(p,key,forcedStat=null){
   emitCardEvent('sacrifice',{player:p,slot:key,card:unit.card});
   delete side.slots[key];
   releaseCaptives(p,unit);
-  for(const e of unit.xlw46Enchantments||[])sendToGrave(getP(e.owner),e.card,false,true);
-  for(const part of unit.card.fusionMaterials||[])sendToGrave(getP(part.owner),part.card,false,true);
+  for(const e of unit.xlw46Enchantments||[])sendBoardCardToGrave(p,e.owner,e.card,'attachment');
+  for(const part of unit.card.fusionMaterials||[])sendBoardCardToGrave(p,part.owner,part.card);
   return {card,owner,stat:options[index].stat,devoured:true};
 }
 function captiveEntryCard(card){
   if(paIsUnitCard(card)||window.replayingLegacyRulings?.())return card;
   return spellUnitForm(card)||card;
 }
-function releaseCaptiveCard(c,summon){
+function releaseCaptiveCard(c,summon,controller=c.owner){
   const entry=captiveEntryCard(c.card),remaining=[entry];
   if(summon&&paIsUnitCard(entry))
     summonEffectUnit({owner:c.owner,enterResting:true,fromCaptivity:true},isSmallTraveler(entry),false,remaining,0);
-  if(remaining.length)sendToGrave(getP(c.owner),c.card,false,'captive');
+  if(remaining.length)sendBoardCardToGrave(summon?c.owner:controller,c.owner,c.card,'captive');
 }
 function releaseCaptives(p,unit,after=null){
   // Some exits (wheel, fusion, kidnapping) detach cards before moving
@@ -10774,7 +10848,7 @@ function releaseCaptives(p,unit,after=null){
   const officer=Object.values(getP(p).slots).some(u=>u.card.name==='暗巷壞壞警官');
   if(unit.card.name==='蜘蛛魔盜團團長 茉蘭'){
     for(const c of captives){
-      if(officer)sendToGrave(getP(c.owner),c.card,false,'captive');else exileRemovedCard(c.owner,c.card);
+      if(officer)sendBoardCardToGrave(p,c.owner,c.card,'captive');else exileBoardCard(p,c.owner,c.card,undefined,false);
       unitReward(p,Number(c.card.tribute_cost)||0);
     }
     return after?.();
@@ -10783,7 +10857,7 @@ function releaseCaptives(p,unit,after=null){
   const units=captives.filter(c=>paIsUnitCard(captiveEntryCard(c.card)));
   const title=window.replayingLegacyRulings?.()?'選擇由持有者橫放召喚的被綁架單位卡':'選擇由持有者橫放召喚的被綁架卡牌';
   const chosen=none||all?null:units.length===1?units[0]:units[chooseZoneCard(DUEL.active,units.map(c=>c.card),()=>true,title)];
-  const release=c=>releaseCaptiveCard(c,!none&&(all||c===chosen));
+  const release=c=>releaseCaptiveCard(c,!none&&(all||c===chosen),p);
   if(all&&!none&&captives.length>1){
     const event={id:++EFFECT_ENGINE.eventSeq,timing:'release_captives',player:p};
     const actions=captives.map(c=>({type:'CUSTOM',run:()=>release(c)}));
@@ -10797,10 +10871,10 @@ function kidnapUnit(source,p,key,limit=1){
   if(!target||source===target||(source.captives||[]).filter(c=>!c.recycled).length>=limit)return false;
   delete side.slots[key];releaseCaptives(p,target);
   departPassengers(p,target);
-  for(const e of target.xlw46Enchantments||[])sendToGrave(getP(e.owner),e.card,false,true);
+  for(const e of target.xlw46Enchantments||[])sendBoardCardToGrave(p,e.owner,e.card,'attachment');
   for(const m of target.card.fusionMaterials||[]){
     if(m.isToken||isSmallTraveler(m.card))forestDeparture(m.owner,{card:m.card,isToken:m.isToken});
-    else sendToGrave(getP(m.owner),m.card,false,true);
+    else sendBoardCardToGrave(p,m.owner,m.card);
   }
   (source.captives??=[]).push({card:printedDuelCard(target.card.fusionBase||target.card),owner:target.cardOwner||p});
   return true;
@@ -10869,8 +10943,8 @@ function moveCaptive(p,dest,eligible,source){
   if(i<0)return null;
   const {unit,captive}=options[i];unit.captives.splice(unit.captives.indexOf(captive),1);
   if(isSmallTraveler(captive.card))forestDeparture(captive.owner,{card:captive.card});
-  else if(dest==='exile')exileRemovedCard(captive.owner,captive.card);
-  else getP(captive.owner)[dest].push(printedDuelCard(captive.card));
+  else if(dest==='exile')exileBoardCard(p,captive.owner,captive.card,undefined,false);
+  else placeBoardCard(p,captive.owner,dest,printedDuelCard(captive.card));
   if(dest==='deck')shufflePDeck(captive.owner);
   return captive.card;
 }
@@ -10897,9 +10971,9 @@ for(const [name,timing,cost,limit] of [
         (u.captives??=[]).push({owner:p,card:side.hand.splice(index,1)[0]});
       }else{
         const [c]=u.captives.splice(0,1);
-        getP(c.owner).hand.push(printedDuelCard(c.card));unitReward(p,offFieldStat(c.card.star)||0);
+        placeBoardCard(p,c.owner,'hand',printedDuelCard(c.card));unitReward(p,offFieldStat(c.card.star)||0);
         rewardBeforeReturn(p,u);
-        delete side.slots[ctx.slot];for(const e of u.xlw46Enchantments||[])sendToGrave(getP(e.owner),e.card,false,true);
+        delete side.slots[ctx.slot];for(const e of u.xlw46Enchantments||[])sendBoardCardToGrave(p,e.owner,e.card,'attachment');
         moveUnitCardsToZone(p,u,'hand');
       }
     }}]});
@@ -11052,16 +11126,16 @@ function parasitize(p,from,under=null,requiredSlot=null){
     const remaining=source.card.fusionMaterials.filter(m=>m!==under);
     source.card=remaining.length?makeFusionCard(source.card.fusionBase,remaining):source.card.fusionBase;
   }else{
-    delete side.slots[from];for(const e of source.xlw46Enchantments||[])sendToGrave(getP(e.owner),e.card,false,true);
+    delete side.slots[from];for(const e of source.xlw46Enchantments||[])sendBoardCardToGrave(p,e.owner,e.card,'attachment');
   }
-  for(const e of target.xlw46Enchantments||[])sendToGrave(getP(e.owner),e.card,false,true);
+  for(const e of target.xlw46Enchantments||[])sendBoardCardToGrave(t.player,e.owner,e.card,'attachment');
   const part={card,owner,stat:s?'star':'attack'};
   if(card.name==='風之精靈 托比')part.parasiticTurn=DUEL._xlw66TurnSerial||0;
   delete slots[t.slot];
   const enter=()=>{
     const fused=makeFusionCard(printedDuelCard(target.card),[part]);
     if(slots[t.slot]||!entryLaneAllowed(t.player,t.slot)){
-      sendToGrave(getP(target.cardOwner||t.player),fused);
+      sendBoardCardToGrave(t.player,target.cardOwner||t.player,fused,'failed');
       return;
     }
     const result=slots[t.slot]=enteringUnit(fused,t.slot,false);
@@ -11090,7 +11164,7 @@ function splitFusion(p,key,chooser=p,anyPosition=false,entrants=null){
   if(parts.length>=3&&LANES_LR.flatMap(n=>['f'+n,'b'+n]).filter(k=>(k===key||!side.slots[k])&&entryLaneAllowed(p,k)).length<parts.length)return false;
   delete side.slots[key];
   releaseCaptives(p,unit);
-  for(const e of unit.xlw46Enchantments||[])sendToGrave(getP(e.owner),e.card,false,true);
+  for(const e of unit.xlw46Enchantments||[])sendBoardCardToGrave(p,e.owner,e.card,'attachment');
   const arrived=[];
   while(parts.length){
     const i=parts.length===1?0:chooseZoneCard(chooser,parts.map(part=>part.card),()=>true,'選擇下一張分開入場的卡',false,true);
@@ -11099,7 +11173,7 @@ function splitFusion(p,key,chooser=p,anyPosition=false,entrants=null){
       cells.push(...LANES_LR.map(l=>row+l).filter(k=>!side.slots[k]&&entryLaneAllowed(p,k)));
       if(cells.length&&key[0]==='f'&&!anyPosition)break;
     }
-    if(!cells.length){sendToGrave(getP(owner),card);continue;}
+    if(!cells.length){sendBoardCardToGrave(p,owner,card,'failed');continue;}
     const guard=chooser===p&&AI_ENABLED[p]&&aiBlockerFront(p,card,cells);
     const slot=guard||cells[chooseEntryCell(chooser,p,cells.map(k=>k.toUpperCase()),'選擇分開後的位置')];
     const entrant=side.slots[slot]=enteringUnit(card,slot,false);entrant.cardOwner=owner;arrived.push({slot,card});
@@ -11310,13 +11384,13 @@ function runMachineFusionPhase(p,entrants=null,settings={}){
           chooseZoneCard(p,[{name:'露出攻擊力 '+printedAttackLabel(exposed)},{name:'露出星數 '+exposed.star}],()=>true,'選擇下方單位露出的數值',false,true);
         const part={card:exposed,owner:bottom.cardOwner||participants[1-idx].controller,stat:statIndex?'star':'attack'};
         const materials=[...top.card.fusionMaterials||[],part,...bottom.card.fusionMaterials||[]];
-        for(const {unit} of participants)for(const e of unit.xlw46Enchantments||[])sendToGrave(getP(e.owner),e.card,false,true);
+        for(const {unit,controller} of participants)for(const e of unit.xlw46Enchantments||[])sendBoardCardToGrave(controller,e.owner,e.card,'attachment');
         if(from)delete slots[from];
         delete destination[to];
         const enter=()=>{
           const fused=makeFusionCard(top.card.fusionBase||top.card,materials);
           if(destination[to]||!entryLaneAllowed(dest,to)){
-            sendToGrave(getP(top.cardOwner||participants[idx].controller),fused);
+            sendBoardCardToGrave(dest,top.cardOwner||participants[idx].controller,fused,'failed');
             nextPair();return;
           }
           const merged=destination[to]=enteringUnit(fused,to,false);
@@ -11631,14 +11705,16 @@ function storeAtKisaragi(p,key){
   recordFieldEffect(side);
   delete side.slots[key];
   if(!window.replayingLegacyTreasure?.())departPassengers(p,u);
-  for(const a of u.xlw46Enchantments||[])sendToGrave(getP(a.owner),a.card,false,true);
-  (side.stationContents??=[]).push(u.card);
+  for(const a of u.xlw46Enchantments||[])sendBoardCardToGrave(p,a.owner,a.card,'attachment');
+  const stored=u.cardOwner&&u.cardOwner!==p&&!window.replayingLegacyZoneReturn?.()?
+    {...u.card,foreignOwner:u.cardOwner,originalUnitCard:printedDuelCard(u.card)}:u.card;
+  (side.stationContents??=[]).push(stored);
   addLog('將「'+u.card.name+'」置於如月車站下方。');renderDuelBoard();return true;
 }
 function emptyFieldStorage(side){
   const cards=side.fieldContents||[];
   delete side.fieldContents;delete side.storageStamp;
-  for(const part of cards)if(!isSmallTraveler(part.card))sendToGrave(getP(part.owner),part.card);
+  for(const part of cards)if(!isSmallTraveler(part.card))sendBoardCardToGrave(side===DUEL.p1?1:2,part.owner,part.card,"stored");
     else forestDeparture(part.owner,{card:part.card});
 }
 function destroyField(p,cause='場地被破壞'){
@@ -11649,7 +11725,7 @@ function destroyField(p,cause='場地被破壞'){
   emptyFieldStorage(side);
   const owner=side.fieldOwner||p;
   delete side.fieldOwner;
-  const destination=sendToGrave(getP(owner),card,false,true);
+  const destination=sendBoardCardToGrave(p,owner,card,'field');
   reportBattleReason(p,cause+' · 場地「'+card.name+'」被破壞 → '+(owner===p?'':'對手的')+destination);
   if(card.name==='如月車站'){
     const cards=side.stationContents||[];delete side.stationContents;delete side.stationUseTurn;
@@ -11952,7 +12028,8 @@ function useMagicBomber(p){
   const side=getP(p),i=side.hand.findIndex(c=>c.name==='魔法炸彈客'),target=w.stack.at(-1)||w.originalTarget;
   const bomber=side.hand[i];
   declareGravesBeforeAbility(p,bomber.name);
-  exileRemovedCard(p,side.hand.splice(i,1)[0]);
+  const cause=window.replayingLegacyZoneReturn?.()?undefined:p;
+  exileRemovedCard(p,side.hand.splice(i,1)[0],false,cause);
   const top=side.deck.shift();
   const replacement=!window.replayingLegacyResolution?.()&&replacesExileWithSummon(side,top);
   // 原魔法也可能在回應另一個單位的入場。鈾238的入場要先獨立處理，
@@ -11963,7 +12040,7 @@ function useMagicBomber(p){
     DUEL._summonResponse=null;DUEL._pendingEntries=[];delete DUEL._spinResponse;
     EFFECT_ENGINE.current=null;EFFECT_ENGINE.queue=[];
   }
-  const topExiled=exileRemovedCard(p,top);
+  const topExiled=exileRemovedCard(p,top,false,cause);
   watchEnvy(p,bomber);
   // 鈾238改為召喚時沒有完成除外。炸彈客仍然除外，原魔法按原有順序結算。
   if(topExiled||window.replayingLegacyResolution?.()){
@@ -11993,7 +12070,9 @@ function useMagicBomber(p){
 function finishResponseCard(player,card,target){
   if(target.returnToHand){getP(player).hand.push(printedDuelCard(card));return '手牌';}
   if(!target.exileOnResolution)return sendToGrave(getP(player),card);
-  (getP(player).exile??=[]).push(printedDuelCard(card));return '除外區';
+  // 「旅途的經驗」成功時自行除外。被炸彈客無效並除外的卡不計入自己造成的除外。
+  placeInExile(player,printedDuelCard(card),target.negated?null:target.player,true);
+  return '除外區';
 }
 function finishNegatedGoat(p,card,target){
   const destination=finishResponseCard(p,card,target),side=getP(p),original=printedDuelCard(card);
@@ -12409,7 +12488,7 @@ function xlw53OnSummon(p,key,unit,isHandPlay,playedBy=p,afterUnitEntry=null){
   if(!DUEL||!unit||!unit.card)return false;
   if(entryLimitReached(playedBy)){
     if(getP(p).slots[key]===unit)delete getP(p).slots[key];
-    if(!unit.isToken&&!isSmallTraveler(unit.card))sendToGrave(getP(unit.cardOwner||playedBy),unit.card);
+    if(!unit.isToken&&!isSmallTraveler(unit.card))sendBoardCardToGrave(p,unit.cardOwner||playedBy,unit.card,'failed');
     addLog('人口安全局審查員：本回合已打出或召喚過單位。');
     return false;
   }
@@ -16255,7 +16334,7 @@ function paMod(unit, mod) {
 const paUntilTurnEnd = (extraTurns = 0) => ({ untilSerial: paSerial() + extraTurns });
 function paExpire(predicate) {
   for (const p of [1, 2]) for (const [, unit] of paUnits(p))
-    if (unit.paMods) {unit.paMods = unit.paMods.filter(m => !predicate(m));releaseExpiredSpells(unit);}
+    if (unit.paMods) {unit.paMods = unit.paMods.filter(m => !predicate(m));releaseExpiredSpells(unit,p);}
   if(DUEL?.hasBerg)checkBerg();
 }
 function expireGoatCopies(player) {
@@ -16490,7 +16569,7 @@ function paUnitToWheel(p, key) {
   const side = getP(p), unit = side.slots[key];
   if (!unit) return false;
   delete side.slots[key];
-  for (const e of unit.xlw46Enchantments || []) sendToGrave(getP(e.owner),e.card,false,true);
+  for (const e of unit.xlw46Enchantments || []) sendBoardCardToGrave(p,e.owner,e.card,'attachment');
   releaseCaptives(p, unit);
   if (unit.isToken || isSmallTraveler(unit.card)) { forestDeparture(p,unit);addLog(unit.card.name + ' 回到森林。'); return true; }
   putOnWheel(getP(unit.cardOwner || p), [printedDuelCard(unit.card.fusionBase || unit.card)]);
@@ -16563,7 +16642,7 @@ function pushUnit(ctx,p,key,direction,zone,onVacated){
   else if(zone==='grave')removed=finishUnitDeparture(p,key,unit,'破圖');
   else{
     delete slots[key];
-    for(const e of unit.xlw46Enchantments||[])sendToGrave(getP(e.owner),e.card,false,true);
+    for(const e of unit.xlw46Enchantments||[])sendBoardCardToGrave(p,e.owner,e.card,'attachment');
     moveUnitCardsToZone(p,unit,'exile');removed=true;
   }
   if(removed)onVacated?.();
@@ -16856,8 +16935,8 @@ function replacePriestTribute(p,u){
   if(!priest)return false;
   const eligible=c=>yokaiUnit(c)&&Number(c.tribute_cost||0)===Number(u.card.tribute_cost||0);
   if(!paMay(p,'以恐怖祭司除外祭品並召喚相同祭品數的妖怪？',side.grave.some(eligible)))return false;
-  for(const part of u.card.fusionMaterials||[])sendToGrave(getP(part.owner),part.card,false,true);
-  if(exileRemovedCard(u.cardOwner||p,u.card.fusionBase||u.card,true,priest.cardOwner||p))
+  for(const part of u.card.fusionMaterials||[])sendBoardCardToGrave(p,part.owner,part.card);
+  if(exileBoardCard(p,u.cardOwner||p,u.card.fusionBase||u.card,priest.cardOwner||p))
     paSummonFrom({owner:p,card:priest.card},p,['grave'],eligible,'召喚相同祭品數的妖怪村莊單位');
   return true;
 }
@@ -16942,7 +17021,7 @@ paOnSelf('如月站長','sacrifice',ctx=>{
   actions.push({type:'CUSTOM',run(){
     if(side.fieldCard!==field)return;
     side.fieldCard=null;side.protectedField=null;delete side.fieldOwner;
-    sendToGrave(getP(owner),field,false,true);
+    sendBoardCardToGrave(p,owner,field,'field');
   }});
   paQueue(ctx,actions);
 });
@@ -17327,7 +17406,7 @@ paOnPlay('瘟疫教主',ctx=>{
       const u=side.slots[pick.key];
       delete side.slots[pick.key];
       forestDeparture(p,u);releaseCaptives(p,u);
-      for(const e of u.xlw46Enchantments||[])sendToGrave(getP(e.owner),e.card,false,true);
+      for(const e of u.xlw46Enchantments||[])sendBoardCardToGrave(p,e.owner,e.card,'attachment');
       if(u.card.fusionBase||!u.isToken&&!isSmallTraveler(u.card))sendFieldUnitToGrave(p,u);
     }else sendToGrave(side,side.hand.splice(pick.index,1)[0]);
   }
@@ -17362,7 +17441,7 @@ function managerExile(ctx){
   if(!paMay(p,'除外'+winner.card.name+'並得到 '+stars+' 點獎勵？',stars>0))return;
   if(!legacy)announceAfterGraveWindow(ctx);
   delete side.slots[key];
-  for(const e of winner.xlw46Enchantments||[])sendToGrave(getP(e.owner),e.card,false,true);
+  for(const e of winner.xlw46Enchantments||[])sendBoardCardToGrave(p,e.owner,e.card,'attachment');
   const parts=moveUnitCardsToZone(p,winner,'exile');
   if(unitMoveSucceeded(winner,parts,m=>getP(m.owner).exile.includes(m.card))){
     event.detail.winnerExiled=true;
@@ -17513,7 +17592,7 @@ function boardTraveler(p,from,to){
   const passenger=returnsToForest(rider)?null:{owner:rider.cardOwner||p,card:printedDuelCard(rider.card)};
   delete side.slots[from];
   addPassengers(p,to,1,passenger);
-  for(const e of rider.xlw46Enchantments||[])sendToGrave(getP(e.owner),e.card,false,true);
+  for(const e of rider.xlw46Enchantments||[])sendBoardCardToGrave(p,e.owner,e.card,'attachment');
   releaseCaptives(p,rider);
   refreshOppositeText();refreshBlockedAttacks();
   return true;
@@ -17858,7 +17937,7 @@ paAbility('豬籠草',{label:'灌溉減二，除外俘虜並轉正',repeat:true,
   ai:(_p,u)=>u.state==='rest'||!!u.captives?.length,
   run:(_ctx,u)=>{
     u.irrigation-=2;
-    for(const m of u.captives?.splice(0)||[])exileRemovedCard(m.owner,m.card);
+    for(const m of u.captives?.splice(0)||[])exileBoardCard(_ctx.owner,m.owner,m.card,undefined,false);
     u.state='up';
   }});
 paAbility('爆爆仙人掌',{label:'破壞一個己方多肉單位',
@@ -18000,11 +18079,11 @@ function upgradeFieldUnit(p, from, card, toHand=false) {
   forestDeparture(p,unit);
   delete side.slots[from];
   side.extra.splice(index,1);
-  if(!unit.isToken&&!isSmallTraveler(unit.card))getP(unit.cardOwner||p).exile.push(printedDuelCard(unit.card.fusionBase||unit.card));
+  if(!unit.isToken&&!isSmallTraveler(unit.card))moveUpgradeCard(p,unit.cardOwner||p,printedDuelCard(unit.card.fusionBase||unit.card));
   for(const part of unit.card.fusionMaterials||[]){
-    if(!part.isToken&&!isSmallTraveler(part.card))sendToGrave(getP(part.owner),part.card,false,true);
+    if(!part.isToken&&!isSmallTraveler(part.card))sendBoardCardToGrave(p,part.owner,part.card);
   }
-  for(const e of unit.xlw46Enchantments||[])sendToGrave(getP(e.owner),e.card,false,true);
+  for(const e of unit.xlw46Enchantments||[])sendBoardCardToGrave(p,e.owner,e.card,'attachment');
   if(toHand){
     releaseCaptives(p,unit);side.hand.push(card);
     checkBathTraveler(p);
@@ -18110,7 +18189,7 @@ for(const [name,capture] of [['壞旅團團長 派西',true],['邪教徒旅人',
       if(!chosen.length)return;
       if(!capture){
         delete side.slots[ctx.slot];
-        for(const e of source.xlw46Enchantments||[])sendToGrave(getP(e.owner),e.card,false,true);
+        for(const e of source.xlw46Enchantments||[])sendBoardCardToGrave(p,e.owner,e.card,'attachment');
         moveUnitCardsToZone(p,source,'exile');
       }
       const x=chosen.reduce((total,o)=>total+o.weight,0);
@@ -18450,7 +18529,7 @@ paOwnPhase('暴骷公爵', 'main_phase', ctx => {
   const useful=side.grave.some(eligible)&&!entryLimitReached(ctx.owner)&&(!hasGraveGuard(ctx.owner)||side.hand.length>0);
   if(!paMay(ctx.owner,'除外暴骷公爵，召喚墓地不死族？',useful))return;
   delete side.slots[ctx.slot];
-  for (const e of unit.xlw46Enchantments || []) sendToGrave(getP(e.owner),e.card,false,true);
+  for (const e of unit.xlw46Enchantments || []) sendBoardCardToGrave(ctx.owner,e.owner,e.card,'attachment');
   const parts=moveUnitCardsToZone(ctx.owner,unit,'exile');
   if(unitMoveSucceeded(unit,parts,part=>part.exiled))paSummonFrom(ctx,ctx.owner,['grave'],eligible,'召喚不死族');
 });
@@ -19457,7 +19536,7 @@ paSpell('皇家寶石',{can:(p,card)=>paHasTarget(p,card,{controller:'self'})||g
     if(!exileRemovedCard(p,side.hand.splice(Math.floor(Math.random()*side.hand.length),1)[0]))return;
     const choice=captives[chooseZoneCard(p,captives,()=>true,'選擇要回手的被綁架卡牌')];
     const i=choice.u.captives.indexOf(choice.c);
-    if(i>=0)side.hand.push(choice.u.captives.splice(i,1)[0].card);
+    if(i>=0)placeBoardCard(3-p,p,'hand',choice.u.captives.splice(i,1)[0].card);
   }else if(permanent)paPick(ctx,{controller:'self',beneficial:true},u=>paAttach(ctx,u,{unitResist:true}));
 }});
 paSpell('人口上限',{run:ctx=>{getP(ctx.opponent).populationLimit=paSerial()+1;}});
@@ -19491,7 +19570,7 @@ paSpellOnUnit('以小博大',{controller:'opponent',filter:(_c,u,p)=>incomingPai
 paSpellOnUnit('你在 大森 什麼啦!',{controller:'any',filter:(_c,u)=>fieldUnitName(u)==='吶喊的人'},(ctx,u,p,key)=>{
   if(!paMay(ctx.owner,'使吶喊的人變為此卡？取消則將該單位除外。',p===ctx.owner)){
     delete getP(p).slots[key];
-    for(const e of u.xlw46Enchantments||[])sendToGrave(getP(e.owner),e.card,false,true);
+    for(const e of u.xlw46Enchantments||[])sendBoardCardToGrave(p,e.owner,e.card,'attachment');
     moveUnitCardsToZone(p,u,'exile');
     return;
   }
@@ -19705,7 +19784,7 @@ function orcReadyChain(source){
 function orcDropsEquipment(u,card,owner){
   if(u.card.name!=='找不到飛斧的飛斧獸人'||!paOrcGear(card))return false;
   const p=getP(1).slots&&Object.values(getP(1).slots).includes(u)?1:2;
-  sendToGrave(getP(owner),card,false,true);
+  sendBoardCardToGrave(p,owner,card,'attachment');
   unitReward(p,1);duelDraw(p,1);return true;
 }
 function orcBattleRewards(p,u,b){
@@ -19834,7 +19913,7 @@ paSpell('傳說武器 戰斧牛排',{
         const i=side.grave.indexOf(card);if(i<0)return;
         side.grave.splice(i,1);
       }
-      if(!exileRemovedCard(owner,card,!!u,p))return;
+      if(!(u?exileBoardCard(p,owner,card,p):exileRemovedCard(owner,card,false,p)))return;
     }
     paPick(ctx,{controller:'self',beneficial:true,filter:isOrcUnit},u=>paAttach(ctx,u,{attack:5}));
   }
@@ -20211,9 +20290,10 @@ paRegister('聖女','main_phase',ctx=>{
   const {v,e}=choices[chooseZoneCard(p,choices,()=>true,'選擇賦予的魔法')];
   u.saintTurn=stamp;
   v.xlw46Enchantments.splice(v.xlw46Enchantments.indexOf(e),1);
-  const side=getP(e.owner||p);
-  if(paMay(p,'回到持有者手牌？取消則送入墓地。',(e.owner||p)===p,e.card))side.hand.push(e.card);
-  else sendToGrave(side,e.card);
+  const owner=e.owner||p;
+  if(paMay(p,'回到持有者手牌？取消則送入墓地。',owner===p,e.card))placeBoardCard(p,owner,'hand',e.card);
+  else if(window.replayingLegacyZoneReturn?.())sendToGrave(getP(owner),e.card);
+  else sendBoardCardToGrave(p,owner,e.card,'attachment');
 },{condition:ctx=>ctx.event.player===ctx.owner&&ctx.event.detail.stage==='start'});
 function resolveGuildSpell(p,key,unit,spell,ability,source){
   const stamp=DUEL.turn+'|'+p,novice=ability.name==='見習魔法師',borrowed=unit!==source;
@@ -20579,7 +20659,7 @@ paRegister('山區迷霧','main_phase',ctx=>{
       if(unit.card!==card&&unit.card.fusionBase!==card)continue;
       rewardBeforeReturn(p,unit);
       delete side.slots[key];
-      for(const a of unit.xlw46Enchantments||[])sendToGrave(getP(a.owner),a.card,false,true);
+      for(const a of unit.xlw46Enchantments||[])sendBoardCardToGrave(p,a.owner,a.card,'attachment');
       moveUnitCardsToZone(p,unit,'hand');
       return;
     }
@@ -20710,13 +20790,13 @@ function feedDessert(ctx,enemy){
     chooseZoneCard(p,[{name:'攻擊力 '+printedAttackLabel(card)},{name:'星數 '+card.star}],()=>true,'選擇露出的數值');
   const part={card,owner:source.cardOwner||a,stat:stat?'star':'attack',devoured:true};
   delete getP(a).slots[from];delete getP(q).slots[to];
-  for(const m of source.card.fusionMaterials||[])sendToGrave(getP(m.owner),m.card,false,true);
-  for(const u of [source,target])for(const e of u.xlw46Enchantments||[])sendToGrave(getP(e.owner),e.card,false,true);
+  for(const m of source.card.fusionMaterials||[])sendBoardCardToGrave(a,m.owner,m.card);
+  for(const u of [source,target])for(const e of u.xlw46Enchantments||[])sendBoardCardToGrave(u===source?a:q,e.owner,e.card,'attachment');
   releaseCaptives(a,source);releaseCaptives(q,target);
   const original=target.card.taurusOriginal||target.card;
   const combined=makeFusionCard(original.fusionBase||original,[...original.fusionMaterials||[],part]);
   const result=target.card.taurusOriginal?suppressCardText(combined):combined;
-  if(getP(q).slots[to])return sendToGrave(getP(target.cardOwner||q),result,false,true);
+  if(getP(q).slots[to])return sendBoardCardToGrave(q,target.cardOwner||q,result);
   const merged=getP(q).slots[to]=enteringUnit(result,to,false);
   if(target.taurusBlock)merged.taurusBlock=true;
   merged.cardOwner=target.cardOwner||q;merged.state='up';
@@ -20812,7 +20892,7 @@ paOwnPhase('大胃王雅雅','main_phase',ctx=>{
   const parts=u.card.fusionMaterials;
   u.card=u.card.fusionBase;
   let reward=0;
-  for(const m of parts)if(exileRemovedCard(m.owner,m.card,true))reward+=Number(m.card.star)||0;
+  for(const m of parts)if(exileBoardCard(ctx.owner,m.owner,m.card))reward+=Number(m.card.star)||0;
   unitReward(ctx.owner,reward);
 });
 paSpellOnUnit('糖粉',{controller:'self',filter:c=>paDessert(c)&&!c.fusionBase,beneficial:true},
@@ -20859,16 +20939,16 @@ function giantPurge(ctx){
     for(const [k,u] of paUnits(q)){
       if(side.slots[k]!==u||!isLegalEffectTarget(q,k,{owner:p,sourceCard:ctx.card}))continue;
       delete side.slots[k];forestDeparture(q,u);releaseCaptives(q,u);
-      for(const e of u.xlw46Enchantments||[])sendToGrave(getP(e.owner),e.card,false,true);
+      for(const e of u.xlw46Enchantments||[])sendBoardCardToGrave(q,e.owner,e.card,'attachment');
       if(u.card.fusionBase||!u.isToken&&!isSmallTraveler(u.card))sendFieldUnitToGrave(q,u);
     }
     if(side.fieldCard){
       const field=side.fieldCard,owner=side.fieldOwner||q;
       side.fieldCard=null;delete side.fieldOwner;delete side.protectedField;
       emptyFieldStorage(side);
-      for(const c of side.stationContents||[])sendToGrave(side,c);
+      for(const c of side.stationContents||[])sendBoardCardToGrave(q,c.foreignOwner||q,c,'stored');
       delete side.stationContents;delete side.stationUseTurn;
-      const dest=sendToGrave(getP(owner),field,false,true);
+      const dest=sendBoardCardToGrave(q,owner,field,'field');
       reportBattleReason(q,'對手發動「'+ctx.card.name+'」 · 場地「'+field.name+'」→ '+(owner===q?'':'對手的')+dest);
     }
     return;
@@ -20931,15 +21011,15 @@ function upgradeMachine(p,key){
   const {u,card}=option,robot=card.name==='潑水節的自嗨機器人';
   side.extra.splice(side.extra.indexOf(card),1);
   const fusion=u.card.taurusOriginal||u.card,base=fusion.fusionBase,materials=fusion.fusionMaterials;
-  exileRemovedCard(u.cardOwner||p,base,true,p);
-  for(const e of u.xlw46Enchantments||[])sendToGrave(getP(e.owner),e.card,false,true);
+  exileBoardCard(p,u.cardOwner||p,base,p);
+  for(const e of u.xlw46Enchantments||[])sendBoardCardToGrave(p,e.owner,e.card,'attachment');
   releaseCaptives(p,u);delete side.slots[key];
   if(!window.replayingLegacyTreasure?.())departPassengers(p,u);
   let to=key;
   if(!robot){
     for(const m of materials){
-      if(['磁鐵哥','暗黑磁鐵哥'].includes(m.card.name))exileRemovedCard(m.owner,m.card,true,p);
-      else sendToGrave(getP(m.owner),m.card,false,true);
+      if(['磁鐵哥','暗黑磁鐵哥'].includes(m.card.name))exileBoardCard(p,m.owner,m.card,p);
+      else sendBoardCardToGrave(p,m.owner,m.card);
     }
     const positions=['f','b'].map(row=>LANES_LR.map(n=>row+n).filter(k=>!side.slots[k]&&entryLaneAllowed(p,k))).find(a=>a.length);
     if(positions)to=(AI_ENABLED[p]&&aiBlockerFront(p,card,positions))||positions[chooseEntryCell(p,p,positions,'升級後的位置')];
@@ -20965,7 +21045,7 @@ paOnSelf('碰碰碰碰車','fusion_participant',ctx=>{
     if(index<0)return;
     const kept=parts.splice(index,1)[0];
     merged.card=kept.card;merged.cardOwner=kept.owner;
-    for(const m of parts)sendToGrave(getP(m.owner),m.card,false,true);
+    for(const m of parts)sendBoardCardToGrave(ctx.owner,m.owner,m.card);
   });
 });
 paOnPlay('夾娃娃機',ctx=>{
@@ -21173,7 +21253,7 @@ paSpell('熔岩巧克力護城河',{phases:[1],ai:(p,card)=>moatTargets(p,card).
 paSpellOnUnit('賞味期限', { controller: 'self', filter: paRace('甜點王國') }, (ctx, unit, p, key) => {
   const star = xlwEffectiveStar(unit, p);
   delete getP(p).slots[key];
-  for (const e of unit.xlw46Enchantments || []) sendToGrave(getP(e.owner),e.card,false,true);
+  for (const e of unit.xlw46Enchantments || []) sendBoardCardToGrave(p,e.owner,e.card,'attachment');
   moveUnitCardsToZone(p, unit, 'exile');
   gainReward(getP(ctx.owner),star);
 }, { ai: () => false });
@@ -21198,7 +21278,7 @@ paRegister('啤酒酒商','immediate',ctx=>{
   announceExtraSource(ctx);
   const i=side.hand.indexOf(source),j=side.extra.indexOf(target);
   if(i<0||j<0)return;
-  side.exile.push(side.hand.splice(i,1)[0]);
+  placeInExile(ctx.owner,side.hand.splice(i,1)[0],ctx.owner,true);
   side.hand.push(side.extra.splice(j,1)[0]);
   emitCardEvent('upgrade',{player:ctx.owner,card:side.hand.at(-1)});
 },{sourceOnly:true,deferExtra:true});
@@ -21217,7 +21297,7 @@ function fieldUpgradeName(p){
 function upgradeActiveField(p){
   const side=getP(p),name=fieldUpgradeName(p);
   if(!name)return false;
-  getP(side.fieldOwner||p).exile.push(side.fieldCard);
+  moveUpgradeCard(p,side.fieldOwner||p,side.fieldCard);
   emptyFieldStorage(side);
   side.fieldCard=side.extra.splice(side.extra.findIndex(c=>c.name===name),1)[0];
   side.fieldOwner=p;side.protectedField=null;
@@ -21235,10 +21315,10 @@ function storeBelowField(p,key,chosen=null){
   const parts=storageParts(p,u);
   delete side.slots[key];
   releaseCaptives(p,u);
-  for(const a of u.xlw46Enchantments||[])sendToGrave(getP(a.owner),a.card,false,true);
+  for(const a of u.xlw46Enchantments||[])sendBoardCardToGrave(p,a.owner,a.card,'attachment');
   for(const [i,part] of parts.entries()){
     if(!chosen||chosen.has(i))(side.fieldContents??=[]).push(part);
-    else sendToGrave(getP(part.owner),part.card,false,true);
+    else sendBoardCardToGrave(p,part.owner,part.card);
   }
 }
 function templeCount(side){
@@ -21371,7 +21451,7 @@ function useFieldAction(p){
     const {unit,key}=target;
     if(unit.card.fusionMaterials?.some(m=>m.owner!==(unit.cardOwner||p)))return false;
     delete side.slots[key];
-    for(const e of unit.xlw46Enchantments||[])sendToGrave(getP(e.owner),e.card,false,true);
+    for(const e of unit.xlw46Enchantments||[])sendBoardCardToGrave(p,e.owner,e.card,'attachment');
     unit.shuffleOnDeparture=true;
     const parts=moveUnitCardsToZone(p,unit,'deck');
     for(const owner of new Set(parts.map(part=>part.owner)))shufflePDeck(owner);
@@ -21397,7 +21477,7 @@ paRegister('小旅人投影裝置','end_phase',ctx=>{
       const side=getP(p);
       if(side.slots[key]!==u)continue;
       delete side.slots[key];forestDeparture(p,u);releaseCaptives(p,u);
-      for(const a of u.xlw46Enchantments||[])sendToGrave(getP(a.owner),a.card,false,true);
+      for(const a of u.xlw46Enchantments||[])sendBoardCardToGrave(p,a.owner,a.card,'attachment');
       if(u.card.fusionBase||!u.isToken&&!isSmallTraveler(u.card))sendFieldUnitToGrave(p,u);
     }
   },2);
@@ -21411,7 +21491,7 @@ paOwnPhase('野人獨旅洞穴','main_phase',ctx=>{
     const i=chooseZoneCard(p,cards.map(m=>m.card),()=>true,'選擇洞穴召喚順序');
     if(i<0)return;
     const part=cards.splice(i,1)[0];
-    if(!paIsUnitCard(part.card))return sendToGrave(getP(part.owner),part.card);
+    if(!paIsUnitCard(part.card))return sendBoardCardToGrave(p,part.owner,part.card,"stored");
     summonEffectUnit({owner:p,card:part.card,playedBy:part.owner===p?undefined:part.owner},false,false,[part.card],0);
   }})));
 },'field');
@@ -21518,7 +21598,7 @@ paSpellOnUnit('鐵鏟',{controller:'self',filter:paType('植物')},(ctx,u,p,key)
   const side=getP(p),owner=u.cardOwner||p,star=xlwEffectiveStar(u,p),water=u.irrigation||0;
   const base=printedDuelCard(u.card.fusionBase||u.card),before=getP(owner).exile.length;
   delete side.slots[key];
-  for(const e of u.xlw46Enchantments||[])sendToGrave(getP(e.owner),e.card,false,true);
+  for(const e of u.xlw46Enchantments||[])sendBoardCardToGrave(p,e.owner,e.card,'attachment');
   moveUnitCardsToZone(p,u,'exile');
   if(!returnsToForest(u)&&!getP(owner).exile.slice(before).includes(base))return;
   gainReward(side,star);
@@ -21639,7 +21719,7 @@ function exileNuclearCost(p,choice){
   const {key,unit}=choice;
   if(side.slots[key]!==unit)return false;
   delete side.slots[key];
-  for(const e of unit.xlw46Enchantments||[])sendToGrave(getP(e.owner),e.card,false,true);
+  for(const e of unit.xlw46Enchantments||[])sendBoardCardToGrave(p,e.owner,e.card,'attachment');
   const parts=moveUnitCardsToZone(p,unit,'exile');
   const paid=unitMoveSucceeded(unit,parts,part=>part.exiled);
   if(returnsToForest(unit)&&paid)addLog('小旅人因除外效果回到森林，除外成功。');
@@ -21794,6 +21874,7 @@ window.replayingLegacySouls=()=>cursor<legacySoulCommands;
 window.replayingLegacyFriend=()=>legacyFriendCommands>0&&cursor<=legacyFriendCommands;
 // Preserve answers to cover questions already displayed by a v66 room.
 window.replayingLegacyWild=()=>legacyWildCommands>0&&cursor<=legacyWildCommands;
+window.replayingLegacyZoneReturn=()=>legacyZoneReturnCommands>0&&cursor<=legacyZoneReturnCommands;
 window.replayingLegacyTreasure=()=>legacyTreasureCommands>0&&cursor<=legacyTreasureCommands;
 let readingFlightHistory=true;
 window.replayingLegacyFlight=()=>readingFlightHistory&&legacyFlightCommands>0&&cursor<=legacyFlightCommands;
