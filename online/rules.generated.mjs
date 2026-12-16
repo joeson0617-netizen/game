@@ -2119,6 +2119,7 @@ function renderOnlineRoom(){
         if(u){
           const printed=roomPrintedCard(artName,u.artId),stats=cell.lastElementChild;
           stats.className='room-unit-stats';stats.replaceChildren();
+          stats.style.setProperty('--stat-digits',unitStatDigits(u.attack,u.star));
           for(const [label,value,base] of [['攻',u.attack,printed?.attack],['★',u.star,printed?.star]]){
             const stat=document.createElement('b');
             if(label==='攻'&&(u.badges?.blocking||value===null))stat.innerHTML=blockShield();
@@ -14004,8 +14005,16 @@ function soulMarkup(values){
   }
   return countSymbol('亡魂','soul-count',compact,values.join('、'));
 }
+function unitStatDigits(attack,star){
+  return (Number.isFinite(attack)?String(attack).length:1)+String(star).length;
+}
+// Keep the actual restrictions in the battle state, including older room snapshots.
+function visibleUnitBadges(badges){
+  if(!badges?.effects?.includes('禁錮'))return badges;
+  return {...badges,effects:badges.effects.filter(name=>name!=='無法移動'&&name!=='不能獻祭')};
+}
 function cornerMarkup(u,badges,online=false){
-  const effects=badges?.effects||[],count=Number(badges?.passengers)||0;
+  const effects=visibleUnitBadges(badges)?.effects||[],count=Number(badges?.passengers)||0;
   const passengers=count>0?countSymbol('乘客','passenger-count',count):'';
   const souls=soulMarkup(badges?.souls);
   const water=u.irrigation>0?'<small class="'+(online?'room':'md')+'-irrigation" aria-label="灌溉 '+u.irrigation+'">💧'+u.irrigation+'</small>':'';
@@ -14038,7 +14047,7 @@ function render3DSide(p){
         Object.keys(getP(DUEL.active).slots).some(from=>tacticAttackAllowed(DUEL.active,from)&&legalAttackPositions(DUEL.active,from).includes(k)));
       return '<div data-unit-slot="'+k+'" data-player="'+p+'" class="md-cell'+pc+sc+targetClass+(ownAttack?' xlw36-attacker':'')+(enemyTarget?' xlw36-target':'')+(legal?' hl':'')+(legal&&PENDING&&PENDING.type==='tribute'?' xlw76-tribute':'')+(moving?' move-origin':isT&&!legal?' dim-target':'')+'"'+(u.card.fusionMaterials?.length?' title="雙擊查看合體素材"':'')+' onmouseover="setInsp(\''+escAttr(u.card.name)+'\',\''+escAttr(u.card.artId||'')+'\')" onclick="activateBoardSlot('+p+',\''+k+'\')">'+
       '<img src="'+mobileImg(v.local_image)+'" onerror="this.onerror=null;this.src=\'data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%22250%22%20height%3D%22350%22%3E%3Crect%20width%3D%22100%25%22%20height%3D%22100%25%22%20fill%3D%22%2318243c%22/%3E%3Ctext%20x%3D%2250%25%22%20y%3D%2250%25%22%20fill%3D%22white%22%20font-size%3D%2220%22%20text-anchor%3D%22middle%22%3E%E5%8D%A1%E5%9C%96%E6%9C%AA%E6%94%B6%E9%8C%84%3C/text%3E%3C/svg%3E\'">'+
-      '<div class="md-stat-pill"><span class="'+(changed?'xlw77-changed':'')+'">'+(badges.blocking?blockShield():'攻'+attackLabel(stats.attack))+'</span> / <span class="'+(stats.star!==(Number(u.card.star)||0)?'xlw77-changed':'')+'">★'+stats.star+'</span></div>'+cornerMarkup(u,badges)+'</div>';
+      '<div class="md-stat-pill" style="--stat-digits:'+unitStatDigits(stats.attack,stats.star)+'"><span class="'+(changed?'xlw77-changed':'')+'">'+(badges.blocking?blockShield():'攻'+attackLabel(stats.attack))+'</span> <span class="'+(stats.star!==(Number(u.card.star)||0)?'xlw77-changed':'')+'">★'+stats.star+'</span></div>'+cornerMarkup(u,badges)+'</div>';
     }).join('');
   }
 
@@ -16585,8 +16594,8 @@ function forestTravelerCard(p){
 function enteredThisPlayerTurn(unit){
   return !!unit&&unit.enteredTurn===DUEL.turn&&unit.enteredActive===DUEL.active;
 }
-function enteringUnit(card,key,isToken){
-  let position=card.effect&&card.effect.includes('此卡以橫放狀態入場')?'rest':'up';
+// A restored unit needs a fresh position closure without firing entry or ready effects.
+function unitWithPosition(card,position){
   return {
     ...(card.foreignOwner?{cardOwner:card.foreignOwner}:{}),
     card:card,
@@ -16595,14 +16604,19 @@ function enteringUnit(card,key,isToken){
       if(next==='atk'&&unitForbidsAttack(this))next='up';
       const prior=position;position=next;
       if(next==='up'&&prior!=='up')orcReadyChain(this);
-    },
+    }
+  };
+}
+function enteringUnit(card,key,isToken){
+  const position=card.effect&&card.effect.includes('此卡以橫放狀態入場')?'rest':'up';
+  return Object.assign(unitWithPosition(card,position),{
     isToken:isToken,
     fieldId:DUEL.fieldSequence=(DUEL.fieldSequence||0)+1,
     enteredTurn:DUEL.turn,
     enteredActive:DUEL.active,
     enteredFront:key.charAt(0)==='f',
     hasBeenRear:key.charAt(0)==='b'
-  };
+  });
 }
 
 function placeUnit(p,key,card,isToken,isTactic){

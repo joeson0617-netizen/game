@@ -286,7 +286,7 @@ button.sec{background:linear-gradient(180deg,#342638,#17121e);border-color:#7550
  #viewDuel .md-row,#viewDuel .md-star-strip {grid-template-columns:repeat(9,minmax(0,1fr))!important;gap:2px!important;width:100%!important}
  #viewDuel .md-cell {width:100%!important;min-width:0!important;min-height:0!important;height:clamp(38px,7.3dvh,64px)!important;border-radius:3px!important;font-size:clamp(6px,1.65vw,9px)!important;border-width:1px!important;overflow:hidden!important;padding:0!important;line-height:1.1!important;overflow-wrap:anywhere!important}
  #viewDuel .md-cell img {width:auto!important;max-width:98%!important;height:calc(clamp(38px,7.3dvh,64px) - 3px)!important;max-height:100%!important;object-fit:contain!important}
- #viewDuel .md-stat-pill {font-size:7px!important;padding:0 1px!important;bottom:0!important}
+ #viewDuel .md-stat-pill {padding:0!important;bottom:0!important}
  #viewDuel .md-star {height:17px!important;min-height:0!important;font-size:9px!important;border-radius:2px!important}
  #viewDuel .md-phase-wheel {display:grid!important;position:relative!important;inset:auto!important;transform:none!important;width:100%!important;max-height:none!important;margin:3px 0!important;padding:4px!important;gap:3px!important;grid-template-columns:repeat(10,minmax(0,1fr))!important;overflow:visible!important}
  #viewDuel .md-phase-wheel>div:first-child {grid-column:1/-1!important;font-size:10px!important;line-height:1.1!important}
@@ -830,12 +830,20 @@ body:has(#duelArea .effect-source,#roomDialog[open] .effect-source,dialog[open].
 .room-zone-cards .grave-totals{grid-column:1/-1}.room-zone-cards li{min-width:0;font-size:11px}.room-zone-cards li img{display:block;width:100%;height:auto;max-height:105px;object-fit:contain}
 body[data-card-scale="compact"] :is(.md-cell,.md-hcard)>img{scale:.85}
 body[data-card-scale="large"] :is(.md-cell,.md-hcard)>img{scale:1.08}
-.room-grid .room-unit-stats{display:flex;justify-content:center;gap:.45em;color:#fff;font-variant-numeric:tabular-nums}
+/* Keep both numbers on one line. Reserve room for each extra digit on small cards. */
+.md-cell[data-unit-slot],.room-cell[data-state]{container:unit-cell / inline-size}
+.md-cell .md-stat-pill,.room-grid .room-unit-stats{
+  display:flex;justify-content:center;align-items:center;gap:.18em;white-space:nowrap;
+  font:bold min(var(--stat-cap,13px),calc((100cqw - 2px) / (2 + .62 * var(--stat-digits,2))))/1.16 Arial,sans-serif;
+  font-variant-numeric:tabular-nums;letter-spacing:0;word-spacing:-.22em
+}
+.room-grid .room-unit-stats{--stat-cap:15px;color:#fff}
+.md-stat-pill>span::first-letter,.room-unit-stats>b::first-letter{font-size:.83em}
 .room-unit-stats [data-change="up"]{color:#86efac}.room-unit-stats [data-change="down"]{color:#fda4a5}
 .md-cell .md-irrigation,.room-cell .room-irrigation{position:absolute;top:1px;left:1px;border-radius:4px;padding:1px 3px;background:#081629e8;color:#cbf1ff;font:bold clamp(8px,1.8vw,12px)/1.2 sans-serif;pointer-events:none}
 .md-cell .md-irrigation{z-index:4;white-space:nowrap;line-height:1.2}
 /* Keep status marks upright when the card rotates. Fit to the actual grid cell. */
-.unit-corners{position:absolute;inset:1px 1px 14px;z-index:4;pointer-events:none;display:flex;flex-wrap:wrap;gap:1px;align-items:flex-start;align-content:flex-start;container-type:size}
+.unit-corners{--stats-space:clamp(14px,36cqw,20px);position:absolute;inset:1px 1px var(--stats-space);z-index:4;pointer-events:none;display:flex;flex-wrap:wrap;gap:1px;align-items:flex-start;align-content:flex-start;container-type:size}
 .unit-corners>*{flex:none}
 .unit-symbol,.block-shield{display:inline-block;box-sizing:border-box;vertical-align:middle}
 .unit-symbol{color:var(--ink);background:#0c1226;border-radius:26%;box-shadow:0 0 0 .6px #080d1e;width:1.3em;height:1.3em}
@@ -855,8 +863,16 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>img{scale:1.08}
 :is(#viewDuel,#roomDialog) :is(.md-cell,.room-cell) .unit-corners .xlw47-enchants img.xlw47-enchant{pointer-events:auto;width:clamp(10px,22cqw,15px)!important;height:auto!important;aspect-ratio:5/7;box-sizing:border-box}
 #viewDuel .md-cell:has(.grant-label) .md-stat-pill{bottom:clamp(12px,1.4vw,17px)!important}
 #roomDialog .room-cell:has(.grant-label) .room-unit-stats{margin-bottom:clamp(12px,1.4vw,17px)}
-:is(#viewDuel,#roomDialog) :is(.md-cell,.room-cell):has(.grant-label) .unit-corners{bottom:calc(14px + clamp(12px,1.4vw,17px))}
+:is(#viewDuel,#roomDialog) :is(.md-cell,.room-cell):has(.grant-label) .unit-corners{bottom:calc(var(--stats-space) + clamp(12px,1.4vw,17px))}
 .unit-corners .xlw47-enchants b{white-space:nowrap}
+/* In a very narrow cell keep the spell thumbnail beside counters, above the numbers. */
+@container unit-cell (max-width:33px){
+  .unit-corners:has(.xlw47-enchants){right:13px}
+  .unit-corners:has(.xlw47-enchants)>.unit-symbol{width:7px}
+  .unit-corners .xlw47-enchants{position:absolute;inset:0 -12px auto auto;flex-direction:column-reverse}
+  .unit-corners .xlw47-enchants b[aria-label="附加魔法 1 張"]{display:none}
+  .unit-corners .md-irrigation,.unit-corners .room-irrigation,:is(.md-cell,.room-cell) .unit-corners .captive-count{padding:0;font-size:7px;line-height:1}
+}
 .preview-effects{display:flex;flex-wrap:wrap;gap:5px;margin:7px 0}
 .preview-effects>span{display:inline-flex;align-items:center;gap:4px;border:1px solid #53627a;border-radius:5px;padding:3px 6px;background:#121a30;color:#fff;font:600 13px/1.25 system-ui}
 .md-cell .captive-count,.room-cell .captive-count{position:absolute;top:1px;right:1px;z-index:4;padding:1px 3px;border-radius:4px;background:#241a2ef2;color:#ffe4ae;font:bold clamp(8px,1.8vw,12px)/1.2 sans-serif;white-space:nowrap;pointer-events:none}
@@ -1239,13 +1255,11 @@ button.room-hand-caption{background:linear-gradient(90deg,#111a32,#233253,#111a3
   .room-hand{--hand-width:clamp(48px,14.8vw,75px);--hand-height:clamp(60px,10dvh,101px);padding-top:2px;gap:3px}
   .room-arena .room-grid .room-cell:not([data-state]){font-size:clamp(9px,2.25vw,12px)}
   .room-hand .room-card{padding:1px}
-  .room-arena .room-grid .room-cell .room-unit-stats{gap:2px}
   .room-arena .room-zone-rail>button[data-zone-kind="wheel"] .room-zone-action{font-size:clamp(8px,2.3vw,11px);white-space:nowrap;letter-spacing:0}
 }
 @media(max-width:500px) and (orientation:portrait){
   .room-phase-bar .phase-track .md-ph-btn{font-size:clamp(10px,2.75vw,12px);white-space:nowrap;min-height:25px;align-content:center}
   .room-phase-bar .phase-track .md-ph-btn .phase-code{display:none}
-  .room-grid .room-unit-stats{font-size:clamp(8px,2.2vw,10px)}
   .room-hand .room-card>span{font-size:clamp(9px,2.45vw,11px)}
 }
 /* Public mana is informational. Only rewards and card stars contribute to the score. */
@@ -3607,6 +3621,7 @@ function renderOnlineRoom(){return battleRun((function*(){
         if(u){
           const printed=(yield roomPrintedCard(artName,u.artId)),stats=cell.lastElementChild;
           stats.className='room-unit-stats';(yield stats.replaceChildren());
+          (yield stats.style.setProperty('--stat-digits',(yield unitStatDigits(u.attack,u.star))));
           for(const [label,value,base] of [['攻',u.attack,(yield printed?.attack)],['★',u.star,(yield printed?.star)]]){
             const stat=(yield document.createElement('b'));
             if(label==='攻'&&((yield u.badges?.blocking)||value===null))stat.innerHTML=(yield blockShield());
@@ -15455,8 +15470,16 @@ function soulMarkup(values){return battleRun((function*(values){
   }
   return (yield countSymbol('亡魂','soul-count',compact,(yield values.join('、'))));
 }).apply(this,arguments));}
+function unitStatDigits(attack,star){return battleRun((function*(attack,star){
+  return ((yield Number.isFinite(attack))?(yield String(attack)).length:1)+(yield String(star)).length;
+}).apply(this,arguments));}
+// Keep the actual restrictions in the battle state, including older room snapshots.
+function visibleUnitBadges(badges){return battleRun((function*(badges){
+  if(!(yield badges?.effects?.includes('禁錮')))return badges;
+  return {...badges,effects:(yield battleIter(badges.effects,"filter",name=>{return battleRun((function*(){return (name!=='無法移動'&&name!=='不能獻祭');}).call(this));}))};
+}).apply(this,arguments));}
 function cornerMarkup(u,badges,online=false){return battleRun((function*(){
-  const effects=(yield badges?.effects)||[],count=(yield Number((yield badges?.passengers)))||0;
+  const effects=(yield visibleUnitBadges(badges)?.effects)||[],count=(yield Number((yield badges?.passengers)))||0;
   const passengers=count>0?(yield countSymbol('乘客','passenger-count',count)):'';
   const souls=(yield soulMarkup((yield badges?.souls)));
   const water=u.irrigation>0?'<small class="'+(online?'room':'md')+'-irrigation" aria-label="灌溉 '+u.irrigation+'">💧'+u.irrigation+'</small>':'';
@@ -15489,7 +15512,7 @@ function render3DSide(p){return battleRun((function*(p){
         (yield battleIter((yield Object.keys((yield getP(DUEL.active)).slots)),"some",from=>{return battleRun((function*(){return ((yield tacticAttackAllowed(DUEL.active,from))&&(yield (yield legalAttackPositions(DUEL.active,from)).includes(k)));}).call(this));})));
       return '<div data-unit-slot="'+k+'" data-player="'+p+'" class="md-cell'+pc+sc+targetClass+(ownAttack?' xlw36-attacker':'')+(enemyTarget?' xlw36-target':'')+(legal?' hl':'')+(legal&&PENDING&&PENDING.type==='tribute'?' xlw76-tribute':'')+(moving?' move-origin':isT&&!legal?' dim-target':'')+'"'+((yield u.card.fusionMaterials?.length)?' title="雙擊查看合體素材"':'')+' onmouseover="setInsp(\''+(yield escAttr(u.card.name))+'\',\''+(yield escAttr(u.card.artId||''))+'\')" onclick="activateBoardSlot('+p+',\''+k+'\')">'+
       '<img src="'+(yield mobileImg(v.local_image))+'" onerror="this.onerror=null;this.src=\'data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%22250%22%20height%3D%22350%22%3E%3Crect%20width%3D%22100%25%22%20height%3D%22100%25%22%20fill%3D%22%2318243c%22/%3E%3Ctext%20x%3D%2250%25%22%20y%3D%2250%25%22%20fill%3D%22white%22%20font-size%3D%2220%22%20text-anchor%3D%22middle%22%3E%E5%8D%A1%E5%9C%96%E6%9C%AA%E6%94%B6%E9%8C%84%3C/text%3E%3C/svg%3E\'">'+
-      '<div class="md-stat-pill"><span class="'+(changed?'xlw77-changed':'')+'">'+(badges.blocking?(yield blockShield()):'攻'+(yield attackLabel(stats.attack)))+'</span> / <span class="'+(stats.star!==((yield Number(u.card.star))||0)?'xlw77-changed':'')+'">★'+stats.star+'</span></div>'+(yield cornerMarkup(u,badges))+'</div>';
+      '<div class="md-stat-pill" style="--stat-digits:'+(yield unitStatDigits(stats.attack,stats.star))+'"><span class="'+(changed?'xlw77-changed':'')+'">'+(badges.blocking?(yield blockShield()):'攻'+(yield attackLabel(stats.attack)))+'</span> <span class="'+(stats.star!==((yield Number(u.card.star))||0)?'xlw77-changed':'')+'">★'+stats.star+'</span></div>'+(yield cornerMarkup(u,badges))+'</div>';
     }).apply(this,arguments));})).join(''));
   }).apply(this,arguments));}
 
@@ -18030,8 +18053,8 @@ function forestTravelerCard(p){return battleRun((function*(p){
 function enteredThisPlayerTurn(unit){return battleRun((function*(unit){
   return !!unit&&unit.enteredTurn===DUEL.turn&&unit.enteredActive===DUEL.active;
 }).apply(this,arguments));}
-function enteringUnit(card,key,isToken){return battleRun((function*(card,key,isToken){
-  let position=card.effect&&(yield card.effect.includes('此卡以橫放狀態入場'))?'rest':'up';
+// A restored unit needs a fresh position closure without firing entry or ready effects.
+function unitWithPosition(card,position){return battleRun((function*(card,position){
   return {
     ...(card.foreignOwner?{cardOwner:card.foreignOwner}:{}),
     card:card,
@@ -18040,14 +18063,19 @@ function enteringUnit(card,key,isToken){return battleRun((function*(card,key,isT
       if(next==='atk'&&(yield unitForbidsAttack(this)))next='up';
       const prior=position;position=next;
       if(next==='up'&&prior!=='up')(yield orcReadyChain(this));
-    }).apply(this,arguments));},
+    }).apply(this,arguments));}
+  };
+}).apply(this,arguments));}
+function enteringUnit(card,key,isToken){return battleRun((function*(card,key,isToken){
+  const position=card.effect&&(yield card.effect.includes('此卡以橫放狀態入場'))?'rest':'up';
+  return (yield Object.assign((yield unitWithPosition(card,position)),{
     isToken:isToken,
     fieldId:DUEL.fieldSequence=(DUEL.fieldSequence||0)+1,
     enteredTurn:DUEL.turn,
     enteredActive:DUEL.active,
     enteredFront:(yield key.charAt(0))==='f',
     hasBeenRear:(yield key.charAt(0))==='b'
-  };
+  }));
 }).apply(this,arguments));}
 
 function placeUnit(p,key,card,isToken,isTactic){return battleRun((function*(p,key,card,isToken,isTactic){
@@ -25296,7 +25324,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     var v=c.variants&&c.variants[0];
     var image=(typeof mobileImg==='function'&&v)?mobileImg(v.local_image):'';
     const details=unit?unitStatusText(unit):target.status;
-    const badges=unit?unitBadges(target.player,target.key):target.badges;
+    const badges=visibleUnitBadges(unit?unitBadges(target.player,target.key):target.badges);
     const ruling=displayRuling(c);
     const context=viewingBase?{badges,status:details,grants:entries?.map(e=>e.label),ruling,
       suppressed:!!(target.textSuppressed||unit?.card.taurusOriginal)}:{ruling};
@@ -27769,6 +27797,11 @@ body:not([data-screen="build"]) #buildTerms{display:none}
       return '<button type="button" data-ai-report onclick="XtcgAiReport.open()">'+(report().receipt?'已回傳戰況':'回傳 AI 戰況')+'</button>';
     },
     open:openReport,begin,trace,
+    // Preserve the original deck lists and only the actions preceding an adventure undo.
+    copyAdventure(from,to){
+      const entry=games.get(from);
+      if(from.adventure&&entry)games.set(to,JSON.parse(JSON.stringify(entry)));
+    },
     // roomPublicEvent writes the detailed action once. Mirror just the
     // committed public choice into the short, length-limited summary.
     choice(p,message){record(p,message);},
@@ -29616,6 +29649,28 @@ document.addEventListener('DOMContentLoaded',()=>{
 }
 @media(max-width:349px){#adventure progress{display:none}#adventure .advBar strong:before{display:none}}
 </style>
+<style>
+#advUndo{display:none}
+body[data-screen="duel"] #gameHeader #advUndo:not([hidden]){
+  display:inline-flex!important;align-items:center;justify-content:center;gap:5px;flex:none;
+  min-height:32px;padding:5px 11px!important;border-radius:8px;border:1px solid #b49762;
+  color:#ffe6ac;background:linear-gradient(#45354a,#241f36);white-space:nowrap;
+  font:700 13px/1.25 system-ui,sans-serif;touch-action:manipulation
+}
+#advUndo svg{width:16px;height:16px;flex:none}
+#advUndo:disabled{opacity:.48}
+#advUndo:not(:disabled):is(:hover,:focus-visible){border-color:#ffdb93;background:#524055}
+@media(max-width:390px){
+  body[data-screen="duel"] #gameHeader:has(#advUndo:not([hidden])) :is(.home-nav,#advUndo,#duelExit,#soloCoachOpen){
+    padding-inline:7px!important;margin-right:0;gap:3px;font-size:12px!important
+  }
+}
+@media(max-width:339px){
+  #gameHeader:has(#advUndo:not([hidden])) #soloCoachOpen::before{content:none}
+  #advUndo svg{width:13px;height:13px}
+}
+</style>
+<button type="button" id="advUndo" hidden disabled aria-label="上一步"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4 3 10l6 6M3 10h11a7 7 0 0 1 7 7v2"/></svg>上一步</button>
 <dialog id="adventure" aria-label="冒險模式">
   <div class="advBar"><strong>冒險模式</strong><div class="advTally"><progress id="advMeter" aria-label="通關進度"></progress><span id="advTotal"></span></div><button id="advClose">主頁</button></div>
   <div id="advWarning" role="alert"></div>
@@ -29930,7 +29985,7 @@ globalThis.XtcgAdventureLessons=Object.freeze({
       '<h2>'+esc(l.title)+'</h2><div class="advBadges"><span>'+s.race+'</span><span>'+l.style+'</span></div><p class="advSub">'+esc(l.intro)+'</p></div></div>'+
       (!player?'<p class="advSub">我方　'+esc(lessons[own.id].title)+'　／　對方　簡單 AI</p>':'')+
       '<h3>'+(player?'第一步怎麼打':'對戰提示')+'</h3><div class="advAdvice">'+esc(player?l.play:l.counter)+'</div>'+
-      '<h3>本關詞條</h3>'+brief(s)+(!player?'<p class="advSub">'+progressText+' 對戰時可點「本關提示」複習。</p>':'')+
+      '<h3>本關詞條</h3>'+brief(s)+(!player?'<p class="advSub">'+progressText+' 對戰時可點「本關提示」複習。自己的回合內可按「上一步」撤回操作，交給對手後就不能反悔。</p>':'')+
       '<details id="advList"'+(restore?' open':'')+'><summary>查看完整牌組與卡片效果</summary>'+stacks(s)+'</details>'+source,
       button(player?'pick':'map','','返回')+button(player?'choose':'battle',s.id,change,'advGold'),restore);
   }
@@ -30087,6 +30142,132 @@ globalThis.XtcgAdventureLessons=Object.freeze({
   });
 })();
 
+// Only settled, player-controlled positions within the current adventure turn are reversible.
+document.addEventListener('DOMContentLoaded',()=>{
+  if(typeof HTMLDialogElement==='undefined'||typeof MutationObserver==='undefined')return;
+  const undo=document.getElementById('advUndo'),area=document.getElementById('duelArea');
+  const room=document.getElementById('roomDialog'),modal=document.getElementById('modal');
+  document.querySelector('#gameHeader .home-nav').after(undo);
+
+  // Cards can have several references, e.g. a grave visit and its physical card.
+  // Preserve those relationships, including references used by once-per-turn effects.
+  function capture(){
+    const seen=new Map(),weak=[];
+    function copy(value){
+      if(value===null||typeof value!=='object')return value;
+      if(seen.has(value))return seen.get(value);
+      if(value instanceof WeakMap||value instanceof WeakSet){
+        const result=value instanceof WeakMap?new WeakMap():new WeakSet();
+        seen.set(value,result);weak.push([value,result]);return result;
+      }
+      if(value instanceof Map||value instanceof Set){
+        const result=value instanceof Map?new Map():new Set();
+        seen.set(value,result);
+        if(value instanceof Map)for(const [k,v] of value)result.set(copy(k),copy(v));
+        else for(const element of value)result.add(copy(element));
+        return result;
+      }
+      const unit=value.card&&Object.getOwnPropertyDescriptor(value,'state')?.set;
+      const out=unit?unitWithPosition(value.card,value.state):
+        Array.isArray(value)?[]:Object.create(Object.getPrototypeOf(value));
+      seen.set(value,out);
+      for(const key of Object.keys(value))if(!unit||key!=='state')out[key]=copy(value[key]);
+      return out;
+    }
+    const duel=copy(DUEL),engine=copy(EFFECT_ENGINE),inspector=copy(INSP_CARD);
+    // Only keys still reachable in the position can matter on a later action.
+    for(const [original,clone] of seen){
+      for(const [source,target] of weak)if(source.has(original)){
+        if(source instanceof WeakSet)target.add(clone);
+        else target.set(clone,copy(source.get(original)));
+      }
+      if(publicEffectSources.get(original)===DUEL)publicEffectSources.set(clone,duel);
+      if(shockFrontAtPlay.has(original))shockFrontAtPlay.set(clone,copy(shockFrontAtPlay.get(original)));
+    }
+    for(const side of [DUEL.p1,DUEL.p2]){
+      if(aiStarterProfiles.has(side))aiStarterProfiles.set(seen.get(side),aiStarterProfiles.get(side));
+    }
+    window.XtcgAiReport?.copyAdventure?.(DUEL,duel);
+    return {duel,engine,inspector};
+  }
+
+  // Redraws, inspecting a card and cancelling a highlighted cell aren't moves.
+  // Keep only one comparison string, never put hidden game data in storage or the DOM.
+  function positionKey(){
+    const seen=new Map();
+    return JSON.stringify([EFFECT_ENGINE.eventSeq,DUEL],function(key,v){
+      if((this===DUEL&&key==='logs')||key==='variants')return;
+      if(!v||typeof v!=='object')return v;
+      if(seen.has(v))return '@'+seen.get(v);
+      seen.set(v,seen.size);
+      if(v instanceof Map||v instanceof Set)return Array.from(v);
+      return v;
+    });
+  }
+  const past=[];
+  let owner=null,turn='',present=null,key='';
+  function locked(d){
+    return d.active!==1||d.gameResult||d.finishingGame||d.adventure.recorded||
+      !xlwBattleEffectsSettled()||d._battleSequence||d.entryPick||d.enemyAim||d.fusionPhase||d._pendingEntries?.length||
+      d._spinResponse||d._payingSummonCounter||d._endPhaseOwner||d._afterEndOwner||
+      d.endPhaseSteps||d.rejuvenating||document.querySelector('dialog[open]')||
+      modal.style.display==='flex';
+  }
+  function refresh(){
+    const d=DUEL;
+    const playing=d?.adventure&&!d.gameResult&&!d.adventure.recorded&&d.p1.mullDone&&d.p2.mullDone&&
+      !AI_ENABLED[1]&&AI_ENABLED[2]&&!window.XLW_ROOM_SERVER;
+    const stamp=playing&&[d.turn,d._xlw66TurnSerial,d.active].join('/');
+    if(!playing||d!==owner||stamp!==turn){
+      owner=playing?d:null;turn=stamp;key='';past.length=0;present=null;
+    }
+    undo.hidden=!playing||room.open||document.body.dataset.screen!=='duel';
+    undo.disabled=true;
+    if(undo.hidden)return;
+    if(locked(d)){
+      undo.title=d.active===1?'完成目前的效果與回應後可撤回':'對手回合不能撤回';
+      return;
+    }
+    if(!PENDING){
+      const next=positionKey();
+      if(next!==key){
+        if(present)past.push(present);
+        // A player can move units indefinitely during formation. Bound mobile memory.
+        if(past.length>64)past.shift();
+        present=capture();key=next;
+      }
+    }
+    undo.disabled=PENDING?!present:!past.length;
+    undo.title=undo.disabled?'本回合尚無可撤回的操作':PENDING?'取消目前的選擇':'撤回我方上一步操作';
+  }
+  undo.addEventListener('click',()=>{
+    refresh();
+    if(undo.hidden||undo.disabled)return;
+    const frame=PENDING?present:past.pop();
+    // Use a different duel identity so old AI callbacks, transfer animations and
+    // history comparisons cannot act on the restored cards.
+    window.cancelBattleDrag?.(false);
+    window.clearBattleCards?.();
+    owner=DUEL=frame.duel;
+    EFFECT_ENGINE=frame.engine;
+    INSP_CARD=frame.inspector;
+    PENDING=null;EFFECT_TARGET_PICKER=null;
+    present=null;key='';
+    renderDuelBoard();
+    window.dismissPhaseNotice?.();
+    refresh();
+  });
+  // One check after a group of redraws, including drag, tap and AI responses.
+  const observer=new MutationObserver(refresh);
+  observer.observe(area,{childList:true});
+  observer.observe(document.body,{attributes:true,attributeFilter:['data-screen']});
+  observer.observe(room,{attributes:true,attributeFilter:['open']});
+  observer.observe(modal,{attributes:true,attributeFilter:['style']});
+  // An optional choice can end without another board redraw.
+  document.addEventListener('close',()=>{if(DUEL?.adventure)refresh();},true);
+  refresh();
+});
+
 </script>
 
 <style>
@@ -30168,6 +30349,11 @@ globalThis.XtcgAdventureLessons=Object.freeze({
 document.addEventListener('DOMContentLoaded',()=>{
   // Add the newest entry first. The button, date groups and read marker all use this list.
   const releases=[
+    {version:91,date:'2026-12-17',title:"冒險模式可撤回操作，戰場數值更清楚",items:[
+      "冒險模式在自己的回合可按「上一步」，重選佈陣或進攻，也能逐次撤回召喚、移動與進攻宣告。效果與回應結算後可用，交給對手後清空。",
+      "單位被禁錮時只顯示禁錮圖示，省略無法移動與不能獻祭的重複圖示。兩項限制仍然有效。",
+      "放大單位的攻擊力及星數，窄螢幕依格寬和位數調整字體。"
+    ]},
     {version:90,date:'2026-12-17',title:'首頁新增更新記錄',items:[
       '點選首頁的「更新記錄」，就能查看各版本的改動。點開下方的版本標題，可閱讀詳細內容。',
       '有新版時，按鈕會顯示金色圓點。在這台裝置上看過後，圓點就會消失。'
