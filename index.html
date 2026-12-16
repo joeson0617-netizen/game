@@ -2184,7 +2184,7 @@ function isConfined(unit){return battleRun((function*(unit){
   }
   return intrinsic;
 }).apply(this,arguments));}
-// Keep independent restrictions separate from 禁錮, which already has a lock icon.
+// The lock and an independent movement restriction can expire at different times.
 function hasMoveRestriction(unit,machineFusion=false){return battleRun((function*(){
   if(!unit)return false;
   if(!machineFusion&&(yield fieldTextCount(null,unit,'碰碰碰碰車'))||(yield hasBattleText(null,unit,'巨型弩弓')))return true;
@@ -4492,14 +4492,20 @@ function refreshTacticAttacks(){return battleRun((function*(){
     (yield window.roomPublicEvent?.(p,message));
   }
 }).apply(this,arguments));}
+// Per-unit restrictions stay visible even on the opponent's turn. State,
+// available targets, previous attacks and player-wide bans are separate.
+function hasAttackRestriction(p,key,unit,ignoreStrategist=false){return battleRun((function*(){
+  if(unit.plutoUntilMain||!ignoreStrategist&&(yield opposedByStrategist(p,key)))return true;
+  if((yield unitForbidsAttack(unit,p))||(yield fairyName(unit))==='求救的人質妖精')return true;
+  return (yield hasBattleText(p,unit,'巨型弩弓'))&&unit.enteredTurn===DUEL.turn&&
+    (unit.enteredActive==null||unit.enteredActive===DUEL.active);
+}).apply(this,arguments));}
 function canAttackFrom(p,key,requiredState,ignoreStrategist=false,effectAttack=false){return battleRun((function*(){
   const side=(yield getP(p)),enemy=(yield getP(3-p)),unit=side.slots[key];
-  if(!unit||unit.state!==requiredState||unit.plutoUntilMain||!ignoreStrategist&&(yield opposedByStrategist(p,key)))return false;
+  if(!unit||unit.state!==requiredState)return false;
   if(requiredState==='up'&&!effectAttack&&side.noAttackTurn===DUEL.turn&&DUEL.active===p&&!side.effectDeclaresAttack)return false;
   if(requiredState==='up'&&unit.attackStamp===DUEL.turn+'|'+DUEL.active)return false;
-  if((yield unitForbidsAttack(unit,p))||(yield isBlocking(unit,side.slots,key))||(yield fairyName(unit))==='求救的人質妖精')return false;
-  if((yield hasBattleText(p,unit,'巨型弩弓'))&&unit.enteredTurn===DUEL.turn&&
-     (unit.enteredActive==null||unit.enteredActive===DUEL.active))return false;
+  if((yield hasAttackRestriction(p,key,unit,ignoreStrategist))||(yield isBlocking(unit,side.slots,key)))return false;
   return !(requiredState==='up'&&!effectAttack&&!side.effectDeclaresAttack&&(yield battleIter((yield Object.values(enemy.slots)),"some",u=>{return battleRun((function*(){return ((yield u?.card.name)==='和平使者 耶叔');}).call(this));})));
 }).apply(this,arguments));}
 function attackTarget(p,key,targetKey,requiredState='up',ignoreStrategist=false,effectAttack=false){return battleRun((function*(){
@@ -15063,11 +15069,15 @@ function unitBadges(p,key,fusionPairs=boardFusionPairs(p)){return battleRun((fun
   // Check the controller as well. A two-sided restriction supersedes the opponent-only icon.
   if((yield resisted('魔法卡')))(yield effects.push((yield resisted('魔法卡',p))?'魔法抗性':'敵方魔法抗性'));
   if((yield hasDestructionResistance(u,side,'')))(yield effects.push('破壞抗性'));
-  if((yield resisted('單位卡')))(yield effects.push('效果抗性'));
+  if((yield resisted('單位卡')))(yield effects.push((yield resisted('單位卡',p))?'效果抗性':'敵方效果抗性'));
   if((yield isFlying(p,key)))(yield effects.push('飛行'));
-  if((yield isConfined(u)))(yield effects.push('禁錮'));
-  if((yield hasMoveRestriction(u))||(yield hasBattleText(p,u,'妖精狙擊手 昆狄')))(yield effects.push('無法移動'));
-  if((yield cannotBeSacrificed(p,u)))(yield effects.push('不能獻祭'));
+  const confined=(yield isConfined(u));
+  if(confined)(yield effects.push('禁錮'));
+  if((yield isRanged(u)))(yield effects.push('遠程攻擊'));
+  if((yield xlw46HasEffect(u,'貫穿')))(yield effects.push('貫穿'));
+  if((yield hasAttackRestriction(p,key,u)))(yield effects.push('無法進攻'));
+  if(confined||(yield hasMoveRestriction(u))||(yield hasBattleText(p,u,'妖精狙擊手 昆狄')))(yield effects.push('無法移動'));
+  if(confined||(yield cannotBeSacrificed(p,u)))(yield effects.push('不能獻祭'));
   if((yield decaySources(p,key,u)))(yield effects.push('衰退'));
   if((yield hasArmorPiercing(u,side.slots,key)))(yield effects.push('破甲'));
   if((yield xlw46HasEffect(u,'拆卸')))(yield effects.push('拆卸'));
@@ -15092,9 +15102,13 @@ const boardSymbols={
   '魔法抗性':['#ceadff','M12 1l10 4v7q-1 7-10 11Q3 19 2 12V5Z M12 4l-2 6-5 2 5 1.5 2 6 2-6 5-1.5-5-2Z'],
   '敵方魔法抗性':['#ff98ca','M1 10h6V6l7 6-7 6v-4H1Z M12 3l10 2v7q0 6-10 10l5-10Z'],
   '破壞抗性':['#ffbb61','M2 3h9v5H2Z M13 3h9v5h-9Z M2 10h4v5H2Z M8 10h8v5H8Z M18 10h4v5h-4Z M2 17h9v5H2Z M13 17h9v5h-9Z'],
+  '遠程攻擊':['#85d7ff','M10 1H14V3A9.3 9.3 0 0 1 21 10H23V14H21A9.3 9.3 0 0 1 14 21V23H10V21A9.3 9.3 0 0 1 3 14H1V10H3A9.3 9.3 0 0 1 10 3Z M6 12a6 6 0 1 0 12 0a6 6 0 1 0-12 0 M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0'],
+  '貫穿':['#ffd16f','M2 10H14V5L23 12 14 19V14H2Z M6 2H10V8H6Z M6 16H10V22H6Z'],
+  '敵方效果抗性':['#b4f773','M1 10H6V5L13 12 6 19V14H1Z M13 1 23 6V18L13 23V19L19 16V8L13 5Z'],
   '效果抗性':['#63f3c8','M12 1l10 5v12l-10 5-10-5V6Z M12 5l-6 3v8l6 3 6-3V8Z M12 8l4 4-4 4-4-4Z'],
   '飛行':['#eef8ff','M2 21l3-9q1-4 6-5L23 2q-1 6-10 9l8-1q-1 5-11 6l6 1q-4 5-14 4Z'],
   '禁錮':['#ff9393','M5 10V8a7 7 0 1 1 14 0v2h2v12H3V10Z M9 10h6V8a3 3 0 1 0-6 0Z M10.5 13h3v6h-3Z'],
+  '無法進攻':['#ff716c','M2 2 9 3 17 11 19 9 22 12 18 16 23 21 21 23 16 18 12 22 9 19 11 17 3 9Z',true],
   '無法移動':['#ffbc73','M1 12 8 5V9H16V5L23 12 16 19V15H8V19Z',true],
   '不能獻祭':['#ff86a7','M12 1 15 8 23 9 17 14 19 22 12 18 5 22 7 14 1 9 9 8Z',true],
   '破甲':['#ff9b65','M11 1 2 4v7q0 7 8 11l2-8-6 1Z M14 2l-1 8 6-1-6 14q9-5 9-12V4Z'],
@@ -25475,9 +25489,7 @@ body:has(.fusion-picker:not([hidden])) .phase-notice {visibility:hidden}
     const badges=context.badges;
     if(badges?.blocking)live.add('阻擋');
     for(const name of badges?.effects||[]){
-      // The public unit-effect icon is shared by both scopes of unit resistance.
-      if(name==='效果抗性'&&core.has('敵方效果抗性')&&!core.has(name))continue;
-      if(Object.hasOwn(abilities,name)||name==='不能獻祭'||name==='無法移動')live.add(name);
+      if(Object.hasOwn(abilities,name)||['無法進攻','無法移動','不能獻祭'].includes(name))live.add(name);
     }
     if(badges?.passengers)live.add('乘客');
     if(context.status){
@@ -25508,7 +25520,6 @@ body:has(.fusion-picker:not([hidden])) .phase-notice {visibility:hidden}
         if(name==='尋找'&&card.name==='巨大寶特瓶')summary='可選擇是否發動。發動後從手牌、墓地、牌庫共召喚 2 個碳單位，可都選墓地。公開目標足夠就要選滿，最後重洗牌庫。';
         if(name==='指定限制'&&card.name==='魔法銅像')summary='只有山羊術能以魔法指定它。其他魔法都不能選它為目標。';
         if(name==='魔法抗性'&&card.name==='魔法銅像')continue;
-        if(name==='效果抗性'&&source==='board')summary='場上的抗性圖示表示能防止對手用單位效果指定。是否也限制己方，依來源卡文判斷。';
         if(name==='立即'&&/非立即效果/.test(card.effect))summary='打出後觸發的能力。這張牌提到的「非立即效果」排除了這類能力。';
         if(name==='搭乘'&&card.name==='旅人坦克')summary='打出或召喚時先帶 1 位小旅人。括號中的 6 是乘客上限。';
         if(name==='遠程攻擊'&&extra.has('無法進攻'))summary='遠程通常能打後排與飛行，但仍要遵守這張卡的進攻限制。';

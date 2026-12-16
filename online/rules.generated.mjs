@@ -756,7 +756,7 @@ function isConfined(unit){
   }
   return intrinsic;
 }
-// Keep independent restrictions separate from 禁錮, which already has a lock icon.
+// The lock and an independent movement restriction can expire at different times.
 function hasMoveRestriction(unit,machineFusion=false){
   if(!unit)return false;
   if(!machineFusion&&fieldTextCount(null,unit,'碰碰碰碰車')||hasBattleText(null,unit,'巨型弩弓'))return true;
@@ -3068,14 +3068,20 @@ function refreshTacticAttacks(){
     window.roomPublicEvent?.(p,message);
   }
 }
+// Per-unit restrictions stay visible even on the opponent's turn. State,
+// available targets, previous attacks and player-wide bans are separate.
+function hasAttackRestriction(p,key,unit,ignoreStrategist=false){
+  if(unit.plutoUntilMain||!ignoreStrategist&&opposedByStrategist(p,key))return true;
+  if(unitForbidsAttack(unit,p)||fairyName(unit)==='求救的人質妖精')return true;
+  return hasBattleText(p,unit,'巨型弩弓')&&unit.enteredTurn===DUEL.turn&&
+    (unit.enteredActive==null||unit.enteredActive===DUEL.active);
+}
 function canAttackFrom(p,key,requiredState,ignoreStrategist=false,effectAttack=false){
   const side=getP(p),enemy=getP(3-p),unit=side.slots[key];
-  if(!unit||unit.state!==requiredState||unit.plutoUntilMain||!ignoreStrategist&&opposedByStrategist(p,key))return false;
+  if(!unit||unit.state!==requiredState)return false;
   if(requiredState==='up'&&!effectAttack&&side.noAttackTurn===DUEL.turn&&DUEL.active===p&&!side.effectDeclaresAttack)return false;
   if(requiredState==='up'&&unit.attackStamp===DUEL.turn+'|'+DUEL.active)return false;
-  if(unitForbidsAttack(unit,p)||isBlocking(unit,side.slots,key)||fairyName(unit)==='求救的人質妖精')return false;
-  if(hasBattleText(p,unit,'巨型弩弓')&&unit.enteredTurn===DUEL.turn&&
-     (unit.enteredActive==null||unit.enteredActive===DUEL.active))return false;
+  if(hasAttackRestriction(p,key,unit,ignoreStrategist)||isBlocking(unit,side.slots,key))return false;
   return !(requiredState==='up'&&!effectAttack&&!side.effectDeclaresAttack&&Object.values(enemy.slots).some(u=>u?.card.name==='和平使者 耶叔'));
 }
 function attackTarget(p,key,targetKey,requiredState='up',ignoreStrategist=false,effectAttack=false){
@@ -13674,11 +13680,15 @@ function unitBadges(p,key,fusionPairs=boardFusionPairs(p)){
   // Check the controller as well. A two-sided restriction supersedes the opponent-only icon.
   if(resisted('魔法卡'))effects.push(resisted('魔法卡',p)?'魔法抗性':'敵方魔法抗性');
   if(hasDestructionResistance(u,side,''))effects.push('破壞抗性');
-  if(resisted('單位卡'))effects.push('效果抗性');
+  if(resisted('單位卡'))effects.push(resisted('單位卡',p)?'效果抗性':'敵方效果抗性');
   if(isFlying(p,key))effects.push('飛行');
-  if(isConfined(u))effects.push('禁錮');
-  if(hasMoveRestriction(u)||hasBattleText(p,u,'妖精狙擊手 昆狄'))effects.push('無法移動');
-  if(cannotBeSacrificed(p,u))effects.push('不能獻祭');
+  const confined=isConfined(u);
+  if(confined)effects.push('禁錮');
+  if(isRanged(u))effects.push('遠程攻擊');
+  if(xlw46HasEffect(u,'貫穿'))effects.push('貫穿');
+  if(hasAttackRestriction(p,key,u))effects.push('無法進攻');
+  if(confined||hasMoveRestriction(u)||hasBattleText(p,u,'妖精狙擊手 昆狄'))effects.push('無法移動');
+  if(confined||cannotBeSacrificed(p,u))effects.push('不能獻祭');
   if(decaySources(p,key,u))effects.push('衰退');
   if(hasArmorPiercing(u,side.slots,key))effects.push('破甲');
   if(xlw46HasEffect(u,'拆卸'))effects.push('拆卸');
@@ -13703,9 +13713,13 @@ const boardSymbols={
   '魔法抗性':['#ceadff','M12 1l10 4v7q-1 7-10 11Q3 19 2 12V5Z M12 4l-2 6-5 2 5 1.5 2 6 2-6 5-1.5-5-2Z'],
   '敵方魔法抗性':['#ff98ca','M1 10h6V6l7 6-7 6v-4H1Z M12 3l10 2v7q0 6-10 10l5-10Z'],
   '破壞抗性':['#ffbb61','M2 3h9v5H2Z M13 3h9v5h-9Z M2 10h4v5H2Z M8 10h8v5H8Z M18 10h4v5h-4Z M2 17h9v5H2Z M13 17h9v5h-9Z'],
+  '遠程攻擊':['#85d7ff','M10 1H14V3A9.3 9.3 0 0 1 21 10H23V14H21A9.3 9.3 0 0 1 14 21V23H10V21A9.3 9.3 0 0 1 3 14H1V10H3A9.3 9.3 0 0 1 10 3Z M6 12a6 6 0 1 0 12 0a6 6 0 1 0-12 0 M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0'],
+  '貫穿':['#ffd16f','M2 10H14V5L23 12 14 19V14H2Z M6 2H10V8H6Z M6 16H10V22H6Z'],
+  '敵方效果抗性':['#b4f773','M1 10H6V5L13 12 6 19V14H1Z M13 1 23 6V18L13 23V19L19 16V8L13 5Z'],
   '效果抗性':['#63f3c8','M12 1l10 5v12l-10 5-10-5V6Z M12 5l-6 3v8l6 3 6-3V8Z M12 8l4 4-4 4-4-4Z'],
   '飛行':['#eef8ff','M2 21l3-9q1-4 6-5L23 2q-1 6-10 9l8-1q-1 5-11 6l6 1q-4 5-14 4Z'],
   '禁錮':['#ff9393','M5 10V8a7 7 0 1 1 14 0v2h2v12H3V10Z M9 10h6V8a3 3 0 1 0-6 0Z M10.5 13h3v6h-3Z'],
+  '無法進攻':['#ff716c','M2 2 9 3 17 11 19 9 22 12 18 16 23 21 21 23 16 18 12 22 9 19 11 17 3 9Z',true],
   '無法移動':['#ffbc73','M1 12 8 5V9H16V5L23 12 16 19V15H8V19Z',true],
   '不能獻祭':['#ff86a7','M12 1 15 8 23 9 17 14 19 22 12 18 5 22 7 14 1 9 9 8Z',true],
   '破甲':['#ff9b65','M11 1 2 4v7q0 7 8 11l2-8-6 1Z M14 2l-1 8 6-1-6 14q9-5 9-12V4Z'],
