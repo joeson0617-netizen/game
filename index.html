@@ -5667,6 +5667,10 @@ function scoreAiEffectTarget(target,rule){return battleRun((function*(target,rul
     if(ownFront)enemyPressure+=(yield Math.max(0,attack-(yield aiUnitPower(ownFront))))*2;
   }
   const name=(yield rule.sourceCard?.name);
+  if(!opponent&&name==='守護寶藏'&&(yield aiPlansAssault(rule.owner))){
+    const protectedRear=!front&&(yield getP(target.player)).slots['f'+lane];
+    return (protectedRear?60:0)+value;
+  }
   if(opponent&&name==='黑網刺客 極樂'&&(yield aiPlansAssault(rule.owner)))return (yield aiAssassinTarget(target.player,target.slot))?100000+(yield aiFieldValue(target.player,unit)):-100000;
   if(opponent&&((yield aiEasyIsland(rule.owner))||(yield aiHardRace(rule.owner,'歡樂島')))){
     if(name==='東北季風')return (yield aiIslandEdge(rule.owner,rule.sourceCard,target.slot));
@@ -7218,7 +7222,11 @@ registerCardEffect('彩虹幻象喵',{timing:'sneak_success',zone:'hand',conditi
 registerCardEffect('醫療喵',{timing:'sneak_success',sourceOnly:true,actions:Array.from({length:2},()=>{return battleRun((function*(){return ({
   type:'CUSTOM',run(ctx){return battleRun((function*(ctx){
     const grave=(yield getP(ctx.owner)).grave;
-    const index=(yield chooseZoneCard(ctx.owner,grave,c=>{return battleRun((function*(){return (c.race==='喵喵賊'&&c.card_type==='單位卡'&&(yield allowsSummonSource(c,ctx.card)));}).call(this));},'選擇召喚的喵喵賊單位'));
+    const eligible=c=>{return battleRun((function*(){return (c.race==='喵喵賊'&&c.card_type==='單位卡'&&(yield allowsSummonSource(c,ctx.card)));}).call(this));};
+    // 先召回公關姐姐喵，她能同時看到自己的入場和下一隻喵的入場。
+    const index=(yield aiPlansAssault(ctx.owner))&&(yield paUnits(ctx.owner)).length<9&&!(yield entryLimitReached(ctx.owner,1))
+      ?(yield aiBestEligibleIndex(grave,eligible,c=>{return battleRun((function*(){return (c.name==='公關姐姐喵'?1:0);}).call(this));}))
+      :(yield chooseZoneCard(ctx.owner,grave,eligible,'選擇召喚的喵喵賊單位'));
     if(index>=0)(yield summonEffectUnit(ctx,false,false,grave,index));
   }).apply(this,arguments));}
 });}).call(this));})});
@@ -7514,7 +7522,17 @@ function summonEffectUnit(ctx,traveler=false,played=false,fromZone=null,index=-1
       player.extraPlays++;unit.extraPlay=true;
     }
     if((yield (ctx.effectSource||ctx.card)?.race)==='喵喵賊'&&card.race==='喵喵賊'){
-      for(const [,cat] of (yield paUnits(summoner)))if(cat!==unit&&cat.card.name==='公關姐姐喵')(yield unitReward(summoner,1));
+      // 先入場再判定，包含剛入場的公關姐姐喵。舊房間已完成的入場維持原計分。
+      const legacy=(yield window.replayingLegacyCat?.());
+      for(const [slot,cat] of (yield paUnits(summoner))){
+        if(cat.card.name!=='公關姐姐喵'||(legacy&&cat===unit))continue;
+        const amount=(yield unitReward(summoner,1));
+        if(!legacy){
+          const message=(yield slot.toUpperCase())+' 公關姐姐喵 · '+(played?'額外打出':'召喚')+'「'+card.name+'」，獎勵 +'+amount;
+          if(!window.XLW_ROOM_SERVER)(yield addLog('P'+summoner+' '+message));
+          (yield recordPublicChoice(summoner,message));
+        }
+      }
     }
   }
   if(!played&&graveOwner&&(yield isSpirit(card))){
@@ -8778,6 +8796,14 @@ function xlw44RecoverFromGrave(ctx,type){return battleRun((function*(ctx,type){
    const value=c=>{return battleRun((function*(){return ((yield aiPrintedValue(ctx.owner,c))+(c.name==='喵女'?60:c.name==='次元突擊喵'?35:0)-(yield handTributeCost(st,c))*18);}).call(this));};
    (yield choices.sort((a,b)=>{return battleRun((function*(){return ((yield value(b.card))-(yield value(a.card)));}).call(this));}));
  }
+ // 轉盤已有三張，且至少一種開盤結果能讓鐵桶猴子再召一名搭檔。
+ if((yield aiPlansCircus(ctx.owner))&&ctx.card.name==='招魂'&&st.wheel.length>=3&&
+    (yield paUnits(ctx.owner)).length<=8&&!(yield entryLimitReached(ctx.owner,1))){
+   const monkey=(yield battleIter(choices,"findIndex",o=>{return battleRun((function*(){return (o.card.name==='鐵桶猴子');}).call(this));}));
+   if(monkey>0&&(yield battleIter(st.grave,"some",c=>{return battleRun((function*(){return (c!==choices[monkey].card&&(yield circusUnit(c))&&(yield paZeroTribute(c))&&
+     (yield battleIter(st.wheel,"some",w=>{return battleRun((function*(){return ((yield paIsUnitCard(w))&&(yield shownUnitAttack(w))>=(yield shownUnitAttack(c)));}).call(this));})));}).call(this));})))
+     (yield choices.unshift(...(yield choices.splice(monkey,1))));
+ }
  if(AI_ENABLED[ctx.owner]&&ctx.card.name==='法力回收壺'){
    if((yield aiCompetitive(ctx.owner))||(yield aiVsOrcs(ctx.owner)))(yield choices.sort((a,b)=>{return battleRun((function*(){return ((yield aiRecoveryValue(ctx.owner,b.card))-(yield aiRecoveryValue(ctx.owner,a.card)));}).call(this));}));
    const different=(yield battleIter(choices,"findIndex",x=>{return battleRun((function*(){return (x.card.name!==ctx.card.name);}).call(this));}));
@@ -9795,6 +9821,7 @@ function aiClownWheelValue(p,c){return battleRun((function*(p,c){
   }
 }).apply(this,arguments));}
 // 轉盤以公開卡文估算每張牌的開盤收益。只決定上靶對象，不改變輪轉機率。
+function aiPlansCircus(p){return battleRun((function*(p){return (yield aiPlansAssault(p))&&(yield getP(p)).race==='馬戲團';}).apply(this,arguments));}
 function aiCircusWheelValue(p,c){return battleRun((function*(p,c){
   const q=3-p,room=(yield hasFreeSlot(p))&&!(yield entryLimitReached(p));
   if(c.name==='鈴鐺幫壯壯小丑 庫德樂'){
@@ -12958,7 +12985,7 @@ registerCardEffect('鈴鐺幫壯壯小丑 庫德樂',{timing:'main_phase',condit
 registerCardEffect('鈴鐺幫壯壯小丑 庫德樂',{timing:'wheel_open',sourceOnly:true,actions:[{type:'CUSTOM',run(ctx){return battleRun((function*(ctx){
   const u=(yield summonEffectUnit(ctx));if(!u)return;
   const choices=(yield capturableUnits(ctx.owner,u,'opponent',(_c,other)=>{return battleRun((function*(){return ((yield xlwEffectiveAttack(other))<=(yield xlwEffectiveAttack(u)));}).call(this));},1));
-  if((yield aiHardRace(ctx.owner,'馬戲團'))){
+  if((yield aiPlansCircus(ctx.owner))){
     const value=t=>{return battleRun((function*(){
       const target=(yield getP(t.player)).slots[t.slot];
       return (yield aiFieldValue(t.player,target))+10*(yield offFieldStat(target.card.star));
@@ -17945,6 +17972,7 @@ function aiDeploymentBonus(p,c,tributes){return battleRun((function*(p,c,tribute
   }
   if(room>0&&!(yield entryLimitReached(p,1))){
     if(c.name==='喵女'&&(yield battleIter(side.hand,"some",a=>{return battleRun((function*(){return ((yield follow(a))&&(yield /(?:^|\s|<)偷襲(?:\s|>|$)/.test(a.effect)));}).call(this));})))bonus+=56;
+    if(c.name==='小魔隊長'&&(yield battleIter(side.extra,"some",x=>{return battleRun((function*(){return (x.name==='金幣小魔');}).call(this));})))bonus+=36;
     if(c.name==='妖精女王 梅瑟琳'&&(yield battleIter(side.hand,"some",follow)))bonus+=36;
     if(c.name==='寶寶野人'&&room>=2&&!(yield entryLimitReached(p,2))&&(yield battleIter(side.hand,"filter",a=>{return battleRun((function*(){return ((yield follow(a))&&(yield wildCard(a)));}).call(this));})).length>=2)bonus+=108;
     if(c.name==='好大雞排'&&(yield battleIter(side.hand,"some",a=>{return battleRun((function*(){return (a!==c&&(yield aiBenefitsFromReveal(p,a)));}).call(this));})))bonus+=36;
@@ -19151,7 +19179,7 @@ function paChooseZone(p, zoneNames, eligible, message, optional, priority = null
   for (const zone of zoneNames) for (const [index,card] of (yield (side[zone] || []).entries()))
     if ((yield eligible(card,zone))) (yield options.push({ name: card.name + '（' + (yield paZoneLabel(zone)) + '）', card, zone, index }));
   if (!options.length) return null;
-  if(priority&&((yield aiCompetitive(p))||(yield aiEasyHospital(p))&&priority===aiHospitalRevive))
+  if(priority&&((yield aiPlansAssault(p))||(yield aiEasyHospital(p))&&priority===aiHospitalRevive))
     (yield options.sort((a,b)=>{return battleRun((function*(){return ((yield priority(b.card))-(yield priority(a.card)));}).call(this));}));
   if((yield aiEasyCats(p))&&message==='尋找喵喵賊單位')(yield options.sort((a,b)=>{return battleRun((function*(){return ((yield aiCatSearchValue(p,b.card))-(yield aiCatSearchValue(p,a.card)));}).call(this));}));
   if((yield aiEasyTavern(p))&&(yield ['選擇酒館或闆娘','尋找虛擬單位'].includes(message)))
@@ -19228,7 +19256,9 @@ function paSummonFrom(ctx, p, zones, eligible, message, { optional, played = fal
   const rank=(yield aiHardRace(p,'歡樂島'))&&ctx.card.name==='刈包'?c=>{return battleRun((function*(){return ((yield aiPrintedValue(p,c))+(yield aiIslandValue(p,c)));}).call(this));}:
     (yield aiHardRace(p,'碳碳族'))&&eligible===paCarbon?c=>{return battleRun((function*(){return ((yield offFieldStat(c.star)));}).call(this));}:
     (yield aiEasyHospital(p))&&ctx.card.name==='誤診的亡靈醫生'?aiHospitalRevive:
-    (yield aiPlansAssault(p))&&(yield ['喵女','寶寶野人','妖精女王 梅瑟琳'].includes(ctx.card.name))?c=>{return battleRun((function*(){
+    ((yield aiPlansAssault(p))&&ctx.card.name==='喵女'||(yield aiCompetitive(p))&&(yield ['寶寶野人','妖精女王 梅瑟琳'].includes(ctx.card.name)))?c=>{return battleRun((function*(){
+    // 次元突擊喵留手可接偷襲，公關姐姐喵先入場可以多拿一次獎勵。
+    if(ctx.card.name==='喵女'&&c.name==='公關姐姐喵')return 110;
     if(c.name==='次元突擊喵'&&(yield battleIter((yield paUnits(3-p)),"some",([,u])=>{return battleRun((function*(){return ((yield xlwEffectiveAttack(u))<=2);}).call(this));})))return 100;
     return (yield aiPrintedValue(p,c))+(c.name==='公關姐姐喵'?20:0)-(c.name==='魔法炸彈客'?30:0);
   }).call(this));}:null;
@@ -19869,7 +19899,10 @@ paSpell('光榮回歸', { phases: [2, 3], ai: p =>{return battleRun((function*()
     (yield isLegalEffectTarget(ctx.owner, key, { owner: ctx.owner, sourceCard: ctx.card })));}).call(this));})),"map",([key, u]) =>{return battleRun((function*(){return ({ name: (yield key.toUpperCase()) + ' ' + u.card.name, key, unit:u });}).call(this));}));
   (yield battleIter((yield battleIter(side.grave,"filter",paGuild)),"forEach",card =>{return battleRun((function*(){return ((yield options.push({ name: card.name + '（墓地）', card })));}).call(this));}));
   if (!options.length) return;
-  const aiIndex = (yield battleIter(options,"findIndex",o =>{return battleRun((function*(){return (o.card);}).call(this));}));
+  const captain = (yield aiPlansAssault(ctx.owner))&&(yield battleIter(side.extra,"some",c=>{return battleRun((function*(){return (c.name==='金幣小魔');}).call(this));}))&&
+    (yield paUnits(ctx.owner)).length<=8&&!(yield entryLimitReached(ctx.owner,1))
+    ?(yield battleIter(options,"findIndex",o=>{return battleRun((function*(){return ((yield o.card?.name)==='小魔隊長');}).call(this));})):-1;
+  const aiIndex = captain>=0?captain:(yield battleIter(options,"findIndex",o =>{return battleRun((function*(){return (o.card);}).call(this));}));
   const choice = options[AI_ENABLED[ctx.owner] && aiIndex >= 0 ? aiIndex : (yield chooseZoneCard(ctx.owner, options, () =>{return battleRun((function*(){return (true);}).call(this));}, '回手牌的勇者公會單位'))];
   if (choice.key) (yield paReturnUnit(ctx, ctx.owner, choice.key));
   else (yield recoverGraveAt(ctx.owner,(yield side.grave.indexOf(choice.card))));
@@ -21520,7 +21553,7 @@ const paCircusCard = c =>{return battleRun((function*(){return ((yield paIsUnitC
 paAbility('馬戲團團長', { label: '墓地馬戲團單位上靶', canUse: p =>{return battleRun((function*(){return ((yield paHas(p, 'grave', paCircusCard)));}).call(this));},
   run(ctx) {return battleRun((function*(ctx){
     const side=(yield getP(ctx.owner)),found=(yield paChooseZone(ctx.owner,['grave'],paCircusCard,'上靶的單位',undefined,
-      (yield aiHardRace(ctx.owner,'馬戲團'))?c=>{return battleRun((function*(){return ((yield aiCircusWheelValue(ctx.owner,c)));}).call(this));}:null));
+      (yield aiPlansCircus(ctx.owner))?c=>{return battleRun((function*(){return ((yield aiCircusWheelValue(ctx.owner,c)));}).call(this));}:null));
     if(found&&(yield side.grave.includes(found.card)))(yield putOnWheel(side,(yield side.grave.splice((yield side.grave.indexOf(found.card)),1))));
   }).apply(this,arguments));} });
 paOnSelf('馬戲團團長', 'destroyed', ctx =>{return battleRun((function*(){
@@ -24540,7 +24573,7 @@ paOwnPhase('野人獨旅洞穴','main_phase',ctx=>{return battleRun((function*()
     if(i<0)return;
     const part=(yield cards.splice(i,1))[0];
     if(!(yield paIsUnitCard(part.card)))return (yield sendBoardCardToGrave(p,part.owner,part.card,"stored"));
-    (yield summonEffectUnit({owner:p,card:part.card,playedBy:part.owner===p?undefined:part.owner},false,false,[part.card],0));
+    (yield summonEffectUnit({owner:p,card:part.card,effectSource:(yield window.replayingLegacyCat?.())?undefined:ctx.card,playedBy:part.owner===p?undefined:part.owner},false,false,[part.card],0));
   }).apply(this,arguments));}});}).call(this));}))));
 }).call(this));},'field');
 paOwnPhase('野神殿','end_phase',ctx=>{return battleRun((function*(){
@@ -24736,7 +24769,7 @@ paSpell('表演邀請函', { can: p =>{return battleRun((function*(){return ((yi
       if((yield paIsUnitCard(card))&&(yield graveMultiplicity(side,card))===1)(yield options.push({name:card.name+'（墓地）',card}));
     }
     if (!options.length) return;
-    if((yield aiHardRace(ctx.owner,'馬戲團'))){
+    if((yield aiPlansCircus(ctx.owner))){
       const value=o=>{return battleRun((function*(){return (o.card?(yield aiCircusWheelValue(ctx.owner,o.card)):-1);}).call(this));};
       (yield options.sort((a,b)=>{return battleRun((function*(){return ((yield value(b))-(yield value(a)));}).call(this));}));
     }
@@ -30349,6 +30382,11 @@ document.addEventListener('DOMContentLoaded',()=>{
 document.addEventListener('DOMContentLoaded',()=>{
   // Add the newest entry first. The button, date groups and read marker all use this list.
   const releases=[
+    {version:92,date:'2026-12-17',title:"公關姐姐喵入場獎勵與三族 AI 連動",items:[
+      "喵女額外打出公關姐姐喵，或醫療喵召喚她時，她會為自己的入場獲得 1 點獎勵。一般打出不加分。行動紀錄會標出觸發獎勵的卡牌。",
+      "修正野人獨旅洞穴召喚喵喵賊單位時，誤觸發公關姐姐喵獎勵的問題。連線舊對局保留已結算的分數。",
+      "普通與困難 AI 會考慮讓公關姐姐喵先入場、用光榮回歸接小魔隊長，以及搭配轉盤選擇上靶和招魂的單位。"
+    ]},
     {version:91,date:'2026-12-17',title:"冒險模式可撤回操作，戰場數值更清楚",items:[
       "冒險模式在自己的回合可按「上一步」，重選佈陣或進攻，也能逐次撤回召喚、移動與進攻宣告。效果與回應結算後可用，交給對手後清空。",
       "單位被禁錮時只顯示禁錮圖示，省略無法移動與不能獻祭的重複圖示。兩項限制仍然有效。",

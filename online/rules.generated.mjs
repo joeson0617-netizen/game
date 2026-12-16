@@ -7,7 +7,7 @@ export function rollOpeningRps(random=Math.random){
   }while(a===b);
   return {moves:[moves[a],moves[b]],winner:(a-b+3)%3===1?1:2,rounds};
 }
-export function runBattle(players,seed,commands,firstPlayer=1,legacyEndCommands=0,legacyEnvyCommands=0,legacyGraveCommands=0,legacyDeclarationCommands=0,legacyRulingCommands=0,legacyExtraChoiceCommands=0,legacyAttackResetCommands=0,legacySixDeclarationCommands=0,legacySixRulingCommands=0,legacyPrivateSearchCommands=0,legacyShowCommands=0,legacyRevealRulingCommands=0,legacyNorthSearchCommands=0,legacyWheelAttackCommands=0,legacyTributePlacementCommands=0,legacyAuditCommands=0,legacyDecisionCommands=0,legacyFlightCommands=0,legacyExileCommands=0,legacySneakCommands=0,legacyResolutionCommands=0,legacyTreasureCommands=0,legacySoulCommands=0,legacyFriendCommands=0,legacyWildCommands=0,legacyZoneReturnCommands=0,legacyCableCommands=0,legacyMoveCommands=0,legacyAxeCommands=0,legacyV76Commands=0,legacyDragonCommands=0,legacySniperCommands=0){
+export function runBattle(players,seed,commands,firstPlayer=1,legacyEndCommands=0,legacyEnvyCommands=0,legacyGraveCommands=0,legacyDeclarationCommands=0,legacyRulingCommands=0,legacyExtraChoiceCommands=0,legacyAttackResetCommands=0,legacySixDeclarationCommands=0,legacySixRulingCommands=0,legacyPrivateSearchCommands=0,legacyShowCommands=0,legacyRevealRulingCommands=0,legacyNorthSearchCommands=0,legacyWheelAttackCommands=0,legacyTributePlacementCommands=0,legacyAuditCommands=0,legacyDecisionCommands=0,legacyFlightCommands=0,legacyExileCommands=0,legacySneakCommands=0,legacyResolutionCommands=0,legacyTreasureCommands=0,legacySoulCommands=0,legacyFriendCommands=0,legacyWildCommands=0,legacyZoneReturnCommands=0,legacyCableCommands=0,legacyMoveCommands=0,legacyAxeCommands=0,legacyV76Commands=0,legacyDragonCommands=0,legacySniperCommands=0,legacyCatCommands=0){
 const {document,window,localStorage,Math,setTimeout,clearTimeout,alert,prompt,confirm,drain}=makeHost(seed);
 
 var MOBILE_IMAGES={};
@@ -4168,6 +4168,10 @@ function scoreAiEffectTarget(target,rule){
     if(ownFront)enemyPressure+=Math.max(0,attack-aiUnitPower(ownFront))*2;
   }
   const name=rule.sourceCard?.name;
+  if(!opponent&&name==='守護寶藏'&&aiPlansAssault(rule.owner)){
+    const protectedRear=!front&&getP(target.player).slots['f'+lane];
+    return (protectedRear?60:0)+value;
+  }
   if(opponent&&name==='黑網刺客 極樂'&&aiPlansAssault(rule.owner))return aiAssassinTarget(target.player,target.slot)?100000+aiFieldValue(target.player,unit):-100000;
   if(opponent&&(aiEasyIsland(rule.owner)||aiHardRace(rule.owner,'歡樂島'))){
     if(name==='東北季風')return aiIslandEdge(rule.owner,rule.sourceCard,target.slot);
@@ -5722,7 +5726,11 @@ registerCardEffect('彩虹幻象喵',{timing:'sneak_success',zone:'hand',conditi
 registerCardEffect('醫療喵',{timing:'sneak_success',sourceOnly:true,actions:Array.from({length:2},()=>({
   type:'CUSTOM',run(ctx){
     const grave=getP(ctx.owner).grave;
-    const index=chooseZoneCard(ctx.owner,grave,c=>c.race==='喵喵賊'&&c.card_type==='單位卡'&&allowsSummonSource(c,ctx.card),'選擇召喚的喵喵賊單位');
+    const eligible=c=>c.race==='喵喵賊'&&c.card_type==='單位卡'&&allowsSummonSource(c,ctx.card);
+    // 先召回公關姐姐喵，她能同時看到自己的入場和下一隻喵的入場。
+    const index=aiPlansAssault(ctx.owner)&&paUnits(ctx.owner).length<9&&!entryLimitReached(ctx.owner,1)
+      ?aiBestEligibleIndex(grave,eligible,c=>c.name==='公關姐姐喵'?1:0)
+      :chooseZoneCard(ctx.owner,grave,eligible,'選擇召喚的喵喵賊單位');
     if(index>=0)summonEffectUnit(ctx,false,false,grave,index);
   }
 }))});
@@ -6018,7 +6026,17 @@ function summonEffectUnit(ctx,traveler=false,played=false,fromZone=null,index=-1
       player.extraPlays++;unit.extraPlay=true;
     }
     if((ctx.effectSource||ctx.card)?.race==='喵喵賊'&&card.race==='喵喵賊'){
-      for(const [,cat] of paUnits(summoner))if(cat!==unit&&cat.card.name==='公關姐姐喵')unitReward(summoner,1);
+      // 先入場再判定，包含剛入場的公關姐姐喵。舊房間已完成的入場維持原計分。
+      const legacy=window.replayingLegacyCat?.();
+      for(const [slot,cat] of paUnits(summoner)){
+        if(cat.card.name!=='公關姐姐喵'||(legacy&&cat===unit))continue;
+        const amount=unitReward(summoner,1);
+        if(!legacy){
+          const message=slot.toUpperCase()+' 公關姐姐喵 · '+(played?'額外打出':'召喚')+'「'+card.name+'」，獎勵 +'+amount;
+          if(!window.XLW_ROOM_SERVER)addLog('P'+summoner+' '+message);
+          recordPublicChoice(summoner,message);
+        }
+      }
     }
   }
   if(!played&&graveOwner&&isSpirit(card)){
@@ -7284,6 +7302,14 @@ function xlw44RecoverFromGrave(ctx,type){
    const value=c=>aiPrintedValue(ctx.owner,c)+(c.name==='喵女'?60:c.name==='次元突擊喵'?35:0)-handTributeCost(st,c)*18;
    choices.sort((a,b)=>value(b.card)-value(a.card));
  }
+ // 轉盤已有三張，且至少一種開盤結果能讓鐵桶猴子再召一名搭檔。
+ if(aiPlansCircus(ctx.owner)&&ctx.card.name==='招魂'&&st.wheel.length>=3&&
+    paUnits(ctx.owner).length<=8&&!entryLimitReached(ctx.owner,1)){
+   const monkey=choices.findIndex(o=>o.card.name==='鐵桶猴子');
+   if(monkey>0&&st.grave.some(c=>c!==choices[monkey].card&&circusUnit(c)&&paZeroTribute(c)&&
+     st.wheel.some(w=>paIsUnitCard(w)&&shownUnitAttack(w)>=shownUnitAttack(c))))
+     choices.unshift(...choices.splice(monkey,1));
+ }
  if(AI_ENABLED[ctx.owner]&&ctx.card.name==='法力回收壺'){
    if(aiCompetitive(ctx.owner)||aiVsOrcs(ctx.owner))choices.sort((a,b)=>aiRecoveryValue(ctx.owner,b.card)-aiRecoveryValue(ctx.owner,a.card));
    const different=choices.findIndex(x=>x.card.name!==ctx.card.name);
@@ -8303,6 +8329,7 @@ function aiClownWheelValue(p,c){
   }
 }
 // 轉盤以公開卡文估算每張牌的開盤收益。只決定上靶對象，不改變輪轉機率。
+function aiPlansCircus(p){return aiPlansAssault(p)&&getP(p).race==='馬戲團';}
 function aiCircusWheelValue(p,c){
   const q=3-p,room=hasFreeSlot(p)&&!entryLimitReached(p);
   if(c.name==='鈴鐺幫壯壯小丑 庫德樂'){
@@ -11480,7 +11507,7 @@ registerCardEffect('鈴鐺幫壯壯小丑 庫德樂',{timing:'main_phase',condit
 registerCardEffect('鈴鐺幫壯壯小丑 庫德樂',{timing:'wheel_open',sourceOnly:true,actions:[{type:'CUSTOM',run(ctx){
   const u=summonEffectUnit(ctx);if(!u)return;
   const choices=capturableUnits(ctx.owner,u,'opponent',(_c,other)=>xlwEffectiveAttack(other)<=xlwEffectiveAttack(u),1);
-  if(aiHardRace(ctx.owner,'馬戲團')){
+  if(aiPlansCircus(ctx.owner)){
     const value=t=>{
       const target=getP(t.player).slots[t.slot];
       return aiFieldValue(t.player,target)+10*offFieldStat(target.card.star);
@@ -16486,6 +16513,7 @@ function aiDeploymentBonus(p,c,tributes){
   }
   if(room>0&&!entryLimitReached(p,1)){
     if(c.name==='喵女'&&side.hand.some(a=>follow(a)&&/(?:^|\s|<)偷襲(?:\s|>|$)/.test(a.effect)))bonus+=56;
+    if(c.name==='小魔隊長'&&side.extra.some(x=>x.name==='金幣小魔'))bonus+=36;
     if(c.name==='妖精女王 梅瑟琳'&&side.hand.some(follow))bonus+=36;
     if(c.name==='寶寶野人'&&room>=2&&!entryLimitReached(p,2)&&side.hand.filter(a=>follow(a)&&wildCard(a)).length>=2)bonus+=108;
     if(c.name==='好大雞排'&&side.hand.some(a=>a!==c&&aiBenefitsFromReveal(p,a)))bonus+=36;
@@ -17325,7 +17353,7 @@ function paChooseZone(p, zoneNames, eligible, message, optional, priority = null
   for (const zone of zoneNames) for (const [index,card] of (side[zone] || []).entries())
     if (eligible(card,zone)) options.push({ name: card.name + '（' + paZoneLabel(zone) + '）', card, zone, index });
   if (!options.length) return null;
-  if(priority&&(aiCompetitive(p)||aiEasyHospital(p)&&priority===aiHospitalRevive))
+  if(priority&&(aiPlansAssault(p)||aiEasyHospital(p)&&priority===aiHospitalRevive))
     options.sort((a,b)=>priority(b.card)-priority(a.card));
   if(aiEasyCats(p)&&message==='尋找喵喵賊單位')options.sort((a,b)=>aiCatSearchValue(p,b.card)-aiCatSearchValue(p,a.card));
   if(aiEasyTavern(p)&&['選擇酒館或闆娘','尋找虛擬單位'].includes(message))
@@ -17402,7 +17430,9 @@ function paSummonFrom(ctx, p, zones, eligible, message, { optional, played = fal
   const rank=aiHardRace(p,'歡樂島')&&ctx.card.name==='刈包'?c=>aiPrintedValue(p,c)+aiIslandValue(p,c):
     aiHardRace(p,'碳碳族')&&eligible===paCarbon?c=>offFieldStat(c.star):
     aiEasyHospital(p)&&ctx.card.name==='誤診的亡靈醫生'?aiHospitalRevive:
-    aiPlansAssault(p)&&['喵女','寶寶野人','妖精女王 梅瑟琳'].includes(ctx.card.name)?c=>{
+    (aiPlansAssault(p)&&ctx.card.name==='喵女'||aiCompetitive(p)&&['寶寶野人','妖精女王 梅瑟琳'].includes(ctx.card.name))?c=>{
+    // 次元突擊喵留手可接偷襲，公關姐姐喵先入場可以多拿一次獎勵。
+    if(ctx.card.name==='喵女'&&c.name==='公關姐姐喵')return 110;
     if(c.name==='次元突擊喵'&&paUnits(3-p).some(([,u])=>xlwEffectiveAttack(u)<=2))return 100;
     return aiPrintedValue(p,c)+(c.name==='公關姐姐喵'?20:0)-(c.name==='魔法炸彈客'?30:0);
   }:null;
@@ -18046,7 +18076,10 @@ paSpell('光榮回歸', { phases: [2, 3], ai: p => paHas(p, 'grave', paGuild), r
     isLegalEffectTarget(ctx.owner, key, { owner: ctx.owner, sourceCard: ctx.card })).map(([key, u]) => ({ name: key.toUpperCase() + ' ' + u.card.name, key, unit:u }));
   side.grave.filter(paGuild).forEach(card => options.push({ name: card.name + '（墓地）', card }));
   if (!options.length) return;
-  const aiIndex = options.findIndex(o => o.card);
+  const captain = aiPlansAssault(ctx.owner)&&side.extra.some(c=>c.name==='金幣小魔')&&
+    paUnits(ctx.owner).length<=8&&!entryLimitReached(ctx.owner,1)
+    ?options.findIndex(o=>o.card?.name==='小魔隊長'):-1;
+  const aiIndex = captain>=0?captain:options.findIndex(o => o.card);
   const choice = options[AI_ENABLED[ctx.owner] && aiIndex >= 0 ? aiIndex : chooseZoneCard(ctx.owner, options, () => true, '回手牌的勇者公會單位')];
   if (choice.key) paReturnUnit(ctx, ctx.owner, choice.key);
   else recoverGraveAt(ctx.owner,side.grave.indexOf(choice.card));
@@ -19706,7 +19739,7 @@ const paCircusCard = c => paIsUnitCard(c) && c.race === '馬戲團';
 paAbility('馬戲團團長', { label: '墓地馬戲團單位上靶', canUse: p => paHas(p, 'grave', paCircusCard),
   run(ctx) {
     const side=getP(ctx.owner),found=paChooseZone(ctx.owner,['grave'],paCircusCard,'上靶的單位',undefined,
-      aiHardRace(ctx.owner,'馬戲團')?c=>aiCircusWheelValue(ctx.owner,c):null);
+      aiPlansCircus(ctx.owner)?c=>aiCircusWheelValue(ctx.owner,c):null);
     if(found&&side.grave.includes(found.card))putOnWheel(side,side.grave.splice(side.grave.indexOf(found.card),1));
   } });
 paOnSelf('馬戲團團長', 'destroyed', ctx => {
@@ -22744,7 +22777,7 @@ paOwnPhase('野人獨旅洞穴','main_phase',ctx=>{
     if(i<0)return;
     const part=cards.splice(i,1)[0];
     if(!paIsUnitCard(part.card))return sendBoardCardToGrave(p,part.owner,part.card,"stored");
-    summonEffectUnit({owner:p,card:part.card,playedBy:part.owner===p?undefined:part.owner},false,false,[part.card],0);
+    summonEffectUnit({owner:p,card:part.card,effectSource:window.replayingLegacyCat?.()?undefined:ctx.card,playedBy:part.owner===p?undefined:part.owner},false,false,[part.card],0);
   }})));
 },'field');
 paOwnPhase('野神殿','end_phase',ctx=>{
@@ -22942,7 +22975,7 @@ paSpell('表演邀請函', { can: p => paUnits(p).length > 0 || paHas(p, 'grave'
       if(paIsUnitCard(card)&&graveMultiplicity(side,card)===1)options.push({name:card.name+'（墓地）',card});
     }
     if (!options.length) return;
-    if(aiHardRace(ctx.owner,'馬戲團')){
+    if(aiPlansCircus(ctx.owner)){
       const value=o=>o.card?aiCircusWheelValue(ctx.owner,o.card):-1;
       options.sort((a,b)=>value(b)-value(a));
     }
@@ -23174,6 +23207,7 @@ let readingFlightHistory=true;
 window.replayingLegacyMoves=()=>readingFlightHistory&&cursor<legacyMoveCommands;
 window.replayingLegacyMoveResult=()=>readingFlightHistory&&legacyMoveCommands>0&&cursor<=legacyMoveCommands;
 window.replayingLegacyRanged=window.replayingLegacyMoveResult;
+window.replayingLegacyCat=()=>readingFlightHistory&&legacyCatCommands>0&&cursor<=legacyCatCommands;
 window.replayingLegacySniper=()=>readingFlightHistory&&legacySniperCommands>0&&cursor<=legacySniperCommands;
 window.replayingLegacyDragon=()=>readingFlightHistory&&legacyDragonCommands>0&&cursor<=legacyDragonCommands;
 window.replayingLegacyV76=()=>readingFlightHistory&&legacyV76Commands>0&&cursor<=legacyV76Commands;
