@@ -4718,6 +4718,7 @@ const AI_RACE_CORES={
 };
 // Keep the original arena lists intact. Only substitute units in the CPU copy.
 const AI_HARD_CORES={
+  馬戲團:'壯膽觀眾|鐵桶猴子|馬戲團好夥伴|喵草|火圈巨熊|打鼓猴子|特技表演者助手|馬戲團團長|節目主持人|圈圈魔法師 小圓|馬戲團深夜小丑|鈴鐺幫壯壯小丑 庫德樂',
   發電獸:'水力發電獸|水力發電獸|風力發電獸|風力發電獸|用愛發電獸|地球超女孩|碳排放收集獸|天然氣發電獸|重裝電砲獸|重裝電砲獸|開開關關旅人',
   骷髏人:'墓園園長 阿古拉|小骷|迷你骷|墓地運輸者 凱拉|骷髏拳擊手|擲骨者|炸骷|幽靈人口|除屍雞|死亡節女士 黛絲|大骷|瘟疫教主',
   特殊旅人:'金白藍旅人|魔法旅人|太空旅人|機械旅人|中旅人|旅店常客|讀書旅人|有健身的小旅人|派對旅人|起義旅人|討拍旅人|戰爭旅人',
@@ -4821,7 +4822,7 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound){return battle
   const pick=hard&&race==='喵喵賊'?AI_ARENA.pack:hard&&race==='進化野人'?AI_ARENA.wild:
     hard&&race==='妖精'&&s.power>=2?AI_ARENA.aries:plans[round%plans.length];
   const vsOrcs=level!=='easy'&&(yield playerDeck?.race)==='獸人';
-  const core=(yield ((hard||vsOrcs&&!(yield ['發電獸','骷髏人'].includes(race)))&&AI_HARD_CORES[race]||(yield pick?.main)||AI_RACE_CORES[race]||'').split('|'));
+  const core=(yield ((hard||vsOrcs&&!(yield ['發電獸','骷髏人','馬戲團'].includes(race)))&&AI_HARD_CORES[race]||(yield pick?.main)||AI_RACE_CORES[race]||'').split('|'));
   if(pick&&level!=='easy'){
     const substitutions=AI_ARENA_UNITS[race];
     for(const [i,n] of (yield core.entries())){
@@ -5651,7 +5652,7 @@ function scoreAiEffectTarget(target,rule){return battleRun((function*(target,rul
     if(name==='爆爆仙人掌')return (yield aiCanTradeCactus(rule.owner,target.slot,unit))?100:-1000;
   }
   if(!opponent&&(yield aiEasyGarden(rule.owner))&&(yield ['養分水球','水槍小童'].includes(name)))return (yield aiGardenPotential(rule.owner,unit,4));
-  if((yield aiEasyClown(rule.owner))&&opponent&&(yield ['自爆猴子','火圈巨熊'].includes(name)))
+  if(((yield aiEasyClown(rule.owner))||(yield aiHardRace(rule.owner,'馬戲團')))&&opponent&&(yield ['自爆猴子','火圈巨熊'].includes(name)))
     return (yield hasDestructionResistance(unit,(yield getP(target.player)),name))||(yield protectedByBanana(target.player,target.slot))?-100000:(yield aiFieldValue(target.player,unit));
   if((yield aiEasyCircusShow(rule.owner))&&(yield ['深夜限定秀','火圈巨熊'].includes(name))){
     if((yield hasDestructionResistance(unit,(yield getP(target.player)),name)))return -10;
@@ -6008,7 +6009,11 @@ function putOnWheel(side,cards,owner){return battleRun((function*(side,cards,own
   const player=side===DUEL.p1?1:2;
   if(owner&&owner!==player)cards=(yield battleIter(cards,"map",c=>{return battleRun((function*(){return ({...c,wheelOwner:owner,wheelOriginal:c});}).call(this));}));
   (yield (side.wheel||=[]).push(...cards));
-  if(cards.length)(yield window.roomPublicEvent?.(player,'上靶 · '+(yield (yield battleIter((yield publicWheel(cards)),"map",c=>{return battleRun((function*(){return (c.name);}).call(this));})).join('、'))));
+  if(cards.length){
+    const message='上靶 · '+(yield (yield battleIter((yield publicWheel(cards)),"map",c=>{return battleRun((function*(){return (c.name);}).call(this));})).join('、'));
+    (yield window.roomPublicEvent?.(player,message));
+    (yield window.XtcgAiReport?.choice?.(player,message));
+  }
   for(const card of cards){
     (yield addLog('P'+player+' 的「'+card.name+'」上靶。'));
     (yield emitCardEvent('wheel_entry',{player,card,detail:{cardOwner:owner||player}}));
@@ -6050,6 +6055,13 @@ function spinWheel(p,remaining,onOpened,openedGrave=[],beforeOpen=null,wager=nul
   (yield addLog('P'+p+' 開盤：「'+card.name+'」。'));
   (yield window.xlwRoomReveal?.(p,card.name));
   (yield presentCard(p,card,'開盤',true,true));
+  // Public wheel openings are also visible in the battle log. No other
+  // private inspection or reveal is copied to the downloadable trace.
+  if(!window.XLW_ROOM_SERVER){
+    const result='開盤 · '+card.name;
+    (yield window.XtcgAiReport?.trace(p,result));
+    (yield window.XtcgAiReport?.choice?.(p,result));
+  }
   if(beforeOpen)detail.negated=(yield beforeOpen(card,wheel.length));
   const open=()=>{return battleRun((function*(){return ((yield emitCardEvent('wheel_open',{player:p,card,detail,after(){return battleRun((function*(){
     const openedAttack=(yield shownUnitAttack(card));
@@ -7292,7 +7304,9 @@ for(const [name,timing,zone,count] of [
     const side=(yield getP(ctx.owner)),selected=[];
     const eligible=card=>{return battleRun((function*(){return ((yield circusUnit(card))&&(count===2||(yield Number(card.tribute_cost||0))===0));}).call(this));};
     while(selected.length<count){
-      const best=zone==='grave'&&(yield aiEasyClown(ctx.owner))&&(yield (yield battleIter(side.grave,"filter",eligible))
+      const best=(yield aiHardRace(ctx.owner,'馬戲團'))?(yield (yield battleIter(side[zone],"filter",eligible))
+        .sort((a,b)=>{return battleRun((function*(){return ((yield aiCircusWheelValue(ctx.owner,b))-(yield aiCircusWheelValue(ctx.owner,a)));}).call(this));}))[0]:
+        zone==='grave'&&(yield aiEasyClown(ctx.owner))&&(yield (yield battleIter(side.grave,"filter",eligible))
         .sort((a,b)=>{return battleRun((function*(){return ((yield aiClownWheelValue(ctx.owner,b))-(yield aiClownWheelValue(ctx.owner,a)));}).call(this));}))[0];
       const index=(yield chooseSearchCard(ctx.owner,side[zone],best?c=>{return battleRun((function*(){return (c===best);}).call(this));}:eligible,'選擇要上靶的馬戲團單位卡'));
       if(index<0)break;
@@ -8380,7 +8394,7 @@ for(const [name,zone] of [['鐵桶猴子','grave'],['馬戲團飛刀猴子','han
     if(ctx.owner!==ctx.event.player||(yield unit?.card)!==ctx.card||unit.wheelSummonTurn===turn||opened.card_type!=='單位卡'||!(yield hasFreeSlot(ctx.owner)))return;
     const eligible=c=>{return battleRun((function*(){return ((yield circusUnit(c))&&(yield Number(c.tribute_cost||0))===0&&(yield shownUnitAttack(c))<=(yield wheelOpeningAttack(ctx.event)));}).call(this));};
     if(!(yield battleIter(side[zone],"some",eligible))||(!AI_ENABLED[ctx.owner]&&!(yield confirm('發動「'+name+'」的開盤召喚效果？'))))return;
-    const best=(yield aiEasyCircusShow(ctx.owner))&&(yield (yield battleIter(side[zone],"filter",eligible)).sort((a,b)=>{return battleRun((function*(){return ((yield aiPrintedValue(ctx.owner,b))-(yield aiPrintedValue(ctx.owner,a)));}).call(this));}))[0];
+    const best=((yield aiEasyCircusShow(ctx.owner))||(yield aiHardRace(ctx.owner,'馬戲團')))&&(yield (yield battleIter(side[zone],"filter",eligible)).sort((a,b)=>{return battleRun((function*(){return ((yield aiPrintedValue(ctx.owner,b))-(yield aiPrintedValue(ctx.owner,a)));}).call(this));}))[0];
     const index=(yield chooseSearchCard(ctx.owner,side[zone],best?c=>{return battleRun((function*(){return (c===best);}).call(this));}:eligible,'選擇要召喚的馬戲團單位'));
     if(index>=0&&(yield summonEffectUnit(ctx,false,false,side[zone],index)))unit.wheelSummonTurn=turn;
   }).apply(this,arguments));}}]});
@@ -9752,6 +9766,30 @@ function aiClownWheelValue(p,c){return battleRun((function*(p,c){
     case '狐狸魔術師':return (yield battleIter(side.grave,"some",x=>{return battleRun((function*(){return (x.race==='馬戲團'&&(yield isMagicCard(x)));}).call(this));}))?22:3;
     default:return (yield Number(c.attack))||0;
   }
+}).apply(this,arguments));}
+// 轉盤以公開卡文估算每張牌的開盤收益。只決定上靶對象，不改變輪轉機率。
+function aiCircusWheelValue(p,c){return battleRun((function*(p,c){
+  const q=3-p,room=(yield hasFreeSlot(p))&&!(yield entryLimitReached(p));
+  if(c.name==='鈴鐺幫壯壯小丑 庫德樂'){
+    if(!room)return 0;
+    const choices=(yield capturableUnits(p,{card:c},'opponent',(_card,u)=>{return battleRun((function*(){return ((yield xlwEffectiveAttack(u,q))<=(yield Number(c.attack)));}).call(this));},1));
+    return choices.length?155:49;
+  }
+  if(c.name==='火圈巨熊'){
+    const best=(yield aiClownDestroyValue(p,c));
+    return best>0?77+(yield Math.min(55,best)):2;
+  }
+  if(c.name==='布丁魔術師'){
+    const valid=(yield battleIter((yield paUnits(q)),"some",([k,u])=>{return battleRun((function*(){return (!(yield paTraveler(u.card,u))&&(yield aiUnitScore(q,u))>=2&&(yield isLegalEffectTarget(q,k,{owner:p,sourceCard:c})));}).call(this));}));
+    return valid?85:1;
+  }
+  if(c.name==='馬戲團好夥伴')return 48;
+  if(c.name==='幸運觀眾')return room?40:10;
+  return (yield aiClownWheelValue(p,c));
+}).apply(this,arguments));}
+function aiCircusInvitation(p){return battleRun((function*(p){
+  const side=(yield getP(p));
+  return (yield battleIter(side.grave,"some",c=>{return battleRun((function*(){return ((yield paIsUnitCard(c))&&(yield graveMultiplicity(side,c))===1&&(yield aiCircusWheelValue(p,c))>=40);}).call(this));}));
 }).apply(this,arguments));}
 function aiClownDeploy(p,c,tributes){return battleRun((function*(p,c,tributes){
   const side=(yield getP(p)),wheel=side.wheel.length;
@@ -12883,6 +12921,13 @@ registerCardEffect('鈴鐺幫壯壯小丑 庫德樂',{timing:'main_phase',condit
 registerCardEffect('鈴鐺幫壯壯小丑 庫德樂',{timing:'wheel_open',sourceOnly:true,actions:[{type:'CUSTOM',run(ctx){return battleRun((function*(ctx){
   const u=(yield summonEffectUnit(ctx));if(!u)return;
   const choices=(yield capturableUnits(ctx.owner,u,'opponent',(_c,other)=>{return battleRun((function*(){return ((yield xlwEffectiveAttack(other))<=(yield xlwEffectiveAttack(u)));}).call(this));},1));
+  if((yield aiHardRace(ctx.owner,'馬戲團'))){
+    const value=t=>{return battleRun((function*(){
+      const target=(yield getP(t.player)).slots[t.slot];
+      return (yield aiFieldValue(t.player,target))+10*(yield offFieldStat(target.card.star));
+    }).call(this));};
+    (yield choices.sort((a,b)=>{return battleRun((function*(){return ((yield value(b))-(yield value(a)));}).call(this));}));
+  }
   const i=(yield chooseZoneCard(ctx.owner,choices,()=>{return battleRun((function*(){return (true);}).call(this));},'選擇攻擊力不高於庫德樂的單位'));
   if(i>=0)(yield kidnapUnit(u,choices[i].player,choices[i].slot));
 }).apply(this,arguments));}}]});
@@ -17750,6 +17795,14 @@ function aiDeploymentBonus(p,c,tributes){return battleRun((function*(p,c,tribute
   if((yield aiEasyGarden(p)))return (yield aiGardenDeploy(p,c,tributes));
   if((yield aiEasyCarbon(p)))return (yield aiCarbonValue(p,c));
   if((yield aiEasyCats(p)))return (yield aiCatDeploy(p,c,tributes));
+  if((yield aiHardRace(p,'馬戲團'))){
+    const side=(yield getP(p));
+    if(c.name==='鐵桶猴子')return 18;
+    if(c.name==='馬戲團好夥伴'&&(yield battleIter(side.deck,"some",x=>{return battleRun((function*(){return ((yield circusUnit(x))&&(yield paZeroTribute(x)));}).call(this));})))return 36;
+    if(c.name==='節目主持人'&&(yield battleIter(side.extra,"some",x=>{return battleRun((function*(){return ((yield ['表演邀請函','幸運觀眾'].includes(x.name)));}).call(this));})))return DUEL.countdown?0:22;
+    if(c.name==='馬戲團團長'&&(yield battleIter(side.grave,"some",paCircusCard)))return 22;
+    if(c.name==='馬戲團深夜小丑'&&side.wheel.length>=3)return 35;
+  }
   if((yield aiEasyClown(p)))return (yield aiClownDeploy(p,c,tributes));
   if((yield aiEasyCircusShow(p)))return (yield aiShowDeploy(p,c,tributes));
   if((yield aiEasyGoat(p)))return (yield aiFlockDeploy(p,c));
@@ -21414,7 +21467,8 @@ paAbility('學會工藝的野人', { label: '橫放，從額外區取工藝牌',
 const paCircusCard = c =>{return battleRun((function*(){return ((yield paIsUnitCard(c)) && c.race === '馬戲團');}).call(this));};
 paAbility('馬戲團團長', { label: '墓地馬戲團單位上靶', canUse: p =>{return battleRun((function*(){return ((yield paHas(p, 'grave', paCircusCard)));}).call(this));},
   run(ctx) {return battleRun((function*(ctx){
-    const side=(yield getP(ctx.owner)),found=(yield paChooseZone(ctx.owner,['grave'],paCircusCard,'上靶的單位'));
+    const side=(yield getP(ctx.owner)),found=(yield paChooseZone(ctx.owner,['grave'],paCircusCard,'上靶的單位',undefined,
+      (yield aiHardRace(ctx.owner,'馬戲團'))?c=>{return battleRun((function*(){return ((yield aiCircusWheelValue(ctx.owner,c)));}).call(this));}:null));
     if(found&&(yield side.grave.includes(found.card)))(yield putOnWheel(side,(yield side.grave.splice((yield side.grave.indexOf(found.card)),1))));
   }).apply(this,arguments));} });
 paOnSelf('馬戲團團長', 'destroyed', ctx =>{return battleRun((function*(){
@@ -21633,6 +21687,8 @@ paOwnPhase('節目主持人', 'main_phase', ctx =>{return battleRun((function*()
   ],"filter",o=>{return battleRun((function*(){return (o.card);}).call(this));}));
   if (!options.length) return;
   const legacy=(yield window.replayingLegacyExtraChoice?.());
+  if((yield aiHardRace(ctx.owner,'馬戲團'))&&(yield aiCircusInvitation(ctx.owner))&&!(yield battleIter(side.hand,"some",c=>{return battleRun((function*(){return (c.name==='表演邀請函');}).call(this));}))&&
+    (yield battleIter(options,"some",o=>{return battleRun((function*(){return (!o.wheel&&(yield canDeclareSpell(ctx.owner,o.card)));}).call(this));})))(yield options.sort((a,b)=>{return battleRun((function*(){return ((yield Number(a.wheel))-(yield Number(b.wheel)));}).call(this));}));
   const choice=options[options.length===1?0:(yield chooseZoneCard(ctx.owner,options,()=>{return battleRun((function*(){return (true);}).call(this));},'節目主持人',!legacy&&!AI_ENABLED[ctx.owner]))];
   if(!choice)return;
   if(options.length===1){
@@ -24628,8 +24684,14 @@ paSpell('表演邀請函', { can: p =>{return battleRun((function*(){return ((yi
       if((yield paIsUnitCard(card))&&(yield graveMultiplicity(side,card))===1)(yield options.push({name:card.name+'（墓地）',card}));
     }
     if (!options.length) return;
+    if((yield aiHardRace(ctx.owner,'馬戲團'))){
+      const value=o=>{return battleRun((function*(){return (o.card?(yield aiCircusWheelValue(ctx.owner,o.card)):-1);}).call(this));};
+      (yield options.sort((a,b)=>{return battleRun((function*(){return ((yield value(b))-(yield value(a)));}).call(this));}));
+    }
     const aiIndex = (yield battleIter(options,"findIndex",o =>{return battleRun((function*(){return (o.card);}).call(this));}));
     const choice = options[AI_ENABLED[ctx.owner] && aiIndex >= 0 ? aiIndex : (yield chooseZoneCard(ctx.owner, options, () =>{return battleRun((function*(){return (true);}).call(this));}, '上靶對象'))];
+    if(choice.key)(yield reportUnitChoice({owner:ctx.owner,sourceCard:ctx.card},{player:ctx.owner,slot:choice.key}));
+    else if((yield side.grave.includes(choice.card)))(yield recordPublicChoice(ctx.owner,'「表演邀請函」指定 己方墓地「'+choice.card.name+'」上靶'));
     if (choice.key) (yield paUnitToWheel(ctx.owner, choice.key));
     else if((yield side.grave.includes(choice.card)))(yield putOnWheel(side, (yield side.grave.splice((yield side.grave.indexOf(choice.card)), 1))));
   }).apply(this,arguments));} });
@@ -27528,7 +27590,7 @@ body:not([data-screen="build"]) #buildTerms{display:none}
     const mode=DUEL.adventure?'冒險':'單機';
     const result=DUEL.gameResult;
     const end=/提早結束/.test(result.reason)?'提早結束':/黑洞羊/.test(result.reason)?'黑洞羊':/倒數/.test(result.reason)?'倒數結束':'';
-    const head=['AI 戰況 v86 · '+mode+' · '+level()+' · 第 '+DUEL.turn+' 回合',
+    const head=['AI 戰況 v87 · '+mode+' · '+level()+' · 第 '+DUEL.turn+' 回合',
       participant(DUEL.firstPlayer)+'先手 · '+participant(result.winner)+'獲勝'+(end?' · '+end:'')];
     for(const [p,side] of [[1,DUEL.p1],[2,DUEL.p2]]){
       const lineup=Object.entries(side.slots).filter(([,u])=>u?.card).map(([k,u])=>position(k)+label(u.card)).join('、');

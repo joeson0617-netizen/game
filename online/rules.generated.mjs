@@ -3237,6 +3237,7 @@ const AI_RACE_CORES={
 };
 // Keep the original arena lists intact. Only substitute units in the CPU copy.
 const AI_HARD_CORES={
+  馬戲團:'壯膽觀眾|鐵桶猴子|馬戲團好夥伴|喵草|火圈巨熊|打鼓猴子|特技表演者助手|馬戲團團長|節目主持人|圈圈魔法師 小圓|馬戲團深夜小丑|鈴鐺幫壯壯小丑 庫德樂',
   發電獸:'水力發電獸|水力發電獸|風力發電獸|風力發電獸|用愛發電獸|地球超女孩|碳排放收集獸|天然氣發電獸|重裝電砲獸|重裝電砲獸|開開關關旅人',
   骷髏人:'墓園園長 阿古拉|小骷|迷你骷|墓地運輸者 凱拉|骷髏拳擊手|擲骨者|炸骷|幽靈人口|除屍雞|死亡節女士 黛絲|大骷|瘟疫教主',
   特殊旅人:'金白藍旅人|魔法旅人|太空旅人|機械旅人|中旅人|旅店常客|讀書旅人|有健身的小旅人|派對旅人|起義旅人|討拍旅人|戰爭旅人',
@@ -3340,7 +3341,7 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound){
   const pick=hard&&race==='喵喵賊'?AI_ARENA.pack:hard&&race==='進化野人'?AI_ARENA.wild:
     hard&&race==='妖精'&&s.power>=2?AI_ARENA.aries:plans[round%plans.length];
   const vsOrcs=level!=='easy'&&playerDeck?.race==='獸人';
-  const core=((hard||vsOrcs&&!['發電獸','骷髏人'].includes(race))&&AI_HARD_CORES[race]||pick?.main||AI_RACE_CORES[race]||'').split('|');
+  const core=((hard||vsOrcs&&!['發電獸','骷髏人','馬戲團'].includes(race))&&AI_HARD_CORES[race]||pick?.main||AI_RACE_CORES[race]||'').split('|');
   if(pick&&level!=='easy'){
     const substitutions=AI_ARENA_UNITS[race];
     for(const [i,n] of core.entries()){
@@ -4171,7 +4172,7 @@ function scoreAiEffectTarget(target,rule){
     if(name==='爆爆仙人掌')return aiCanTradeCactus(rule.owner,target.slot,unit)?100:-1000;
   }
   if(!opponent&&aiEasyGarden(rule.owner)&&['養分水球','水槍小童'].includes(name))return aiGardenPotential(rule.owner,unit,4);
-  if(aiEasyClown(rule.owner)&&opponent&&['自爆猴子','火圈巨熊'].includes(name))
+  if((aiEasyClown(rule.owner)||aiHardRace(rule.owner,'馬戲團'))&&opponent&&['自爆猴子','火圈巨熊'].includes(name))
     return hasDestructionResistance(unit,getP(target.player),name)||protectedByBanana(target.player,target.slot)?-100000:aiFieldValue(target.player,unit);
   if(aiEasyCircusShow(rule.owner)&&['深夜限定秀','火圈巨熊'].includes(name)){
     if(hasDestructionResistance(unit,getP(target.player),name))return -10;
@@ -4529,7 +4530,11 @@ function putOnWheel(side,cards,owner){
   const player=side===DUEL.p1?1:2;
   if(owner&&owner!==player)cards=cards.map(c=>({...c,wheelOwner:owner,wheelOriginal:c}));
   (side.wheel||=[]).push(...cards);
-  if(cards.length)window.roomPublicEvent?.(player,'上靶 · '+publicWheel(cards).map(c=>c.name).join('、'));
+  if(cards.length){
+    const message='上靶 · '+publicWheel(cards).map(c=>c.name).join('、');
+    window.roomPublicEvent?.(player,message);
+    window.XtcgAiReport?.choice?.(player,message);
+  }
   for(const card of cards){
     addLog('P'+player+' 的「'+card.name+'」上靶。');
     emitCardEvent('wheel_entry',{player,card,detail:{cardOwner:owner||player}});
@@ -4571,6 +4576,13 @@ function spinWheel(p,remaining,onOpened,openedGrave=[],beforeOpen=null,wager=nul
   addLog('P'+p+' 開盤：「'+card.name+'」。');
   window.xlwRoomReveal?.(p,card.name);
   presentCard(p,card,'開盤',true,true);
+  // Public wheel openings are also visible in the battle log. No other
+  // private inspection or reveal is copied to the downloadable trace.
+  if(!window.XLW_ROOM_SERVER){
+    const result='開盤 · '+card.name;
+    window.XtcgAiReport?.trace(p,result);
+    window.XtcgAiReport?.choice?.(p,result);
+  }
   if(beforeOpen)detail.negated=beforeOpen(card,wheel.length);
   const open=()=>emitCardEvent('wheel_open',{player:p,card,detail,after(){
     const openedAttack=shownUnitAttack(card);
@@ -5815,7 +5827,9 @@ for(const [name,timing,zone,count] of [
     const side=getP(ctx.owner),selected=[];
     const eligible=card=>circusUnit(card)&&(count===2||Number(card.tribute_cost||0)===0);
     while(selected.length<count){
-      const best=zone==='grave'&&aiEasyClown(ctx.owner)&&side.grave.filter(eligible)
+      const best=aiHardRace(ctx.owner,'馬戲團')?side[zone].filter(eligible)
+        .sort((a,b)=>aiCircusWheelValue(ctx.owner,b)-aiCircusWheelValue(ctx.owner,a))[0]:
+        zone==='grave'&&aiEasyClown(ctx.owner)&&side.grave.filter(eligible)
         .sort((a,b)=>aiClownWheelValue(ctx.owner,b)-aiClownWheelValue(ctx.owner,a))[0];
       const index=chooseSearchCard(ctx.owner,side[zone],best?c=>c===best:eligible,'選擇要上靶的馬戲團單位卡');
       if(index<0)break;
@@ -6903,7 +6917,7 @@ for(const [name,zone] of [['鐵桶猴子','grave'],['馬戲團飛刀猴子','han
     if(ctx.owner!==ctx.event.player||unit?.card!==ctx.card||unit.wheelSummonTurn===turn||opened.card_type!=='單位卡'||!hasFreeSlot(ctx.owner))return;
     const eligible=c=>circusUnit(c)&&Number(c.tribute_cost||0)===0&&shownUnitAttack(c)<=wheelOpeningAttack(ctx.event);
     if(!side[zone].some(eligible)||(!AI_ENABLED[ctx.owner]&&!confirm('發動「'+name+'」的開盤召喚效果？')))return;
-    const best=aiEasyCircusShow(ctx.owner)&&side[zone].filter(eligible).sort((a,b)=>aiPrintedValue(ctx.owner,b)-aiPrintedValue(ctx.owner,a))[0];
+    const best=(aiEasyCircusShow(ctx.owner)||aiHardRace(ctx.owner,'馬戲團'))&&side[zone].filter(eligible).sort((a,b)=>aiPrintedValue(ctx.owner,b)-aiPrintedValue(ctx.owner,a))[0];
     const index=chooseSearchCard(ctx.owner,side[zone],best?c=>c===best:eligible,'選擇要召喚的馬戲團單位');
     if(index>=0&&summonEffectUnit(ctx,false,false,side[zone],index))unit.wheelSummonTurn=turn;
   }}]});
@@ -8279,6 +8293,30 @@ function aiClownWheelValue(p,c){
     case '狐狸魔術師':return side.grave.some(x=>x.race==='馬戲團'&&isMagicCard(x))?22:3;
     default:return Number(c.attack)||0;
   }
+}
+// 轉盤以公開卡文估算每張牌的開盤收益。只決定上靶對象，不改變輪轉機率。
+function aiCircusWheelValue(p,c){
+  const q=3-p,room=hasFreeSlot(p)&&!entryLimitReached(p);
+  if(c.name==='鈴鐺幫壯壯小丑 庫德樂'){
+    if(!room)return 0;
+    const choices=capturableUnits(p,{card:c},'opponent',(_card,u)=>xlwEffectiveAttack(u,q)<=Number(c.attack),1);
+    return choices.length?155:49;
+  }
+  if(c.name==='火圈巨熊'){
+    const best=aiClownDestroyValue(p,c);
+    return best>0?77+Math.min(55,best):2;
+  }
+  if(c.name==='布丁魔術師'){
+    const valid=paUnits(q).some(([k,u])=>!paTraveler(u.card,u)&&aiUnitScore(q,u)>=2&&isLegalEffectTarget(q,k,{owner:p,sourceCard:c}));
+    return valid?85:1;
+  }
+  if(c.name==='馬戲團好夥伴')return 48;
+  if(c.name==='幸運觀眾')return room?40:10;
+  return aiClownWheelValue(p,c);
+}
+function aiCircusInvitation(p){
+  const side=getP(p);
+  return side.grave.some(c=>paIsUnitCard(c)&&graveMultiplicity(side,c)===1&&aiCircusWheelValue(p,c)>=40);
 }
 function aiClownDeploy(p,c,tributes){
   const side=getP(p),wheel=side.wheel.length;
@@ -11424,6 +11462,13 @@ registerCardEffect('鈴鐺幫壯壯小丑 庫德樂',{timing:'main_phase',condit
 registerCardEffect('鈴鐺幫壯壯小丑 庫德樂',{timing:'wheel_open',sourceOnly:true,actions:[{type:'CUSTOM',run(ctx){
   const u=summonEffectUnit(ctx);if(!u)return;
   const choices=capturableUnits(ctx.owner,u,'opponent',(_c,other)=>xlwEffectiveAttack(other)<=xlwEffectiveAttack(u),1);
+  if(aiHardRace(ctx.owner,'馬戲團')){
+    const value=t=>{
+      const target=getP(t.player).slots[t.slot];
+      return aiFieldValue(t.player,target)+10*offFieldStat(target.card.star);
+    };
+    choices.sort((a,b)=>value(b)-value(a));
+  }
   const i=chooseZoneCard(ctx.owner,choices,()=>true,'選擇攻擊力不高於庫德樂的單位');
   if(i>=0)kidnapUnit(u,choices[i].player,choices[i].slot);
 }}]});
@@ -16310,6 +16355,14 @@ function aiDeploymentBonus(p,c,tributes){
   if(aiEasyGarden(p))return aiGardenDeploy(p,c,tributes);
   if(aiEasyCarbon(p))return aiCarbonValue(p,c);
   if(aiEasyCats(p))return aiCatDeploy(p,c,tributes);
+  if(aiHardRace(p,'馬戲團')){
+    const side=getP(p);
+    if(c.name==='鐵桶猴子')return 18;
+    if(c.name==='馬戲團好夥伴'&&side.deck.some(x=>circusUnit(x)&&paZeroTribute(x)))return 36;
+    if(c.name==='節目主持人'&&side.extra.some(x=>['表演邀請函','幸運觀眾'].includes(x.name)))return DUEL.countdown?0:22;
+    if(c.name==='馬戲團團長'&&side.grave.some(paCircusCard))return 22;
+    if(c.name==='馬戲團深夜小丑'&&side.wheel.length>=3)return 35;
+  }
   if(aiEasyClown(p))return aiClownDeploy(p,c,tributes);
   if(aiEasyCircusShow(p))return aiShowDeploy(p,c,tributes);
   if(aiEasyGoat(p))return aiFlockDeploy(p,c);
@@ -19619,7 +19672,8 @@ paAbility('學會工藝的野人', { label: '橫放，從額外區取工藝牌',
 const paCircusCard = c => paIsUnitCard(c) && c.race === '馬戲團';
 paAbility('馬戲團團長', { label: '墓地馬戲團單位上靶', canUse: p => paHas(p, 'grave', paCircusCard),
   run(ctx) {
-    const side=getP(ctx.owner),found=paChooseZone(ctx.owner,['grave'],paCircusCard,'上靶的單位');
+    const side=getP(ctx.owner),found=paChooseZone(ctx.owner,['grave'],paCircusCard,'上靶的單位',undefined,
+      aiHardRace(ctx.owner,'馬戲團')?c=>aiCircusWheelValue(ctx.owner,c):null);
     if(found&&side.grave.includes(found.card))putOnWheel(side,side.grave.splice(side.grave.indexOf(found.card),1));
   } });
 paOnSelf('馬戲團團長', 'destroyed', ctx => {
@@ -19839,6 +19893,8 @@ paOwnPhase('節目主持人', 'main_phase', ctx => {
   ].filter(o=>o.card);
   if (!options.length) return;
   const legacy=window.replayingLegacyExtraChoice?.();
+  if(aiHardRace(ctx.owner,'馬戲團')&&aiCircusInvitation(ctx.owner)&&!side.hand.some(c=>c.name==='表演邀請函')&&
+    options.some(o=>!o.wheel&&canDeclareSpell(ctx.owner,o.card)))options.sort((a,b)=>Number(a.wheel)-Number(b.wheel));
   const choice=options[options.length===1?0:chooseZoneCard(ctx.owner,options,()=>true,'節目主持人',!legacy&&!AI_ENABLED[ctx.owner])];
   if(!choice)return;
   if(options.length===1){
@@ -22853,8 +22909,14 @@ paSpell('表演邀請函', { can: p => paUnits(p).length > 0 || paHas(p, 'grave'
       if(paIsUnitCard(card)&&graveMultiplicity(side,card)===1)options.push({name:card.name+'（墓地）',card});
     }
     if (!options.length) return;
+    if(aiHardRace(ctx.owner,'馬戲團')){
+      const value=o=>o.card?aiCircusWheelValue(ctx.owner,o.card):-1;
+      options.sort((a,b)=>value(b)-value(a));
+    }
     const aiIndex = options.findIndex(o => o.card);
     const choice = options[AI_ENABLED[ctx.owner] && aiIndex >= 0 ? aiIndex : chooseZoneCard(ctx.owner, options, () => true, '上靶對象')];
+    if(choice.key)reportUnitChoice({owner:ctx.owner,sourceCard:ctx.card},{player:ctx.owner,slot:choice.key});
+    else if(side.grave.includes(choice.card))recordPublicChoice(ctx.owner,'「表演邀請函」指定 己方墓地「'+choice.card.name+'」上靶');
     if (choice.key) paUnitToWheel(ctx.owner, choice.key);
     else if(side.grave.includes(choice.card))putOnWheel(side, side.grave.splice(side.grave.indexOf(choice.card), 1));
   } });
