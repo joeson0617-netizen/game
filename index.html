@@ -907,6 +907,10 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>img{scale:1.08}
   <p class="wheel-message" role="status"></p><button type="button" class="wheel-retry" hidden>重新讀取</button><div class="wheel-cards"></div><figure hidden><img alt=""><figcaption></figcaption></figure>
 </dialog>
 <main id="starHome">
+<button type="button" id="updatesOpen" aria-label="更新記錄" aria-haspopup="dialog" aria-controls="updatesDialog">
+<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4v5h5"/><path d="M3.6 9a9 9 0 1 1 .5 7.1"/><path d="M12 7v5l3 2"/></svg>
+更新記錄<span class="release-number"></span>
+</button>
 <button type="button" id="homeSound" data-state="ready" aria-label="播放背景音樂" title="播放背景音樂">
 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M9 18V5l12-2v13M9 9l12-2"/><ellipse cx="6" cy="18" rx="3" ry="2.5" fill="currentColor"/><ellipse cx="18" cy="16" rx="3" ry="2.5" fill="currentColor"/><path class="off-line" d="M2 2l20 20" stroke-width="2.6"/></svg>
 <span class="play-label">播放音樂</span><span class="sound-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
@@ -24865,7 +24869,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   const screens=['build','catalog','duel'];
   const rootDialogs={
     roomDialog:'[data-battle-mode="room"]',adventure:'[data-battle-mode="adventure"]',
-    firstLesson:'[data-battle-mode="practice"]',feedbackDialog:'#feedbackOpen',
+    firstLesson:'[data-battle-mode="practice"]',feedbackDialog:'#feedbackOpen',updatesDialog:'#updatesOpen',
     gameSettings:'[onclick="openGameSettings()"]',playGuide:'[onclick*="playGuide"]'
   };
   const id=name=>document.getElementById(name);
@@ -30083,6 +30087,163 @@ globalThis.XtcgAdventureLessons=Object.freeze({
   });
 })();
 
+</script>
+
+<style>
+/* Keep the menu grid and the position of all game modes unchanged. */
+#updatesOpen{
+  position:absolute;z-index:1;top:max(14px,env(safe-area-inset-top));right:calc(max(15px,env(safe-area-inset-right)) + 118px);
+  min-height:42px;display:inline-flex;align-items:center;gap:8px;padding:8px 13px;
+  background:#111f3ce8;border:1px solid #657ea3;border-radius:24px;color:#e1ebff;
+  font:600 14px/1.25 system-ui,"Microsoft JhengHei",sans-serif;letter-spacing:.04em;
+  box-shadow:0 2px 12px #070b212b;touch-action:manipulation
+}
+#updatesOpen svg{width:18px;height:18px;color:#ffdf9d}
+#updatesOpen .release-number{color:#ffdf9d;font-size:13px;border-left:1px solid #6e7c98;padding-left:8px;letter-spacing:.02em}
+#updatesOpen[data-unread]::after{
+  content:"";position:absolute;right:4px;top:1px;width:9px;height:9px;background:#ffcb70;
+  border:2px solid #19243d;border-radius:50%;box-shadow:0 0 8px #ffb74f66
+}
+#updatesOpen:is(:hover,:focus-visible),#updatesDialog button:hover{border-color:#f8d58a}
+#updatesDialog{
+  width:min(628px,calc(100vw - 24px));max-width:none;max-height:min(790px,calc(100dvh - 36px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
+  margin:auto;padding:0;color:#edf1ff;background:linear-gradient(160deg,#152848,#0f162e 52%,#101427);
+  border:1px solid #76698c;border-radius:18px;box-shadow:0 20px 85px #010514b8;overflow:hidden;
+  font:15px/1.6 system-ui,"Microsoft JhengHei",sans-serif;text-align:left
+}
+#updatesDialog[open]{display:flex;flex-direction:column}
+#updatesDialog::backdrop{background:#030816c9;backdrop-filter:blur(5px)}
+#updatesDialog .updates-heading{flex:none;display:flex;align-items:center;gap:11px;padding:15px 21px;border-bottom:1px solid #4a5877;background:linear-gradient(112deg,#203a5c,#222543)}
+#updatesDialog .updates-heading svg{width:25px;height:25px;color:#ffda91}
+#updatesDialog h2{font-size:22px;font-weight:700;color:#ffe1a9;letter-spacing:.08em;line-height:1.35;margin:0}
+#updatesDialog button{margin-left:auto;min-width:58px;min-height:40px;font-size:14px;background:#172441;color:#e6eeff;border:1px solid #627697;border-radius:8px}
+#updatesList{min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:0 20px 21px;scrollbar-color:#687695 transparent;scrollbar-width:thin}
+#updatesList h3{display:flex;align-items:center;gap:12px;margin:18px 0 10px;font-size:14px;letter-spacing:.05em;color:#accbed;font-weight:600}
+#updatesList h3::after{content:"";height:1px;flex:1;background:linear-gradient(to right,#53648b,#39476630)}
+#updatesList details{border:1px solid #384969;border-radius:11px;background:#111d37;overflow:hidden;margin:7px 0 0}
+#updatesList details[open]{background:linear-gradient(110deg,#1c3051,#18213c);border-color:#7085ad}
+#updatesList details:first-of-type{border-color:#bc995b;background:linear-gradient(112deg,#302b45,#1d2741)}
+#updatesList summary{display:flex;align-items:center;gap:12px;min-height:54px;padding:11px 16px;list-style:none;cursor:pointer;touch-action:manipulation;font-weight:600;line-height:1.45}
+#updatesList summary::-webkit-details-marker{display:none}
+#updatesList summary:hover{background:#a6cdff0d}
+#updatesList summary:focus-visible{outline:2px solid #ffdc90;outline-offset:-3px;border-radius:9px}
+#updatesList summary::after{content:"";width:8px;height:8px;flex:none;border-right:2px solid #a2c0e2;border-bottom:2px solid #a2c0e2;transform:rotate(45deg);margin:-4px 2px 0 auto}
+#updatesList details[open] summary::after{transform:rotate(225deg);margin-top:4px}
+#updatesList .release-number{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:43px;padding:3px 6px;border-radius:6px;font:600 13px/1.5 system-ui;color:#bddeff;background:#243b5e;font-variant-numeric:tabular-nums}
+#updatesList details:first-of-type .release-number{color:#261932;background:#ffdb93}
+#updatesList details:first-of-type summary{color:#ffe7b1}
+#updatesList ul{padding:0 20px 15px 36px;line-height:1.7;color:#dae5f7;font-size:15px;overflow-wrap:anywhere}
+#updatesList li+li{margin-top:5px}
+#updatesList li::marker{color:#95bee5}
+#updatesList details:first-of-type li::marker{color:#ffd487}
+@media(max-width:800px) and (orientation:portrait),(max-width:670px){
+  #updatesOpen{right:auto;left:max(15px,env(safe-area-inset-left));gap:6px;padding-inline:10px;font-size:13px}
+  #updatesOpen .release-number{padding-left:6px}
+}
+@media(max-height:530px) and (min-width:671px){#updatesOpen{right:calc(max(15px,env(safe-area-inset-right)) + 80px)}}
+@media(max-width:460px),(max-height:530px){
+  #updatesDialog{border-radius:14px;max-height:calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
+  #updatesDialog .updates-heading{padding:10px 13px;gap:8px}
+  #updatesDialog h2{font-size:19px}
+  #updatesList{padding:0 11px 15px}
+  #updatesList h3{margin:14px 2px 8px;font-size:13px}
+  #updatesList summary{padding:10px;gap:8px;min-height:50px;font-size:14px}
+  #updatesList .release-number{min-width:39px;font-size:12px}
+  #updatesList ul{padding:0 13px 13px 27px;font-size:14px}
+}
+@media(max-width:359px),(max-width:570px) and (max-height:530px){#updatesOpen svg{display:none}}
+@media(max-width:524px) and (max-height:530px){
+  body[data-screen="home"] #starHome{padding-top:calc(max(14px,env(safe-area-inset-top)) + 52px)}
+}
+</style>
+<dialog id="updatesDialog" aria-labelledby="updatesTitle">
+  <div class="updates-heading">
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4v5h5"/><path d="M3.6 9a9 9 0 1 1 .5 7.1"/><path d="M12 7v5l3 2"/></svg>
+    <h2 id="updatesTitle">更新記錄</h2>
+    <button type="button" autofocus>關閉</button>
+  </div>
+  <div id="updatesList"></div>
+</dialog>
+<script>
+document.addEventListener('DOMContentLoaded',()=>{
+  // Add the newest entry first. The button, date groups and read marker all use this list.
+  const releases=[
+    {version:90,date:'2026-12-17',title:'首頁新增更新記錄',items:[
+      '點選首頁的「更新記錄」，就能查看各版本的改動。點開下方的版本標題，可閱讀詳細內容。',
+      '有新版時，按鈕會顯示金色圓點。在這台裝置上看過後，圓點就會消失。'
+    ]},
+    {version:89,date:'2026-12-17',title:'手機返回鍵可回到主頁',items:[
+      '從圖鑑、牌組構成或對戰畫面按一次返回鍵，就能回到遊戲主頁。已在主頁時，返回鍵照常由手機或瀏覽器處理。',
+      '對戰途中回主頁不會認輸。重新進入單機對戰可繼續操作，線上房間也會保留你的席位。'
+    ]},
+    {version:88,date:'2026-12-16',title:'佈陣與進攻需先確認完成',items:[
+      '出現「完成佈陣移動」或「完成進攻宣告」時，先按對應按鈕，「下一階段」才會開放。',
+      '確認完成後仍在戰術階段，可以使用符合時機的魔法，再按「下一階段」。'
+    ]},
+    {version:87,date:'2026-12-16',title:'轉盤紀錄與馬戲團 AI',items:[
+      '雙方行動紀錄和 AI 戰況會列出上靶、開盤的卡名，方便回顧轉盤的順序。',
+      '困難馬戲團會依墓地和場面選擇上靶的卡，也會評估何時取得「表演邀請函」、讓哪個單位透過「鐵桶猴子」回場。'
+    ]},
+    {version:86,date:'2026-12-16',title:'行動紀錄標出指定對象',items:[
+      '指定場上單位時，紀錄會列出來源卡、對象卡名和位置。「地震術」也會標明原本和改變後的進攻目標。',
+      '改善發電獸回收電廠、骷髏人使用「骨中劍」，以及藝術品單位的入場選位。'
+    ]},
+    {version:85,date:'2026-12-16',title:'修正星兔狙擊號-R',items:[
+      '依卡面修正卡名和祭品數量。打出「星兔狙擊號-R」需要 1 個祭品，舊牌組仍可使用。',
+      '這張卡位於最上方且仍為機甲合體時，進攻或防守成功才能選擇查看對手手牌。'
+    ]},
+    {version:84,date:'2026-12-16',title:'顯示公開魔法的法力值合計',items:[
+      '雙方獎勵旁新增「法力值合計」。公開區域的主牌魔法依原持有者分別統計，包含場地魔法，額外牌不計入。',
+      '魔法回到手牌或牌庫時會扣回。數字只供判斷戰況，使用魔法不需要支付法力。'
+    ]},
+    {version:83,date:'2026-12-16',title:'固定下一階段按鈕的位置',items:[
+      '「下一階段」固定在手牌上方靠左的位置。其他操作變多時，可以左右滑動選擇。',
+      '結束對局和認輸按鈕移到右上角，減少誤觸。'
+    ]},
+    {version:82,date:'2026-12-16',title:'戰場新增七種單位圖示',items:[
+      '單位角落會標出遠程攻擊、貫穿、效果抗性、敵方效果抗性、無法進攻、無法移動和不能獻祭。',
+      '手機連點單位，或在電腦按滑鼠右鍵，就能放大查看說明。'
+    ]},
+    {version:81,date:'2026-12-16',title:'手機戰場與 AI 戰況明細',items:[
+      '調整手機直向戰場，讓主頁按鈕、操作列與手牌避開系統列。',
+      '單機或冒險模式對戰結束後，可在「回傳 AI 戰況」預覽雙方起始牌組與逐回合行動，自行決定是否回傳或下載 JSON。'
+    ]}
+  ];
+  const entry=document.getElementById('updatesOpen'),dialog=document.getElementById('updatesDialog');
+  const list=document.getElementById('updatesList'),key='xtcg_updates_read',version='v'+releases[0].version;
+  entry.querySelector('.release-number').textContent=version;
+  try{
+    if(localStorage.getItem(key)!==version)entry.dataset.unread='';
+  }catch{}
+  function add(tag,parent,text,cls){
+    const el=document.createElement(tag);
+    if(text)el.textContent=text;
+    if(cls)el.className=cls;
+    parent.appendChild(el);
+    return el;
+  }
+  let date='';
+  for(const item of releases){
+    if(date!==item.date){
+      date=item.date;
+      const [y,m,d]=date.split('-');
+      add('time',add('h3',list),y+' 年 '+Number(m)+' 月 '+Number(d)+' 日').dateTime=date;
+    }
+    const row=add('details',list),summary=add('summary',row);
+    add('span',summary,'v'+item.version,'release-number');
+    add('span',summary,item.title);
+    const ul=add('ul',row);
+    for(const line of item.items)add('li',ul,line);
+  }
+  const rows=list.querySelectorAll('details');
+  entry.onclick=()=>{
+    rows.forEach((row,i)=>row.open=i===0);
+    dialog.showModal();list.scrollTop=0;
+    delete entry.dataset.unread;
+    try{localStorage.setItem(key,version);}catch{}
+  };
+  dialog.querySelector('button').onclick=()=>dialog.close();
+});
 </script>
 </body>
 </html>
