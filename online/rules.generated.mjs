@@ -3196,6 +3196,9 @@ const AI_RACE_CORES={
 };
 // Keep the original arena lists intact. Only substitute units in the CPU copy.
 const AI_HARD_CORES={
+  骷髏人:'墓園園長 阿古拉|小骷|中骷|胖骷伯爵|骷髏拳擊手|擲骨者|炸骷|幽靈人口|除屍雞|死亡節女士 黛絲|大骷|骷妖',
+  特殊旅人:'金白藍旅人|魔法旅人|太空旅人|機械旅人|中旅人|旅店常客|讀書旅人|有健身的小旅人|派對旅人|起義旅人|討拍旅人|戰爭旅人',
+  妖怪村莊:'伽椰美子|恐怖錄影帶|雨傘妖怪|嘴裂的女孩|座敷童子|貞美子|靈異驅魔師|智慧的般若|芭蕉樹|雪女|九尾妖狐|土蜘蛛|恐怖的井',
   機械軍團:'星兔號狙擊手-R|星兔機甲號-X|X-200|戰鬥支援機器人|抗性機器人|噪音機器人|機械美杜莎|磁場搗亂機|機械師 瑪琪|夾娃娃機|人口安全局審查員',
   植物園:'澆花少女|施肥者|播種小童|水槍小童|樵夫|宮廷蕨侍女|花園阿姨|胖胖仙人掌|爆爆仙人掌|林區稻草人|小農夫|蒲公英',
   歡樂島:'好大雞排|高價櫻花鮭魚|綠繡眼|喵空纜車|V領黑熊|旺來酥|尪仔標|導遊姐姐|沒花鹿|珍珠ㄋㄟ茶|龍虎派師姐',
@@ -4107,6 +4110,11 @@ function chooseAiEffectTarget(choices,rule){
   if(!Array.isArray(choices)||!choices.length)return null;
   const legal=choices.filter(t=>isLegalEffectTarget(t.player,t.slot,rule));
   let preferred=legal;
+  if(rule.sourceCard?.name==='靈異驅魔師'&&aiHardRace(rule.owner,'妖怪村莊')&&(rule.chooser||rule.owner)===rule.owner){
+    const target=aiVillageVictim(rule.owner,rule.sourceCard);
+    const pick=target&&legal.find(t=>t.player===rule.owner&&t.slot===target.slot);
+    if(pick)return pick;
+  }
   if(rule.sourceCard?.name==='滅碳器'&&(rule.chooser||rule.owner)===rule.owner){
     const choice=aiRecycleCarbon(rule.owner,rule.sourceCard);
     const pick=choice&&legal.find(t=>t.player===choice.player&&t.slot===choice.slot);
@@ -5305,7 +5313,9 @@ for(const [name,eligible,destination] of [
 ]){
   registerCardEffect(name,{timing:'immediate',sourceOnly:true,actions:[{type:'CUSTOM',run(ctx){
     const side=getP(ctx.owner);
-    const index=chooseSearchCard(ctx.owner,side.deck,eligible,'選擇要從牌庫尋找的卡牌');
+    const index=name==='除屍雞'&&aiHardRace(ctx.owner,'骷髏人')?
+      aiBestEligibleIndex(side.deck,eligible,c=>aiSkullMilling(ctx.owner,c)):
+      chooseSearchCard(ctx.owner,side.deck,eligible,'選擇要從牌庫尋找的卡牌');
     const card=index<0?null:side.deck.splice(index,1)[0];
     const legacyNorth=name==='北小妹'&&window.replayingLegacyNorthSearch?.();
     if(card&&(legacyNorth||['造墓者 小布','恐怖錄影帶','古代機神遺骸 頭部','校長山羊'].includes(name))){
@@ -7872,6 +7882,34 @@ function aiCatDeploy(p,c,tributes){
   }
 }
 // 骷髏人：只評估正在查看的牌，先保留能重用或可直接召回的墓地資源。
+// Rank only cards already accepted by the effect. Keep zone order intact.
+function aiBestEligibleIndex(cards,eligible,value){
+  let best=-1,score=-Infinity;
+  cards.forEach((c,i)=>{
+    if(!eligible(c,i))return;
+    const v=value(c);
+    if(v>score){score=v;best=i;}
+  });
+  return best;
+}
+function aiSkullGraveValue(c){
+  if(['死亡節女士 黛絲','火把骷髏 小哀妮','迷你骷'].includes(c.name))return 80;
+  if(['中骷','小骷','大骷'].includes(c.name))return 25;
+  if(['地雷骷','惡靈幫女騎士 小月','南瓜骷髏'].includes(c.name))return -20;
+  return offFieldStat(c.star)*3+offFieldStat(c.attack);
+}
+function aiSkullMilling(p,c){
+  if(c.name==='炸骷'&&paUnits(3-p).some(([k,u])=>aiUnitScore(3-p,u)===2&&
+    isLegalEffectTarget(3-p,k,{owner:p,sourceCard:c})&&!hasDestructionResistance(u,getP(3-p),c.name)))return 90;
+  return aiSkullGraveValue(c);
+}
+function aiKeepUndeadWinner(p,key,event){
+  const {attackPlayer,winnerUnit:u,opposingSlot}=event.detail;
+  if(p!==attackPlayer)return false;
+  if(u.card.name==='擲骨者'&&hasFreeSlot(p)&&!entryLimitReached(p)&&getP(p).grave.some(c=>
+    paUndead(c)&&c.star!=null&&offFieldStat(c.star)<=3&&allowsSummonSource(c,u.card)))return true;
+  return !!opposingSlot&&aiPierceOutcome(p,key,key,opposingSlot,false)?.value>0;
+}
 function aiSkullBury(p,c){
   if(['火把骷髏 小哀妮','小骷','大骷'].includes(c.name))return true;
   if(c.name==='炸骷')return paUnits(3-p).some(([,u])=>aiUnitScore(3-p,u)<=2);
@@ -7885,6 +7923,40 @@ function aiSkullDiscount(p,u){
   if(u.card.name==='小骷')return 12;
   if(u.card.name==='炸骷'&&paUnits(3-p).some(([,v])=>aiUnitScore(3-p,v)<=2))return 26;
   return 0;
+}
+function aiVillageVictim(p,card){
+  const side=getP(p);
+  // Trade only an unprotected, expendable unit. A live tree can still summon 芭蕉精.
+  return listLegalEffectTargets({owner:p,sourceCard:card,controller:'self',filter:paRace('妖怪村莊')})
+    .filter(({slot})=>{
+      const u=side.slots[slot];
+      if(hasDestructionResistance(u,side,card.name)||protectedByBanana(p,slot)||aiUnitScore(p,u)>0)return false;
+      return u.card.name!=='芭蕉樹'||!side.extra.some(c=>c.name==='芭蕉精');
+    }).sort((a,b)=>aiFieldValue(p,side.slots[a.slot])-aiFieldValue(p,side.slots[b.slot]))[0];
+}
+function aiVillageRemoval(p,source,keys){
+  const q=3-p,enemy=getP(q);
+  let value=0;
+  for(const k of keys){
+    const u=enemy.slots[k];
+    if(u&&isLegalEffectTarget(q,k,{owner:p,sourceCard:source})&&
+      !hasDestructionResistance(u,enemy,source.name)&&!protectedByBanana(q,k))value+=aiFieldValue(q,u);
+  }
+  return value;
+}
+function aiVillageHandValue(p,c){
+  if(['魔法炸彈客','山羊術','法力回收壺','盾牌人偶','法術保護','魔法反制'].includes(c.name))return 120;
+  const side=getP(p);
+  if(c.name==='恐怖的井')return side.fieldCard?8:80;
+  if(c.name==='恐怖錄影帶'&&side.fieldCard?.name==='恐怖的井')return 10;
+  if(!paIsUnitCard(c))return 42;
+  if(!standardMaterials(p,c,true))return 12;
+  if(c.name==='座敷童子')return 85;
+  return aiPrintedValue(p,c);
+}
+function aiVillageSearch(p,spell){
+  const side=getP(p),costs=side.hand.filter(c=>c!==spell).map(c=>aiVillageHandValue(p,c)).sort((a,b)=>a-b);
+  return costs.length>=2&&costs[1]<40&&side.deck.some(c=>c.race==='妖怪村莊'&&aiVillageHandValue(p,c)>costs[0]+costs[1]+8);
 }
 function aiSkullRitual(p,card){
   const candidates=controller=>listLegalEffectTargets({owner:p,sourceCard:card,controller});
@@ -8754,7 +8826,9 @@ function startSkeletonPlay(p,name,declaredHandCard=null){
       coversUndeadCost(side,option.materials.filter((_,i)=>i!==index),remaining-graveMultiplicity(side,c),false);
     const choices=option.materials.map((card,index)=>({name:'墓地第 '+(side.grave.indexOf(card)+1)+' 張 · '+card.name+
       '（計 '+graveMultiplicity(side,card)+' 張）',card,legal:eligible(card,index)}));
-    const i=chooseZoneCard(p,choices,c=>c.legal,undead?'選擇從墓地除外的不死族':'選擇放回額外區的小骷的朋友',!AI_ENABLED[p],true);
+    const i=undead&&aiHardRace(p,'骷髏人')?
+      aiBestEligibleIndex(choices,c=>c.legal,c=>-aiSkullGraveValue(c.card)):
+      chooseZoneCard(p,choices,c=>c.legal,undead?'選擇從墓地除外的不死族':'選擇放回額外區的小骷的朋友',!AI_ENABLED[p],true);
     if(i<0)return false;
     remaining-=undead?graveMultiplicity(side,option.materials[i]):1;
     selected.push(option.materials.splice(i,1)[0]);
@@ -14687,7 +14761,7 @@ function aiAttackCandidates(onlySlot){
     if(!trophy&&canRemove&&canWin&&!committed.has(targetKey)){
       if((aiEasyIsland(aiP)||aiHardRace(aiP,'歡樂島'))&&['沒花鹿','珍珠ㄋㄟ茶'].includes(attacker.card.name)&&aiIslandShowIndex(aiP,attacker.card)>=0)score+=42;
       if(aiEasyGoat(aiP)&&attacker.card.name==='旅人騎羊'&&hasFreeSlot(aiP))score+=22;
-      if(aiEasySkull(aiP)&&attacker.card.name==='擲骨者'&&hasFreeSlot(aiP)&&st.grave.some(c=>paUndead(c)&&Number(c.star)<=3))score+=22;
+      if((aiEasySkull(aiP)||aiHardRace(aiP,'骷髏人'))&&attacker.card.name==='擲骨者'&&hasFreeSlot(aiP)&&st.grave.some(c=>paUndead(c)&&Number(c.star)<=3))score+=22;
       if(aiChiefDeck(aiP))score+=aiChiefUpgrade(aiP,attacker,atk,def,targetKey);
       // 清除能反攻的單位或打開後排戰線有額外價值。團長被破壞可能補充轉盤。
       if(target.state==='up'&&!isBlocking(target,op.slots,targetKey)&&!unitForbidsAttack(target,3-aiP))
@@ -15051,6 +15125,16 @@ function aiFindEmptyFront(vacated=[],card){
         const lane=k.slice(1),e=enemy.slots['f'+lane]||enemy.slots['b'+lane];
         const neighbor=[Number(lane)-1,Number(lane)+1].filter(n=>st.slots['f'+n]&&!vacated.includes('f'+n)).length;
         let score=(st.slots['b'+lane]?4:0)+(card?.race==='妖精'?3*neighbor:0);
+        if(card&&aiHardRace(aiP,'特殊旅人')){
+          if(card.name==='討拍旅人')for(const t of travelersAhead({owner:aiP,opponent:3-aiP,card,slot:k},true)){
+            if(!hasDestructionResistance(t.u,enemy,card.name)&&!protectedByBanana(t.player,t.key))score+=28+aiFieldValue(t.player,t.u);
+          }
+          if(card.name==='派對旅人')for(const n of [Number(lane)-1,Number(lane)+1]){
+            const adj='f'+n,u=st.slots[adj];
+            if(u&&!vacated.includes(adj))score+=28*travelerWeight(u,aiP,aiP);
+          }
+        }
+        if(e&&card?.name==='嘴裂的女孩'&&aiHardRace(aiP,'妖怪村莊'))score+=aiVillageRemoval(aiP,card,[(enemy.slots['f'+lane]?'f':'b')+lane]);
         if(aiEasyIsland(aiP)&&card&&e){
           if(card.name==='西南季風')score+=2*aiIslandPush(aiP,card,(enemy.slots['f'+lane]?'f':'b')+lane,'rear');
           if(['觀光阿姨','尪仔標','導遊姐姐'].includes(card.name))score-=30;
@@ -15108,6 +15192,7 @@ function aiTributePlan(p,card,materials,needed){
   const side=getP(p),needsSpace=!hasFreeSlot(p),options=materials.map(key=>{
     const u=side.slots[key];
     let loss=aiFieldValue(p,u);
+    if(card.name==='金白藍旅人'&&aiHardRace(p,'特殊旅人')&&key[0]==='f')loss+=12*travelerWeight(u,p,p);
     if((aiEasyIsland(p)||aiHardRace(p,'歡樂島'))&&['觀光阿姨','導遊姐姐','尪仔標','珍珠ㄋㄟ茶'].includes(u.card.name))loss+=26;
     if(aiEasyHospital(p)){
       if(['觀光阿姨','亡靈護士長'].includes(u.card.name))loss+=35;
@@ -15141,7 +15226,8 @@ function aiTributePlan(p,card,materials,needed){
       if(['機械美杜莎','抗性機器人'].includes(u.card.name)||u.card.fusionBase)loss+=18;
       if(['重組小兵','莉茲'].includes(u.card.name))loss-=6;
     }
-    if(aiEasySkull(p))loss-=aiSkullDiscount(p,u);
+    if(aiEasySkull(p)||aiHardRace(p,'骷髏人'))loss-=aiSkullDiscount(p,u);
+    if(aiHardRace(p,'骷髏人')&&u.card.name==='死亡節女士 黛絲'&&!DUEL.countdown)loss-=26;
     if(aiPlansAssault(p)&&u.card.name==='幽靈喵'&&card.race==='喵喵賊')loss-=18;
     if(aiCompetitive(p)&&!DUEL.countdown&&aiBoardEngines.has(u.card.name))loss+=36;
     if(aiHardRace(p,'甜點王國')){
@@ -15150,6 +15236,13 @@ function aiTributePlan(p,card,materials,needed){
       if(u.card.name==='糖果旅人'&&!entryLimitReached(p,1))loss-=20;
       if(['水晶糖','甜甜圈先生'].includes(u.card.name))loss+=18;
     }else if(card.effect?.includes('吞食合體'))loss-=8*xlwEffectiveStar(u,p);
+    if(aiHardRace(p,'妖怪村莊')){
+      if(u.card.name==='嘴裂的女孩'){
+        const target=['f'+key[1],'b'+key[1]].find(k=>getP(3-p).slots[k]);
+        if(target)loss-=aiVillageRemoval(p,u.card,[target]);
+      }
+      if(u.card.name==='九尾妖狐')loss-=Math.max(...LANES_LR.map(n=>aiVillageRemoval(p,u.card,['f'+n,'b'+n])));
+    }
     if(u.card.effect?.includes('被獻祭時'))loss-=6;
     return {key,loss,value:tributeValue(side,card,u),space:entryLaneAllowed(p,key)};
   });
@@ -15179,6 +15272,13 @@ function aiTributePlan(p,card,materials,needed){
   visit(0,needed,[],0,false);return best;
 }
 function aiDeploymentBonus(p,c,tributes){
+  if(aiHardRace(p,'特殊旅人')&&c.name==='起義旅人'){
+    const slots=getP(p).slots;
+    const room=LANES_LR.filter(n=>entryLaneAllowed(p,'f'+n)&&(!slots['f'+n]||tributes.includes('f'+n))).length-1;
+    let n=Math.min(Math.max(0,room),paUnits(3-p).length);
+    while(n&&entryLimitReached(p,n))n--;
+    return n*15;
+  }
   if(aiEasyIsland(p))return aiIslandValue(p,c,tributes);
   if(aiEasySweets(p))return aiSweetsValue(p,c);
   if(aiEasyGarden(p))return aiGardenDeploy(p,c,tributes);
@@ -16027,7 +16127,8 @@ function searchRevealToHand(ctx,zones,eligible,message,done){
 }
 function resolveSearchToHand(ctx,zones,eligible,message,{reveal=false,done=()=>{}}={}){
   const p=ctx.owner,side=getP(p);
-  const found=paChooseZone(p,zones,eligible,message,window.replayingLegacyPrivateSearch?.()?zones.includes('deck'):undefined);
+  const rank=ctx.card?.name==='怨恨千里眼'&&aiHardRace(p,'妖怪村莊')?c=>aiVillageHandValue(p,c):null;
+  const found=paChooseZone(p,zones,eligible,message,window.replayingLegacyPrivateSearch?.()?zones.includes('deck'):undefined,rank);
   const finish=added=>{
     if(zones.includes('deck'))shufflePDeck(p);
     done(added);
@@ -16569,7 +16670,8 @@ for(const name of ['芭蕉樹','靈異驅魔師']){
       summonEffectUnit(ctx,false,false,side.extra,i);
     }else{
       const rule={controller:'self',filter:paRace('妖怪村莊')};
-      if(!paHasTarget(p,ctx.card,rule)||!paMay(p,'破壞己方一個妖怪村莊單位以獲得一點獎勵？'))return;
+      if(!paHasTarget(p,ctx.card,rule)||!paMay(p,'破壞己方一個妖怪村莊單位以獲得一點獎勵？',
+        !aiHardRace(p,'妖怪村莊')||!!aiVillageVictim(p,ctx.card)))return;
       unit.villageMainTurn=stamp;
       paPick(ctx,rule,(_u,q,k)=>paDestroyThen(q,k,ctx.card.name,()=>unitReward(p,1)));
     }
@@ -16793,11 +16895,12 @@ paOnPlay('伽椰貞美子',ctx=>{
 });
 paSpellOnUnit('事故物件',{controller:'opponent'},(ctx,u)=>paAttach(ctx,u,{accident:true}),{phases:[2, 3]});
 paSpell('詛咒通靈',{phases:[3],can:()=>DUEL.tacticMode==='arrange',run:ctx=>{getP(ctx.owner).cursedPlayTurn=DUEL.turn;}});
-paSpell('怨恨千里眼',{ai:p=>getP(p).hand.length>=3,run(ctx){
+paSpell('怨恨千里眼',{ai:(p,card)=>aiHardRace(p,'妖怪村莊')?aiVillageSearch(p,card):getP(p).hand.length>=3,run(ctx){
   const p=ctx.owner,side=getP(p);
   if(side.hand.length<2)return;
   for(let n=0;n<2;n++){
-    const i=chooseZoneCard(p,side.hand,()=>true,'將手牌洗回牌庫（'+(n+1)+'/2）');
+    const i=aiHardRace(p,'妖怪村莊')?aiBestEligibleIndex(side.hand,()=>true,c=>-aiVillageHandValue(p,c)):
+      chooseZoneCard(p,side.hand,()=>true,'將手牌洗回牌庫（'+(n+1)+'/2）');
     side.deck.push(side.hand.splice(i,1)[0]);
   }
   shufflePDeck(p);
@@ -17255,6 +17358,7 @@ function managerExile(ctx){
     !(event.detail.winnerTypes||fieldCardTypes(p,key)).includes('不死族')||
     !isLegalEffectTarget(p,key,{owner:p,sourceCard:ctx.card}))return;
   const stars=event.detail.winnerStar??xlwEffectiveStar(winner,p);
+  if(aiHardRace(p,'骷髏人')&&aiKeepUndeadWinner(p,key,event))return;
   if(!paMay(p,'除外'+winner.card.name+'並得到 '+stars+' 點獎勵？',stars>0))return;
   if(!legacy)announceAfterGraveWindow(ctx);
   delete side.slots[key];
@@ -17279,7 +17383,9 @@ paOnSelf('擲骨者','battle_success',ctx=>{
     // 單張宣告已處理。接受發動後先讓嫉妒回應，再選擇召喚對象。
     announceZoneEffect(ctx);
   }
-  const i=chooseZoneCard(p,side.grave,eligible,'召喚墓地三星以下的不死族',!!legacy&&!AI_ENABLED[p]);
+  const i=aiHardRace(p,'骷髏人')?
+    aiBestEligibleIndex(side.grave,eligible,c=>aiPrintedValue(p,c)-(aiSkullGraveValue(c)>=80&&!DUEL.countdown?20:0)):
+    chooseZoneCard(p,side.grave,eligible,'召喚墓地三星以下的不死族',!!legacy&&!AI_ENABLED[p]);
   if(i<0)return;
   const unit=summonEffectUnit(ctx,false,false,side.grave,i);
   if(unit?.card.name!=='墓園園長 阿古拉')return;
@@ -19928,7 +20034,10 @@ paOnSelf('焦糖烤布蕾', 'destroyed', ctx => {
 paOnSelf('九尾妖狐', 'sacrifice', ctx => {
   const slots=getP(ctx.opponent).slots;
   const lines=LANES_LR.map(lane=>({lane,name:lane+' 號星星戰線',keys:['f'+lane,'b'+lane].filter(k=>slots[k])})).filter(o=>o.keys.length);
-  if(AI_ENABLED[ctx.owner])lines.sort((a,b)=>b.keys.length-a.keys.length);
+  if(aiHardRace(ctx.owner,'妖怪村莊')){
+    const value=line=>aiVillageRemoval(ctx.owner,ctx.card,line.keys);
+    lines.sort((a,b)=>value(b)-value(a));
+  }else if(AI_ENABLED[ctx.owner])lines.sort((a,b)=>b.keys.length-a.keys.length);
   const chosen=chooseStarLane(ctx,lines,'選擇一條星星戰線');
   for(const key of chosen?.keys||[])destroyUnit(ctx.opponent,key,'九尾妖狐');
 });
