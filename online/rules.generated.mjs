@@ -2291,6 +2291,7 @@ function renderOnlineRoom(){
         line(cards.slice().reverse().join(' → '),order);responses.appendChild(order);
       }
     }else if(b.declaredSpell)line('魔法回應 · '+b.declaredSpell,responses);
+    if(b.finishTacticLabel)action(b.finishTacticLabel,{type:'finishTactic'});
     for(const [index,ability] of (b.abilities||[]).entries())action(ability.slot.toUpperCase()+' · '+ability.label,{type:'ability',index});
     // A tap during formation always starts a move. Keep special attacks available separately.
     const slideSources=new Set((b.slides||[]).map(o=>o.from));
@@ -2299,7 +2300,6 @@ function renderOnlineRoom(){
     }
     for(const from of slideSources)if(b.moveSources?.includes(from))action(from.toUpperCase()+' 滑行進攻',{type:'pickSlide',from});
     for(const {label,data} of roomFlightActions(b))action(label,data);
-    if(b.finishTacticLabel)action(b.finishTacticLabel,{type:'finishTactic'});
     if(b.fieldAction)action(b.fieldAction,{type:'fieldAction'});
     for(const [index,label] of (b.boardActions||[]).entries())if(!underGraveMenu(label))action(label,{type:'boardAction',index});
     if(b.canShowBreakfast)action('展示最後的早餐並抽牌',{type:'showBreakfast'});
@@ -2329,9 +2329,12 @@ function renderOnlineRoom(){
     }
     for(const slot of b.redirectSlots||[])action(slot.toUpperCase()+' '+b.sides[v.seat].slots[slot].name+'：轉移進攻目標',{type:'redirect',slot});
     if(b.canContinueBattle)action('繼續下一場戰鬥',{type:'nextBattle'});
-    if(b.canAdvance){
+    if(b.canAdvance||b.finishTacticLabel){
       const button=document.createElement('button');button.className='gold phase-next';button.textContent='下一階段';
-      button.onclick=()=>{
+      if(b.finishTacticLabel){
+        button.disabled=true;
+        button.title='請先按「'+b.finishTacticLabel+'」';
+      }else button.onclick=()=>{
         if(confirmPhaseAdvance(b.phase))roomAction('play',{type:'advance',revision:v.revision});
       };
       phaseBar.appendChild(button);
@@ -2826,6 +2829,10 @@ function canFinishTacticSequence(p){
   return DUEL.tacticMode==='arrange'&&!DUEL.tacticSequence&&!window.replayingLegacyFlight?.()&&
     (DUEL.tacticDeployDone||!requiresStandardPlay(p))&&
     Object.values(getP(p).slots).some(u=>u&&goatAbilityCount(p,u,'飛天山羊')>0);
+}
+function tacticFinishLabel(p){
+  if(!canFinishTacticSequence(p))return null;
+  return DUEL.tacticMode==='attack'?'完成進攻宣告':'完成佈陣移動';
 }
 function finishTacticSequence(p){
   if(!canFinishTacticSequence(p))return false;
@@ -9678,9 +9685,19 @@ function completeTurnDraw(p){
   renderDuelBoard();
 }
 
+// Also guard the handler while a second move/attack temporarily hides the finish button.
+function tacticAdvanceHint(finishLabel){
+  if(DUEL.phIdx!==3)return '';
+  if(finishLabel)return '請先按「'+finishLabel+'」';
+  if(PENDING||DUEL.enemyAim||DUEL.tacticSequence==='started')return '請先完成目前的戰術操作';
+  if(DUEL.tacticMode==='attack'&&!declaredTacticAttack(DUEL.active))return '請先宣告至少一次進攻';
+  if(DUEL.tacticMode==='arrange'&&!DUEL.tacticDeployDone&&requiresStandardPlay(DUEL.active))return '請先完成佈陣的標準打出';
+  return '';
+}
 function humanAdvancePhase(){
   if(EFFECT_TARGET_PICKER||DUEL?._summonResponse||DUEL?._battleSequence||PENDING?.type==='slideAttack')return;
   if(!DUEL||DUEL._magicResponse||DUEL.active!==1||AI_ENABLED[DUEL.active])return;
+  if(DUEL.phIdx===3&&(!DUEL.tacticMode||tacticAdvanceHint(tacticFinishLabel(DUEL.active))))return;
   if(confirmPhaseAdvance(PHASES[DUEL.phIdx]))advancePhase();
 }
 function startEndPhaseEffects(p){
@@ -14569,11 +14586,13 @@ function renderDuelBoard(){
     });return msg+'</div>';
   })():'')+
   xlw52ResponseHtml();
+  const finishLabel=AI_ENABLED[DUEL.active]?null:tacticFinishLabel(DUEL.active);
+  const tacticHint=tacticAdvanceHint(finishLabel);
   var wh='<div class="md-phase-wheel">'+phaseStrip(DUEL.turn,DUEL.active,1,PHASES[DUEL.phIdx],restricted,pendingLittleDragons(1))+
-  tb+unitActions+(!AI_ENABLED[DUEL.active]?plantGrowthOptions(DUEL.active).map(o=>'<button onclick="growPlant('+DUEL.active+',&quot;'+o.slot+'&quot;,&quot;'+o.name+'&quot;)">'+o.slot.toUpperCase()+' 成長為'+o.name+'</button>').join('')+
+  tb+(finishLabel?'<button onclick="finishTacticSequence(DUEL.active)">'+finishLabel+'</button>':'')+
+  unitActions+(!AI_ENABLED[DUEL.active]?plantGrowthOptions(DUEL.active).map(o=>'<button onclick="growPlant('+DUEL.active+',&quot;'+o.slot+'&quot;,&quot;'+o.name+'&quot;)">'+o.slot.toUpperCase()+' 成長為'+o.name+'</button>').join('')+
   princessOptions(DUEL.active).map(k=>'<button onclick="princessGrowth('+DUEL.active+',&quot;'+k+'&quot;)">花公主 '+k.toUpperCase()+'：使種子成長</button>').join('')+
   handUpgradeOptions(DUEL.active).map(o=>'<button onclick="upgradeFromHand('+DUEL.active+',&quot;'+o.name+'&quot;,&quot;'+o.source+'&quot;,&quot;'+(o.zone||'hand')+'&quot;)">'+(o.zone==='grave'?'墓地':'')+o.source+'升級為'+o.name+'</button>').join('')+
-  (canFinishTacticSequence(DUEL.active)&&!AI_ENABLED[DUEL.active]?'<button onclick="finishTacticSequence(DUEL.active)">'+(DUEL.tacticMode==='attack'?'完成進攻宣告':'完成佈陣移動')+'</button>':'')+
   arrangeAttackButtons(DUEL.active)+fieldActionButtons(DUEL.active)+
   (canShowBreakfast(DUEL.active)?'<button onclick="showBreakfast('+DUEL.active+')">展示最後的早餐並抽牌</button>':'')+
   (canShowRoller(DUEL.active)?'<button onclick="showRoller('+DUEL.active+')">展示直排輪熊熊並上靶</button>':'')+
@@ -14601,7 +14620,7 @@ function renderDuelBoard(){
   (DUEL._battleSequence?.multiWindow&&!AI_ENABLED[DUEL.active]?'<button onclick="continueMultiBattle()">繼續下一場戰鬥</button>':'')+
   (DUEL.enemyAim?'<div class="xlw76-instruction" role="status">P'+(3-DUEL.enemyAim.player)+' 請點選己方紅框單位，決定對手這次進攻的位置。</div>':'')+
   (PENDING&&PENDING.p===DUEL.active?'<div class="xlw76-instruction" role="status">'+(PENDING.type==='rangedAttack'?'選擇進攻目標：點選敵方標示的位置':PENDING.type==='tribute'?'選擇祭品，還需 '+PENDING.need+' 個祭品（綠色框單位可選）':PENDING.type==='deploy'||PENDING.type==='token'?deployHint(PENDING.type==='token'):PENDING.type==='move'?'點選綠框移動，再點原單位取消。':'請選擇合法位置')+'　<button class="sec" onclick="PENDING=null;renderDuelBoard()">取消</button></div>':'')+
-  '<button class="gold phase-next" onclick="humanAdvancePhase()" '+(EFFECT_TARGET_PICKER?'disabled data-wait-target title="請先完成效果目標選擇"':DUEL.phIdx===3&&!DUEL.tacticMode?(restricted?'disabled title="請先選擇戰術佈陣"':'disabled title="請先選擇戰術進攻或佈陣"'):DUEL._battleSequence||DUEL._magicResponse||DUEL._summonResponse||DUEL.active!==1||AI_ENABLED[DUEL.active]?'disabled title="對手或 AI 回合不可操作"':'')+'>'+(EFFECT_TARGET_PICKER?'請先選擇效果目標':'下一階段 ▶')+'</button>'+
+  '<button class="gold phase-next" onclick="humanAdvancePhase()" '+(EFFECT_TARGET_PICKER?'disabled data-wait-target title="請先完成效果目標選擇"':DUEL.phIdx===3&&!DUEL.tacticMode?(restricted?'disabled title="請先選擇戰術佈陣"':'disabled title="請先選擇戰術進攻或佈陣"'):DUEL._battleSequence||DUEL._magicResponse||DUEL._summonResponse||DUEL.active!==1||AI_ENABLED[DUEL.active]?'disabled title="對手或 AI 回合不可操作"':tacticHint?'disabled title="'+tacticHint+'"':'')+'>'+(EFFECT_TARGET_PICKER?'請先選擇效果目標':'下一階段 ▶')+'</button>'+
   
   '</div>';
 
@@ -23445,6 +23464,8 @@ try{
 readingFlightHistory=false;
 restorePrintedCosts();
 const manaTotals=publicManaTotals();
+// Stored battle commands can predate the explicit finish step. Only offer legal new inputs.
+const finishLabel=waiting?null:tacticFinishLabel(DUEL.active);
 return [1,2].map(p=>({
   result:DUEL.gameResult?{...DUEL.gameResult,scores:[calcScore(1).total,calcScore(2).total]}:null,
   // Source names are part of the chooser's private prompt, never a public event.
@@ -23459,11 +23480,11 @@ return [1,2].map(p=>({
     ...(waiting.choiceArt?{art:waiting.choiceArt}:{}),...(waiting.groups?{groups:waiting.groups}:{}),
     ...(waiting.sourceName==='地震術'?{quakePairs:waiting.quakePairs??null}:{})}:null,
     forestSlots:[],handPlays:[],handDrops:[],moveDrops:[],handSpells:[],canAdvance:false}:{
-  forestSlots:forestSlots(p),canAdvance:canAdvance(p),canContinueBattle:canContinueMultiBattle(p),redirectSlots:defenseRedirectOptions(p),
+  forestSlots:forestSlots(p),canAdvance:!finishLabel&&canAdvance(p),canContinueBattle:canContinueMultiBattle(p),redirectSlots:defenseRedirectOptions(p),
   abilities:mainUnitOptions(p).map(({slot,label})=>({slot,label})),canFinishTargets:canFinishTargets(p),
   ...(canFinishTargets(p)&&Number.isInteger(EFFECT_TARGET_PICKER.rule.selectedCount)?{selectedTargetCount:EFFECT_TARGET_PICKER.rule.selectedCount}:{}),
   skeletonPlays:zoneSummons(p).map(({name,zone})=>({name,zone})),
-  finishTacticLabel:canFinishTacticSequence(p)?(DUEL.tacticMode==='attack'?'完成進攻宣告':'完成佈陣移動'):null,
+  finishTacticLabel:p===DUEL.active?finishLabel:null,
   boardActions:extraBoardActions(p).map(a=>a.label),fieldAction:fieldActionLabel(p),canShowBreakfast:canShowBreakfast(p),canFuse:canBeginMachineFusion(p),machineUpgrades:machineUpgrades(p).map(o=>({slot:o.k,name:o.card.name})),
   ...placementOptions(p),canCancelPlacement:canCancelPlacement(p),pendingCells:pendingCells(p),placement:PENDING?.p===p?PENDING.type:null,
   ...(PENDING?.p===p&&PENDING.type==='move'?{moveFrom:PENDING.from}:{}),

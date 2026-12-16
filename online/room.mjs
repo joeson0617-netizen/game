@@ -37,6 +37,7 @@ export function buildDeck(deck){
 function needsBattleViewRefresh(views){
   return !Array.isArray(views)||views.length!==2||views.some(view=>
     view?.roomViewVersion!==52||!Array.isArray(view.attackRestrictions)||!Array.isArray(view.handDrops)||!Array.isArray(view.moveDrops)||
+    (view.canAdvance&&view.finishTacticLabel)||
     (view.choice&&typeof view.choice.message!=='string')||
     (view.choice&&!view.choice.boardDecision&&['選一條敵方星星戰線','選擇要破壞敵方單位的星星戰線','宣言禁止敵方下回合入場的戰線','放置紅星獎盃','選擇一條星星戰線','幻術調位','選擇推擠方向'].includes(view.choice.message))||
     (view.effectSourceName==='地震術'&&view.choice&&view.choice.quakePairs===undefined)||
@@ -140,6 +141,11 @@ export function changeRoom(room,action,token,payload,protectResponses=false){
     requireRule(room.phase==='battle'&&payload.revision===room.commands.length,'對戰已更新，請重新查看');
     const command={type:payload.type,player:room.players.indexOf(player)+1};
     requireRule(['forest','advance','hand','dropHand','cell','cancelPlacement','entryResponse','arrange','move','moveTo','attackMode','nextBattle','redirect','pierceResponse','attack','slide','spell','magicResponse','effectTarget','choice','ability','finishTargets','skeleton','fusion','machineUpgrade','finishTactic','fieldAction','showBreakfast','boardAction'].includes(command.type),'無效的對戰操作');
+    // Check new requests here so pre-update histories can still replay their original advances.
+    if(command.type==='advance'){
+      const finish=room.views?.[command.player-1]?.finishTacticLabel;
+      requireRule(!finish,'請先按「'+finish+'」');
+    }
     if(command.type==='dropHand'||command.type==='moveTo')
       requireRule(payload.side===undefined||payload.side===command.player,'只能拖曳至己方戰場');
     if(command.type==='moveTo'){

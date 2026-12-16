@@ -969,7 +969,7 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>img{scale:1.08}
 <li><b>抽牌</b>　通常從牌庫抽兩張。不足兩張時盡量抽。</li>
 <li><b>防守</b>　有敵方進攻者時，可以用防守魔法或效果應對，再依序結算戰鬥。沒有敵方進攻者就跳過防守。</li>
 <li><b>召喚</b>　進行一次標準打出。先看手牌單位的祭品或入場條件，也可選擇森林的小旅人。</li>
-<li><b>戰術</b>　先手第一回合跳過此階段。其餘回合選擇佈陣或進攻。佈陣先標準打出免祭品單位或小旅人，再調整隊形；進攻則逐一選擇有合法目標的直立單位，至少宣告一次。開始移動或宣告後，想使用一般魔法時，先按「完成佈陣移動」或「完成進攻宣告」，本階段便不能再追加一般移動或進攻。</li>
+<li><b>戰術</b>　先手第一回合跳過此階段。其餘回合選擇佈陣或進攻。佈陣先標準打出免祭品單位或小旅人，再調整隊形；進攻則逐一選擇有合法目標的直立單位，至少宣告一次。出現「完成佈陣移動」或「完成進攻宣告」時，先按對應的完成按鈕，才能使用一般魔法或按「下一階段」。完成後不能再追加一般移動或進攻。</li>
 <li><b>結束</b>　進入時自動發動符合條件的「結束階段時」效果。依提示完成選擇，按「下一階段」再檢查手牌、倒數及提早結束。手牌超過 10 張時，選擇多出的牌除外。</li>
 </ol></details>
 <details><summary>打出、召喚與祭品</summary>
@@ -1307,6 +1307,7 @@ body[data-screen="duel"]:has(#duelArea .md-arena[data-playing]) #gameHeader:has(
   grid-column:1!important;grid-row:1;width:100%;max-width:none;min-width:0;
   font-weight:800;font-size:clamp(12px,3.4vw,15px)!important;padding:3px!important
 }
+.room-phase-bar .phase-next:disabled{opacity:.35;cursor:not-allowed}
 .phase-tray{grid-column:2;grid-row:1;display:flex;gap:4px;min-width:0;min-height:0}
 .phase-options{
   display:flex;gap:4px;min-width:0;flex:1;overflow-x:auto;overflow-y:hidden;
@@ -3774,6 +3775,7 @@ function renderOnlineRoom(){return battleRun((function*(){
         (yield line((yield (yield (yield cards.slice()).reverse()).join(' → ')),order));(yield responses.appendChild(order));
       }
     }else if(b.declaredSpell)(yield line('魔法回應 · '+b.declaredSpell,responses));
+    if(b.finishTacticLabel)(yield action(b.finishTacticLabel,{type:'finishTactic'}));
     for(const [index,ability] of (yield (b.abilities||[]).entries()))(yield action((yield ability.slot.toUpperCase())+' · '+ability.label,{type:'ability',index}));
     // A tap during formation always starts a move. Keep special attacks available separately.
     const slideSources=new Set((yield battleIter(b.slides||[],"map",o=>{return battleRun((function*(){return (o.from);}).call(this));})));
@@ -3782,7 +3784,6 @@ function renderOnlineRoom(){return battleRun((function*(){
     }
     for(const from of slideSources)if((yield b.moveSources?.includes(from)))(yield action((yield from.toUpperCase())+' 滑行進攻',{type:'pickSlide',from}));
     for(const {label,data} of (yield roomFlightActions(b)))(yield action(label,data));
-    if(b.finishTacticLabel)(yield action(b.finishTacticLabel,{type:'finishTactic'}));
     if(b.fieldAction)(yield action(b.fieldAction,{type:'fieldAction'}));
     for(const [index,label] of (yield (b.boardActions||[]).entries()))if(!(yield underGraveMenu(label)))(yield action(label,{type:'boardAction',index}));
     if(b.canShowBreakfast)(yield action('展示最後的早餐並抽牌',{type:'showBreakfast'}));
@@ -3812,9 +3813,12 @@ function renderOnlineRoom(){return battleRun((function*(){
     }
     for(const slot of b.redirectSlots||[])(yield action((yield slot.toUpperCase())+' '+b.sides[v.seat].slots[slot].name+'：轉移進攻目標',{type:'redirect',slot}));
     if(b.canContinueBattle)(yield action('繼續下一場戰鬥',{type:'nextBattle'}));
-    if(b.canAdvance){
+    if(b.canAdvance||b.finishTacticLabel){
       const button=(yield document.createElement('button'));button.className='gold phase-next';button.textContent='下一階段';
-      button.onclick=()=>{return battleRun((function*(){
+      if(b.finishTacticLabel){
+        button.disabled=true;
+        button.title='請先按「'+b.finishTacticLabel+'」';
+      }else button.onclick=()=>{return battleRun((function*(){
         if((yield confirmPhaseAdvance(b.phase)))(yield roomAction('play',{type:'advance',revision:v.revision}));
       }).call(this));};
       (yield phaseBar.appendChild(button));
@@ -4307,6 +4311,10 @@ function canFinishTacticSequence(p){return battleRun((function*(p){
   return DUEL.tacticMode==='arrange'&&!DUEL.tacticSequence&&!(yield window.replayingLegacyFlight?.())&&
     (DUEL.tacticDeployDone||!(yield requiresStandardPlay(p)))&&
     (yield battleIter((yield Object.values((yield getP(p)).slots)),"some",u=>{return battleRun((function*(){return (u&&(yield goatAbilityCount(p,u,'飛天山羊'))>0);}).call(this));}));
+}).apply(this,arguments));}
+function tacticFinishLabel(p){return battleRun((function*(p){
+  if(!(yield canFinishTacticSequence(p)))return null;
+  return DUEL.tacticMode==='attack'?'完成進攻宣告':'完成佈陣移動';
 }).apply(this,arguments));}
 function finishTacticSequence(p){return battleRun((function*(p){
   if(!(yield canFinishTacticSequence(p)))return false;
@@ -11140,9 +11148,19 @@ function completeTurnDraw(p){return battleRun((function*(p){
   (yield renderDuelBoard());
 }).apply(this,arguments));}
 
+// Also guard the handler while a second move/attack temporarily hides the finish button.
+function tacticAdvanceHint(finishLabel){return battleRun((function*(finishLabel){
+  if(DUEL.phIdx!==3)return '';
+  if(finishLabel)return '請先按「'+finishLabel+'」';
+  if(PENDING||DUEL.enemyAim||DUEL.tacticSequence==='started')return '請先完成目前的戰術操作';
+  if(DUEL.tacticMode==='attack'&&!(yield declaredTacticAttack(DUEL.active)))return '請先宣告至少一次進攻';
+  if(DUEL.tacticMode==='arrange'&&!DUEL.tacticDeployDone&&(yield requiresStandardPlay(DUEL.active)))return '請先完成佈陣的標準打出';
+  return '';
+}).apply(this,arguments));}
 function humanAdvancePhase(){return battleRun((function*(){
   if(EFFECT_TARGET_PICKER||(yield DUEL?._summonResponse)||(yield DUEL?._battleSequence)||(yield PENDING?.type)==='slideAttack')return;
   if(!DUEL||DUEL._magicResponse||DUEL.active!==1||AI_ENABLED[DUEL.active])return;
+  if(DUEL.phIdx===3&&(!DUEL.tacticMode||(yield tacticAdvanceHint((yield tacticFinishLabel(DUEL.active))))))return;
   if((yield confirmPhaseAdvance(PHASES[DUEL.phIdx])))(yield advancePhase());
 }).apply(this,arguments));}
 function startEndPhaseEffects(p){return battleRun((function*(p){
@@ -16015,11 +16033,13 @@ function renderDuelBoard(){return battleRun((function*(){
     }).apply(this,arguments));}));return msg+'</div>';
   }).apply(this,arguments));})()):'')+
   (yield xlw52ResponseHtml());
+  const finishLabel=AI_ENABLED[DUEL.active]?null:(yield tacticFinishLabel(DUEL.active));
+  const tacticHint=(yield tacticAdvanceHint(finishLabel));
   var wh='<div class="md-phase-wheel">'+(yield phaseStrip(DUEL.turn,DUEL.active,1,PHASES[DUEL.phIdx],restricted,(yield pendingLittleDragons(1))))+
-  tb+unitActions+(!AI_ENABLED[DUEL.active]?(yield (yield battleIter((yield plantGrowthOptions(DUEL.active)),"map",o=>{return battleRun((function*(){return ('<button onclick="growPlant('+DUEL.active+',&quot;'+o.slot+'&quot;,&quot;'+o.name+'&quot;)">'+(yield o.slot.toUpperCase())+' 成長為'+o.name+'</button>');}).call(this));})).join(''))+
+  tb+(finishLabel?'<button onclick="finishTacticSequence(DUEL.active)">'+finishLabel+'</button>':'')+
+  unitActions+(!AI_ENABLED[DUEL.active]?(yield (yield battleIter((yield plantGrowthOptions(DUEL.active)),"map",o=>{return battleRun((function*(){return ('<button onclick="growPlant('+DUEL.active+',&quot;'+o.slot+'&quot;,&quot;'+o.name+'&quot;)">'+(yield o.slot.toUpperCase())+' 成長為'+o.name+'</button>');}).call(this));})).join(''))+
   (yield (yield battleIter((yield princessOptions(DUEL.active)),"map",k=>{return battleRun((function*(){return ('<button onclick="princessGrowth('+DUEL.active+',&quot;'+k+'&quot;)">花公主 '+(yield k.toUpperCase())+'：使種子成長</button>');}).call(this));})).join(''))+
   (yield (yield battleIter((yield handUpgradeOptions(DUEL.active)),"map",o=>{return battleRun((function*(){return ('<button onclick="upgradeFromHand('+DUEL.active+',&quot;'+o.name+'&quot;,&quot;'+o.source+'&quot;,&quot;'+(o.zone||'hand')+'&quot;)">'+(o.zone==='grave'?'墓地':'')+o.source+'升級為'+o.name+'</button>');}).call(this));})).join(''))+
-  ((yield canFinishTacticSequence(DUEL.active))&&!AI_ENABLED[DUEL.active]?'<button onclick="finishTacticSequence(DUEL.active)">'+(DUEL.tacticMode==='attack'?'完成進攻宣告':'完成佈陣移動')+'</button>':'')+
   (yield arrangeAttackButtons(DUEL.active))+(yield fieldActionButtons(DUEL.active))+
   ((yield canShowBreakfast(DUEL.active))?'<button onclick="showBreakfast('+DUEL.active+')">展示最後的早餐並抽牌</button>':'')+
   ((yield canShowRoller(DUEL.active))?'<button onclick="showRoller('+DUEL.active+')">展示直排輪熊熊並上靶</button>':'')+
@@ -16047,7 +16067,7 @@ function renderDuelBoard(){return battleRun((function*(){
   ((yield DUEL._battleSequence?.multiWindow)&&!AI_ENABLED[DUEL.active]?'<button onclick="continueMultiBattle()">繼續下一場戰鬥</button>':'')+
   (DUEL.enemyAim?'<div class="xlw76-instruction" role="status">P'+(3-DUEL.enemyAim.player)+' 請點選己方紅框單位，決定對手這次進攻的位置。</div>':'')+
   (PENDING&&PENDING.p===DUEL.active?'<div class="xlw76-instruction" role="status">'+(PENDING.type==='rangedAttack'?'選擇進攻目標：點選敵方標示的位置':PENDING.type==='tribute'?'選擇祭品，還需 '+PENDING.need+' 個祭品（綠色框單位可選）':PENDING.type==='deploy'||PENDING.type==='token'?(yield deployHint(PENDING.type==='token')):PENDING.type==='move'?'點選綠框移動，再點原單位取消。':'請選擇合法位置')+'　<button class="sec" onclick="PENDING=null;renderDuelBoard()">取消</button></div>':'')+
-  '<button class="gold phase-next" onclick="humanAdvancePhase()" '+(EFFECT_TARGET_PICKER?'disabled data-wait-target title="請先完成效果目標選擇"':DUEL.phIdx===3&&!DUEL.tacticMode?(restricted?'disabled title="請先選擇戰術佈陣"':'disabled title="請先選擇戰術進攻或佈陣"'):DUEL._battleSequence||DUEL._magicResponse||DUEL._summonResponse||DUEL.active!==1||AI_ENABLED[DUEL.active]?'disabled title="對手或 AI 回合不可操作"':'')+'>'+(EFFECT_TARGET_PICKER?'請先選擇效果目標':'下一階段 ▶')+'</button>'+
+  '<button class="gold phase-next" onclick="humanAdvancePhase()" '+(EFFECT_TARGET_PICKER?'disabled data-wait-target title="請先完成效果目標選擇"':DUEL.phIdx===3&&!DUEL.tacticMode?(restricted?'disabled title="請先選擇戰術佈陣"':'disabled title="請先選擇戰術進攻或佈陣"'):DUEL._battleSequence||DUEL._magicResponse||DUEL._summonResponse||DUEL.active!==1||AI_ENABLED[DUEL.active]?'disabled title="對手或 AI 回合不可操作"':tacticHint?'disabled title="'+tacticHint+'"':'')+'>'+(EFFECT_TARGET_PICKER?'請先選擇效果目標':'下一階段 ▶')+'</button>'+
   
   '</div>';
 
@@ -29364,12 +29384,14 @@ document.addEventListener('DOMContentLoaded',()=>{
           ['目前沒有合法進攻目標','要繼續就選「佈陣階段」，補上免祭品單位或小旅人。','直立的單位也需要合法目標才能宣告進攻。'];
       }
       if(d.tacticMode==='arrange'){
+        if(has('.md-phase-wheel button[onclick*="finishTacticSequence"]:enabled'))
+          return ['確認佈陣位置','還能繼續調整隊形。排好後按「完成佈陣移動」，才能按「下一階段」。','完成後不能再移動隊形。若飛天山羊能進攻，這時可選擇是否進攻。'];
         if(!d.tacticDeployDone)return deploy(true);
         return ['可以調整隊形了','點自己的單位，再點亮框位置。想維持原位可直接按「下一階段」。','本回合剛放到前排的單位通常不能退到後排。其他可以移動的單位，可調到更有利的戰線。'];
       }
       const legal=cells('.xlw36-attacker'),done=d.tacticDeclaration===d.turn+'|1';
       return [done?'已宣告進攻':'至少要宣告一次進攻',
-        (legal.length?'可點綠框的 '+legal.join('、')+' 逐一進攻。':'')+(done?'不再進攻就按「下一階段」。':'選自己的直立單位，若有多個目標，再選要進攻的位置。'),
+        (legal.length?'可點綠框的 '+legal.join('、')+' 逐一進攻。':'')+(done?'不再追加進攻時，先按「完成進攻宣告」，再按「下一階段」。':'選自己的直立單位，若有多個目標，再選要進攻的位置。'),
         '宣告順序由你決定。斜放表示已進攻，等到對手防守才戰鬥。'];
     }
     const excess=d.p1.hand.length-10;
