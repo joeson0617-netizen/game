@@ -1,6 +1,9 @@
 // This name cannot be supplied to the eight-character room route.
 export const feedbackObject='feedback:v1';
-export const feedbackLimit=16*1024;
+// The HTTP adapter bounds the whole request before it knows the report type.
+// Only an explicit AI battle attachment may exceed the original 16 KiB.
+export const feedbackLimit=512*1024;
+const textLimit=16*1024;
 const categories=['單卡效果','遊戲規則','AI 對戰','線上對戰','牌組構成','介面與音效','其他'];
 const kinds=['問題回報','改善建議'];
 const statuses=['new','doing','fixed'];
@@ -8,6 +11,44 @@ const uuid=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const reply=(data,status=200)=>Response.json(data,{status,headers:{'cache-control':'private, no-store'}});
 const fail=(error,status)=>reply({error},status);
 const tooLarge=()=>fail('回報資料過大，請縮短內容。',413);
+
+function exactFields(record,keys){
+  return record!==null&&typeof record==='object'&&!Array.isArray(record)&&
+    Object.keys(record).length===keys.length&&keys.every(key=>Object.hasOwn(record,key));
+}
+function line(text,max){
+  return typeof text==='string'&&text.length<=max&&text.trim().length>0&&!/[\p{Cc}\p{Bidi_Control}]/u.test(text);
+}
+const seat=p=>p===1||p===2;
+function deckZone(cards,main){
+  if(!Array.isArray(cards)||cards.length>(main?20:512))return false;
+  const names=new Set();
+  let count=0;
+  for(const card of cards){
+    if(!exactFields(card,['name','count'])||!line(card.name,120)||names.has(card.name)||
+       !Number.isSafeInteger(card.count)||card.count<1)return false;
+    names.add(card.name);
+    count+=card.count;
+  }
+  return main?count===20:count<=512;
+}
+function validBattle(battle){
+  // A report contains the starting card counts and a timeline, never a
+  // serialized DUEL or room object. Reject extra fields at every level.
+  if(!exactFields(battle,['version','mode','difficulty','firstPlayer','winner','player','ai','turns'])||
+      battle.version!==1||!['單機','冒險'].includes(battle.mode)||!['簡單','普通','困難'].includes(battle.difficulty)||
+      !seat(battle.firstPlayer)||!seat(battle.winner))return false;
+  for(const deck of [battle.player,battle.ai]){
+    if(!exactFields(deck,['race','main','extra'])||!line(deck.race,80)||
+        !deckZone(deck.main,true)||!deckZone(deck.extra,false))return false;
+  }
+  // The two active players share a turn number. A turn without any actions
+  // still belongs in the report. Total size is bounded by the request limit.
+  return Array.isArray(battle.turns)&&battle.turns.length>0&&battle.turns.every(t=>
+    exactFields(t,['turn','active','actions'])&&Number.isSafeInteger(t.turn)&&t.turn>0&&seat(t.active)&&
+    Array.isArray(t.actions)&&t.actions.every(a=>exactFields(a,['actor','phase','text'])&&
+      seat(a.actor)&&line(a.phase,64)&&line(a.text,1024)));
+}
 
 async function keyMatches(header,key){
   if(!header?.startsWith('Bearer '))return false;
@@ -50,19 +91,27 @@ export async function feedbackRoute(request,key,dispatch){
     if(request.method!=='POST'&&request.method!=='PATCH')return fail('不支援此操作。',405);
     if(!origin)return fail('請從遊戲網站送出。',403);
     if(!/^application\/json(?:\s*;|$)/i.test(request.headers.get('content-type')||''))return fail('請使用 JSON 格式送出。',415);
-    if(Number(request.headers.get('content-length'))>feedbackLimit)return tooLarge();
+    const limit=request.method==='POST'?feedbackLimit:textLimit;
+    const declared=Number(request.headers.get('content-length'));
+    if(declared>limit)return tooLarge();
     if(!request.body)return fail('缺少回報資料。',400);
-    const reader=request.body.getReader(),bytes=new Uint8Array(feedbackLimit);
-    let length=0;
+    const reader=request.body.getReader();
+    let bytes=new Uint8Array(textLimit),length=0;
     for(;;){
       const {done,value}=await reader.read();
       if(done)break;
-      if(length+value.length>feedbackLimit){reader.cancel().catch(()=>{});return tooLarge();}
+      if(length+value.length>limit){reader.cancel().catch(()=>{});return tooLarge();}
+      if(length+value.length>bytes.length){
+        const expanded=new Uint8Array(limit);
+        expanded.set(bytes);bytes=expanded;
+      }
       bytes.set(value,length);length+=value.length;
     }
+    const large=length>textLimit||declared>textLimit;
     let body;
     try{body=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes.subarray(0,length)));}
-    catch{return fail('無法讀取回報資料。',400);}
+    catch{return large?tooLarge():fail('無法讀取回報資料。',400);}
+    if(large&&!body?.battle)return tooLarge();
     if(!body||typeof body.id!=='string'||!uuid.test(body.id))return fail('無效的回報編號。',400);
     if(request.method==='PATCH'){
       const {id,status,revision}=body;
@@ -77,6 +126,12 @@ export async function feedbackRoute(request,key,dispatch){
     if(typeof card!=='string'||card.length>120||category==='單卡效果'&&!card.trim())return fail('請確認卡名，最多 120 字。',400);
     if(typeof expected!=='string'||expected.length>600)return fail('預期結果最多 600 字。',400);
     const report={id:body.id.toLowerCase(),kind,category,card:card.trim(),description:description.trim(),expected:expected.trim()};
+    if(Object.hasOwn(body,'battle')){
+      if(kind!=='改善建議'||category!=='AI 對戰'||!validBattle(body.battle)||
+          Object.keys(body).some(k=>k!=='battle'&&!Object.hasOwn(report,k)))
+        return fail('戰況格式有誤，請重新檢查雙方牌組和回合行動。',400);
+      report.battle=body.battle;
+    }
     return await dispatch(new Request(target,{method:'POST',body:JSON.stringify(report),
       headers:{'content-type':'application/json','x-feedback-source':request.headers.get('cf-connecting-ip')||'unknown'}}));
   }catch{return fail('回報服務暫時無法使用，請稍後再試。',503);}
@@ -96,8 +151,11 @@ function listFeedback(query,params){
   }
   if(params.has('q')){
     const fields=['f.id',"json_extract(f.report,'$.card')","json_extract(f.report,'$.description')","json_extract(f.report,'$.expected')"];
-    conditions.push('('+fields.map(field=>`instr(lower(${field}),lower(?))>0`).join(' OR ')+')');
-    for(const field of fields)values.push(params.get('q'));
+    const matches=fields.map(field=>`instr(lower(${field}),lower(?))>0`);
+    matches.push(`EXISTS (SELECT 1 FROM json_tree(f.report,'$.battle') b
+      WHERE b.key IN ('name','race','text','phase','mode','difficulty') AND instr(lower(b.value),lower(?))>0)`);
+    conditions.push('('+matches.join(' OR ')+')');
+    for(const match of matches)values.push(params.get('q'));
   }
   const counts={all:0,new:0,doing:0,fixed:0};
   const where=()=>conditions.length?'WHERE '+conditions.join(' AND '):'';
@@ -114,10 +172,21 @@ function listFeedback(query,params){
     conditions.push('f.seq<?');
     values.push(Number(params.get('cursor')));
   }
-  const rows=query(`SELECT f.seq, f.created, f.report, ${currentStatus} AS status,
-    s.updated, COALESCE(s.revision,0) AS revision ${source} ${where()} ORDER BY f.seq DESC LIMIT 51`,...values);
-  const cursor=rows.length>50?String(rows[49].seq):null;
-  const reports=rows.slice(0,50).map(row=>({...JSON.parse(row.report),createdAt:row.created,
+  // Bound the raw JSON before reading it into the Worker. Never split a
+  // battle across responses, and keep the same 50-item pages for text reports.
+  const candidates=query(`SELECT f.seq, length(CAST(f.report AS BLOB)) AS bytes
+    ${source} ${where()} ORDER BY f.seq DESC LIMIT 51`,...values);
+  const ids=[];
+  let size=0;
+  for(const row of candidates){
+    if(ids.length===50||ids.length&&size+row.bytes>1024*1024)break;
+    ids.push(row.seq);size+=row.bytes;
+  }
+  const cursor=ids.length<candidates.length?String(ids.at(-1)):null;
+  const rows=ids.length?query(`SELECT f.created, f.report, ${currentStatus} AS status,
+    s.updated, COALESCE(s.revision,0) AS revision ${source}
+    WHERE f.seq IN (${ids.map(()=>'?').join(',')}) ORDER BY f.seq DESC`,...ids):[];
+  const reports=rows.map(row=>({...JSON.parse(row.report),createdAt:row.created,
     status:row.status,updatedAt:row.updated,revision:row.revision}));
   return reply({reports,cursor,counts});
 }
@@ -145,15 +214,16 @@ export function createFeedbackInbox(query){
     if(request.method==='GET')return listFeedback(query,new URL(request.url).searchParams);
     if(request.method==='PATCH')return updateStatus(query,await request.json());
     if(request.method!=='POST')return fail('不支援此操作。',405);
-    const report=await request.text(),{id}=JSON.parse(report);
+    const report=await request.text(),{id,battle}=JSON.parse(report);
+    const receipt=battle?{id,battleVersion:battle.version}:{id};
     const prior=query('SELECT report FROM feedback WHERE id=?',id)[0];
-    if(prior)return prior.report===report?reply({id}):fail('這個回報編號已使用，請重新送出。',409);
+    if(prior)return prior.report===report?reply(receipt):fail('這個回報編號已使用，請重新送出。',409);
     const now=Date.now(),source=request.headers.get('x-feedback-source');
     for(const [key,entry] of limits){if(entry.until>now)break;limits.delete(key);}
     const quota=limits.get(source)||{until:now+60000,count:0};
     if(quota.count>=8||limits.size>=4096&&!limits.has(source))return fail('回報過於頻繁，請稍候一分鐘再試。',429);
     query('INSERT INTO feedback (id,created,report) VALUES (?,?,?)',id,new Date(now).toISOString(),report);
     quota.count++;limits.set(source,quota);
-    return reply({id},201);
+    return reply(receipt,201);
   };
 }

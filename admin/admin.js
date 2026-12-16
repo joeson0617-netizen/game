@@ -33,6 +33,7 @@ function lock(message=''){
   resetFilters();
   notify();
   $('list').replaceChildren();
+  renderBattle();
   for(const id of ['totals','lastSync','type','subject','card','date','description','expected','reference','updated','badge','empty'])text(id,'');
   $('date').removeAttribute('datetime');
   $('dashboard').classList.remove('reading');
@@ -127,7 +128,8 @@ function rowButton(row){
   date.dateTime=row.createdAt;
   date.textContent=short.format(new Date(row.createdAt));
   top.append(badge,span('category',row.category),date);
-  const label=row.card||row.kind;
+  const match=row.battle;
+  const label=match?.version===1?match.player.race+' 對 '+match.ai.race+' · '+match.difficulty:row.card||row.kind;
   button.append(top,span('rowName',label),span('snippet',row.description));
   button.onclick=()=>{
     if(saving)return;
@@ -137,14 +139,87 @@ function rowButton(row){
   };
   return button;
 }
+const participant=seat=>seat===1?'玩家':'AI';
+const cardTotal=cards=>cards.reduce((sum,c)=>sum+c.count,0);
+function disclosure(name,meta){
+  const details=document.createElement('details'),title=document.createElement('summary');
+  title.append(name,span('count',meta));
+  details.append(title);
+  return details;
+}
+function battleDeck(side,deck){
+  const total=list=>cardTotal(list)+' 張';
+  const box=disclosure(side+' · '+deck.race,'主牌 '+total(deck.main)+' / 額外 '+total(deck.extra));
+  for(const [label,cards] of [['主牌組',deck.main],['額外區',deck.extra]]){
+    const title=document.createElement('strong');
+    title.textContent=label+' · '+total(cards);
+    box.append(title);
+    if(!cards.length)continue;
+    const deckList=document.createElement('ul');
+    for(const {name,count} of cards){
+      const item=document.createElement('li');
+      item.append(span('cardName',name),span('count','×'+count));
+      deckList.append(item);
+    }
+    box.append(deckList);
+  }
+  return box;
+}
+function battleTurn(turn){
+  const box=disclosure('第 '+turn.turn+' 回合 · '+participant(turn.active)+'行動',turn.actions.length+' 筆');
+  const actions=document.createElement('ol');
+  for(const action of turn.actions){
+    const item=document.createElement('li');
+    const actor=span('actor',participant(action.actor));
+    actor.classList.toggle('ai',action.actor===2);
+    item.append(actor,span('phase',action.phase),span('actionText',action.text));
+    actions.append(item);
+  }
+  if(actions.childElementCount)box.append(actions);
+  else box.append(span('quiet','本回合沒有行動紀錄'));
+  return box;
+}
+// Keep the same disclosure state while updating the status of an immutable report.
+function renderBattle(row){
+  const panel=$('battle'),battle=row?.battle;
+  panel.hidden=battle?.version!==1;
+  if(panel.hidden){
+    delete panel.dataset.report;
+    text('battleInfo','');
+    $('battleDecks').replaceChildren();
+    $('battleTurns').replaceChildren();
+    return;
+  }
+  if(panel.dataset.report===row.id)return;
+  panel.dataset.report=row.id;
+  text('battleInfo',[battle.mode,battle.difficulty,participant(battle.firstPlayer)+'先手',participant(battle.winner)+'獲勝'].join(' · '));
+  $('battleDecks').replaceChildren(battleDeck('玩家',battle.player),battleDeck('AI',battle.ai));
+  const turns=battle.turns.map(battleTurn);
+  if(turns.length)turns[0].open=true;
+  $('battleTurns').replaceChildren(...turns);
+}
+$('downloadBattle').onclick=()=>{
+  const row=rows.find(r=>r.id===selected);
+  if(!token||row?.battle?.version!==1)return;
+  const {id,createdAt,kind,category,description,expected,battle}=row;
+  const json=JSON.stringify({id,createdAt,kind,category,description,expected,battle},null,2);
+  const href=URL.createObjectURL(new Blob([json],{type:'application/json'}));
+  const link=document.createElement('a');
+  link.href=href;
+  link.download='xtcg-battle-'+id+'.json';
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(href),1000);
+};
 function renderDetail(reset=false){
   const row=rows.find(item=>item.id===selected);
   for(const button of $('list').children)button.setAttribute('aria-current',String(button.dataset.id===selected));
   $('detail').hidden=!row;
   $('blank').hidden=!!row;
   $('dashboard').classList.toggle('reading',!!row);
+  renderBattle(row);
   if(!row)return;
   const idea=row.kind==='改善建議';
+  const battle=row.battle?.version===1;
   setBadge($('badge'),row.status);
   text('type',row.kind);
   $('type').classList.toggle('idea',idea);
@@ -153,9 +228,9 @@ function renderDetail(reset=false){
   $('card').hidden=!row.card;
   $('date').dateTime=row.createdAt;
   text('date',full.format(new Date(row.createdAt))+' 收到 · 台灣時間');
-  text('descTitle',idea?'建議內容':'問題描述');
+  text('descTitle',battle?'本局摘要':idea?'建議內容':'問題描述');
   text('description',row.description);
-  text('expectedTitle',idea?'使用情境':'預期結果');
+  text('expectedTitle',battle?'玩家補充':idea?'使用情境':'預期結果');
   text('expected',row.expected);
   $('expectedBlock').hidden=!row.expected;
   text('reference',row.id);

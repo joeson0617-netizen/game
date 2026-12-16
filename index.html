@@ -6,6 +6,11 @@
 <title>星靈王XTCG非官方線上版</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
+/* Cover the page canvas too, including the area exposed by iOS browser bars. */
+html{
+  background-color:#080710;
+  --battle-height:calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));
+}
 body{font-family:"Microsoft JhengHei",sans-serif;background:radial-gradient(circle at 50% 45%,#132347 0%,#060a14 85%);color:#e2e8f0;height:100vh;display:flex;flex-direction:column;overflow:hidden}
 header{background:rgba(10,17,34,.94);padding:6px 14px;display:flex;gap:8px;align-items:center;border-bottom:1px solid #1e3a8a;flex-wrap:wrap;z-index:20}
 header h1{font-size:15px;color:#38bdf8;letter-spacing:1px}
@@ -255,10 +260,13 @@ button.sec{background:linear-gradient(180deg,#342638,#17121e);border-color:#7550
 
 /* Stage 33: portrait compact full-board layout. Only duel view is affected. */
 @media (max-width:800px) and (orientation:portrait) {
- body:has(#viewDuel.active) #gameHeader { padding:3px 6px!important; gap:3px!important; }
+ body:has(#viewDuel.active) #gameHeader {
+   flex:none;max-height:none!important;gap:3px!important;
+   padding:calc(3px + env(safe-area-inset-top,0px)) max(6px,env(safe-area-inset-right,0px)) 3px max(6px,env(safe-area-inset-left,0px))!important;
+ }
  body:has(#viewDuel.active) #gameHeader h1,
  body:has(#viewDuel.active) #gameHeader #buildFilters {display:none!important}
- body:has(#viewDuel.active) #gameHeader>button {min-height:28px!important;padding:3px!important;font-size:11px!important}
+ body:has(#viewDuel.active) #gameHeader>button {min-height:36px!important;padding:3px 12px!important;font-size:12px!important}
  #viewDuel.active {overflow-y:auto!important;overflow-x:hidden!important;padding-bottom:env(safe-area-inset-bottom,0px)!important}
  #mobileBattleNav {display:none!important}
  #viewDuel .md-layout {display:block!important;padding:2px!important;overflow:visible!important}
@@ -699,6 +707,13 @@ body[data-card-scale="compact"] .xlw35-dialog img{max-width:min(42vw,170px);max-
 body[data-card-scale="large"] .xlw35-dialog img{max-width:min(80vw,330px);max-height:55dvh}
 .phase-notice{position:fixed;z-index:99990;top:clamp(12px,7dvh,64px);left:50%;translate:-50% 0;pointer-events:none;width:max-content;max-width:90vw;text-align:center;padding:7px 24px;color:#f3e1b7;background:linear-gradient(90deg,transparent,#111c34ed 14%,#111c34ed 86%,transparent);border-block:1px solid #a98f5b;font:600 clamp(16px,3vw,24px)/1.3 system-ui}
 .phase-notice small{display:block;color:#b7d6ee;font-size:12px;letter-spacing:.08em}
+@media(max-width:800px) and (orientation:portrait){
+  .phase-notice{top:max(clamp(12px,7dvh,64px),calc(env(safe-area-inset-top,0px) + 4px))}
+  body[data-screen="duel"] #soloCoach{
+    inset-block:env(safe-area-inset-top,0px) env(safe-area-inset-bottom,0px);
+    max-height:min(88dvh,calc(var(--battle-height) - 16px));
+  }
+}
 .battle-card-cue{position:fixed;inset:0;z-index:99999;pointer-events:none;display:grid;place-content:center;justify-items:center;gap:6px;color:white;font:600 15px system-ui}
 .battle-card-cue img{width:min(46vw,24vh,215px);border-radius:8px;box-shadow:0 6px 34px #000b}
 .battle-card-cue span{background:#151728f2;border:1px solid #be9c68;padding:5px 12px;border-radius:6px}
@@ -1157,8 +1172,11 @@ body[data-card-scale="large"] :is(.room-arena,.room-hand){--room-scale:1.12}
 .room-zone-rail>div,.room-zone-rail>details{min-width:0;border:1px solid #485674;border-radius:5px;color:#d1deeb;text-align:center;font-size:12px;padding:3px}
 .room-zone-rail>details[open]{grid-column:1/-1}
 @media(max-width:800px) and (orientation:portrait){
-  #roomDialog:has(.room-arena){width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:4px max(4px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(4px,env(safe-area-inset-left));border:0;border-radius:0}
-  .room-arena{grid-template-columns:minmax(0,2fr) minmax(0,5fr) minmax(0,2fr);padding:3px;gap:3px 2px;border-width:1px;border-radius:7px;--room-cell-height:clamp(46px,8.8dvh,88px)}
+  #roomDialog:has(.room-arena){
+    width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;border:0;border-radius:0;
+    padding:calc(4px + env(safe-area-inset-top,0px)) max(4px,env(safe-area-inset-right,0px)) max(6px,env(safe-area-inset-bottom,0px)) max(4px,env(safe-area-inset-left,0px));
+  }
+  .room-arena{grid-template-columns:minmax(0,2fr) minmax(0,5fr) minmax(0,2fr);padding:3px;gap:3px 2px;border-width:1px;border-radius:7px;--room-cell-height:clamp(46px,calc(var(--battle-height) * .088),88px)}
   .room-arena>.room-grid,.room-arena>.room-star-lines,.room-arena .room-zones>.room-zone-rail{gap:2px}
   .room-arena .room-grid .room-cell{padding:0;font-size:clamp(8px,2vw,11px);border-radius:4px;text-align:center}
   .room-cell:not([data-state]){align-content:center}
@@ -1663,8 +1681,10 @@ function recordStateChanges(before,after=publicState()){return battleRun((functi
   if(after.result&&!before.result)(yield window.roomPublicEvent(after.result.winner,'獲勝 · '+after.result.reason));
 }).apply(this,arguments));}
 
-window.roomPublicEvent=function(player,message,reveal=null,inspection=null){return battleRun((function*(){
+window.roomPublicEvent=function(player,message,reveal=null,inspection=null,cardPresentation=false){return battleRun((function*(){
   if(!DUEL||(yield document.body?.dataset?.screen)!=='duel')return;
+  // Card plays and phase changes are recorded at their source. Never copy inspection or reveal details.
+  if(!cardPresentation&&!reveal&&!inspection&&!(yield /^進入(?:抽牌|防守|召喚|戰術|結束)階段$/.test(message)))(yield window.XtcgAiReport?.trace(player,message));
   const events=(DUEL.publicHistory??=[]);
   const text='[T'+DUEL.turn+' P'+DUEL.active+'] P'+player+' '+message;
   (yield events.unshift(reveal?{text,reveal}:inspection?{text,inspection}:text));
@@ -4205,6 +4225,7 @@ function selectTactic(mode){return battleRun((function*(mode){
   if(!DUEL||DUEL.gameResult||DUEL.phIdx!==3||DUEL.tacticMode||!(yield canSelectMainAction(DUEL.active)))return false;
   if(!(yield ['attack','arrange'].includes(mode))||mode==='attack'&&!(yield hasLegalAttack(DUEL.active)))return false;
   DUEL.tacticMode=mode;
+  (yield window.XtcgAiReport?.trace(DUEL.active,mode==='arrange'?'選擇佈陣':'選擇進攻'));
   DUEL.tacticSequence=null;
   delete DUEL.tacticDeclaration;
   DUEL.tacticDeployDone=false;
@@ -4227,6 +4248,7 @@ function finishTacticSequence(p){return battleRun((function*(p){
   if(!(yield canFinishTacticSequence(p)))return false;
   if(DUEL.tacticMode==='arrange')DUEL.tacticDeployDone=true;
   DUEL.tacticSequence='finished';
+  (yield window.XtcgAiReport?.trace(p,DUEL.tacticMode==='arrange'?'完成佈陣':'完成進攻宣告'));
   PENDING=null;
   (yield addLog(DUEL.tacticMode==='attack'?'進攻宣告完成。':'佈陣移動完成。'));
   (yield renderDuelBoard());return true;
@@ -8699,6 +8721,7 @@ function startDuel(options){return battleRun((function*(options){
     (yield rememberStarterProfile(DUEL.p2,enemy));
   }
   if(rotating)aiArenaRound++;
+  (yield window.XtcgAiReport?.begin());
   const r=DUEL.opening;
   if(AI_ENABLED[r.winner]){
     const first=(yield Math.random())<.5?r.winner:3-r.winner;
@@ -8724,6 +8747,7 @@ function showOpeningDialog(text,actions){return battleRun((function*(text,action
 function chooseLocalOrder(first){return battleRun((function*(first){
   if(!(yield DUEL?.opening)||DUEL.firstPlayer||!(yield [1,2].includes(first)))return;
   DUEL.firstPlayer=DUEL.active=first;
+  (yield window.XtcgAiReport?.trace(DUEL.opening.winner,'猜拳獲勝，選擇'+(first===DUEL.opening.winner?'先手':'後手'),'開局'));
   (yield addLog((yield openingResultText(DUEL.opening,1))+'。P'+first+' 先手。'));
   if(AI_ENABLED[first])(yield aiAutoMull(first));else (yield openMull(first));
 }).apply(this,arguments));}
@@ -8894,6 +8918,7 @@ function execMull(p){return battleRun((function*(p){
 
   (yield exchangeHandCards(p,indices));
   st.mullDone=true;
+  (yield window.XtcgAiReport?.trace(p,'調度 '+selected+' 張','調度'));
   (yield addLog('P'+p+' 完成調度。'));
   (yield document.getElementById('modal')).style.display='none';
 
@@ -8919,8 +8944,10 @@ function beginAfterMulligan(){return battleRun((function*(){
   if(DUEL.p1.mullDone&&DUEL.p2.mullDone&&DUEL.turn===1&&DUEL.phIdx===0){
     const first=DUEL.firstPlayer||1;
     DUEL.active=first;
+    (yield window.XtcgAiReport?.trace(first,'回合開始，先手略過防守與戰術階段'));
     (yield duelDraw(first,2));
     DUEL.phIdx=2;
+    (yield window.XtcgAiReport?.trace(first,'進入召喚階段'));
     (yield addLog('遊戲開始！先手 P'+first+' 第 1 回合跳過防守與戰術階段。'));
     (yield emitCardEvent('main_phase',{player:first,detail:{stage:'start'}}));
   }
@@ -10374,6 +10401,7 @@ registerCardEffect('自爆山羊',{timing:'game_end',actions:[{type:'CUSTOM',run
 function finalizeGameScore(r,winningPlayer){return battleRun((function*(r,winningPlayer){
   var s1=(yield calcScore(1)).total,s2=(yield calcScore(2)).total;
   const winner=winningPlayer||(s1===s2?3-(DUEL.firstPlayer||1):s1>s2?1:2);
+  (yield window.XtcgAiReport?.trace(winner,'獲勝 · 玩家總分 '+s1+'，AI 總分 '+s2,'對局結束'));
   DUEL.gameResult={winner,reason:r};
   delete DUEL.finishingGame;
   PENDING=null;EFFECT_TARGET_PICKER=null;
@@ -10534,6 +10562,7 @@ function startMainPhase(p){return battleRun((function*(p){
     (yield travelerUpgrade(p,'紅配綠旅人','詩配酒旅人',false));
   }
   DUEL.phIdx=2;DUEL.stdSummonDone=false;
+  (yield window.XtcgAiReport?.trace(DUEL.active,'進入召喚階段'));
   (yield addLog('進入召喚階段。'));
   (yield emitCardEvent('main_phase',{player:p,detail:{stage:'start'}}));
 }).apply(this,arguments));}
@@ -10829,6 +10858,7 @@ function completeTurnDraw(p){return battleRun((function*(p){
   if((yield hasAttackers(op))){
     const begin=()=>{return battleRun((function*(){
       DUEL.phIdx=1;
+      (yield window.XtcgAiReport?.trace(DUEL.active,'進入防守階段'));
       (yield addLog('P'+p+' 抽牌完成，進入防守階段。'));
       (yield emitCardEvent('defense_phase',{player:p,detail:{stage:'start'}}));
     }).call(this));};
@@ -10858,6 +10888,7 @@ function startEndPhaseEffects(p){return battleRun((function*(p){
 }).apply(this,arguments));}
 function enterEndPhase(p,deferEndEffects){return battleRun((function*(p,deferEndEffects){
   DUEL.phIdx=4;
+  (yield window.XtcgAiReport?.trace(DUEL.active,'進入結束階段'));
   DUEL.endEffectsStarted=false;
   (yield addLog('進入結束階段。'));
   (yield renderDuelBoard());
@@ -10896,6 +10927,7 @@ function advancePhase(deferEndEffects=false){return battleRun((function*(){
       (yield enterEndPhase(p,deferEndEffects));
     }else{
       DUEL.phIdx=3;
+      (yield window.XtcgAiReport?.trace(DUEL.active,'進入戰術階段'));
       DUEL.tacticMode=null;
       DUEL.tacticSequence=null;
       delete (yield getP(p)).shoeAttackStarted;
@@ -11456,12 +11488,14 @@ function nextTurnNumber(p){return battleRun((function*(p){
   return DUEL.turn+(yield Number(p===DUEL.active||p===(DUEL.firstPlayer||1)));
 }).apply(this,arguments));}
 function beginNextPlayerTurn(p){return battleRun((function*(p){
+  (yield window.XtcgAiReport?.endTurn(p));
   (yield xlw45ExpireMods(p));
   DUEL._xlw66TurnSerial=(DUEL._xlw66TurnSerial||0)+1;
   DUEL.active=(p===1?2:1);
   for(const [,u] of (yield paUnits(p)))if(u.virtualUntilTurn===DUEL.active)delete u.virtualUntilTurn;
   if(DUEL.active===(DUEL.firstPlayer||1))DUEL.turn++;
   DUEL.phIdx=0;
+  (yield window.XtcgAiReport?.trace(DUEL.active,'回合開始'));
   (yield watchContinuousFields());
   DUEL.tacticMode=null;
   DUEL.stdSummonDone=false;
@@ -11552,6 +11586,7 @@ function xlw50AutoPassAI(){return battleRun((function*(){
 function xlw49PassResponse(p){return battleRun((function*(p){
   const w=(yield DUEL?._battleSequence?.pierceWindow);
   if(!w||w.casting||DUEL._magicResponse||p!==w.priority)return;
+  (yield window.XtcgAiReport?.trace(p,'貫穿 · 兩次戰鬥之間不使用魔法'));
   w.passed[p]=true;
   if(w.passed[3-p])return (yield xlw49FinishPierceWindow());
   w.priority=3-p;
@@ -13966,6 +14001,7 @@ function declareCounter(p,name,w){return battleRun((function*(p,name,w){
   (yield st.hand.splice(idx,1));
   (yield recordSpellValue(p,c));
   (yield w.stack.push({kind:'counter',card:c,player:p,target:target,negated:(yield spellNegatedAtDeclaration(p,c))}));
+  (yield window.XtcgAiReport?.trace(p,'以「'+name+'」反制「'+target.card.name+'」'));
   w.passes=0;w.priority=p===1?2:1;
   (yield addLog('P'+p+' 使用「'+name+'」反制「'+target.card.name+'」。'));
   (yield renderDuelBoard());(yield xlw73AdvanceResponse());return true;
@@ -13993,6 +14029,7 @@ function xlw52Pass(p,usedAbility=false){return battleRun((function*(){
   if(!w||w.priority!==p||w.soulPending)return;
   // 玩家不得代替 AI 放棄；AI 的自動回應僅由排程觸發。
   if(AI_ENABLED[p]&&!w._aiPassAuthorized)return;
+  if(!usedAbility)(yield window.XtcgAiReport?.trace(p,w.stack.length?'不追加反制':'不回應「'+w.card.name+'」'));
   w.passes++;
   // 第六十五階段：每次發動後由對手回應一次；放棄即結算，追加反制才重新交出回應權。
   // 只有對手真的發動反制後，才需要原發動者決定是否再回應。
@@ -14106,6 +14143,7 @@ function settleMagicStack(w){return battleRun((function*(w){
     if(AI_ENABLED[w.player])(yield aiTakeTurn());
     return;
   }
+  (yield window.XtcgAiReport?.trace(w.player,'「'+w.card.name+'」開始結算'));
   (yield addLog('回應完成，「'+w.card.name+'」開始處理效果。'));
   (yield useMagic(w.player,ix,true));
   (yield renderDuelBoard());
@@ -21948,7 +21986,7 @@ function presentCard(actor,card,label,isPublic=true,isReveal=false,isInspection=
     if(isPublic){(yield (DUEL.publicCardActions||=[]).push(event));(yield window.roomPublicEvent?.(actor,label+' · '+card.name,reveal,inspection));}
   }else if((yield document.body?.dataset?.screen)==='duel'){
     if(isPublic&&!isInspection&&!isReveal)(yield window.XtcgAiReport?.played(actor,card,label));
-    if(isPublic)(yield window.roomPublicEvent?.(actor,label+'：'+card.name,reveal,inspection));
+    if(isPublic)(yield window.roomPublicEvent?.(actor,label+'：'+card.name,reveal,inspection,true));
     (yield window.showBattleCard?.(event));
   }
 }).apply(this,arguments));}
@@ -26629,20 +26667,38 @@ body:not([data-screen="build"]) #buildTerms{display:none}
 #aiReportDialog textarea{box-sizing:border-box;width:100%;font:16px/1.5 system-ui;color:#eff6ff;background:#09132a;resize:vertical;padding:9px 11px;border-radius:8px;border:1px solid #526a8d;user-select:text;-webkit-user-select:text;overflow-wrap:anywhere}
 #aiReportDescription{height:clamp(120px,28dvh,260px)}
 #aiReportNote{height:clamp(62px,12dvh,106px)}
-#aiReportDialog footer{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+#aiReportDialog footer{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;position:sticky;bottom:0;z-index:1;padding-top:6px;background:#0c152b;box-shadow:0 -6px 10px #0c152b}
+@media(max-width:600px){
+  #aiReportDialog{--inset:max(env(safe-area-inset-top,0px),env(safe-area-inset-bottom,0px));max-height:min(96dvh,calc(100dvh - 2 * var(--inset) - 10px))}
+  #aiReportDialog #aiReportDescription{height:clamp(96px,18dvh,156px)}
+  #aiReportDialog #aiReportNote{height:clamp(56px,9dvh,80px)}
+  #aiReportDialog #aiReportAttachment{padding:8px}
+  #aiReportDialog #aiReportAttachment small{display:block;font-size:13px}
+}
 #aiReportDialog button{font:600 15px/1.4 system-ui;color:#deecff;background:#1d3152;border:1px solid #567598;min-height:44px;flex:1;padding:9px 5px;border-radius:9px}
 #aiReportDialog #aiReportSend{color:#291c14;border-color:#ffe1a4;background:linear-gradient(110deg,#d6a45e,#ffe0a0 60%,#edbf73);flex:1.45}
 #aiReportDialog :disabled{opacity:.68}
 #aiReportDialog #aiReportStatus{color:#ffbea9;overflow-wrap:anywhere}
 #aiReportDialog #aiReportReceipt{display:block;color:#95eed7;user-select:all;overflow-wrap:anywhere}
 #aiReportDialog #aiReportDone{width:100%;margin-top:18px}
+#aiReportDialog #aiReportAttachment{border:1px solid #445f82;background:#101e36;border-radius:10px;padding:9px 11px;margin:9px 0}
+#aiReportDialog #aiReportAttachment label{color:#ffdf9b;justify-content:flex-start;align-items:center;margin:0 0 4px}
+#aiReportAttach{width:19px;height:19px;flex:none;margin:0 3px 0 0;accent-color:#ffda93}
+#aiReportDetails summary{padding:8px 0 2px;color:#9de3ff;cursor:pointer;font-size:14px}
+#aiReportPreview{max-height:45dvh;overflow:auto;font:14px/1.6 system-ui;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text;margin:8px 0 0}
+#aiReportDialog #aiReportDownload{color:#abe9ff;font-size:14px;flex:1.2;min-width:88px}
 #viewDuel [data-ai-report],#adventure [data-ai-report]{color:#abe9ff;border-color:#4b86ab;background:#112f47}
 #adventure [data-ai-report]{margin-top:15px}
 </style>
 <dialog id="aiReportDialog" aria-labelledby="aiReportTitle">
   <h2 id="aiReportTitle">回傳 AI 戰況</h2>
   <form id="aiReportForm" autocomplete="off">
-    <p>可自由刪改內容。按下「確認回傳」才會送到管理員的回報後台，供改善 AI 操作。略過不影響戰績和獎勵。</p>
+    <p>按下「確認回傳」才會送到管理員的回報後台，供改善 AI 操作。略過不影響戰績和獎勵。</p>
+    <section id="aiReportAttachment" hidden>
+      <label><input type="checkbox" id="aiReportAttach">附上雙方起始牌組與逐回合行動</label>
+      <small>包含主牌與額外牌的卡名、張數及公開行動，不含洗牌順序。編輯摘要不會變更明細，取消勾選可只送摘要。</small>
+      <details id="aiReportDetails"><summary id="aiReportPreviewTitle"></summary><pre id="aiReportPreview"></pre></details>
+    </section>
     <label for="aiReportDescription">本局摘要 <small id="aiReportCount"></small></label>
     <textarea id="aiReportDescription" maxlength="1500" required spellcheck="false"></textarea>
     <label for="aiReportNote">想提醒我們的事 <small>選填，限 600 字</small></label>
@@ -26651,6 +26707,7 @@ body:not([data-screen="build"]) #buildTerms{display:none}
     <p id="aiReportStatus" role="status" aria-live="polite"></p>
     <footer>
       <button id="aiReportSkip" type="button" autofocus>略過</button>
+      <button id="aiReportDownload" type="button" hidden>下載 JSON</button>
       <button id="aiReportSend" type="submit">確認回傳</button>
     </footer>
   </form>
@@ -26766,12 +26823,15 @@ body:not([data-screen="build"]) #buildTerms{display:none}
     return Array.from(bytes,(b,i)=>([4,6,8,10].includes(i)?'-':'')+b.toString(16).padStart(2,'0')).join('');
   }
   async function submitFeedback(id,report){
+    const body=JSON.stringify({id,...report});
+    if(report.battle&&new TextEncoder().encode(body).length>512*1024)return '本局超過 512 KiB，未送出。請下載 JSON 保留明細，或取消勾選後只回傳摘要。';
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
     try{
       const res=await fetch('/api/feedback',{method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({id,...report}),signal:controller.signal,redirect:'error',credentials:'omit',referrerPolicy:'no-referrer'});
+        body,signal:controller.signal,redirect:'error',credentials:'omit',referrerPolicy:'no-referrer'});
       const result=await res.json().catch(()=>null);
       if(!res.ok||result?.id!==id)return typeof result?.error==='string'&&result.error||'回報服務暫時無法使用，請稍後再試。';
+      if(report.battle&&result.battleVersion!==1)return '已收到摘要，但伺服器未確認收到明細。請下載 JSON 保留完整戰況。';
     }catch{
       return '無法確認是否送達，請檢查連線後重試。';
     }finally{clearTimeout(timer);}
@@ -26802,7 +26862,7 @@ body:not([data-screen="build"]) #buildTerms{display:none}
   });
 
   // Keep structured public events in memory only for the human vs AI game.
-  // Never serialize a duel, free-form logs, player/deck names or hidden zones.
+  // Never serialize a duel, free-form logs, custom names, private views or card order.
   const games=new WeakMap(),names=new Set(DEFAULT_CARDS.map(c=>c.name)),races=new Set(DEFAULT_CARDS.map(c=>c.race));
   const ai=id=>document.getElementById('aiReport'+id);
   const panel=ai('Dialog'),summary=ai('Description'),note=ai('Note'),send=ai('Send');
@@ -26818,6 +26878,77 @@ body:not([data-screen="build"]) #buildTerms{display:none}
     if(!games.has(DUEL))games.set(DUEL,{lines:[],note:''});
     return games.get(DUEL);
   }
+  // Take one immutable-by-value tally before the mulligan. Neither the order of
+  // cards nor state copies used by AI simulations are part of this timeline.
+  function begin(){
+    if(!eligible()||games.get(DUEL)?.detail)return;
+    function tally(cards){
+      const counts=new Map();
+      for(const c of cards)counts.set(c.name,(counts.get(c.name)||0)+1);
+      return [...counts.keys()].sort().map(name=>({name,count:counts.get(name)}));
+    }
+    function deck(s){
+      const main=s.hand.concat(s.deck);
+      if(main.length!==20||!races.has(s.race)||!main.concat(s.extra).every(c=>names.has(c.name)))return;
+      return {race:s.race,main:tally(main),extra:tally(s.extra)};
+    }
+    const player=deck(DUEL.p1),opponent=deck(DUEL.p2);
+    if(player&&opponent)report().detail={version:1,mode:DUEL.adventure?'冒險':'單機',difficulty:level(),player,ai:opponent,turns:[]};
+  }
+  function trace(actor,message,phase){
+    const detail=games.get(DUEL)?.detail;
+    if(!detail||DUEL.gameResult||!eligible()||![1,2].includes(actor))return;
+    const {turn,active,phIdx}=DUEL;
+    const parts=String(message).replace(/[\p{Cc}\p{Bidi_Control}]/gu,' ').trim().match(/.{1,500}/gsu);
+    if(!parts)return;
+    let group=detail.turns.at(-1);
+    if(group?.turn!==turn||group.active!==active){
+      group={turn,active,actions:[]};
+      detail.turns.push(group);
+    }
+    phase=phase||PHASES[phIdx]?.replace(/^[A-Z]+ /,'')||'對戰';
+    for(const text of parts)if(text.trim())group.actions.push({actor,phase,text:text.trim()});
+  }
+  function previewDetail(entry){
+    const d=entry.detail;
+    ai('Attachment').hidden=!d;
+    ai('Download').hidden=!d;
+    ai('Details').open=false;
+    ai('Attach').checked=!!d&&entry.attach!==false;
+    if(!d)return;
+    d.firstPlayer=DUEL.firstPlayer;
+    d.winner=DUEL.gameResult.winner;
+    const lines=[d.mode+' · '+d.difficulty+' · '+participant(d.firstPlayer)+'先手 · '+participant(d.winner)+'獲勝'];
+    function area(zone,cards){
+      lines.push(zone+' '+cards.reduce((n,c)=>n+c.count,0)+' 張');
+      if(cards.length)lines.push(cards.map(c=>c.name+' ×'+c.count).join('、'));
+    }
+    for(const [p,deck] of [[1,d.player],[2,d.ai]]){
+      lines.push('','【'+participant(p)+' · '+deck.race+'】');
+      area('主牌',deck.main);area('額外牌',deck.extra);
+    }
+    let total=0;
+    for(const t of d.turns){
+      lines.push('','第 '+t.turn+' 回合 · '+participant(t.active)+'行動');
+      for(const a of t.actions)lines.push(a.phase+'｜'+participant(a.actor)+'　'+a.text);
+      total+=t.actions.length;
+    }
+    ai('PreviewTitle').textContent='查看雙方牌組與 '+d.turns.at(-1).turn+' 回合紀錄（'+total+' 筆）';
+    ai('Preview').textContent=lines.join('\n');
+  }
+  function reportPayload(){
+    const payload={kind:'改善建議',category:'AI 對戰',card:'',description:summary.value.trim(),expected:note.value.trim()};
+    if(active.detail&&ai('Attach').checked)payload.battle=active.detail;
+    return payload;
+  }
+  ai('Download').onclick=()=>{
+    if(!active||!panel.open)return;
+    const blob=new Blob([JSON.stringify(reportPayload(),null,2)],{type:'application/json'});
+    const link=document.createElement('a');
+    link.href=URL.createObjectURL(blob);link.download='星靈王-AI戰況-'+Date.now()+'.json';
+    document.body.append(link);link.click();link.remove();
+    setTimeout(()=>URL.revokeObjectURL(link.href),60000);
+  };
   function record(p,text){
     if(!eligible()||DUEL.gameResult||![1,2].includes(p))return;
     const list=report().lines;
@@ -26828,7 +26959,7 @@ body:not([data-screen="build"]) #buildTerms{display:none}
     const mode=DUEL.adventure?'冒險':'單機';
     const result=DUEL.gameResult;
     const end=/提早結束/.test(result.reason)?'提早結束':/黑洞羊/.test(result.reason)?'黑洞羊':/倒數/.test(result.reason)?'倒數結束':'';
-    const head=['AI 戰況 v77 · '+mode+' · '+level()+' · 第 '+DUEL.turn+' 回合',
+    const head=['AI 戰況 v81 · '+mode+' · '+level()+' · 第 '+DUEL.turn+' 回合',
       participant(DUEL.firstPlayer)+'先手 · '+participant(result.winner)+'獲勝'+(end?' · '+end:'')];
     for(const [p,side] of [[1,DUEL.p1],[2,DUEL.p2]]){
       const lineup=Object.entries(side.slots).filter(([,u])=>u?.card).map(([k,u])=>position(k)+label(u.card)).join('、');
@@ -26852,7 +26983,7 @@ body:not([data-screen="build"]) #buildTerms{display:none}
     ai('Receipt').textContent=receipt||'';
     ai('Status').textContent=error||'';
     ai('Count').textContent=summary.value.length+' / 1500';
-    send.disabled=summary.disabled=note.disabled=!!pending;
+    send.disabled=summary.disabled=note.disabled=ai('Attach').disabled=!!pending;
     send.textContent=pending?'送出中…':'確認回傳';
     ai('Skip').textContent=pending?'關閉':'略過';
     if(receipt){
@@ -26863,6 +26994,7 @@ body:not([data-screen="build"]) #buildTerms{display:none}
   function openReport(){
     if(!eligible()||!DUEL.gameResult||panel.open)return;
     active=report();
+    previewDetail(active);
     summary.value=active.description??compose(active);
     note.value=active.note;
     summary.setCustomValidity('');
@@ -26872,20 +27004,22 @@ body:not([data-screen="build"]) #buildTerms{display:none}
   ai('Done').onclick=ai('Skip').onclick=()=>panel.close();
   panel.addEventListener('close',()=>{
     active=null;
+    ai('Preview').textContent='';
     summary.value=note.value=ai('Receipt').textContent=ai('Status').textContent='';
   });
   ai('Form').oninput=()=>{
     active.description=summary.value;active.note=note.value;active.error='';
+    active.attach=ai('Attach').checked;
     summary.setCustomValidity('');showStatus();
   };
   ai('Form').onsubmit=async event=>{
     event.preventDefault();
     const entry=active;
     if(!eligible()||!DUEL.gameResult||!panel.open||!entry||entry!==report()||entry.pending||entry.receipt)return;
-    const payload={kind:'改善建議',category:'AI 對戰',card:'',description:summary.value.trim(),expected:note.value.trim()};
+    const payload=reportPayload();
     if(!payload.description){summary.setCustomValidity('請保留想分享的戰況。');summary.reportValidity();return;}
     if(location.protocol==='file:'){
-      entry.error='離線版無法回傳。請複製摘要，再到遊戲網站的「問題回報」貼上。';showStatus();return;
+      entry.error='離線版無法回傳。可下載 JSON 保留戰況，或複製摘要到遊戲網站的「問題回報」。';showStatus();return;
     }
     const key=JSON.stringify(payload);
     if(entry.key!==key){entry.id=uuid();entry.key=key;}
@@ -26903,13 +27037,22 @@ body:not([data-screen="build"]) #buildTerms{display:none}
       if(!eligible()||!DUEL.gameResult)return '';
       return '<button type="button" data-ai-report onclick="XtcgAiReport.open()">'+(report().receipt?'已回傳戰況':'回傳 AI 戰況')+'</button>';
     },
-    open:openReport,
+    open:openReport,begin,trace,
+    endTurn(p){
+      if(games.get(DUEL)?.detail&&eligible()&&!DUEL.gameResult)
+        trace(p,'回合結束 · 玩家總分 '+calcScore(1).total+'，AI 總分 '+calcScore(2).total,'結束階段');
+    },
     played(p,c,action){
       if(!eligible()||!names.has(c.name))return;
       const verb=['打出單位','召喚單位','使用魔法','效果發動','額外區效果發動','手牌效果發動'].includes(action)?action:'';
-      if(!verb)return;
-      const key=Object.keys(getP(p).slots).find(k=>getP(p).slots[k]?.card===c);
-      record(p,verb+' '+c.name+(key?' '+position(key):''));
+      if(!verb){
+        if(/^貫穿發動 → [FB][1-5] /.test(action))trace(p,c.name+' '+action);
+        return;
+      }
+      const find=side=>Object.keys(getP(side).slots).find(k=>getP(side).slots[k]?.card===c);
+      const key=find(p),other=key?null:find(3-p);
+      const text=verb+' '+c.name+(key?' '+position(key):other?' → '+participant(3-p)+' '+position(other):'');
+      record(p,text);trace(p,text);
     },
     decision({player,kind,detail}){
       if(player!==2||!eligible())return;

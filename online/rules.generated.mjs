@@ -252,8 +252,10 @@ function recordStateChanges(before,after=publicState()){
   if(after.result&&!before.result)window.roomPublicEvent(after.result.winner,'獲勝 · '+after.result.reason);
 }
 
-window.roomPublicEvent=function(player,message,reveal=null,inspection=null){
+window.roomPublicEvent=function(player,message,reveal=null,inspection=null,cardPresentation=false){
   if(!DUEL||document.body?.dataset?.screen!=='duel')return;
+  // Card plays and phase changes are recorded at their source. Never copy inspection or reveal details.
+  if(!cardPresentation&&!reveal&&!inspection&&!/^進入(?:抽牌|防守|召喚|戰術|結束)階段$/.test(message))window.XtcgAiReport?.trace(player,message);
   const events=(DUEL.publicHistory??=[]);
   const text='[T'+DUEL.turn+' P'+DUEL.active+'] P'+player+' '+message;
   events.unshift(reveal?{text,reveal}:inspection?{text,inspection}:text);
@@ -2799,6 +2801,7 @@ function selectTactic(mode){
   if(!DUEL||DUEL.gameResult||DUEL.phIdx!==3||DUEL.tacticMode||!canSelectMainAction(DUEL.active))return false;
   if(!['attack','arrange'].includes(mode)||mode==='attack'&&!hasLegalAttack(DUEL.active))return false;
   DUEL.tacticMode=mode;
+  window.XtcgAiReport?.trace(DUEL.active,mode==='arrange'?'選擇佈陣':'選擇進攻');
   DUEL.tacticSequence=null;
   delete DUEL.tacticDeclaration;
   DUEL.tacticDeployDone=false;
@@ -2821,6 +2824,7 @@ function finishTacticSequence(p){
   if(!canFinishTacticSequence(p))return false;
   if(DUEL.tacticMode==='arrange')DUEL.tacticDeployDone=true;
   DUEL.tacticSequence='finished';
+  window.XtcgAiReport?.trace(p,DUEL.tacticMode==='arrange'?'完成佈陣':'完成進攻宣告');
   PENDING=null;
   addLog(DUEL.tacticMode==='attack'?'進攻宣告完成。':'佈陣移動完成。');
   renderDuelBoard();return true;
@@ -7299,6 +7303,7 @@ function startDuel(options){
     rememberStarterProfile(DUEL.p2,enemy);
   }
   if(rotating)aiArenaRound++;
+  window.XtcgAiReport?.begin();
   const r=DUEL.opening;
   if(AI_ENABLED[r.winner]){
     const first=Math.random()<.5?r.winner:3-r.winner;
@@ -7324,6 +7329,7 @@ function showOpeningDialog(text,actions){
 function chooseLocalOrder(first){
   if(!DUEL?.opening||DUEL.firstPlayer||![1,2].includes(first))return;
   DUEL.firstPlayer=DUEL.active=first;
+  window.XtcgAiReport?.trace(DUEL.opening.winner,'猜拳獲勝，選擇'+(first===DUEL.opening.winner?'先手':'後手'),'開局');
   addLog(openingResultText(DUEL.opening,1)+'。P'+first+' 先手。');
   if(AI_ENABLED[first])aiAutoMull(first);else openMull(first);
 }
@@ -7494,6 +7500,7 @@ function execMull(p){
 
   exchangeHandCards(p,indices);
   st.mullDone=true;
+  window.XtcgAiReport?.trace(p,'調度 '+selected+' 張','調度');
   addLog('P'+p+' 完成調度。');
   document.getElementById('modal').style.display='none';
 
@@ -7519,8 +7526,10 @@ function beginAfterMulligan(){
   if(DUEL.p1.mullDone&&DUEL.p2.mullDone&&DUEL.turn===1&&DUEL.phIdx===0){
     const first=DUEL.firstPlayer||1;
     DUEL.active=first;
+    window.XtcgAiReport?.trace(first,'回合開始，先手略過防守與戰術階段');
     duelDraw(first,2);
     DUEL.phIdx=2;
+    window.XtcgAiReport?.trace(first,'進入召喚階段');
     addLog('遊戲開始！先手 P'+first+' 第 1 回合跳過防守與戰術階段。');
     emitCardEvent('main_phase',{player:first,detail:{stage:'start'}});
   }
@@ -8985,6 +8994,7 @@ registerCardEffect('自爆山羊',{timing:'game_end',actions:[{type:'CUSTOM',run
 function finalizeGameScore(r,winningPlayer){
   var s1=calcScore(1).total,s2=calcScore(2).total;
   const winner=winningPlayer||(s1===s2?3-(DUEL.firstPlayer||1):s1>s2?1:2);
+  window.XtcgAiReport?.trace(winner,'獲勝 · 玩家總分 '+s1+'，AI 總分 '+s2,'對局結束');
   DUEL.gameResult={winner,reason:r};
   delete DUEL.finishingGame;
   PENDING=null;EFFECT_TARGET_PICKER=null;
@@ -9145,6 +9155,7 @@ function startMainPhase(p){
     travelerUpgrade(p,'紅配綠旅人','詩配酒旅人',false);
   }
   DUEL.phIdx=2;DUEL.stdSummonDone=false;
+  window.XtcgAiReport?.trace(DUEL.active,'進入召喚階段');
   addLog('進入召喚階段。');
   emitCardEvent('main_phase',{player:p,detail:{stage:'start'}});
 }
@@ -9442,6 +9453,7 @@ function completeTurnDraw(p){
   if(hasAttackers(op)){
     const begin=()=>{
       DUEL.phIdx=1;
+      window.XtcgAiReport?.trace(DUEL.active,'進入防守階段');
       addLog('P'+p+' 抽牌完成，進入防守階段。');
       emitCardEvent('defense_phase',{player:p,detail:{stage:'start'}});
     };
@@ -9471,6 +9483,7 @@ function startEndPhaseEffects(p){
 }
 function enterEndPhase(p,deferEndEffects){
   DUEL.phIdx=4;
+  window.XtcgAiReport?.trace(DUEL.active,'進入結束階段');
   DUEL.endEffectsStarted=false;
   addLog('進入結束階段。');
   renderDuelBoard();
@@ -9509,6 +9522,7 @@ function advancePhase(deferEndEffects=false){
       enterEndPhase(p,deferEndEffects);
     }else{
       DUEL.phIdx=3;
+      window.XtcgAiReport?.trace(DUEL.active,'進入戰術階段');
       DUEL.tacticMode=null;
       DUEL.tacticSequence=null;
       delete getP(p).shoeAttackStarted;
@@ -10070,12 +10084,14 @@ function nextTurnNumber(p){
   return DUEL.turn+Number(p===DUEL.active||p===(DUEL.firstPlayer||1));
 }
 function beginNextPlayerTurn(p){
+  window.XtcgAiReport?.endTurn(p);
   xlw45ExpireMods(p);
   DUEL._xlw66TurnSerial=(DUEL._xlw66TurnSerial||0)+1;
   DUEL.active=(p===1?2:1);
   for(const [,u] of paUnits(p))if(u.virtualUntilTurn===DUEL.active)delete u.virtualUntilTurn;
   if(DUEL.active===(DUEL.firstPlayer||1))DUEL.turn++;
   DUEL.phIdx=0;
+  window.XtcgAiReport?.trace(DUEL.active,'回合開始');
   watchContinuousFields();
   DUEL.tacticMode=null;
   DUEL.stdSummonDone=false;
@@ -10166,6 +10182,7 @@ function xlw50AutoPassAI(){
 function xlw49PassResponse(p){
   const w=DUEL?._battleSequence?.pierceWindow;
   if(!w||w.casting||DUEL._magicResponse||p!==w.priority)return;
+  window.XtcgAiReport?.trace(p,'貫穿 · 兩次戰鬥之間不使用魔法');
   w.passed[p]=true;
   if(w.passed[3-p])return xlw49FinishPierceWindow();
   w.priority=3-p;
@@ -12592,6 +12609,7 @@ function declareCounter(p,name,w){
   st.hand.splice(idx,1);
   recordSpellValue(p,c);
   w.stack.push({kind:'counter',card:c,player:p,target:target,negated:spellNegatedAtDeclaration(p,c)});
+  window.XtcgAiReport?.trace(p,'以「'+name+'」反制「'+target.card.name+'」');
   w.passes=0;w.priority=p===1?2:1;
   addLog('P'+p+' 使用「'+name+'」反制「'+target.card.name+'」。');
   renderDuelBoard();xlw73AdvanceResponse();return true;
@@ -12619,6 +12637,7 @@ function xlw52Pass(p,usedAbility=false){
   if(!w||w.priority!==p||w.soulPending)return;
   // 玩家不得代替 AI 放棄；AI 的自動回應僅由排程觸發。
   if(AI_ENABLED[p]&&!w._aiPassAuthorized)return;
+  if(!usedAbility)window.XtcgAiReport?.trace(p,w.stack.length?'不追加反制':'不回應「'+w.card.name+'」');
   w.passes++;
   // 第六十五階段：每次發動後由對手回應一次；放棄即結算，追加反制才重新交出回應權。
   // 只有對手真的發動反制後，才需要原發動者決定是否再回應。
@@ -12733,6 +12752,7 @@ function settleMagicStack(w){
     if(AI_ENABLED[w.player])aiTakeTurn();
     return;
   }
+  window.XtcgAiReport?.trace(w.player,'「'+w.card.name+'」開始結算');
   addLog('回應完成，「'+w.card.name+'」開始處理效果。');
   useMagic(w.player,ix,true);
   renderDuelBoard();
@@ -20235,7 +20255,7 @@ function presentCard(actor,card,label,isPublic=true,isReveal=false,isInspection=
     if(isPublic){(DUEL.publicCardActions||=[]).push(event);window.roomPublicEvent?.(actor,label+' · '+card.name,reveal,inspection);}
   }else if(document.body?.dataset?.screen==='duel'){
     if(isPublic&&!isInspection&&!isReveal)window.XtcgAiReport?.played(actor,card,label);
-    if(isPublic)window.roomPublicEvent?.(actor,label+'：'+card.name,reveal,inspection);
+    if(isPublic)window.roomPublicEvent?.(actor,label+'：'+card.name,reveal,inspection,true);
     window.showBattleCard?.(event);
   }
 }

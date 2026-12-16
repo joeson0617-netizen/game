@@ -93,6 +93,35 @@ h2{font-size:16px}
 h3{font-size:22px;line-height:1.4;margin:11px 0 3px}
 h4{color:var(--gold);font-size:14px;font-weight:650;margin:22px 0 6px}
 .content p{white-space:pre-wrap;line-height:1.8;unicode-bidi:plaintext}
+#battle{margin-top:12px;border-bottom:1px solid var(--line);padding-bottom:16px}
+.battleHead{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+#battleTitle{margin:0;font-size:19px}
+#downloadBattle{color:var(--gold);border-color:#826543}
+#battleInfo{color:#c2d4f1;font-size:14px;margin-top:4px}
+#battle h4{margin-top:14px}
+#battle details{background:var(--base);border:1px solid var(--line);border-radius:8px;margin-bottom:6px}
+#battle summary{display:grid;grid-template-columns:12px minmax(0,1fr) auto;align-items:center;gap:2px 8px;padding:10px 12px;font-size:15px;font-weight:600;min-height:44px;cursor:pointer}
+#battle summary::-webkit-details-marker{display:none}
+#battle summary:before{content:'';width:6px;height:6px;border:solid var(--gold);border-width:0 2px 2px 0;transform:rotate(-45deg)}
+#battle details[open]>summary:before{transform:rotate(45deg)}
+#battle summary:hover{color:var(--gold)}
+#battle :is(.count,.phase,.quiet){color:var(--muted);font-size:13px;font-weight:400;font-variant-numeric:tabular-nums}
+#battle .count{white-space:nowrap}
+#battle :is(.quiet,strong){display:block;font-size:14px;padding:6px 12px 10px}
+#battle strong{padding-block:8px 4px;color:var(--blue)}
+#battle :is(ol,ul){padding:0 12px 8px;list-style:none;margin:0;font-size:14px}
+#battle ul{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(195px,100%),1fr));column-gap:18px}
+#battle li{display:grid;align-items:baseline;gap:2px 8px;padding:7px 0;border-top:1px solid var(--line)}
+#battle ul li{grid-template-columns:minmax(0,1fr) auto}
+#battle ol li{grid-template-columns:32px minmax(0,86px) minmax(0,1fr)}
+#battle .actor{font-size:13px;font-weight:600;color:var(--teal)}
+#battle .actor.ai{color:var(--gold)}
+#battle .actionText{white-space:pre-wrap;unicode-bidi:plaintext}
+@media(max-width:520px),(min-width:761px) and (max-width:930px){
+  #battleDecks .count{grid-column:2/-1}
+  #battle ol li{grid-template-columns:32px minmax(0,1fr)}
+  #battle .actionText{grid-column:1/-1}
+}
 .ref{border-top:1px solid var(--line);margin-top:24px;padding-top:14px;font-size:13px;color:var(--muted)}
 #reference{user-select:all;-webkit-user-select:all;font:13px/1.6 ui-monospace,monospace;margin-left:6px}
 .actions{border-top:1px solid var(--line);padding:16px 25px 20px}

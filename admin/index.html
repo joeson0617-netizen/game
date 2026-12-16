@@ -89,6 +89,17 @@
             <div class="meta"><span id="type"></span><span id="subject"></span></div>
             <h3 id="card"></h3>
             <time id="date"></time>
+            <section id="battle" aria-labelledby="battleTitle" hidden>
+              <div class="battleHead">
+                <h3 id="battleTitle">AI 戰況</h3>
+                <button id="downloadBattle" type="button">下載 JSON</button>
+              </div>
+              <p id="battleInfo"></p>
+              <h4>開局牌組</h4>
+              <div id="battleDecks"></div>
+              <h4>逐回合行動</h4>
+              <div id="battleTurns"></div>
+            </section>
             <h4 id="descTitle">問題描述</h4>
             <p id="description"></p>
             <section id="expectedBlock">
