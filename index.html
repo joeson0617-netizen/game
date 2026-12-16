@@ -620,6 +620,61 @@ body[data-screen="duel"] #gameHeader .home-nav {flex:0 0 auto;padding-inline:14p
 .duel-setup button {min-height:44px}
 #duelSetupHint {color:#ffda88;font-size:13px;white-space:pre-wrap}
 #duelSetupHint:empty {display:none}
+/* 準備表單獨立於戰場。欄寬由可用空間決定，不跟著最長的牌組名稱走。 */
+.duel-setup {grid-template-columns:minmax(0,1fr)}
+.duel-setup>*,#roomControls>select[aria-label="對戰牌組"] {min-width:0;max-width:100%}
+#duelSetupHint,#roomControls>p,#roomMessage {overflow-wrap:anywhere}
+#roomControls>select[aria-label="對戰牌組"] {display:block;width:100%;margin:10px 0}
+@media (max-width:800px),(max-height:540px),(pointer:coarse) {
+  body:has(#viewDuel.active .duel-setup) {height:100dvh;min-height:0;overflow:hidden}
+  body:has(#viewDuel.active .duel-setup) #gameHeader {
+    flex:none;flex-wrap:nowrap;max-height:none;gap:10px!important;
+    padding:max(5px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) 5px max(14px,env(safe-area-inset-left))!important;
+  }
+  body:has(#viewDuel.active .duel-setup) #gameHeader h1 {display:block!important;flex:1 1 auto;min-width:0;font-size:13px}
+  body:has(#viewDuel.active .duel-setup) #gameHeader>.home-nav {min-height:36px!important;font-size:14px!important;padding:4px 14px!important}
+  #viewDuel.active:has(.duel-setup) {display:block;min-height:0!important;overflow-y:auto!important;padding:0!important;overscroll-behavior-y:contain}
+  #viewDuel:has(.duel-setup) #mobileBattleNav {display:none!important}
+  #viewDuel #duelArea:has(>.duel-setup) {
+    display:flex!important;flex-direction:column;min-height:100%!important;height:auto!important;overflow:visible!important;
+    padding:14px max(14px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))!important;
+  }
+  .duel-setup {margin:auto;gap:7px;padding:clamp(16px,5vw,24px);flex:none}
+  .duel-setup h2 {font-size:22px;line-height:1.25;margin:0 0 7px}
+  .duel-setup label {line-height:1.35}
+  .duel-setup select,#roomControls>select[aria-label="對戰牌組"] {
+    appearance:none;-webkit-appearance:none;color-scheme:dark;color:#fff;-webkit-text-fill-color:currentColor;
+    background:#0b132b url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='8'%3E%3Cpath d='M1 1l6 6 6-6' fill='none' stroke='%23edc68e' stroke-width='2'/%3E%3C/svg%3E") right 14px center no-repeat;
+    min-height:45px;border-color:#505772;border-radius:8px;padding:8px 40px 8px 12px;
+    font:inherit;font-size:16px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;
+  }
+  .duel-setup select {margin-bottom:6px}
+  .duel-setup select:focus-visible,#roomControls>select:focus-visible {outline:2px solid #edc68e;outline-offset:2px}
+  #duelSetupHint {font-size:14px;line-height:1.5;margin:0 0 6px}
+  .duel-setup button {font-size:16px;min-height:46px;border-radius:8px}
+  #roomDialog:not(:has(.room-arena)) {padding:14px;width:min(660px,calc(100% - 24px));max-height:calc(100dvh - 24px)}
+  #roomDialog:not(:has(.room-arena))>h2 {font-size:20px;margin-bottom:10px}
+  #roomControls:not(:has(.room-arena))>p {line-height:1.5;font-size:14px;margin-block:8px}
+  #roomControls:not(:has(.room-arena))>.room-session-bar {gap:6px;flex-wrap:wrap;padding:6px 0}
+  #roomControls :is(#roomNickname,#joinCode) {font-size:16px;min-height:44px;width:100%;min-width:0}
+  #roomControls>p:has(#joinCode) {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+  #roomControls>p:has(#roomNickname) label {display:grid;grid-template-columns:minmax(0,1fr);gap:4px}
+  #roomControls:has(#joinCode)>button,#roomControls>select[aria-label="對戰牌組"]+button,
+  #roomControls #joinCode+button,#roomDialog:not(:has(.room-arena))>button.sec {width:100%;min-height:44px;font-size:15px}
+  #roomDialog:not(:has(.room-arena))>button.sec {margin-top:8px}
+}
+@media (max-width:800px) and (max-height:620px) {
+  .duel-setup {padding:14px;gap:5px}
+  .duel-setup h2,.duel-setup select {margin-bottom:3px}
+}
+@media (min-width:480px) and (max-height:540px) {
+  #viewDuel #duelArea:has(>.duel-setup) {padding-block:6px max(6px,env(safe-area-inset-bottom))!important}
+  .duel-setup {width:min(100%,620px);padding:10px 16px;gap:6px 12px;grid-template-columns:max-content minmax(0,1fr) 30%;align-items:center}
+  .duel-setup h2 {grid-column:1/-1;margin:0;font-size:19px}
+  .duel-setup select {grid-column:2/-1;min-height:40px;margin:0}
+  #duelSetupHint {grid-column:1/3;margin:0;font-size:13px;line-height:1.4}
+  .duel-setup button {grid-column:3;min-height:42px}
+}
 </style>
 <style>
 .md-log{font:13px/1.55 system-ui;color:#f2e8df;scrollbar-width:thin}
