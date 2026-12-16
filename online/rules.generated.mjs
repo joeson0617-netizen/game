@@ -1930,7 +1930,7 @@ function renderOnlineRoom(){
       identity.textContent=(i===v.seat?'我方':'對手')+' P'+(i+1)+' · '+s.race+(v.players[i]?.displayName?' · '+v.players[i].displayName:'');
       identity.title=identity.textContent;
       hud.appendChild(identity);
-      hud.insertAdjacentHTML('beforeend',battleScoreMarkup(s.reward,s.captiveScore??previousRoomCaptiveScore(s),s.score));
+      hud.insertAdjacentHTML('beforeend',battleScoreMarkup(s.reward,s.captiveScore??previousRoomCaptiveScore(s),s.score,s.publicMana));
       info.appendChild(hud);
       const zones=document.createElement('div');zones.className='room-zones';zones.setAttribute('aria-label',(i===v.seat?'我方':'對手')+'區域');
       zones.dataset.side=sideName;
@@ -13884,18 +13884,58 @@ function previousRoomCaptiveScore(side){
   }
   return points;
 }
-function battleScoreMarkup(reward,captiveScore,total){
+// 只沿公開區域的實體卡位置計算。暫時展示、反制中的卡和效果副本不另計。
+function publicManaTotals(){
+  const totals=[0,0];
+  const seen=[new Set(),new Set()];
+  function add(card,owner){
+    if(!card)return;
+    // 轉盤、暫留對方區域和魔法變成單位時可能有多層包裝。
+    for(;;){
+      owner=card.foreignOwner||card.wheelOwner||owner;
+      if(card.is_extra_card)return;
+      const original=card.wheelOriginal||printedDuelCard(card);
+      if(original===card)break;
+      card=original;
+    }
+    if(!isMagicCard(card)||!seen[owner-1]||seen[owner-1].has(card))return;
+    seen[owner-1].add(card);
+    totals[owner-1]+=Number(card.mana_cost)||0;
+  }
+  for(const p of [1,2]){
+    const side=getP(p);
+    for(const zone of ['grave','exile','wheel','stationContents']){
+      for(const c of side[zone]||[])add(c,p);
+    }
+    add(side.fieldCard,side.fieldOwner||p);
+    for(const m of side.fieldContents||[])add(m.card,m.owner||p);
+    for(const h of side.blackHoles||[])add(h.card,h.owner||p);
+    for(const u of Object.values(side.slots)){
+      if(!u?.card)continue;
+      add(u.card.fusionBase||u.card,u.cardOwner||p);
+      for(const m of u.card.fusionMaterials||[])add(m.card,m.owner||p);
+      for(const e of u.xlw46Enchantments||[])add(e.card,e.owner||p);
+      for(const c of u.captives||[])add(c.card,c.owner||p);
+    }
+  }
+  for(const t of DUEL.trophies||[])add(t.card,t.owner);
+  return totals;
+}
+function battleScoreMarkup(reward,captiveScore,total,publicMana){
+  const known=Number.isSafeInteger(publicMana)&&publicMana>=0;
+  const hint=known?'依持有者統計場上、星星戰線、墓地、除外區及轉盤區的魔法卡，含場地卡，不含額外牌。':'房間尚未提供公開區域的法力值合計';
   return '<div class="battle-score">'+
+    '<span class="public-mana" title="'+hint+'">法力值合計 <b>'+(known?publicMana:'—')+'</b></span>'+
     '<span>獎勵 <b>'+Number(reward||0)+'</b></span>'+
     '<span class="captive-score" title="綁架分數已計入總分">綁架 <b>'+Number(captiveScore||0)+'</b></span>'+
     '<span class="md-lp">總分 <b>'+Number(total)+'</b></span></div>';
 }
-function renderHud(p){
+function renderHud(p,publicMana){
   const st=getP(p),sc=calcScore(p);
   return '<div class="md-hud p'+p+'">'+
     '<div><b>P'+p+' · '+xlw71Escape(st.race)+'</b>'+
     '<span style="font-size:11px;color:#cbd5e1">('+xlw71Escape(st.name)+')</span></div>'+
-    battleScoreMarkup(st.reward,sc.captiveScore,sc.total)+'</div>';
+    battleScoreMarkup(st.reward,sc.captiveScore,sc.total,publicMana)+'</div>';
 }
 
 var XLW77_SELECTED_HAND=null;
@@ -14367,6 +14407,7 @@ function renderDuelBoard(){
   }
   captureBoardOrientations();
   captureCardOrigins();
+  const manaTotals=publicManaTotals();
   const oldPanel=document.getElementById('localHistory');
   const sameBattle=historyDuel===DUEL,compact=typeof matchMedia==='function'&&matchMedia('(max-width:1100px)').matches;
   const historyOpen=sameBattle&&oldPanel?oldPanel.open:!compact;
@@ -14383,9 +14424,9 @@ function renderDuelBoard(){
     '<div id="mdInspStat" class="md-insp-stat">'+(ic?ic.race+' · '+ic.card_type:'')+'</div>'+
     '<div id="mdInspTxt" class="md-insp-txt">'+inspectorMarkup(ic)+'</div>'+
     '<details id="localHistory"'+(historyOpen?' open':'')+'><summary>雙方行動紀錄</summary><div class="md-log">'+actionHistory(DUEL.publicHistory||[])+'</div></details></div>'+
-    '<div class="md-arena"'+(DUEL.gameResult?'':' data-playing')+'><div class="battle-prompts">'+attackWarningMarkup(limits,1)+earlyBannerMarkup([DUEL.p1,DUEL.p2],1,DUEL.gameResult)+countdownBanner(DUEL)+(!DUEL.gameResult&&decisions?'<section class="battle-decisions">'+decisions+'</section>':'')+'</div>'+renderHud(2)+renderFanHand(2)+
+    '<div class="md-arena"'+(DUEL.gameResult?'':' data-playing')+'><div class="battle-prompts">'+attackWarningMarkup(limits,1)+earlyBannerMarkup([DUEL.p1,DUEL.p2],1,DUEL.gameResult)+countdownBanner(DUEL)+(!DUEL.gameResult&&decisions?'<section class="battle-decisions">'+decisions+'</section>':'')+'</div>'+renderHud(2,manaTotals[1])+renderFanHand(2)+
     xlw36Tip+'<div class="md-stage"><div class="md-board-3d">'+render3DSide(2)+sh+render3DSide(1)+'</div></div>'+
-    (DUEL.gameResult?'<div class="md-phase-wheel"><div>對局結束 · '+(DUEL.gameResult.winner===1?'我方':'對手')+'獲勝<br>'+xlw71Escape(DUEL.gameResult.reason)+' · '+calcScore(1).total+' 比 '+calcScore(2).total+'</div>'+(window.XtcgAiReport?.button()||'')+'<button onclick="resetDuelSetup()">結束對戰</button></div>':wh)+renderFanHand(1)+renderHud(1)+'</div>';
+    (DUEL.gameResult?'<div class="md-phase-wheel"><div>對局結束 · '+(DUEL.gameResult.winner===1?'我方':'對手')+'獲勝<br>'+xlw71Escape(DUEL.gameResult.reason)+' · '+calcScore(1).total+' 比 '+calcScore(2).total+'</div>'+(window.XtcgAiReport?.button()||'')+'<button onclick="resetDuelSetup()">結束對戰</button></div>':wh)+renderFanHand(1)+renderHud(1,manaTotals[0])+'</div>';
 
   positionLocalHistory();
   if(!DUEL.gameResult&&!pick&&!sliding)layoutPhaseActions(document.querySelector?.('#duelArea .md-phase-wheel'));
@@ -22923,6 +22964,7 @@ try{
 }catch(error){if(error!==pauseChoice)throw error;}
 readingFlightHistory=false;
 restorePrintedCosts();
+const manaTotals=publicManaTotals();
 return [1,2].map(p=>({
   result:DUEL.gameResult?{...DUEL.gameResult,scores:[calcScore(1).total,calcScore(2).total]}:null,
   // Source names are part of the chooser's private prompt, never a public event.
@@ -22981,7 +23023,7 @@ return [1,2].map(p=>({
       ...(side.exile.some(alternateArt)?{exileArt:side.exile.map(alternateArt)}:{}),
       ...(alternateArt(side.fieldCard)?{fieldArt:alternateArt(side.fieldCard)}:{}),
       field:side.fieldCard?.name||null,score:score.total,...(score.captiveScore?{captiveScore:score.captiveScore}:{}),earlyCondition:side.earlyCondition||null,
-      reward:side.reward,energy:side.energy,slots:Object.fromEntries(Object.entries(side.slots).map(([k,u])=>
+      publicMana:manaTotals[q-1],reward:side.reward,energy:side.energy,slots:Object.fromEntries(Object.entries(side.slots).map(([k,u])=>
         [k,{fieldId:u.fieldId,name:fieldUnitName(u),state:u.state,attack:publicAttack(u),star:xlwEffectiveStar(u,q),
           ...(alternateArt(u.card)?{artId:alternateArt(u.card)}:{}),
           ...(u.card.taurusOriginal?{textSuppressed:true}:{}),
