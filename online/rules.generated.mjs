@@ -7,7 +7,7 @@ export function rollOpeningRps(random=Math.random){
   }while(a===b);
   return {moves:[moves[a],moves[b]],winner:(a-b+3)%3===1?1:2,rounds};
 }
-export function runBattle(players,seed,commands,firstPlayer=1,legacyEndCommands=0,legacyEnvyCommands=0,legacyGraveCommands=0,legacyDeclarationCommands=0,legacyRulingCommands=0,legacyExtraChoiceCommands=0,legacyAttackResetCommands=0,legacySixDeclarationCommands=0,legacySixRulingCommands=0,legacyPrivateSearchCommands=0,legacyShowCommands=0,legacyRevealRulingCommands=0,legacyNorthSearchCommands=0,legacyWheelAttackCommands=0,legacyTributePlacementCommands=0,legacyAuditCommands=0,legacyDecisionCommands=0,legacyFlightCommands=0,legacyExileCommands=0,legacySneakCommands=0,legacyResolutionCommands=0,legacyTreasureCommands=0,legacySoulCommands=0,legacyFriendCommands=0,legacyWildCommands=0,legacyZoneReturnCommands=0,legacyCableCommands=0,legacyMoveCommands=0,legacyAxeCommands=0,legacyV76Commands=0){
+export function runBattle(players,seed,commands,firstPlayer=1,legacyEndCommands=0,legacyEnvyCommands=0,legacyGraveCommands=0,legacyDeclarationCommands=0,legacyRulingCommands=0,legacyExtraChoiceCommands=0,legacyAttackResetCommands=0,legacySixDeclarationCommands=0,legacySixRulingCommands=0,legacyPrivateSearchCommands=0,legacyShowCommands=0,legacyRevealRulingCommands=0,legacyNorthSearchCommands=0,legacyWheelAttackCommands=0,legacyTributePlacementCommands=0,legacyAuditCommands=0,legacyDecisionCommands=0,legacyFlightCommands=0,legacyExileCommands=0,legacySneakCommands=0,legacyResolutionCommands=0,legacyTreasureCommands=0,legacySoulCommands=0,legacyFriendCommands=0,legacyWildCommands=0,legacyZoneReturnCommands=0,legacyCableCommands=0,legacyMoveCommands=0,legacyAxeCommands=0,legacyV76Commands=0,legacyDragonCommands=0){
 const {document,window,localStorage,Math,setTimeout,clearTimeout,alert,prompt,confirm,drain}=makeHost(seed);
 
 var MOBILE_IMAGES={};
@@ -2138,7 +2138,7 @@ function renderOnlineRoom(){
     }
     const phaseBar=document.createElement('div');
     if(!b.result){
-      phaseBar.className='room-phase-bar';phaseBar.innerHTML=phaseStrip(b.turn,b.active,v.seat+1,b.phase,restricted);controls.appendChild(phaseBar);
+      phaseBar.className='room-phase-bar';phaseBar.innerHTML=phaseStrip(b.turn,b.active,v.seat+1,b.phase,restricted,b.pendingDragons);controls.appendChild(phaseBar);
     }
     const handCaption=document.createElement('button');handCaption.type='button';handCaption.className='room-hand-caption sec';controls.appendChild(handCaption);
     const hand=document.createElement('div');hand.className='room-hand';hand.id='roomBattleHand';controls.appendChild(hand);
@@ -3529,6 +3529,8 @@ function emitCardEvent(timing, data){
   var event={id:++EFFECT_ENGINE.eventSeq,timing:timing,player:data.player||DUEL.active,
     sourceCard:fieldSource?.taurusOriginal===data.card&&data.card?fieldSource:data.card||null,sourceSlot:data.slot||null,detail:data.detail||{},
     createdTurn:DUEL.turn,createdPhase:DUEL.phIdx};
+  // 固定本次結束階段的處理方式，舊房間已回答的入場選項不能換成別的問題。
+  if(timing==='end_phase')event.liveEndGrave=!window.replayingLegacyDragon?.();
   var candidates=[],seq=0;
   const stagedSneak=timing==='sneak_success'&&data.beforeSneakFollowers;
   function collectZone(p,zone,visit){
@@ -3571,7 +3573,10 @@ function emitCardEvent(timing, data){
     }
     if(['attack_phase','sacrifice','tactic_phase','arrange','sneak_success','machine_fusion','main_phase','goat_transform','destroyed','after_destruction','conduct','end_phase','after_end_phase'].includes(timing)){
       for(const zone of ['sneak_success','main_phase','destroyed','sacrifice'].includes(timing)?['hand','grave']:['attack_phase','conduct','after_destruction'].includes(timing)?['hand']:['grave']){
-        if(!stagedSneak||zone!=='hand')collectZone(p,zone,item=>candidates.push(item));
+        if(event.liveEndGrave&&p===event.player&&zone==='grave'){
+          // 額外區與戰線都可能改變墓地。此處只保留時機，不預先鎖定墓地卡。
+          candidates.push({p,zone,index:seq++,readGrave:true});
+        }else if(!stagedSneak||zone!=='hand')collectZone(p,zone,item=>candidates.push(item));
       }
     }
   });
@@ -3701,8 +3706,25 @@ function emitCardEvent(timing, data){
       if(x.zone==='extra'&&previous?.zone==='extra'&&x.p===previous.p&&!window.replayingLegacyRulings?.())groups.at(-1).push(x);
       else groups.push([x]);
     }
+    function startGraveStep(p){
+      const cards=[];
+      collectZone(p,'grave',x=>cards.push(x));
+      function nextGrave(){
+        const grave=getP(p).grave;
+        for(let i=cards.length-1;i>=0;i--)if(!grave.includes(cards[i].card))cards.splice(i,1);
+        if(!cards.length)return;
+        const order=!AI_ENABLED[p]&&cards.some(x=>x.card.name==='小骷龍')&&cards.some(x=>x.card.name!=='小骷龍');
+        const i=order?chooseZoneCard(p,cards.map(x=>x.card),()=>true,'結束階段，選擇下一張要處理的墓地卡'):0;
+        collectCandidate(cards.splice(i,1)[0]);
+        if(cards.length)DUEL.endPhaseSteps.unshift(nextGrave);
+        EFFECT_ENGINE.queue.push(...pendingEffects.splice(0));
+        history.queued=queued;
+      }
+      nextGrave();
+    }
     const steps=groups.map(group=>()=>{
       const x=group[0];
+      if(x.readGrave)return startGraveStep(x.p);
       if(x.zone==='battlefield'){
         x.card=getP(x.p).slots[x.key]?.card;
         if(!x.card)return;
@@ -4523,10 +4545,15 @@ function refreshOppositeText(){
 // 只按這次入區更新，不能讓重新入區或靜默歸還沿用先前的除外紀錄。
 function placeInExile(owner,card,causeOwner,legacyDirect=false){
   const side=getP(owner);
+  if(card.ownExile)delete card.ownExile;
   (side.exile??=[]).push(card);
-  if(legacyDirect&&window.replayingLegacyZoneReturn?.())return;
+  const legacy=legacyDirect&&!!window.replayingLegacyZoneReturn?.();
+  // 每次進入除外區只記該實卡本次的原因。實卡重建後仍可核對，不污染共用圖鑑資料。
+  if(causeOwner===owner&&Object.isExtensible(card)&&!DEFAULT_CARDS.includes(card)&&!CARDS.includes(card))
+    card.ownExile={turn:DUEL.turn,active:DUEL.active,owner,legacy};
+  if(legacy)return;
   const stamp=DUEL.turn+'|'+DUEL.active;
-  if(side.exileStamp!==stamp){side.exileStamp=stamp;side.ownEffectExiles=new Map();}
+  if(side.exileStamp!==stamp||!side.ownEffectExiles?.set){side.exileStamp=stamp;side.ownEffectExiles=new Map();}
   side.ownEffectExiles.set(card,causeOwner===owner);
 }
 // 詳規十之七：先在控制者一側判定這次入區。歸還只搬動原牌，不再引發入區效果。
@@ -4566,10 +4593,15 @@ function exileBoardCard(p,owner,card,causeOwner,fromField=true){
   if(window.replayingLegacyZoneReturn?.())return exileRemovedCard(owner,card,fromField,causeOwner);
   return exileRemovedCard(p,card,fromField,causeOwner,true,owner);
 }
+// 升級本身是我方效果。把本次入區記在這張實卡上，重建卡片時仍可核對。
+// 不按卡名推算。歸還、再次入區會清除紀錄，已離開除外區的原卡也不計。
 function moveUpgradeCard(p,owner,card){
-  if(window.replayingLegacyZoneReturn?.())return placeInExile(owner,card,p,true);
-  placeInExile(p,card,p,true);
-  returnEnteredCard(p,owner,'exile',card);
+  const legacy=!!window.replayingLegacyZoneReturn?.();
+  if(legacy)placeInExile(owner,card,p,true);
+  else{
+    placeInExile(p,card,p,true);
+    returnEnteredCard(p,owner,'exile',card);
+  }
 }
 function replacesExileWithSummon(side,card){
   return card?.name==='鈾238'&&side.uraniumTurn!==DUEL.turn+'|'+DUEL.active;
@@ -14111,8 +14143,9 @@ function countdownBanner(battle){
   const flipped=battle.stars.flatMap((down,i)=>down?[5-i]:[]);
   return '<div class="countdown-banner" role="status">已進入倒數階段｜'+(flipped.length?'已翻面戰線：'+flipped.join('、'):'尚無戰線翻面')+'</div>';
 }
-function phaseStrip(turn,active,viewer,current,restricted=false){
-  const badge=restricted?'<span class="attack-ban-badge">禁攻中</span>':'';
+function phaseStrip(turn,active,viewer,current,restricted=false,dragons=0){
+  const badge=(restricted?'<span class="attack-ban-badge">禁攻中</span>':'')+
+    (active===viewer&&Number.isInteger(dragons)&&dragons>0?'<span class="dragon-ready" role="status">結束階段可發動小骷龍 ×'+dragons+'</span>':'');
   return '<div class="phase-caption">第 '+turn+' 回合 · '+(active===viewer?'我方行動':'對手行動')+badge+'</div><div class="phase-track" aria-label="回合階段">'+PHASES.map(ph=>'<div class="md-ph-btn'+(ph===current?' active" aria-current="step':'')+'">'+ph.replace(/^([A-Z]+ )/,'<span class="phase-code">$1</span>')+'</div>').join('')+'</div>';
 }
 function earlyBannerMarkup(sides,viewer,result){
@@ -14186,7 +14219,7 @@ function renderDuelBoard(){
     });return msg+'</div>';
   })():'')+
   xlw52ResponseHtml();
-  var wh='<div class="md-phase-wheel">'+phaseStrip(DUEL.turn,DUEL.active,1,PHASES[DUEL.phIdx],restricted)+
+  var wh='<div class="md-phase-wheel">'+phaseStrip(DUEL.turn,DUEL.active,1,PHASES[DUEL.phIdx],restricted,pendingLittleDragons(1))+
   tb+(!AI_ENABLED[DUEL.active]?plantGrowthOptions(DUEL.active).map(o=>'<button onclick="growPlant('+DUEL.active+',&quot;'+o.slot+'&quot;,&quot;'+o.name+'&quot;)">'+o.slot.toUpperCase()+' 成長為'+o.name+'</button>').join('')+
   princessOptions(DUEL.active).map(k=>'<button onclick="princessGrowth('+DUEL.active+',&quot;'+k+'&quot;)">花公主 '+k.toUpperCase()+'：使種子成長</button>').join('')+
   handUpgradeOptions(DUEL.active).map(o=>'<button onclick="upgradeFromHand('+DUEL.active+',&quot;'+o.name+'&quot;,&quot;'+o.source+'&quot;,&quot;'+(o.zone||'hand')+'&quot;)">'+(o.zone==='grave'?'墓地':'')+o.source+'升級為'+o.name+'</button>').join('')+
@@ -14236,7 +14269,7 @@ function renderDuelBoard(){
   const sliding=!DUEL.gameResult&&PENDING?.type==='slideAttack'&&PENDING;
   if(sliding){
     decisions=xlw36Tip='';
-    wh='<div class="md-phase-wheel">'+phaseStrip(DUEL.turn,DUEL.active,1,PHASES[DUEL.phIdx],restricted)+'</div>';
+    wh='<div class="md-phase-wheel">'+phaseStrip(DUEL.turn,DUEL.active,1,PHASES[DUEL.phIdx],restricted,pendingLittleDragons(1))+'</div>';
   }
   const pick=!DUEL.gameResult&&DUEL.entryPick;
   if(EFFECT_TARGET_PICKER&&!DUEL.gameResult){
@@ -14252,7 +14285,7 @@ function renderDuelBoard(){
     }else if(!pick.quakePairs)decisions+='<p role="status">'+xlw71Escape(entryHint(pick.side,1,pick.message))+'</p>';
     const cancel=pick.slots.indexOf('放棄選擇');
     if(cancel>=0)decisions+='<button onclick="DUEL.entryPick?.choose('+cancel+')">'+(pick.message==='向後滑行再進攻'?'原地進攻':'取消移動')+'</button>';
-    wh='<div class="md-phase-wheel">'+phaseStrip(DUEL.turn,DUEL.active,1,PHASES[DUEL.phIdx],restricted)+
+    wh='<div class="md-phase-wheel">'+phaseStrip(DUEL.turn,DUEL.active,1,PHASES[DUEL.phIdx],restricted,pendingLittleDragons(1))+
       '<button class="sec" onclick="resetDuelSetup()">結束對局</button></div>';
     xlw36Tip='';
   }
@@ -18071,24 +18104,50 @@ paOwnPhase('瘟疫姊','end_phase',ctx=>{
 });
 function summonLittleDragon(ctx,card){
   const side=getP(ctx.owner),i=side.grave.indexOf(card);
-  if(i>=0&&hasFreeSlot(ctx.owner)&&!entryLimitReached(ctx.owner)){
-    declareTriggeredGraves(ctx.owner,card.name);
-    summonEffectUnit({...ctx,card},false,false,side.grave,i);
+  if(i<0)return;
+  if(!hasFreeSlot(ctx.owner)||entryLimitReached(ctx.owner)){
+    reportBattleReason(ctx.owner,'小骷龍 · '+(!hasFreeSlot(ctx.owner)?'沒有合法空位':'本回合已達入場上限')+'，留在墓地。');
+    return;
   }
+  declareTriggeredGraves(ctx.owner,card.name);
+  summonEffectUnit({...ctx,card},false,false,side.grave,i);
 }
 function littleDragonCount(p){
-  const side=getP(p);
-  if(side.exileStamp!==DUEL.turn+'|'+DUEL.active)return 0;
-  return side.exile.filter(c=>side.ownEffectExiles.get(c)).length;
+  const side=getP(p),stamp=DUEL.turn+'|'+DUEL.active;
+  const causes=side.exileStamp===stamp?side.ownEffectExiles:null;
+  return (side.exile||[]).filter(card=>{
+    const visit=card.ownExile;
+    // 舊房間已經處理的結束階段不補問。若只重播到升級，尚未進入的結束階段仍要結算。
+    if(visit&&visit.owner===p&&visit.turn===DUEL.turn&&visit.active===DUEL.active)
+      return !visit.legacy||!window.replayingLegacyZoneReturn?.();
+    return causes?.get?.(card)===true;
+  }).length;
+}
+// 只供該玩家的畫面使用，不能寫入雙方行動紀錄或對手房間資料。
+function pendingLittleDragons(p){
+  if(!DUEL||DUEL.gameResult||DUEL.active!==p||DUEL.phIdx>=4)return 0;
+  const copies=getP(p).extra?.filter(c=>c.name==='小骷龍').length||0;
+  return copies?Math.min(copies,littleDragonCount(p)):0;
 }
 paOwnPhase('小骷龍','end_phase',ctx=>{
   const p=ctx.owner,side=getP(p),count=littleDragonCount(p);
   const actions=[];
   for(let n=0;n<count;n++){
     const i=side.extra.findIndex(c=>c.name==='小骷龍');
-    if(i<0||!confirmExtraEffect(ctx,'使額外區一張小骷龍進入墓地？'))break;
+    if(i<0)break;
+    const available=Math.min(count-n,side.extra.filter(c=>c.name==='小骷龍').length);
+    const message='本回合因我方效果除外且仍在除外區的牌有 '+count+' 張。'+
+      '還可送墓 '+available+' 張。使額外區一張小骷龍進入墓地？'+
+      (ctx.event.liveEndGrave?'先送墓，等場上效果處理完再從墓地召喚。':
+        entryLimitReached(p)||!hasFreeSlot(p)?'目前無法從墓地召喚。':'送墓後若能入場，將從墓地召喚。');
+    if(!confirmExtraEffect(ctx,message))break;
     const card=side.extra.splice(i,1)[0];
-    if(sendToGrave(side,card)==='墓地')actions.push({type:'CUSTOM',run:()=>summonLittleDragon(ctx,card)});
+    const destination=sendToGrave(side,card);
+    if(destination==='墓地'){
+      reportBattleReason(p,'小骷龍 · 由額外區進入墓地。');
+      // 新對局會在墓地順序讀取仍在墓地的每張小骷龍。只為舊對局重播保留即時召喚。
+      if(!ctx.event.liveEndGrave)actions.push({type:'CUSTOM',run:()=>summonLittleDragon(ctx,card)});
+    }else reportBattleReason(p,'小骷龍 · 改為進入'+destination+'，未從墓地召喚。');
   }
   if(actions.length)paQueue(ctx,actions);
 },'extra',{silent:true,extraReady:ctx=>littleDragonCount(ctx.owner)>0});
@@ -22485,6 +22544,7 @@ let readingFlightHistory=true;
 window.replayingLegacyMoves=()=>readingFlightHistory&&cursor<legacyMoveCommands;
 window.replayingLegacyMoveResult=()=>readingFlightHistory&&legacyMoveCommands>0&&cursor<=legacyMoveCommands;
 window.replayingLegacyRanged=window.replayingLegacyMoveResult;
+window.replayingLegacyDragon=()=>readingFlightHistory&&legacyDragonCommands>0&&cursor<=legacyDragonCommands;
 window.replayingLegacyV76=()=>readingFlightHistory&&legacyV76Commands>0&&cursor<=legacyV76Commands;
 window.replayingLegacyAxe=()=>readingFlightHistory&&legacyAxeCommands>0&&cursor<=legacyAxeCommands;
 window.replayingLegacyFlight=()=>readingFlightHistory&&legacyFlightCommands>0&&cursor<=legacyFlightCommands;
@@ -22825,6 +22885,7 @@ return [1,2].map(p=>({
     battleResponsePlayer:DUEL._battleSequence.pierceWindow.priority
   }:{}),
   entryResponses:entryResponses(p),canArrange:canArrange(p),canAttackMode:canArrange(p)&&hasLegalAttack(p),...attackView(p)}),
+  ...(pendingLittleDragons(p)?{pendingDragons:pendingLittleDragons(p)}:{}),
   hand:getP(p).hand.map(c=>c.name),extra:getP(p).extra.map(c=>c.name),
   ...(getP(p).hand.some(alternateArt)?{handArt:getP(p).hand.map(alternateArt)}:{}),
   ...(getP(p).extra.some(alternateArt)?{extraArt:getP(p).extra.map(alternateArt)}:{}),
