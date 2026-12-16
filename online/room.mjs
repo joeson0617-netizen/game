@@ -90,6 +90,7 @@ export function changeRoom(room,action,token,payload,protectResponses=false){
   if(room.phase==='battle'&&(room.views?.[0]?.roomViewVersion??0)<52)room.legacyFlightCommands??=room.commands.length;
   if(action==='state'){
     if(room.phase==='battle'&&(needsBattleViewRefresh(room.views)||
+      (room.legacySniperCommands==null&&room.players.some(s=>[...s.hand||[],...s.deck||[]].some(n=>cardName(n)==='星兔狙擊號-R')))||
       (room.legacyV76Commands==null&&room.views.some(v=>v.choice||v.sides.some(s=>Object.values(s.slots||{}).some(u=>['無頭騎士 諾黑德','北小妹'].includes(u?.name)))))||
       (room.legacyMoveCommands==null&&room.views.some(v=>v.choice||v.effectTargets?.length||v.placement))||
       (room.legacyAxeCommands==null&&room.views.some(v=>v.hand?.includes('雙斧野人')||v.choice?.message?.includes('雙斧野人')))||
@@ -98,7 +99,8 @@ export function changeRoom(room,action,token,payload,protectResponses=false){
       room.legacyMoveCommands??=room.commands.length;
       room.legacyAxeCommands??=room.commands.length;
       room.legacyV76Commands??=room.commands.length;
-      room.views=runBattle(room.players,room.seed,room.commands,room.firstPlayer,room.legacyEndCommands,room.legacyEnvyCommands,room.legacyGraveCommands,room.legacyDeclarationCommands,room.legacyRulingCommands,room.legacyExtraChoiceCommands,room.legacyAttackResetCommands,room.legacySixDeclarationCommands,room.legacySixRulingCommands,room.legacyPrivateSearchCommands,room.legacyShowCommands,room.legacyRevealRulingCommands,room.legacyNorthSearchCommands,room.legacyWheelAttackCommands,room.legacyTributePlacementCommands,room.legacyAuditCommands,room.legacyDecisionCommands,room.legacyFlightCommands,room.legacyExileCommands??room.commands.length,room.legacySneakCommands??room.commands.length,room.legacyResolutionCommands??room.commands.length,room.legacyTreasureCommands??room.commands.length,room.legacySoulCommands??room.commands.length,room.legacyFriendCommands??room.commands.length,room.legacyWildCommands??room.commands.length,room.legacyZoneReturnCommands??room.commands.length,room.legacyCableCommands??room.commands.length,room.legacyMoveCommands??room.commands.length,room.legacyAxeCommands??room.commands.length,room.legacyV76Commands??room.commands.length,room.legacyDragonCommands??room.commands.length);
+      room.legacySniperCommands??=room.commands.length;
+      room.views=runBattle(room.players,room.seed,room.commands,room.firstPlayer,room.legacyEndCommands,room.legacyEnvyCommands,room.legacyGraveCommands,room.legacyDeclarationCommands,room.legacyRulingCommands,room.legacyExtraChoiceCommands,room.legacyAttackResetCommands,room.legacySixDeclarationCommands,room.legacySixRulingCommands,room.legacyPrivateSearchCommands,room.legacyShowCommands,room.legacyRevealRulingCommands,room.legacyNorthSearchCommands,room.legacyWheelAttackCommands,room.legacyTributePlacementCommands,room.legacyAuditCommands,room.legacyDecisionCommands,room.legacyFlightCommands,room.legacyExileCommands??room.commands.length,room.legacySneakCommands??room.commands.length,room.legacyResolutionCommands??room.commands.length,room.legacyTreasureCommands??room.commands.length,room.legacySoulCommands??room.commands.length,room.legacyFriendCommands??room.commands.length,room.legacyWildCommands??room.commands.length,room.legacyZoneReturnCommands??room.commands.length,room.legacyCableCommands??room.commands.length,room.legacyMoveCommands??room.commands.length,room.legacyAxeCommands??room.commands.length,room.legacyV76Commands??room.commands.length,room.legacyDragonCommands??room.commands.length,room.legacySniperCommands??room.commands.length);
       return true;
     }
     return;
@@ -171,7 +173,7 @@ export function changeRoom(room,action,token,payload,protectResponses=false){
       command.protectPriority=true;
     }
     const commands=[...room.commands,command];
-    room.views=runBattle(room.players,room.seed,commands,room.firstPlayer,room.legacyEndCommands,room.legacyEnvyCommands,room.legacyGraveCommands,room.legacyDeclarationCommands,room.legacyRulingCommands,room.legacyExtraChoiceCommands,room.legacyAttackResetCommands,room.legacySixDeclarationCommands,room.legacySixRulingCommands,room.legacyPrivateSearchCommands,room.legacyShowCommands,room.legacyRevealRulingCommands,room.legacyNorthSearchCommands,room.legacyWheelAttackCommands,room.legacyTributePlacementCommands,room.legacyAuditCommands,room.legacyDecisionCommands,room.legacyFlightCommands,room.legacyExileCommands??room.commands.length,room.legacySneakCommands??room.commands.length,room.legacyResolutionCommands??room.commands.length,room.legacyTreasureCommands??room.commands.length,room.legacySoulCommands??room.commands.length,room.legacyFriendCommands??room.commands.length,room.legacyWildCommands??room.commands.length,room.legacyZoneReturnCommands??room.commands.length,room.legacyCableCommands??room.commands.length,room.legacyMoveCommands??room.commands.length,room.legacyAxeCommands??room.commands.length,room.legacyV76Commands??room.commands.length,room.legacyDragonCommands??room.commands.length);
+    room.views=runBattle(room.players,room.seed,commands,room.firstPlayer,room.legacyEndCommands,room.legacyEnvyCommands,room.legacyGraveCommands,room.legacyDeclarationCommands,room.legacyRulingCommands,room.legacyExtraChoiceCommands,room.legacyAttackResetCommands,room.legacySixDeclarationCommands,room.legacySixRulingCommands,room.legacyPrivateSearchCommands,room.legacyShowCommands,room.legacyRevealRulingCommands,room.legacyNorthSearchCommands,room.legacyWheelAttackCommands,room.legacyTributePlacementCommands,room.legacyAuditCommands,room.legacyDecisionCommands,room.legacyFlightCommands,room.legacyExileCommands??room.commands.length,room.legacySneakCommands??room.commands.length,room.legacyResolutionCommands??room.commands.length,room.legacyTreasureCommands??room.commands.length,room.legacySoulCommands??room.commands.length,room.legacyFriendCommands??room.commands.length,room.legacyWildCommands??room.commands.length,room.legacyZoneReturnCommands??room.commands.length,room.legacyCableCommands??room.commands.length,room.legacyMoveCommands??room.commands.length,room.legacyAxeCommands??room.commands.length,room.legacyV76Commands??room.commands.length,room.legacyDragonCommands??room.commands.length,room.legacySniperCommands??room.commands.length);
     // Preserve v52 spell replays separately. A unit may enter before a
     // synchronous choice in the same card effect pauses the replay.
     const view=room.views[0];
@@ -191,6 +193,7 @@ export function changeRoom(room,action,token,payload,protectResponses=false){
     room.legacyAxeCommands??=room.commands.length;
     room.legacyV76Commands??=room.commands.length;
     room.legacyDragonCommands??=room.commands.length;
+    room.legacySniperCommands??=room.commands.length;
     room.commands=commands;
     return;
   }
@@ -205,7 +208,7 @@ export function changeRoom(room,action,token,payload,protectResponses=false){
   player.deck.push(...back);shuffle(player.deck);
   player.mullDone=true;
   if(room.players.every(p=>p.mullDone)){
-    room.seed=crypto.getRandomValues(new Uint32Array(1))[0];room.commands=[];room.legacyCableCommands=0;room.legacyMoveCommands=0;room.legacyAxeCommands=0;room.legacyV76Commands=0;room.legacyDragonCommands=0;
+    room.seed=crypto.getRandomValues(new Uint32Array(1))[0];room.commands=[];room.legacyCableCommands=0;room.legacyMoveCommands=0;room.legacyAxeCommands=0;room.legacyV76Commands=0;room.legacyDragonCommands=0;room.legacySniperCommands=0;
     room.views=runBattle(room.players,room.seed,room.commands,room.firstPlayer,room.legacyEndCommands);room.phase='battle';
   }
 }
