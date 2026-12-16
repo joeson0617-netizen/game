@@ -24858,6 +24858,82 @@ function registerBattleMode(id,label,open){
   button.onclick=open;
   return true;
 }
+// The main menu is the only Back destination for game screens. Switching tabs
+// replaces the current entry, so neither browsing cards nor polling adds steps.
+document.addEventListener('DOMContentLoaded',()=>{
+  if(!window.history?.pushState||!window.MutationObserver)return;
+  const screens=['build','catalog','duel'];
+  const rootDialogs={
+    roomDialog:'[data-battle-mode="room"]',adventure:'[data-battle-mode="adventure"]',
+    firstLesson:'[data-battle-mode="practice"]',feedbackDialog:'#feedbackOpen',
+    gameSettings:'[onclick="openGameSettings()"]',playGuide:'[onclick*="playGuide"]'
+  };
+  const id=name=>document.getElementById(name);
+  const current=()=>document.body.dataset.screen!=='home'?document.body.dataset.screen:
+    Object.keys(rootDialogs).find(name=>id(name)?.open)||'home';
+  const modal=id('modal'),box=id('modalBody');
+  let parked=null,returning=false;
+  // The opening and card details share #modal. Retain the actual controls,
+  // including the player's mulligan selections, while browsing other screens.
+  function syncOpening(){
+    if(!DUEL?.opening||DUEL.p1.mullDone&&DUEL.p2.mullDone){parked=null;return;}
+    if(document.body.dataset.screen==='duel'){
+      if(parked?.duel===DUEL){
+        box.replaceChildren(...parked.nodes);modal.style.display='flex';parked=null;
+      }
+    }else if(modal.style.display==='flex'&&box.querySelector('.opening-hands,.mull-actions,:scope > .room-hidden-hand')){
+      parked={duel:DUEL,nodes:Array.from(box.childNodes)};
+      box.replaceChildren();modal.style.display='none';
+    }
+  }
+  new MutationObserver(syncOpening).observe(box,{childList:true});
+  const save=(method,screen)=>history[method]({...history.state,xtcgScreen:screen},'');
+  function sync(){
+    syncOpening();
+    const screen=current(),previous=history.state?.xtcgScreen;
+    if(returning||screen===previous)return;
+    if(screen==='home'){
+      if(previous){returning=true;history.back();}
+    }else save(previous==='home'?'pushState':'replaceState',screen);
+  }
+  function show(screen){
+    if(screens.includes(screen))setMode(screen);
+    else if(Object.hasOwn(rootDialogs,screen))document.querySelector('#starHome '+rootDialogs[screen])?.click();
+  }
+  function backToMenu(){
+    // Respect required choices that keep a running effect suspended.
+    for(const dialog of [...document.querySelectorAll('dialog[open]')].reverse()){
+      if(dialog.requestClose)dialog.requestClose();
+      else if(dialog.dispatchEvent(new Event('cancel',{cancelable:true})))dialog.close();
+      if(dialog.open)return;
+    }
+    document.querySelector('#xlw35Preview.xlw35-open .xlw35-close')?.click();
+    if(document.body.dataset.screen!=='home')setMode('home');
+    syncOpening();
+    modal.style.display='none';
+  }
+  const saved=history.state?.xtcgScreen;
+  // A fresh load never creates an extra entry at the root of the installed app.
+  try{save('replaceState',saved||'home');}catch{return;}
+  window.addEventListener('popstate',event=>{
+    const target=event.state?.xtcgScreen;
+    if(returning){
+      returning=false;
+      sync(); // A new menu item may already have been tapped.
+      return;
+    }
+    if(!target||target===current())return;
+    if(target==='home')backToMenu();
+    else show(target);
+    sync();
+  });
+  const routes=new MutationObserver(sync);
+  routes.observe(document.body,{attributes:true,attributeFilter:['data-screen']});
+  for(const name of Object.keys(rootDialogs))routes.observe(id(name),{attributes:true,attributeFilter:['open']});
+  // Reload still starts on the main menu. Consume our own old entry just as
+  // tapping 主頁 would, without reopening a room or replaying a request.
+  if(saved&&saved!=='home')sync();
+});
 // Battle gestures are an alternative input for ordinary rule commands. The DOM
 // never moves a game card by itself. The original click and inspection paths stay intact.
 document.addEventListener('DOMContentLoaded',()=>{
