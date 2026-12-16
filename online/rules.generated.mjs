@@ -1278,6 +1278,7 @@ function leaveFinishedRoom(){
 function roomEndButton(view){
   const button=document.createElement('button');
   const battle=view.phase==='battle';
+  if(battle)button.className='room-exit';
   button.textContent=battle?'認輸並結束對戰':'結束房間';
   button.onclick=()=>{
     const dialog=document.getElementById('roomEndConfirm'),submit=document.getElementById('roomEndSubmit');
@@ -2205,18 +2206,9 @@ function renderOnlineRoom(){
     if(b.placement==='tribute')line(Number.isInteger(b.tributeRemaining)?'選擇祭品，還需 '+b.tributeRemaining+' 個祭品':'請選擇祭品',responses);
     else if(b.placement==='move')line('點選綠框移動，再點原單位取消。',responses);
     else if(b.placement==='deploy'||roomForestPick&&b.forestSlots.length)line(deployHint(b.placement!=='deploy'),responses);
-    let cardActions=phaseBar;
-    const optionalCount=(b.boardActions?.filter(label=>!underGraveMenu(label)).length||0)+(b.abilities?.length||0)+(b.machineUpgrades?.length||0)+(b.skeletonPlays?.length||0);
-    if(!b.waitingFor&&optionalCount>2){
-      cardActions=document.createElement('details');cardActions.className='room-card-actions';cardActions.dataset.roomZone='card-actions';
-      cardActions.open=openZones.has('card-actions');
-      const summary=document.createElement('summary');summary.textContent='可用卡牌效果（'+optionalCount+'）';
-      cardActions.appendChild(summary);phaseBar.appendChild(cardActions);
-    }
     function action(label,data){
       const button=document.createElement('button');button.type='button';button.textContent=label;
       let parent=phaseBar;
-      if(['boardAction','ability','machineUpgrade','skeleton'].includes(data.type))parent=cardActions;
       if(['choice','redirect','finishTargets','magicResponse','entryResponse','pierceResponse','nextBattle'].includes(data.type))parent=responses;
       button.onclick=()=>play(data);parent.appendChild(button);
     }
@@ -2324,12 +2316,13 @@ function renderOnlineRoom(){
     for(const slot of b.redirectSlots||[])action(slot.toUpperCase()+' '+b.sides[v.seat].slots[slot].name+'：轉移進攻目標',{type:'redirect',slot});
     if(b.canContinueBattle)action('繼續下一場戰鬥',{type:'nextBattle'});
     if(b.canAdvance){
-      const button=document.createElement('button');button.textContent='下一階段';
+      const button=document.createElement('button');button.className='gold phase-next';button.textContent='下一階段';
       button.onclick=()=>{
         if(confirmPhaseAdvance(b.phase))roomAction('play',{type:'advance',revision:v.revision});
       };
       phaseBar.appendChild(button);
     }
+    if(!b.result)layoutPhaseActions(phaseBar);
     // The action bar above the hand must have its final height before measuring destinations.
     playRoomTransfers(controls,v.seat,moves,previousUnits);
   }else if(v.phase==='openingComplete'){
@@ -14177,6 +14170,55 @@ function countdownBanner(battle){
   const flipped=battle.stars.flatMap((down,i)=>down?[5-i]:[]);
   return '<div class="countdown-banner" role="status">已進入倒數階段｜'+(flipped.length?'已翻面戰線：'+flipped.join('、'):'尚無戰線翻面')+'</div>';
 }
+// Reuse the actual buttons and their handlers. Only the optional actions scroll.
+function layoutPhaseActions(panel){
+  const track=panel?.querySelector?.('.phase-track');
+  if(!track||!panel.children?.length)return;
+  const next=panel.querySelector('.phase-next');
+  const actions=Array.from(panel.children).filter(el=>el.tagName==='BUTTON'&&el!==next);
+  if(!next&&!actions.length)return;
+  const dock=document.createElement('div');
+  dock.className='phase-dock';
+  if(next)dock.appendChild(next);
+  track.after(dock);
+  if(!actions.length)return;
+  const tray=document.createElement('div'),row=document.createElement('div');
+  tray.className='phase-tray';row.className='phase-options';
+  row.append(...actions);
+  function arrow(direction,label){
+    const button=document.createElement('button');
+    button.type='button';button.className='phase-scroll';button.hidden=true;
+    button.textContent=direction<0?'‹':'›';button.setAttribute('aria-label',label);
+    button.onclick=()=>{
+      row.scrollBy({left:direction*Math.max(1,row.clientWidth-12)});
+      syncArrows();
+    };
+    return button;
+  }
+  const prev=arrow(-1,'往左查看操作'),more=arrow(1,'往右查看操作');
+  tray.append(prev,row,more);
+  dock.appendChild(tray);
+  function syncArrows(){
+    prev.disabled=row.scrollLeft<=1;
+    more.disabled=row.scrollLeft+row.clientWidth>=row.scrollWidth-1;
+  }
+  function measure(){
+    // The tray width excludes the advance button and never depends on its arrows.
+    prev.hidden=more.hidden=true;
+    const fits=row.scrollWidth<=tray.clientWidth+1;
+    prev.hidden=more.hidden=fits;
+    syncArrows();
+  }
+  row.addEventListener('scroll',syncArrows);
+  measure();
+  if(typeof ResizeObserver==='function'){
+    const observer=new ResizeObserver(()=>{
+      if(!tray.isConnected){observer.disconnect();return;}
+      measure();
+    });
+    observer.observe(tray);
+  }
+}
 function phaseStrip(turn,active,viewer,current,restricted=false,dragons=0){
   const badge=(restricted?'<span class="attack-ban-badge">禁攻中</span>':'')+
     (active===viewer&&Number.isInteger(dragons)&&dragons>0?'<span class="dragon-ready" role="status">結束階段可發動小骷龍 ×'+dragons+'</span>':'');
@@ -14240,7 +14282,8 @@ function renderDuelBoard(){
 
 
 
-  var decisions=(!AI_ENABLED[DUEL.active]?mainUnitOptions(DUEL.active).map(o=>'<button onclick="useMainUnitAbility('+DUEL.active+',&quot;'+o.slot+'&quot;,'+escAttr(JSON.stringify(o.part))+')">'+o.slot.toUpperCase()+' '+o.label+'</button>').join(''):'')+xlw53ResponseHtml()+(EFFECT_TARGET_PICKER?'<div style="padding:8px;border:1px solid #facc15;color:#fde68a;border-radius:6px;font-size:12px">請點選金色標示的效果目標</div>'+(EFFECT_TARGET_PICKER.rule.allowCancel===false?'':'<button class="sec" onclick="cancelEffectTargetSelection()">'+targetSelectionButton(EFFECT_TARGET_PICKER.rule.selectedCount)+'</button>'):'')+
+  var unitActions=(!AI_ENABLED[DUEL.active]?mainUnitOptions(DUEL.active).map(o=>'<button onclick="useMainUnitAbility('+DUEL.active+',&quot;'+o.slot+'&quot;,'+escAttr(JSON.stringify(o.part))+')">'+o.slot.toUpperCase()+' '+o.label+'</button>').join(''):'');
+  var decisions=xlw53ResponseHtml()+(EFFECT_TARGET_PICKER?'<div style="padding:8px;border:1px solid #facc15;color:#fde68a;border-radius:6px;font-size:12px">請點選金色標示的效果目標</div>'+(EFFECT_TARGET_PICKER.rule.allowCancel===false?'':'<button class="sec" onclick="cancelEffectTargetSelection()">'+targetSelectionButton(EFFECT_TARGET_PICKER.rule.selectedCount)+'</button>'):'')+
   (!DUEL._magicResponse&&DUEL._battleSequence?.pierceWindow&&!DUEL._battleSequence.pierceWindow.casting?(function(){
     var seq=DUEL._battleSequence,w=seq.pierceWindow;
     var msg='<div style="padding:8px;border:2px solid #fbbf24;border-radius:8px;background:#38240b;color:#fff;font-size:12px"><b>'+(w.betweenBattles?'下一場戰鬥前回應':'貫穿：進攻後排前回應')+'</b><div>目前回應權：P'+w.priority+'。雙方放棄後繼續戰鬥。</div>';
@@ -14254,7 +14297,7 @@ function renderDuelBoard(){
   })():'')+
   xlw52ResponseHtml();
   var wh='<div class="md-phase-wheel">'+phaseStrip(DUEL.turn,DUEL.active,1,PHASES[DUEL.phIdx],restricted,pendingLittleDragons(1))+
-  tb+(!AI_ENABLED[DUEL.active]?plantGrowthOptions(DUEL.active).map(o=>'<button onclick="growPlant('+DUEL.active+',&quot;'+o.slot+'&quot;,&quot;'+o.name+'&quot;)">'+o.slot.toUpperCase()+' 成長為'+o.name+'</button>').join('')+
+  tb+unitActions+(!AI_ENABLED[DUEL.active]?plantGrowthOptions(DUEL.active).map(o=>'<button onclick="growPlant('+DUEL.active+',&quot;'+o.slot+'&quot;,&quot;'+o.name+'&quot;)">'+o.slot.toUpperCase()+' 成長為'+o.name+'</button>').join('')+
   princessOptions(DUEL.active).map(k=>'<button onclick="princessGrowth('+DUEL.active+',&quot;'+k+'&quot;)">花公主 '+k.toUpperCase()+'：使種子成長</button>').join('')+
   handUpgradeOptions(DUEL.active).map(o=>'<button onclick="upgradeFromHand('+DUEL.active+',&quot;'+o.name+'&quot;,&quot;'+o.source+'&quot;,&quot;'+(o.zone||'hand')+'&quot;)">'+(o.zone==='grave'?'墓地':'')+o.source+'升級為'+o.name+'</button>').join('')+
   (canFinishTacticSequence(DUEL.active)&&!AI_ENABLED[DUEL.active]?'<button onclick="finishTacticSequence(DUEL.active)">'+(DUEL.tacticMode==='attack'?'完成進攻宣告':'完成佈陣移動')+'</button>':'')+
@@ -14285,8 +14328,7 @@ function renderDuelBoard(){
   (DUEL._battleSequence?.multiWindow&&!AI_ENABLED[DUEL.active]?'<button onclick="continueMultiBattle()">繼續下一場戰鬥</button>':'')+
   (DUEL.enemyAim?'<div class="xlw76-instruction" role="status">P'+(3-DUEL.enemyAim.player)+' 請點選己方紅框單位，決定對手這次進攻的位置。</div>':'')+
   (PENDING&&PENDING.p===DUEL.active?'<div class="xlw76-instruction" role="status">'+(PENDING.type==='rangedAttack'?'選擇進攻目標：點選敵方標示的位置':PENDING.type==='tribute'?'選擇祭品，還需 '+PENDING.need+' 個祭品（綠色框單位可選）':PENDING.type==='deploy'||PENDING.type==='token'?deployHint(PENDING.type==='token'):PENDING.type==='move'?'點選綠框移動，再點原單位取消。':'請選擇合法位置')+'　<button class="sec" onclick="PENDING=null;renderDuelBoard()">取消</button></div>':'')+
-  '<button class="gold" style="margin-top:4px" onclick="humanAdvancePhase()" '+(EFFECT_TARGET_PICKER?'disabled data-wait-target title="請先完成效果目標選擇"':DUEL.phIdx===3&&!DUEL.tacticMode?(restricted?'disabled title="請先選擇戰術佈陣"':'disabled title="請先選擇戰術進攻或佈陣"'):DUEL._battleSequence||DUEL._magicResponse||DUEL._summonResponse||DUEL.active!==1||AI_ENABLED[DUEL.active]?'disabled title="對手或 AI 回合不可操作"':'')+'>'+(EFFECT_TARGET_PICKER?'請先選擇效果目標':'下一階段 ▶')+'</button>'+
-  '<button class="sec" onclick="resetDuelSetup()">結束對局</button>'+
+  '<button class="gold phase-next" onclick="humanAdvancePhase()" '+(EFFECT_TARGET_PICKER?'disabled data-wait-target title="請先完成效果目標選擇"':DUEL.phIdx===3&&!DUEL.tacticMode?(restricted?'disabled title="請先選擇戰術佈陣"':'disabled title="請先選擇戰術進攻或佈陣"'):DUEL._battleSequence||DUEL._magicResponse||DUEL._summonResponse||DUEL.active!==1||AI_ENABLED[DUEL.active]?'disabled title="對手或 AI 回合不可操作"':'')+'>'+(EFFECT_TARGET_PICKER?'請先選擇效果目標':'下一階段 ▶')+'</button>'+
   
   '</div>';
 
@@ -14320,7 +14362,7 @@ function renderDuelBoard(){
     const cancel=pick.slots.indexOf('放棄選擇');
     if(cancel>=0)decisions+='<button onclick="DUEL.entryPick?.choose('+cancel+')">'+(pick.message==='向後滑行再進攻'?'原地進攻':'取消移動')+'</button>';
     wh='<div class="md-phase-wheel">'+phaseStrip(DUEL.turn,DUEL.active,1,PHASES[DUEL.phIdx],restricted,pendingLittleDragons(1))+
-      '<button class="sec" onclick="resetDuelSetup()">結束對局</button></div>';
+      '</div>';
     xlw36Tip='';
   }
   captureBoardOrientations();
@@ -14341,11 +14383,12 @@ function renderDuelBoard(){
     '<div id="mdInspStat" class="md-insp-stat">'+(ic?ic.race+' · '+ic.card_type:'')+'</div>'+
     '<div id="mdInspTxt" class="md-insp-txt">'+inspectorMarkup(ic)+'</div>'+
     '<details id="localHistory"'+(historyOpen?' open':'')+'><summary>雙方行動紀錄</summary><div class="md-log">'+actionHistory(DUEL.publicHistory||[])+'</div></details></div>'+
-    '<div class="md-arena"><div class="battle-prompts">'+attackWarningMarkup(limits,1)+earlyBannerMarkup([DUEL.p1,DUEL.p2],1,DUEL.gameResult)+countdownBanner(DUEL)+(!DUEL.gameResult&&decisions?'<section class="battle-decisions">'+decisions+'</section>':'')+'</div>'+renderHud(2)+renderFanHand(2)+
+    '<div class="md-arena"'+(DUEL.gameResult?'':' data-playing')+'><div class="battle-prompts">'+attackWarningMarkup(limits,1)+earlyBannerMarkup([DUEL.p1,DUEL.p2],1,DUEL.gameResult)+countdownBanner(DUEL)+(!DUEL.gameResult&&decisions?'<section class="battle-decisions">'+decisions+'</section>':'')+'</div>'+renderHud(2)+renderFanHand(2)+
     xlw36Tip+'<div class="md-stage"><div class="md-board-3d">'+render3DSide(2)+sh+render3DSide(1)+'</div></div>'+
     (DUEL.gameResult?'<div class="md-phase-wheel"><div>對局結束 · '+(DUEL.gameResult.winner===1?'我方':'對手')+'獲勝<br>'+xlw71Escape(DUEL.gameResult.reason)+' · '+calcScore(1).total+' 比 '+calcScore(2).total+'</div>'+(window.XtcgAiReport?.button()||'')+'<button onclick="resetDuelSetup()">結束對戰</button></div>':wh)+renderFanHand(1)+renderHud(1)+'</div>';
 
   positionLocalHistory();
+  if(!DUEL.gameResult&&!pick&&!sliding)layoutPhaseActions(document.querySelector?.('#duelArea .md-phase-wheel'));
   if(globalThis.XtcgLibrary&&!pick&&!DUEL.gameResult){
     const magic=DUEL._magicResponse,entry=DUEL._summonResponse,between=DUEL._battleSequence?.pierceWindow;
     const actor=magic?.priority||entry?.enemy||between?.priority;
