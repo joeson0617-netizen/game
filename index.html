@@ -626,6 +626,15 @@ body[data-screen="duel"] #gameHeader .home-nav {flex:0 0 auto;padding-inline:14p
 .duel-setup label {font-size:14px;font-weight:600}
 .duel-setup select {width:100%;min-height:42px;margin-bottom:8px}
 .duel-setup button {min-height:44px}
+#aiStarterTitle{font-size:14px}
+#aiStarterChoices:not([hidden]){display:flex;gap:8px}
+#aiStarterChoices label{
+  display:flex;flex:1;align-items:center;justify-content:center;gap:7px;min-height:44px;
+  background:#0b132b;border:1px solid #505772;border-radius:7px;cursor:pointer;color:#e0e7ff
+}
+#aiStarterChoices input{accent-color:#f5c477;width:16px;height:16px;padding:0}
+#aiStarterChoices label:has(:checked){color:#ffe3a1;border-color:#f1c478;background:#432b27;font-weight:bold}
+#aiStarterChoices label:focus-within{outline:2px solid #edc68e;outline-offset:2px}
 #duelSetupHint {color:#ffda88;font-size:13px;white-space:pre-wrap}
 #duelSetupHint:empty {display:none}
 /* 準備表單獨立於戰場。欄寬由可用空間決定，不跟著最長的牌組名稱走。 */
@@ -680,8 +689,13 @@ body[data-screen="duel"] #gameHeader .home-nav {flex:0 0 auto;padding-inline:14p
   .duel-setup {width:min(100%,620px);padding:10px 16px;gap:6px 12px;grid-template-columns:max-content minmax(0,1fr) 30%;align-items:center}
   .duel-setup h2 {grid-column:1/-1;margin:0;font-size:19px}
   .duel-setup select {grid-column:2/-1;min-height:40px;margin:0}
+  #aiStarterChoices {grid-column:2/-1}
+  #aiStarterChoices label{min-height:40px}
   #duelSetupHint {grid-column:1/3;margin:0;font-size:13px;line-height:1.4}
   .duel-setup button {grid-column:3;min-height:42px}
+}
+@media (min-width:480px) and (max-height:340px) {
+  .duel-setup:has(#aiStarterChoices:not([hidden])){padding-block:5px;row-gap:3px}
 }
 </style>
 <style>
@@ -4668,13 +4682,28 @@ function aiArenaOpponent(playerId){return battleRun((function*(playerId){
   }
   return null;
 }).apply(this,arguments));}
-// Race-only setup. Only simulation drivers enable both seats and supply a
-// particular deck ID. Players never need to construct or store an AI deck.
-function aiSetupOpponent(playerId,id,level=document.getElementById('aiDifficulty')?.value||'normal'){return battleRun((function*(){
-  if((yield (yield playableRaces()).includes(id))){
+const RANDOM_AI_RACE='@random';
+const nextEasyStarter=new Map();
+function raceStarters(race){return battleRun((function*(race){
+  return (yield battleIter(XLW41_PRESET_DECKS,"filter",d=>{return battleRun((function*(){return (d.race===race);}).call(this));}));
+}).apply(this,arguments));}
+// Draw from races, not decks. A second starter must not double a race's odds.
+function aiSetupOpponent(playerId,id,level=document.getElementById('aiDifficulty')?.value||'normal',starterId=''){return battleRun((function*(){
+  const races=(yield playableRaces());
+  if(id===RANDOM_AI_RACE){
+    if(!races.length)return null;
+    id=races[(yield Math.floor((yield Math.random())*races.length))];
+    starterId=(yield nextEasyStarter.get(id));
+  }
+  if((yield races.includes(id))){
+    if(level==='easy'&&starterId){
+      const index=(yield battleIter((yield raceStarters(id)),"findIndex",d=>{return battleRun((function*(){return (d.id===starterId);}).call(this));}));
+      return index<0?null:(yield aiBuildRaceDeck(id,level,null,index));
+    }
     const rival=level==='hard'?STORE.list[playerId]:level==='normal'?{race:(yield STORE.list[playerId]?.race)}:null;
     return (yield aiBuildRaceDeck(id,level,rival));
   }
+  // Only the simulation drivers may supply an arbitrary deck ID.
   if(!AI_ENABLED[1])return null;
   const preset=level==='easy'&&(yield battleIter(XLW41_PRESET_DECKS,"find",d=>{return battleRun((function*(){return (d.id===id);}).call(this));}));
   if(preset)return (yield copyStarterDeck(preset));
@@ -4693,13 +4722,15 @@ function renderDuelSetup(){return battleRun((function*(){
     return '<option value="'+id+'">'+(yield xlw71Escape(d.name))+' ('+(yield xlw71Escape(d.race))+')</option>';
   }).apply(this,arguments));})).join(''));
   const races=(yield playableRaces());
-  const raceOptions=(yield (yield battleIter(races,"map",r=>{return battleRun((function*(){return ('<option value="'+(yield xlw71Escape(r))+'">'+(yield xlw71Escape(r))+'</option>');}).call(this));})).join(''));
+  const raceOptions='<option value="'+RANDOM_AI_RACE+'">隨機種族</option>'+
+    (yield (yield battleIter(races,"map",r=>{return battleRun((function*(){return ('<option value="'+(yield xlw71Escape(r))+'">'+(yield xlw71Escape(r))+'</option>');}).call(this));})).join(''));
   (yield document.getElementById('duelArea')).innerHTML=
     '<section class="duel-setup" aria-labelledby="duelSetupTitle">'+
     '<h2 id="duelSetupTitle">對戰準備</h2>'+
     '<label for="dP1">你的牌組</label><select id="dP1" onchange="updateDuelSetupHint()">'+opts+'</select>'+
     '<label for="dP2">AI 種族</label><select id="dP2" onchange="updateDuelSetupHint()">'+raceOptions+'</select>'+
     '<label for="aiDifficulty">電腦難度</label><select id="aiDifficulty" onchange="updateDuelSetupHint()"><option value="easy">簡單</option><option value="normal" selected>普通</option><option value="hard">困難</option></select>'+
+    '<span id="aiStarterTitle" hidden>AI 預組</span><div id="aiStarterChoices" role="radiogroup" aria-labelledby="aiStarterTitle" onchange="updateDuelSetupHint()" hidden></div>'+
     '<div id="duelSetupHint" role="status"></div><button class="gold" onclick="startDuel()">開始對戰</button></section>';
   const decks=(yield Object.keys(STORE.list)), player=(yield document.getElementById('dP1')),ai=(yield document.getElementById('dP2'));
   if((yield decks.includes(STORE.cur)))player.value=STORE.cur;
@@ -4707,19 +4738,42 @@ function renderDuelSetup(){return battleRun((function*(){
   (yield updateDuelSetupHint());
 }).apply(this,arguments));}
 
+function duelStarterChoice(race,level){return battleRun((function*(race,level){
+  const group=(yield document.getElementById('aiStarterChoices'));
+  if(!(yield group?.querySelector)||AI_ENABLED[1])return '';
+  const starters=level==='easy'?(yield raceStarters(race)):[];
+  group.hidden=(yield document.getElementById('aiStarterTitle')).hidden=starters.length<2;
+  if(group.hidden)return '';
+  if(group.dataset.race!==race){
+    group.dataset.race=race;
+    const preferred=(yield nextEasyStarter.get(race))||starters[0].id;
+    group.innerHTML=(yield (yield battleIter(starters,"map",d=>{return battleRun((function*(){
+      const title=(yield (yield d.name.replace(race+'・','')).replace('（官方推薦）',''));
+      return '<label><input type="radio" name="aiStarter" value="'+(yield xlw71Escape(d.id))+'"'+
+        (d.id===preferred?' checked':'')+'>'+(yield xlw71Escape(title))+'</label>';
+    }).call(this));})).join(''));
+  }
+  return (yield group.querySelector('input:checked')?.value)||'';
+}).apply(this,arguments));}
 function updateDuelSetupHint(){return battleRun((function*(){
   var node=(yield document.getElementById('duelSetupHint'));if(!node)return;
   var a=(yield document.getElementById('dP1')),b=(yield document.getElementById('dP2'));
   if(!a||!b)return;
-  const opponent=(yield aiSetupOpponent(a.value,b.value));
-  var e1=(yield validateOfficialDeck(a.value)),e2=opponent?(yield validateOfficialDeck(opponent)):['沒有可用的合格牌組'];
+  const level=(yield document.getElementById('aiDifficulty')).value,random=b.value===RANDOM_AI_RACE;
+  const starter=(yield duelStarterChoice(b.value,level));
+  const opponent=random?null:(yield aiSetupOpponent(a.value,b.value,level,starter));
+  var e1=(yield validateOfficialDeck(a.value)),e2=random?[]:opponent?(yield validateOfficialDeck(opponent)):['沒有可用的合格牌組'];
   node.textContent=e1.length||e2.length?'目前選取的牌組無法開始對戰。\nP1：'+((yield e1.join('；'))||'合格')+'\nP2：'+((yield e2.join('；'))||'合格'):'';
   if(node.textContent)return;
-  const level=(yield document.getElementById('aiDifficulty')).value;
+  if(random){
+    node.textContent='開始對戰時隨機抽選 AI 種族。'+(level==='easy'?'使用該族的完整預組。':
+      level==='hard'?'困難 AI 會依你的牌組配牌，並查看你的所有區域。':'電腦會依抽到的種族自行組牌。');
+    return;
+  }
   if(level==='easy'){
-    const source=opponent.presetName?'使用完整預組「'+opponent.presetName+'」':'以同族單位搭配預組中立牌';
+    const source=starter?'使用完整預組':opponent.presetName?'簡單電腦使用完整預組「'+opponent.presetName+'」':'簡單電腦以同族單位搭配預組中立牌';
     const count=(yield battleIter(CARDS,"reduce",(n,c)=>{return battleRun((function*(){return (n+(c.is_extra_card?opponent.cards[c.name]||0:0));}).call(this));},0));
-    node.textContent='簡單電腦'+source+'，20 張主牌、'+count+' 張額外牌。';
+    node.textContent=source+'，20 張主牌、'+count+' 張額外牌。';
   }else node.textContent=level==='hard'?
     '困難模式會依你的牌組配牌，並查看你的手牌、牌庫順序和所有區域來決定行動。':
     '電腦會依所選種族自行組牌。';
@@ -4808,10 +4862,10 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound){return battle
   if(!(yield (yield playableRaces()).includes(race)))return null;
   if(level==='easy'){
     // Use an isolated copy of the complete printed starter, including its own extra cards.
-    const starters=(yield battleIter(XLW41_PRESET_DECKS,"filter",d=>{return battleRun((function*(){return (d.race===race);}).call(this));}));
+    const starters=(yield raceStarters(race));
     if(starters.length){
       const preset=starters[round%starters.length];
-      return {...(yield copyStarterDeck(preset)),presetName:preset.name};
+      return {...(yield copyStarterDeck(preset)),presetName:preset.name,presetId:preset.id};
     }
   }
   const byName=new Map();
@@ -8939,10 +8993,15 @@ function startDuel(options){return battleRun((function*(options){
   }else{
     player=(yield document.getElementById('dP1')).value;
     const opponent=(yield document.getElementById('dP2')).value;
-    rotating=opponent==='@arena'||(yield (yield playableRaces()).includes(opponent));
-    enemy=(yield aiSetupOpponent(player,opponent));
-    (yield updateDuelSetupHint());
-    if(!enemy)return;
+    const level=(yield document.getElementById('aiDifficulty')?.value)||'normal';
+    if(opponent===RANDOM_AI_RACE&&(yield validateOfficialDeck(player)).length){(yield updateDuelSetupHint());return;}
+    rotating=opponent==='@arena'||opponent===RANDOM_AI_RACE||(yield (yield playableRaces()).includes(opponent));
+    enemy=(yield aiSetupOpponent(player,opponent,level,(yield duelStarterChoice(opponent,level))));
+    if(!enemy){
+      const hint=(yield document.getElementById('duelSetupHint'));
+      if(hint)hint.textContent='沒有可用的合格 AI 牌組，請重新選擇種族。';
+      return;
+    }
   }
   var e1=(yield validateOfficialDeck(player)),e2=(yield validateOfficialDeck(enemy));
   if(e1.length||e2.length){(yield alert('牌組不符合官方組牌規則：\n\nP1：\n'+(e1.length?(yield e1.join('\n')):'合格')+'\n\nP2：\n'+(e2.length?(yield e2.join('\n')):'合格')));return;}
@@ -8962,6 +9021,11 @@ function startDuel(options){return battleRun((function*(options){
   if(DUEL.aiDifficulty==='easy'){
     (yield rememberStarterProfile(DUEL.p1,player));
     (yield rememberStarterProfile(DUEL.p2,enemy));
+    if(!adventure&&!AI_ENABLED[1]&&enemy.presetId){
+      const starters=(yield raceStarters(enemy.race));
+      const index=(yield battleIter(starters,"findIndex",d=>{return battleRun((function*(){return (d.id===enemy.presetId);}).call(this));}));
+      if(starters.length>1&&index>=0)(yield nextEasyStarter.set(enemy.race,starters[(index+1)%starters.length].id));
+    }
   }
   if(rotating)aiArenaRound++;
   (yield window.XtcgAiReport?.begin());
@@ -18735,7 +18799,7 @@ function xlwAutoStart(){return battleRun((function*(){
   if(DUEL&&!XLW_BATCH.running&&!(yield confirm('AI 對 AI 測試會取代目前對局，是否繼續？')))return;
   var ids=(yield Object.keys(STORE.list)),id1=(yield document.getElementById('dP1')),id2=(yield document.getElementById('dP2'));
   var a=XLW_BATCH.running&&XLW_BATCH.selectedDecks?XLW_BATCH.selectedDecks[0]:(id1&&id1.value||ids[0]),b=XLW_BATCH.running&&XLW_BATCH.selectedDecks?XLW_BATCH.selectedDecks[1]:(id2&&id2.value||ids[0]);
-  if((yield (yield playableRaces()).includes(b)))b=(yield aiSetupOpponent(a,b));
+  if(b===RANDOM_AI_RACE||(yield (yield playableRaces()).includes(b)))b=(yield aiSetupOpponent(a,b));
   var errors1=(yield validateOfficialDeck(a)),errors2=(yield validateOfficialDeck(b));
   if(errors1.length||errors2.length){(yield alert('測試需要合格牌組：P1 '+(yield errors1.join('、'))+'；P2 '+(yield errors2.join('、'))));return;}
   var t=XLW_AUTOTEST;t.records=[];t.issues=[];t.gameNo++;t.lastKey='';t.stagnant=0;t.startTime=(yield Date.now());t.lastProgressMs=t.startTime;t.prevAI={1:AI_ENABLED[1],2:AI_ENABLED[2]};
@@ -31732,6 +31796,10 @@ document.addEventListener('DOMContentLoaded',()=>{
 document.addEventListener('DOMContentLoaded',()=>{
   // Add the newest entry first. The button, date groups and read marker all use this list.
   const releases=[
+    {version:96,date:'2026-12-17',title:"決鬥戰場新增隨機種族與簡單 AI 預組選擇",items:[
+      "三種難度都能選「隨機種族」。按下「開始對戰」時，從 19 個種族中等機率抽出對手。",
+      "簡單模式選馬戲團、虛擬世界或勇者公會時，可直接點選其中一副完整預組。同一頁再次選擇該族時，會預選另一副。"
+    ]},
     {version:95,date:'2026-12-17',title:"對戰結束時更容易找到「回傳 AI 戰況」",items:[
       "單機對戰結束後，「回傳 AI 戰況」和「結束對戰」並排顯示。螢幕高度不足時，結算區會移到戰場上方。",
       "修正部分瀏覽器缺少回傳按鈕的問題。戰況摘要會顯示本局的遊戲版本，按「確認回傳」才會送出。"
