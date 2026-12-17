@@ -3,9 +3,9 @@ const $=id=>document.getElementById(id);
 const statusLabels={new:'待處理',doing:'處理中',fixed:'已修復'};
 const learningLabels={
   pending:'玩家已同意分享。只匯入匿名戰況，不含摘要與補充。',
-  included:'已依玩家授權納入 AI 學習中心。',
+  included:'已納入 AI 學習中心。',
   duplicate:'學習中心已有這場戰況，不會重複計算。',
-  expired:'戰況版本不同，無法納入本版 AI 學習。'
+  expired:'請更新房間 Worker 和回報後台，再重新整理以納入舊版戰況。'
 };
 const knownLearningStatus=value=>typeof value==='string'&&Object.hasOwn(learningLabels,value);
 const filters=[...document.querySelectorAll('[data-filter]')];
@@ -115,9 +115,11 @@ function updateControls(){
     button.disabled=updating;
   }
   for(const id of ['kind','category','search','clearFilters'])$(id).disabled=updating;
-  $('loadMore').disabled=$('refresh').disabled=loading;
+  $('loadMore').disabled=loading;
+  $('refresh').disabled=loading||importingHistory;
   $('learnBattle').disabled=loading;
-  $('learnTab').disabled=$('closeDetail').disabled=updating;
+  $('closeDetail').disabled=updating;
+  $('learnTab').disabled=updating||importingHistory;
   $('loadMore').hidden=!cursor;
   for(const button of actions)button.disabled=loading;
 }
@@ -200,7 +202,7 @@ function renderImport(row){
   const state=row?.learningStatus;
   const known=knownLearningStatus(state);
   $('battleLearning').dataset.state=known?state:'';
-  text('battleLearningStatus',row?.battle?(known?learningLabels[state]:'這筆回報沒有 AI 學習授權，無法匯入。'):'');
+  text('battleLearningStatus',row?.battle?(known?learningLabels[state]:'未附單場學習授權。符合條件的舊版戰況可在 AI 學習中心檢查。'):'');
   $('learnBattle').hidden=!canImport(row);
 }
 // Keep the same disclosure state while updating the status of an immutable report.
@@ -405,45 +407,132 @@ phone.addEventListener('change',()=>{
   if(!phone.matches&&!selected&&rows.length){selected=rows[0].id;renderDetail(true);}
 });
 const difficulties={easy:'簡單',normal:'普通',hard:'困難',pvp:'連線'};
-let studyRequest,studyData;
+let studyRequest,studyData,importingHistory=false,historyChanged=false;
 function closeStudy(){
   studyRequest?.abort();studyRequest=studyData=null;
+  importingHistory=historyChanged=false;
   $('learning').hidden=$('studyLoaded').hidden=true;
-  for(const id of ['studyStats','studyTables','studyPolicy','studyHistory','studyState','studyMessage','studyRace'])$(id).replaceChildren();
+  $('studyImportBox').hidden=$('studyReceipt').hidden=true;
+  for(const id of ['studyStats','studyTables','studyPolicy','studyHistory','studyState','studyMessage','studyRace','studyBuild','studyReceipt','studyEligible'])$(id).replaceChildren();
+  for(const id of ['studySource','studyLevel','studySeat'])$(id).selectedIndex=0;
   $('learnTab').textContent='AI 學習中心';
 }
 $('learnTab').onclick=()=>{
-  if(!$('learning').hidden){closeStudy();$('dashboard').hidden=false;return}
+  if(!$('learning').hidden){
+    const reload=historyChanged;
+    closeStudy();$('dashboard').hidden=false;
+    if(reload)load();
+    return;
+  }
   $('dashboard').hidden=true;$('learning').hidden=false;
   $('learnTab').textContent='回報後台';
   loadStudy();
 };
 async function studyApi(body,controller){
-  const res=await fetch('/api/learning',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
-    body:JSON.stringify(body),signal:controller.signal,cache:'no-store'});
-  const result=await res.json();
-  if(studyRequest!==controller)throw Error();
-  if(res.status===401){lock('請重新登入。');throw Error()}
-  if(!res.ok||!result.ok)throw Error(result.error||'無法讀取學習資料');
-  return result;
+  const timer=setTimeout(()=>controller.abort('timeout'),30000);
+  try{
+    const res=await fetch('/api/learning',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
+      body:JSON.stringify(body),signal:controller.signal,cache:'no-store',mode:'same-origin',redirect:'error',credentials:'omit',referrerPolicy:'no-referrer'});
+    const result=await res.json().catch(()=>null);
+    if(studyRequest!==controller)throw Error();
+    if(res.status===401){lock('請重新登入。');throw Error()}
+    if(!res.ok||!result?.ok)throw Error(result?.error||'無法讀取學習資料');
+    return result;
+  }catch(e){
+    if(controller.signal.reason==='timeout')throw Error('連線逾時');
+    throw e;
+  }finally{clearTimeout(timer)}
+}
+async function studyPages(action,ctl,visit){
+  let before;
+  for(;;){
+    const page=await studyApi(before?{action,before}:{action},ctl);
+    if(studyRequest!==ctl)throw Error();
+    visit(page);
+    if(page.next==null)return;
+    if(!Number.isSafeInteger(page.next)||page.next<1||page.next>=(before??Infinity))throw Error('分頁位置無效');
+    before=page.next;
+  }
+}
+// Older reports do not include every structured event. Compare only the shared
+// sequence of plays, summons and spells. Never discard an authorized report.
+function studyKey(r){
+  return JSON.stringify([r.build,r.mode,r.level,r.first,r.winner,r.scores,
+    r.decks.map(d=>[d.race,Object.entries(d.cards).sort()]),
+    r.events.filter(e=>['play','summon','spell'].includes(e.kind)).map(e=>[e.turn,e.actor,e.kind,e.card])]);
+}
+async function loadManualHistory(data,ctl){
+  const seen=new Set(data.reports.map(studyKey)),reports=[];
+  let eligible=0,skipped=0;
+  await studyPages('manualHistory',ctl,page=>{
+    eligible+=page.eligible||0;
+    skipped+=page.skipped||0;
+    for(const row of page.reports){
+      const key=studyKey(row);
+      if(seen.has(key))continue;
+      seen.add(key);
+      reports.push(row);
+    }
+    text('studyMessage','正在核對手動回報，已找到 '+reports.length+' 場。');
+  });
+  data.manual=reports;
+  data.eligible=eligible;data.skipped=skipped;
+}
+async function importHistory(ctl){
+  let included=0,duplicate=0,pending=0;
+  historyChanged=true;
+  await studyPages('importHistory',ctl,page=>{
+    included+=page.included;duplicate+=page.duplicate;pending+=page.pending;
+    text('studyMessage','正在補入舊版戰況，已核對 '+(included+duplicate+pending)+' 場。');
+  });
+  if(ctl!==studyRequest)return;
+  text('studyReceipt','舊版戰況新增 '+included+' 場，略過重複 '+duplicate+' 場，待重試 '+pending+' 場。');
+  $('studyReceipt').hidden=false;
+}
+function studyOptions(id,label,values,format=x=>x){
+  const select=$(id),old=select.value;
+  select.replaceChildren(new Option(label,''),...values.map(x=>new Option(format(x),String(x))));
+  if(values.some(v=>String(v)===old))select.value=old;
 }
 async function loadStudy(action){
-  if(!token||$('learning').hidden)return;
+  if(!token||$('learning').hidden||importingHistory)return;
   studyRequest?.abort();
   const ctl=studyRequest=new AbortController();
   $('studyLoaded').hidden=true;text('studyState','');text('studyMessage','正在讀取戰況…');
+  $('studyReceipt').hidden=true;
   try{
-    if(action)await studyApi({action,build:studyData.build,revision:studyData.revision},ctl);
-    const data=await studyApi({action:'dashboard'},ctl);
-    while(data.next){
+    if(action==='importHistory'){
+      importingHistory=true;updateControls();
+      await importHistory(ctl);
+    }else if(action)await studyApi({action,build:studyData.build,revision:studyData.revision},ctl);
+    if(ctl!==studyRequest)return;
+    let data;
+    await studyPages('dashboard',ctl,page=>{
+      if(!data)data=page;
+      else{
+        if(page.revision!==data.revision||page.build!==data.build)throw Error('策略已更新');
+        data.reports.push(...page.reports);
+      }
       text('studyMessage','正在載入 '+data.reports.length+' / '+data.total);
-      const page=await studyApi({action:'dashboard',before:data.next},ctl);
-      if(page.revision!==data.revision||page.build!==data.build)throw Error('策略已更新，請重新整理');
-      data.reports.push(...page.reports);data.next=page.next;
+    });
+    if(ctl!==studyRequest)return;
+    data.manual=[];data.eligible=0;
+    let warning='';
+    if(data.manualHistory===true){
+      try{await loadManualHistory(data,ctl)}
+      catch{warning='手動回報讀取失敗，目前只顯示學習資料。請重新整理。'}
+    }else{
+      warning='請更新房間 Worker 與回報後台以查看跨版本手動戰況。';
     }
+    if(ctl!==studyRequest)return;
     studyData=data;
     text('studyState','v'+data.build+' · 策略版次 '+data.revision+' · '+(data.paused?'驗證已暫停':data.pending?'待驗證 · '+difficulties[data.pending.level]+' '+data.pending.race:'開放驗證'));
-    text('studyMessage','目前版本共 '+data.reports.length+' 場。只統計同意分享的戰況，無法代表全體玩家。');
+    const legacy=data.reports.filter(r=>r.source==='legacy').length;
+    text('studyMessage','學習資料 '+data.reports.length+' 場（匿名 '+(data.reports.length-legacy)+'、舊版手動 '+legacy+'）。'+
+      (warning||'另有 '+data.manual.length+' 場手動回報僅供分析。')+
+      (data.skipped?'有 '+data.skipped+' 份附件無法核對，已略過。':''));
+    $('studyImportBox').hidden=!data.eligible;
+    text('studyEligible',data.eligible+' 份舊版回報可補入學習中心');
     text('studyPause',data.paused?'恢復驗證':'暫停驗證');
     $('studyRollback').disabled=!data.canRollback;
     const policies=Object.entries(data.policy).flatMap(([level,map])=>Object.entries(map).map(([race,r])=>[
@@ -451,15 +540,20 @@ async function loadStudy(action){
       (r.spells||[]).join('、'),(r.counters||[]).map(p=>p.join(' → ')).join('、')]));
     $('studyDisable').disabled=!policies.length;
     $('studyExport').disabled=!data.reports.length;
-    const races=[...new Set(data.reports.flatMap(r=>r.decks.map(d=>d.race)))].sort();
-    const old=$('studyRace').value;
-    $('studyRace').replaceChildren(new Option('全部種族',''),...races.map(n=>new Option(n,n)));
-    if(races.includes(old))$('studyRace').value=old;
+    const combined=data.reports.concat(data.manual);
+    studyOptions('studyRace','全部種族',[...new Set(combined.flatMap(r=>r.decks.map(d=>d.race)))].sort());
+    studyOptions('studyBuild','全部版本',[...new Set([data.build,...combined.map(r=>r.build)])].sort((a,b)=>b-a),n=>'v'+n);
     $('studyPolicy').replaceChildren(studyTable(['難度','種族','進攻調整','留牌','優先出牌','順序','保護','組牌候選','施法','敵方魔法 → 反制'],policies,'尚未有通過驗證的策略，目前使用遊戲內建設定。'));
-    $('studyHistory').replaceChildren(studyTable(['台灣時間','難度','種族','組數','原勝率','新勝率','轉勝／轉敗','錯誤','結果'],
-      data.history.map(h=>[short.format(h.at),difficulties[h.level],h.race,h.pairs,ratio(h.baseWins,h.pairs),ratio(h.candidateWins,h.pairs),h.better+'／'+h.worse,h.errors,h.reason]),'尚無驗證紀錄。'));
+    $('studyHistory').replaceChildren(studyTable(['台灣時間','遊戲版本','難度','種族','組數','原勝率','新勝率','轉勝／轉敗','錯誤','結果'],
+      data.history.map(h=>[full.format(h.at),h.build?'v'+h.build:'—',difficulties[h.level],h.race,h.pairs,ratio(h.baseWins,h.pairs),ratio(h.candidateWins,h.pairs),h.better+'／'+h.worse,h.errors,h.reason]),'尚無驗證紀錄。'));
     renderStudy();$('studyLoaded').hidden=false;
   }catch(e){if(studyRequest===ctl)text('studyMessage',e.message+'，請重新整理。')}
+  finally{
+    if(ctl===studyRequest){
+      studyRequest=null;
+      importingHistory=false;updateControls();
+    }
+  }
 }
 function ratio(n,d){return d?(100*n/d).toFixed(1)+'%':'—'}
 function elStudy(tag,label){const node=document.createElement(tag);node.textContent=label;return node}
@@ -480,7 +574,10 @@ function renderStudy(){
   const races=new Map(),cards=new Map(),combos=new Map(),decks=new Map(),loss=new Map(),matchups=new Map();
   const cpu=$('studySeat').value==='cpu',level=$('studyLevel').value,race=$('studyRace').value;
   let sides=0,victories=0,matches=0;
-  for(const r of studyData.reports){
+  const build=$('studyBuild').value,source=$('studySource').value;
+  for(const r of studyData.reports.concat(studyData.manual)){
+    if(build&&String(r.build)!==build)continue;
+    if(source&&source!==(r.source==='legacy'||r.source==='review'?r.source:'anonymous'))continue;
     if(level&&r.level!==level)continue;
     let counted=false;
     for(const i of [0,1]){
@@ -495,7 +592,7 @@ function renderStudy(){
       tally(races,d.race);tally(matchups,d.race+' 對 '+enemy.race);
       const actions=r.events.filter(e=>e.actor===i+1);
       const used=new Set(actions.filter(e=>['play','summon','spell','counter','effect'].includes(e.kind)).map(e=>e.card));
-      const list=Object.entries(d.cards);
+      const list=Object.entries(d.cards).sort();
       tally(decks,d.race+' · '+list.map(([n,k])=>n+(k>1?' ×'+k:'')).join('、'));
       for(const [n] of list)tally(cards,n,used.has(n));
       let last;
@@ -528,7 +625,11 @@ function renderStudy(){
     studyTable(['進攻方 → 防守方','落敗次數'],top(loss).slice(0,12).map(x=>[x.name,x.n])));
   group('常見牌組（含額外牌）',decks,8);
 }
-for(const id of ['studyLevel','studyRace','studySeat'])$(id).onchange=renderStudy;
+for(const id of ['studyLevel','studyRace','studySeat','studySource','studyBuild'])$(id).onchange=renderStudy;
+$('studyImport').onclick=()=>{
+  if(!studyData?.eligible||studyRequest)return;
+  if(confirm('要補入 '+studyData.eligible+' 份 v99 以前供改善 AI 操作的戰況嗎？只會加入符合條件的匿名資料。重複戰況會自動略過。'))loadStudy('importHistory');
+};
 $('studyPause').onclick=()=>loadStudy(studyData.paused?'resume':'pause');
 $('studyRollback').onclick=()=>{if(confirm('還原至上一版策略並暫停驗證？'))loadStudy('rollback')};
 $('studyDisable').onclick=()=>{if(confirm('切回全部內建策略並暫停驗證？'))loadStudy('disable')};

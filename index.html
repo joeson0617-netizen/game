@@ -32957,6 +32957,11 @@ document.addEventListener('DOMContentLoaded',()=>{
 document.addEventListener('DOMContentLoaded',()=>{
   // Add the newest entry first. The button, date groups and read marker all use this list.
   const releases=[
+    {version:103,date:'2026-12-18',title:"AI 學習中心保留歷代戰況",items:[
+      "遊戲更新後，已分享的戰況、通過驗證的策略和驗證紀錄會繼續保留。新策略仍須通過自我對戰驗證。",
+      "管理員可按遊戲版本與來源查看戰況，補入符合條件的早期 AI 回報。未勾選分享的新版回報只供管理員分析。",
+      "自我對戰會核對規則、卡表與 AI 程式。內容相符時，即使排程和網站版號不同，也能繼續驗證。"
+    ]},
     {version:102,date:'2026-12-17',title:"選牌時也能看戰場，反制移到星星戰線",items:[
       "效果選牌移至畫面下方，可左右滑動、收合或切換「公開區域」檢閱雙方的卡牌，再按「返回選牌」繼續。",
       "魔法回應移到星星戰線旁。點卡名可看大圖和效果，按「發動」才會使用反制。",
@@ -33106,7 +33111,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 </style>
 <script>
 (()=>{
-  const build=/* LEARNING_BUILD */102;
+  const build=/* LEARNING_BUILD */103;
   const choice=document.getElementById('learnSolo'),status=document.getElementById('learnStatus');
   const key='xtcg-learning-opt-in-v1';
   const enabled=()=>{try{return localStorage.getItem(key)==='yes'}catch{return false}};

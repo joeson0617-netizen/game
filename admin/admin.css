@@ -190,10 +190,16 @@ h4{color:var(--gold);font-size:14px;font-weight:650;margin:22px 0 6px}
 #learning p{color:var(--muted);margin:6px 0 12px;max-width:80ch}
 #studyState,#tools #learnTab{color:var(--teal)}
 .studyActions{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0}
-.studyActions label{flex:1;color:var(--muted);min-width:130px}
-.studyActions select{display:block;margin-top:5px}
+#studyFilters{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+#studyFilters label{color:var(--muted)}
+#studyFilters select{display:block;margin-top:5px;color:var(--txt)}
+#studyImportBox{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding:14px 16px;margin:12px 0;background:#122339;border:1px solid #2d5862;border-radius:12px}
+#studyImportBox strong,#learning #studyReceipt{color:var(--teal)}
+#studyImportBox p{margin:3px 0 0}
+#studyImport{color:#0a2634;background:var(--teal);border-color:transparent}
+#studyImport:hover:enabled{background:#aaf4e1}
 #studyExport{color:var(--gold)}
-#studyStats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:24px 0}
+#studyStats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:16px 0 24px}
 #studyStats>div{border:1px solid var(--line);border-radius:12px;padding:14px 17px;color:var(--muted);background:linear-gradient(140deg,#172b46,var(--panel))}
 #studyStats b{display:block;font-size:clamp(21px,3vw,29px);color:var(--teal);font-variant-numeric:tabular-nums}
 .studyScroll{overflow:auto;max-height:380px;border-radius:12px;border:1px solid var(--line);background:var(--panel)}
@@ -203,9 +209,15 @@ h4{color:var(--gold);font-size:14px;font-weight:650;margin:22px 0 6px}
 .studyScroll th{background:#1a2b48;position:sticky;top:0;color:#c0d5ef}
 .studyScroll tbody tr+tr{border-top:1px solid var(--line)}
 .studyScroll tbody tr:hover{background:#172b46}
+@media(max-width:860px){
+  #studyFilters{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  #studyFilters label:first-child{grid-column:1/-1}
+  #studyFilters select{padding-inline:6px}
+}
 @media(max-width:650px){
   #studyStats{grid-template-columns:repeat(2,1fr)}
   .studyActions>*{flex:1 0 45%}
+  #studyImport{width:100%}
   .top:has(#tools:not([hidden])) .brand{display:none}
   #tools{justify-content:space-between;width:100%}
   .studyScroll :is(td,th){padding:9px}

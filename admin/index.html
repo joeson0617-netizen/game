@@ -53,20 +53,33 @@
     <section id="learning" hidden aria-label="AI 學習中心">
       <div class="title"><h1>AI 學習中心</h1><span id="studyState" role="status"></span></div>
       <p id="studyMessage" role="status"></p>
+      <p id="studyReceipt" role="status" hidden></p>
       <div id="studyLoaded" hidden>
+        <div id="studyImportBox" hidden>
+          <div>
+            <strong id="studyEligible"></strong>
+            <p>只補入 v99 以前明示供改善 AI 操作的完整戰況。伺服器會跳過重複資料。v99 起未授權學習的回報僅供檢閱。</p>
+          </div>
+          <button id="studyImport">補入舊版 AI 戰況</button>
+        </div>
         <div class="studyActions">
           <button id="studyPause"></button><button id="studyRollback">還原前一版</button>
-          <button id="studyDisable">停用已學策略</button><button id="studyExport">匯出匿名戰況</button>
+          <button id="studyDisable">停用已學策略</button><button id="studyExport">匯出全部匿名戰況</button>
         </div>
-        <p>每族至少 12 場，含至少 3 勝及 3 敗才分析候選策略。僅學習真人操作，略過不足 3 回合的對局。暫停驗證期間會保留現行策略與戰況收集。</p>
-        <div id="studyStats"></div>
-        <div class="studyActions">
-          <label>資料來源<select id="studyLevel"><option value="">全部對局</option><option value="easy">簡單（含冒險）</option><option value="normal">普通</option><option value="hard">困難</option><option value="pvp">雙人連線</option></select></label>
+        <p>學習資料包含匿名學習與已補入的舊版手動戰況。僅供分析的手動回報不參與訓練，也不匯出。</p>
+        <h2>戰況分析</h2>
+        <div id="studyFilters">
+          <label>資料來源<select id="studySource"><option value="">全部來源</option><option value="anonymous">匿名學習</option><option value="legacy">舊版手動學習</option><option value="review">手動回報分析</option></select></label>
+          <label>遊戲版本<select id="studyBuild"></select></label>
+          <label>對戰難度<select id="studyLevel"><option value="">全部對局</option><option value="easy">簡單（含冒險）</option><option value="normal">普通</option><option value="hard">困難</option><option value="pvp">雙人連線</option></select></label>
           <label>操作方種族<select id="studyRace"></select></label>
           <label>操作方<select id="studySeat"><option value="human">真人玩家</option><option value="cpu">電腦對手</option></select></label>
         </div>
+        <div id="studyStats" aria-live="polite"></div>
         <div id="studyTables"></div>
-        <h2>目前採用的策略</h2><div id="studyPolicy"></div>
+        <h2>目前採用的策略</h2>
+        <p>每族至少 12 場，含至少 3 勝及 3 敗才分析候選策略。僅學習真人操作，略過不足 3 回合的對局。暫停驗證期間會保留現行策略與戰況收集。</p>
+        <div id="studyPolicy"></div>
         <h2>自我對戰驗證</h2>
         <p>每組以相同對手和起始條件各打一場。通過須完成 512 組、零錯誤、勝率至少增加 2 個百分點，配對檢定單尾 p 值不超過 0.025。記錄呈現當時的決定。</p>
         <div id="studyHistory"></div>

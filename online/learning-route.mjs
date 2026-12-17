@@ -8,7 +8,7 @@ async function authorized(req,key){
 }
 // Only this adapter can select an internal route. No cookies, bearer tokens, IPs or
 // arbitrary URLs are forwarded to the learning store. PvP has no public write route.
-export async function learningRoute(request,env,dispatch){
+export async function learningRoute(request,env,dispatch,archive){
   const origin=request.headers.get('origin');
   if(origin&&origin!==new URL(request.url).origin)return error('請從遊戲網站操作',403);
   const send=(path,data)=>dispatch(new Request('https://learning.internal/'+path,{
@@ -37,8 +37,17 @@ export async function learningRoute(request,env,dispatch){
       if(!await authorized(request,env.LEARNING_RUNNER_KEY))return error('驗證程序未授權',401);
       return await send(action,body);
     }
-    if(!['dashboard','pause','resume','rollback','disable'].includes(action))return error('無效的操作',400);
+    const historical=action==='manualHistory'||action==='importHistory';
+    if(!historical&&!['dashboard','pause','resume','rollback','disable'].includes(action))return error('無效的操作',400);
     if(!origin||!await authorized(request,env.FEEDBACK_ADMIN_KEY))return error('管理員驗證失敗',401);
+    if(historical){
+      if(!archive)return error('此服務尚未接上回報後台',503);
+      if(Object.keys(body).some(k=>!['action','before'].includes(k))||
+          (body.before!=null&&(!Number.isSafeInteger(body.before)||body.before<1)))return error('分頁位置或欄位無效',400);
+      return await archive(new Request('https://feedback.internal/api/feedback',{
+        method:'PATCH',body:JSON.stringify({action,before:body.before})}));
+    }
+    if(action==='dashboard')return await send(action,{before:body.before,manualHistory:!!archive});
     return await send(action,body);
   }catch{return error('學習服務暫時無法使用',503)}
 }

@@ -201,8 +201,7 @@ function listFeedback(query,params,build){
     WHERE f.seq IN (${ids.map(()=>'?').join(',')}) ORDER BY f.seq DESC`,...ids):[];
   const reports=rows.map(row=>{
     const {learning,...report}=JSON.parse(row.report);
-    if(learning?.consent===true)report.learningStatus=row.imported||
-      (learning.report?.build===build?'pending':'expired');
+    if(row.imported||learning?.consent===true)report.learningStatus=row.imported||'pending';
     return {...report,createdAt:row.created,status:row.status,updatedAt:row.updated,revision:row.revision};
   });
   return reply({reports,cursor,counts});
@@ -236,9 +235,9 @@ export function createFeedbackInbox(query,bridge){
     if(!learning?.consent||!battle)return null;
     const prior=imported(id);
     if(prior)return prior;
-    if(!bridge||learning.report?.build!==bridge.build)return 'expired';
+    if(!bridge)return 'pending';
     if(learning.review&&!byAdmin)return 'pending';
-    if(!bridge.validate(battle,learning.report))return null;
+    if(!bridge.validate(battle,learning.report,true))return null;
     try{
       const status=await bridge.deliver(learning.report);
       if(status==='included'||status==='duplicate')
@@ -246,11 +245,47 @@ export function createFeedbackInbox(query,bridge){
     }catch{ /* An authorized administrator can retry. The receiver deduplicates uncertain deliveries. */ }
     return imported(id)||'pending';
   }
+  // These internal actions are only selected by the authenticated learning
+  // route. Never take a replacement report, consent bit or timestamp from it.
+  async function historyPage({action,before}){
+    if(!bridge?.history)return fail('請更新房間服務',503);
+    const rows=query(`SELECT f.seq,f.created,f.report FROM feedback f
+      WHERE f.seq<? AND json_extract(f.report,'$.category')='AI 對戰'
+      AND json_type(f.report,'$.battle')='object'
+      AND json_type(f.report,'$.learning') IS NULL
+      AND NOT EXISTS(SELECT 1 FROM feedback_learning i WHERE i.id=f.id)
+      ORDER BY f.seq DESC LIMIT 9`,before??Number.MAX_SAFE_INTEGER);
+    const next=rows.length>8?rows[7].seq:null;
+    const reports=[];
+    let eligible=0,included=0,duplicate=0,pending=0,skipped=0;
+    for(const row of rows.slice(0,8)){
+      const original=JSON.parse(row.report);
+      const item=bridge.history(original,row.created);
+      if(!item){skipped++;continue}
+      if(item.eligible)eligible++;
+      if(action==='manualHistory'){
+        reports.push({...item.report,source:'review'});
+        continue;
+      }
+      if(!item.eligible)continue;
+      try{
+        const result=await bridge.deliver(item.report,true);
+        if(result==='included'||result==='duplicate'){
+          query('INSERT OR IGNORE INTO feedback_learning(id,result) VALUES (?,?)',original.id,result);
+          if(result==='included')included++;else duplicate++;
+          continue;
+        }
+      }catch{ /* Leave it retryable. The learning object also checks the content hash. */ }
+      pending++;
+    }
+    return reply({ok:true,next,reports,eligible,included,duplicate,pending,skipped});
+  }
   const limits=new Map();
   return async request=>{
     if(request.method==='GET')return listFeedback(query,new URL(request.url).searchParams,bridge?.build);
     if(request.method==='PATCH'){
       const change=await request.json();
+      if(change.action==='manualHistory'||change.action==='importHistory')return historyPage(change);
       if(change.action!=='learn')return updateStatus(query,change);
       const row=query('SELECT report FROM feedback WHERE id=?',change.id)[0];
       if(!row)return fail('找不到這筆回報。',404);

@@ -1,4 +1,6 @@
 import {learningObject,learningRoute} from '../../online/learning-route.mjs';
+import {feedbackObject} from '../../online/feedback.mjs';
 export function onRequest({request,env}){
-  return learningRoute(request,env,clean=>env.ROOMS.get(env.ROOMS.idFromName(learningObject)).fetch(clean));
+  const forward=name=>clean=>env.ROOMS.get(env.ROOMS.idFromName(name)).fetch(clean);
+  return learningRoute(request,env,forward(learningObject),forward(feedbackObject));
 }
