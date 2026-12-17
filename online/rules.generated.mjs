@@ -1910,6 +1910,21 @@ function renderOnlineRoom(){
       const heading=document.createElement('h3');heading.textContent=b.result.winner===v.seat+1?'對局結束 · 我方獲勝':'對局結束 · 對手獲勝';
       controls.insertBefore(heading,bar.nextSibling);
       line(b.result.reason+' · P1 '+b.result.scores[0]+' 分／P2 '+b.result.scores[1]+' 分',heading.parentNode);
+      if(v.learning){
+        const box=document.createElement('div');
+        box.style.cssText='width:100%;font-size:14px;line-height:1.5;color:#cddcfa';
+        controls.appendChild(box);
+        if(v.learning==='sent')box.textContent='雙方已同意，已分享本場匿名戰況。';
+        else{
+          box.textContent=v.learning==='waiting'?'已同意分享本場。雙方同意後才會送出，可直接離開。':
+            '自願協助 AI 學習。僅限本場，雙方同意才分享雙方牌組卡名與張數、逐回合操作及勝負分數供管理員分析及訓練。不傳暱稱、牌組名稱、牌序和房號。保留最近 2,000 場。直接離開即可略過。';
+          const vote=document.createElement('button');
+          vote.className='sec';
+          vote.textContent=v.learning==='waiting'?'撤回同意':v.learning==='retry'?'分享失敗，重試':'同意分享本場';
+          vote.onclick=()=>roomAction('learningConsent',{agree:v.learning!=='waiting',revision:v.revision});
+          box.append(' ',vote);
+        }
+      }
       const exit=document.createElement('button');exit.textContent='結束對戰';
       exit.onclick=leaveFinishedRoom;
       bar.appendChild(exit);document.getElementById('roomDialog').scrollTop=0;
@@ -2812,6 +2827,7 @@ function selectTactic(mode){
   if(!DUEL||DUEL.gameResult||DUEL.phIdx!==3||DUEL.tacticMode||!canSelectMainAction(DUEL.active))return false;
   if(!['attack','arrange'].includes(mode)||mode==='attack'&&!hasLegalAttack(DUEL.active))return false;
   DUEL.tacticMode=mode;
+  if(mode==='arrange')aiRecordAction(DUEL.active,'arrange');
   window.XtcgAiReport?.trace(DUEL.active,mode==='arrange'?'選擇佈陣':'選擇進攻');
   DUEL.tacticSequence=null;
   delete DUEL.tacticDeclaration;
@@ -3155,6 +3171,16 @@ function aiArenaDeck(id){
   return {name,race,cards,tip};
 }
 var aiArenaRound=0;
+// Learning never sees the opponent. Freeze the active policy at the start of a game.
+function aiLearningPolicy(p){
+  return DUEL&&AI_ENABLED[p]&&!window.XLW_ROOM_SERVER&&!window.xlwRoomChoice
+    ?DUEL.learned?.[p]||null:null;
+}
+function aiRecordAction(actor,kind,card,target){
+  if(!DUEL||DUEL.gameResult||(!DUEL.shareStudy&&!window.XLW_ROOM_SERVER))return;
+  const list=DUEL.studyActions??=[];
+  if(list.length<1000&&[1,2].includes(actor))list.push({actor,turn:DUEL.turn,kind,card:card?.name||'',target:target?.name||''});
+}
 function aiArenaOpponent(playerId){
   const race=STORE.list[playerId]?.race;
   const first=['骷髏人','妖怪村莊','虛擬世界'].includes(race)?'pack':
@@ -3175,6 +3201,7 @@ function raceStarters(race){
 }
 // Draw from races, not decks. A second starter must not double a race's odds.
 function aiSetupOpponent(playerId,id,level=document.getElementById('aiDifficulty')?.value||'normal',starterId=''){
+  if(!AI_ENABLED[1])window.XtcgLearning?.refresh();
   const races=playableRaces();
   if(id===RANDOM_AI_RACE){
     if(!races.length)return null;
@@ -3187,7 +3214,7 @@ function aiSetupOpponent(playerId,id,level=document.getElementById('aiDifficulty
       return index<0?null:aiBuildRaceDeck(id,level,null,index);
     }
     const rival=level==='hard'?STORE.list[playerId]:level==='normal'?{race:STORE.list[playerId]?.race}:null;
-    return aiBuildRaceDeck(id,level,rival);
+    return aiBuildRaceDeck(id,level,rival,aiArenaRound,window.XtcgLearning?.rule(level,id));
   }
   // Only the simulation drivers may supply an arbitrary deck ID.
   if(!AI_ENABLED[1])return null;
@@ -3345,7 +3372,7 @@ const AI_BEGINNER_UNITS={
 };
 const AI_BEGINNER_NEUTRALS=['野人','莉茲','觀光阿姨','彩虹維修員','石巨人','鬧鐘人','劇毒蜘蛛',
   '振奮藥水','削弱藥水','起來重打','招魂','山羊術','盾牌人偶','肌肉魔法','魔法反制'];
-function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound){
+function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=null){
   if(!playableRaces().includes(race))return null;
   if(level==='easy'){
     // Use an isolated copy of the complete printed starter, including its own extra cards.
@@ -3471,6 +3498,10 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound){
     if(offensive&&!aiFormationRaces.has(race))add('肌肉魔法');
     for(const n of counters)if(add(n)){tailored++;break;}
     if(race==='發電獸'){add('永續能源世界');add('盾牌人偶');add('削弱藥水');add('發電球');add('節約用水');}
+  }
+  // A single flexible slot, after the race engine and first matchup answer.
+  if(learningRule&&level!=='easy'&&main<19){
+    for(const name of learningRule.include)if(add(name))break;
   }
   for(const n of ['盾牌人偶','削弱藥水'])add(n);
   if(offensive&&level!=='easy'&&main<(hard?20:18)&&race!=='獸人'){
@@ -7555,6 +7586,7 @@ function startDuel(options){
     }
   }
   if(rotating)aiArenaRound++;
+  if(!AI_ENABLED[1]&&AI_ENABLED[2]&&!window.XLW_ROOM_SERVER)window.XtcgLearning?.start(DUEL);
   window.XtcgAiReport?.begin();
   const r=DUEL.opening;
   if(AI_ENABLED[r.winner]){
@@ -7798,8 +7830,9 @@ const AI_PLANS={
 };
 const AI_RACE_PLAN={"植物園":"rush","勇者公會":"press","馬戲團":"rush","歡樂島":"rush","虛擬世界":"strike","碳碳族":"rush","發電獸":"strike","妖怪村莊":"strike","山羊族":"strike","蒸汽世界":"strike","骷髏人":"press","機械軍團":"rush","甜點王國":"press","獸人":"strike","喵喵賊":"strike","特殊旅人":"rush","進化野人":"rush","藝術品":"rush","妖精":"press"};
 function aiPlan(p){
-  if(DUEL?.aiDifficulty!=='hard')return AI_PLANS.base;
-  return AI_PLANS[AI_RACE_PLAN[getP(p).race]]||AI_PLANS.base;
+  const base=DUEL?.aiDifficulty==='hard'?AI_PLANS[AI_RACE_PLAN[getP(p).race]]||AI_PLANS.base:AI_PLANS.base;
+  const weight=aiLearningPolicy(p)?.attack;
+  return weight?{...base,attack:base.attack*(1+weight/100)}:base;
 }
 function aiCompetitive(p){
   return DUEL?.aiDifficulty==='hard'&&!!AI_ENABLED[p];
@@ -9331,6 +9364,13 @@ function aiHandValue(p,c){
   return 6+2*(Number(c.star)||0)+(1+(aiPlan(p).power-1.2)/3)*(Number(c.attack)||0)-3*shortfall-2*(copies-1);
 }
 function aiMulliganIndices(p){
+  const indices=aiBaselineMulligan(p),rule=aiLearningPolicy(p);
+  if(!rule)return indices;
+  const side=getP(p);
+  const early=indices.find(i=>rule.keep.includes(side.hand[i].name)&&side.hand[i].card_type==='單位卡'&&!handTributeCost(side,side.hand[i]));
+  return indices.filter(i=>i!==early);
+}
+function aiBaselineMulligan(p){
   if(aiEasyIsland(p)){
     const side=getP(p);
     return side.hand.flatMap((c,i)=>['觀光阿姨','尪仔標','導遊姐姐','莉茲','民熊鬼屋'].includes(c.name)?[]:[i]).slice(0,side.deck.length);
@@ -9498,6 +9538,7 @@ function finalizeGameScore(r,winningPlayer){
   addLog('【遊戲結束】'+r+' P1:'+s1+' vs P2:'+s2+' → '+w);
   if(window.XLW_AUTOTEST&&XLW_AUTOTEST.running){xlwAutoFinish(r,s1,s2,winner);return;}
   if(window.XLW_ROOM_SERVER)return;
+  if(DUEL.shareStudy)window.XtcgLearning?.finish(DUEL,[s1,s2]);
   if(document.body?.dataset?.screen==='duel'){window.clearBattleCards?.();renderDuelBoard();}
   if(DUEL?.adventure)globalThis.XtcgAdventure?.finish(DUEL);
 }
@@ -10788,6 +10829,7 @@ registerCardEffect('好戰者任務看板',{timing:'battle_success',zone:'field'
   }}]});
 function reportUnitBattle(seq,battle,attack,defense){
   const {ak,dk,attacker,defender,win}=battle;
+  aiRecordAction(seq.attacker,win?'attackWin':'attackLoss',attacker.card,defender.card);
   const stat=isBlocking(defender,getP(seq.defender).slots,dk)?'星':'攻';
   window.roomPublicEvent?.(seq.attacker,ak.toUpperCase()+' '+fieldUnitName(attacker)+'（攻 '+attack+'）進攻 '+
     dk.toUpperCase()+' '+fieldUnitName(defender)+'（'+stat+' '+defense+'） · '+(win?'進攻方勝':'防守方勝'));
@@ -12710,6 +12752,7 @@ function canDeclareSpell(p,card,previewPrior=null){
   });
 }
 function recordSpellValue(p,card){
+  aiRecordAction(p,'spell',card);
   const side=getP(p),stamp=DUEL.turn+'|'+DUEL.active;
   if(side.spellValueTurn!==stamp){side.spellValueTurn=stamp;side.spellValueUsed=0;side.spellsDeclared=0;}
   if(DUEL.active===p&&DUEL.phIdx===1)for(const [key,u] of paUnits(3-p)){
@@ -12900,6 +12943,7 @@ function useMagicBomber(p){
   if(!canUseMagicBomber(p,w))return false;
   const side=getP(p),i=side.hand.findIndex(c=>c.name==='魔法炸彈客'),target=w.stack.at(-1)||w.originalTarget;
   const bomber=side.hand[i];
+  aiRecordAction(p,'counter',bomber,target.card);
   declareGravesBeforeAbility(p,bomber.name);
   const cause=window.replayingLegacyZoneReturn?.()?undefined:p;
   exileRemovedCard(p,side.hand.splice(i,1)[0],false,cause);
@@ -13079,7 +13123,10 @@ function xlw57AiCounter(p,w){
   if(!w.stack.length&&!w.onTimingResolved&&!getP(3-p).earlyCondition&&!DUEL.countdown&&['振奮藥水','削弱藥水','睡眠反擊拳'].includes(w.card.name)){
     if(w.card.name==='振奮藥水'?!paUnits(3-p).some(([,u])=>u.state==='up'&&xlwEffectiveStar(u,3-p)>=2):!aiDefenseSpellTargets(3-p,w.card).length)return false;
   }
-  var choice=counterNames.find(function(name){return xlw57CounterLegal(p,name,w);});
+  // The current spell is public. Only reorder existing, legal responses.
+  const learned=aiLearningPolicy(p)?.counters?.find(([spell,name])=>
+    spell===target.card.name&&counterNames.includes(name)&&xlw57CounterLegal(p,name,w));
+  var choice=learned?.[1]||counterNames.find(function(name){return xlw57CounterLegal(p,name,w);});
   if(aiCompetitive(p)){
     const plan=aiCounterPlan(p,w,choice);
     if(plan==='bomber')return useMagicBomber(p);
@@ -13147,6 +13194,7 @@ function declareCounter(p,name,w){
   st.hand.splice(idx,1);
   recordSpellValue(p,c);
   w.stack.push({kind:'counter',card:c,player:p,target:target,negated:spellNegatedAtDeclaration(p,c)});
+  aiRecordAction(p,'counter',c,target.card);
   recordPublicChoice(p,'以「'+name+'」反制「'+target.card.name+'」');
   w.passes=0;w.priority=p===1?2:1;
   addLog('P'+p+' 使用「'+name+'」反制「'+target.card.name+'」。');
@@ -14067,6 +14115,7 @@ function clickSlot(p,key,intent=null){
 
       const origin=PENDING.from,swapped=st.slots[key];
       if(paMoveUnit(p,origin,key)){
+        aiRecordAction(p,key.startsWith('b')?'rear':'front',mu.card,swapped?.card);
         DUEL.tacticDeployDone=true;
         DUEL.tacticSequence='started';
         window.roomPublicEvent?.(p,origin.toUpperCase()+' '+mu.card.name+
@@ -15384,6 +15433,10 @@ function aiMagicChoices(p,allowed){
       if(o.card.name==='天氣晴'&&intel.stored.some(c=>Number(c.star)>=4))o.priority+=14;
       if(intel.upgrades&&o.card.name==='山羊術')o.priority+=9;
     }
+  }
+  const spells=aiLearningPolicy(p)?.spells;
+  if(spells)for(const o of options){
+    if(o.priority>=0&&!aiAssaultSpell(p,o.card)&&spells.includes(o.card.name))o.priority+=aiStarterProfile(p) ? .5 : 1;
   }
   return options.filter(o=>o.priority>=0).sort((a,b)=>b.priority-a.priority);
 }
@@ -16946,6 +16999,13 @@ function aiDeploymentBonus(p,c,tributes){
 function aiPrintedValue(p,c){
   const other=getP(3-p).race;
   let score=6+10*(Number(c.star)||0)+aiPlan(p).power*(Number(c.attack)||0);
+  const rule=aiLearningPolicy(p);
+  if(rule){
+    const scale=aiStarterProfile(p) ? .5 : 1;
+    if(rule.play.includes(c.name))score+=6*scale;
+    if(rule.pairs.some(([a,b])=>a===c.name&&getP(p).hand.some(x=>x.name===b)||
+       b===c.name&&paUnits(p).some(([,u])=>u.card.name===a)))score+=9*scale;
+  }
   if(c.effect?.includes('立即'))score+=5;
   if(c.race==='植物園'&&!DUEL.countdown&&/成長|灌溉/.test(c.effect))score+=4;
   if(other==='機械軍團'&&c.effect?.includes('拆卸')||other==='骷髏人'&&c.effect?.includes('除外')||
@@ -17153,6 +17213,7 @@ function aiDefensePositionScore(slots,threats,stats,plan,rankGuards,forecast){
       score+=10*value.star+(u.state==='up'?1.2:.25)*Math.max(0,value.power);
     }
     if(rankGuards&&front&&stats.get(front).block)score+=aiGuardPost(DUEL.active,'f'+lane,stats.get(rear));
+    if(front&&rear&&!stats.get(rear).block&&aiLearningPolicy(p)?.protect.includes(rear.card.name))score+=aiStarterProfile(p)?3:7;
     if(front?.card.name==='鬥山羊'&&aiPlansFlock(p))score+=aiRamValue(p,'f'+lane,front.card,stats.get(front).power);
     if(aiEasyIsland(DUEL.active)&&front&&rear&&['觀光阿姨','尪仔標','導遊姐姐'].includes(rear.card.name))score+=18;
     if(front&&rear&&!DUEL.countdown&&aiPlansTravelers(p)&&aiTravelerSupply(rear.card.name))score+=18;
@@ -21313,6 +21374,10 @@ function gainReward(side,amount){
 }
 function presentCard(actor,card,label,isPublic=true,isReveal=false,isInspection=false){
   if(!card?.name||!DUEL||(!isPublic&&(window.XLW_ROOM_SERVER||AI_ENABLED[actor])))return;
+  if(isPublic&&!isInspection&&!isReveal){
+    const kind=label==='打出單位'?'play':label==='召喚單位'?'summon':label?.endsWith('效果發動')?'effect':null;
+    if(kind)aiRecordAction(actor,kind,card);
+  }
   if(isPublic&&!isInspection&&!isReveal)publicEffectSources.set(card,DUEL);
   const event={actor,name:card.name,label};
   if(card.artId)event.artId=card.artId;
@@ -23952,7 +24017,7 @@ restorePrintedCosts();
 const manaTotals=publicManaTotals();
 // Stored battle commands can predate the explicit finish step. Only offer legal new inputs.
 const finishLabel=waiting?null:tacticFinishLabel(DUEL.active);
-return [1,2].map(p=>({
+const finalSeatViews=[1,2].map(p=>({
   result:DUEL.gameResult?{...DUEL.gameResult,scores:[calcScore(1).total,calcScore(2).total]}:null,
   // Source names are part of the chooser's private prompt, never a public event.
   ...(waiting?waiting.player===p&&waiting.sourceName?{effectSourceName:waiting.sourceName}:{}:
@@ -24024,6 +24089,9 @@ return [1,2].map(p=>({
           ...(u.xlw46Enchantments?.some(e=>e.label)?{grantLabels:u.xlw46Enchantments.map(e=>e.label||'')}:{})}]))};
   })
 }));
+// Side channel for the room only. Never attach learning data to either seat view.
+if(DUEL.gameResult)Object.defineProperty(finalSeatViews,'study',{value:DUEL.studyActions||[]});
+return finalSeatViews;
 
 }
 import {makeHost} from "./rules-host.mjs";

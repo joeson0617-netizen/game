@@ -30,6 +30,7 @@
       <div class="brand"><svg aria-hidden="true"><use href="#star"/></svg>星靈王 <span>XTCG</span></div>
       <a id="home" href="/"><svg class="icon" aria-hidden="true"><use href="#back"/></svg>返回遊戲</a>
       <div id="tools" hidden>
+        <button id="learnTab" aria-controls="learning">AI 學習中心</button>
         <button id="refresh"><svg class="icon" aria-hidden="true"><use href="#reload"/></svg>重新整理</button>
         <button id="signOut"><svg class="icon" aria-hidden="true"><use href="#exit"/></svg>登出</button>
       </div>
@@ -48,6 +49,28 @@
         <button class="primary" id="signIn" disabled><span id="signInLabel">登入後台</span><svg class="icon" aria-hidden="true"><use href="#back"/></svg></button>
         <p class="footnote">閒置 15 分鐘後會自動登出</p>
       </form>
+    </section>
+    <section id="learning" hidden aria-label="AI 學習中心">
+      <div class="title"><h1>AI 學習中心</h1><span id="studyState" role="status"></span></div>
+      <p id="studyMessage" role="status"></p>
+      <div id="studyLoaded" hidden>
+        <div class="studyActions">
+          <button id="studyPause"></button><button id="studyRollback">還原前一版</button>
+          <button id="studyDisable">停用已學策略</button><button id="studyExport">匯出匿名戰況</button>
+        </div>
+        <p>每族至少 12 場，含至少 3 勝及 3 敗才分析候選策略。僅學習真人操作，略過不足 3 回合的對局。暫停驗證期間會保留現行策略與戰況收集。</p>
+        <div id="studyStats"></div>
+        <div class="studyActions">
+          <label>資料來源<select id="studyLevel"><option value="">全部對局</option><option value="easy">簡單（含冒險）</option><option value="normal">普通</option><option value="hard">困難</option><option value="pvp">雙人連線</option></select></label>
+          <label>操作方種族<select id="studyRace"></select></label>
+          <label>操作方<select id="studySeat"><option value="human">真人玩家</option><option value="cpu">電腦對手</option></select></label>
+        </div>
+        <div id="studyTables"></div>
+        <h2>目前採用的策略</h2><div id="studyPolicy"></div>
+        <h2>自我對戰驗證</h2>
+        <p>每組以相同對手和起始條件各打一場。通過須完成 512 組、零錯誤、勝率至少增加 2 個百分點，配對檢定單尾 p 值不超過 0.025。記錄呈現當時的決定。</p>
+        <div id="studyHistory"></div>
+      </div>
     </section>
     <section id="dashboard" aria-label="玩家回報後台" hidden>
       <div id="notice" role="status" hidden></div>

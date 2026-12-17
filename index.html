@@ -1057,6 +1057,10 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>img{scale:1.08}
 </dialog>
 <dialog id="gameSettings" style="margin:auto;background:#131e35;color:#f1f4fc;border:1px solid #bb9e67;border-radius:12px;padding:24px">
 <h2>遊戲設定</h2>
+<section style="max-width:min(76vw,380px);padding:12px;border:1px solid #586583;border-radius:10px;background:#0c162b">
+<label style="display:flex;gap:8px;align-items:center;color:#ffdf98"><input type="checkbox" id="learnSolo" style="width:20px;height:20px;flex:none">協助 AI 學習 · 自動分享單機與冒險戰況</label>
+<p style="font-size:14px;line-height:1.6;margin:7px 0">自願開啟，僅限此瀏覽器。從下場起，完賽後自動傳送雙方種族、牌組張數與卡名、逐回合出牌與戰鬥、難度和勝負分數，供管理員分析及訓練。省略暱稱、牌組名稱、牌序和房號。保留最近 2,000 場。取消勾選可停止後續分享。連線對戰每場另行詢問。</p>
+<small id="learnStatus" role="status"></small></section>
 <p><label>背景音樂音量 <input id="musicVolume" type="range" min="0" max="100" value="25"></label></p>
 <audio id="homeMusic" loop preload="none" src="./home-theme.wav"></audio>
 <audio id="battleMusic" loop preload="none" src="./battle-theme.wav"></audio><p><label>戰鬥音效音量 <input id="battleVolume" type="range" min="0" max="100" value="35"></label></p>
@@ -3426,6 +3430,21 @@ function renderOnlineRoom(){return battleRun((function*(){
       const heading=(yield document.createElement('h3'));heading.textContent=b.result.winner===v.seat+1?'對局結束 · 我方獲勝':'對局結束 · 對手獲勝';
       (yield controls.insertBefore(heading,bar.nextSibling));
       (yield line(b.result.reason+' · P1 '+b.result.scores[0]+' 分／P2 '+b.result.scores[1]+' 分',heading.parentNode));
+      if(v.learning){
+        const box=(yield document.createElement('div'));
+        box.style.cssText='width:100%;font-size:14px;line-height:1.5;color:#cddcfa';
+        (yield controls.appendChild(box));
+        if(v.learning==='sent')box.textContent='雙方已同意，已分享本場匿名戰況。';
+        else{
+          box.textContent=v.learning==='waiting'?'已同意分享本場。雙方同意後才會送出，可直接離開。':
+            '自願協助 AI 學習。僅限本場，雙方同意才分享雙方牌組卡名與張數、逐回合操作及勝負分數供管理員分析及訓練。不傳暱稱、牌組名稱、牌序和房號。保留最近 2,000 場。直接離開即可略過。';
+          const vote=(yield document.createElement('button'));
+          vote.className='sec';
+          vote.textContent=v.learning==='waiting'?'撤回同意':v.learning==='retry'?'分享失敗，重試':'同意分享本場';
+          vote.onclick=()=>{return battleRun((function*(){return ((yield roomAction('learningConsent',{agree:v.learning!=='waiting',revision:v.revision})));}).call(this));};
+          (yield box.append(' ',vote));
+        }
+      }
       const exit=(yield document.createElement('button'));exit.textContent='結束對戰';
       exit.onclick=leaveFinishedRoom;
       (yield bar.appendChild(exit));(yield document.getElementById('roomDialog')).scrollTop=0;
@@ -4326,6 +4345,7 @@ function selectTactic(mode){return battleRun((function*(mode){
   if(!DUEL||DUEL.gameResult||DUEL.phIdx!==3||DUEL.tacticMode||!(yield canSelectMainAction(DUEL.active)))return false;
   if(!(yield ['attack','arrange'].includes(mode))||mode==='attack'&&!(yield hasLegalAttack(DUEL.active)))return false;
   DUEL.tacticMode=mode;
+  if(mode==='arrange')(yield aiRecordAction(DUEL.active,'arrange'));
   (yield window.XtcgAiReport?.trace(DUEL.active,mode==='arrange'?'選擇佈陣':'選擇進攻'));
   DUEL.tacticSequence=null;
   delete DUEL.tacticDeclaration;
@@ -4669,6 +4689,16 @@ function aiArenaDeck(id){return battleRun((function*(id){
   return {name,race,cards,tip};
 }).apply(this,arguments));}
 var aiArenaRound=0;
+// Learning never sees the opponent. Freeze the active policy at the start of a game.
+function aiLearningPolicy(p){return battleRun((function*(p){
+  return DUEL&&AI_ENABLED[p]&&!window.XLW_ROOM_SERVER&&!window.xlwRoomChoice
+    ?(yield DUEL.learned?.[p])||null:null;
+}).apply(this,arguments));}
+function aiRecordAction(actor,kind,card,target){return battleRun((function*(actor,kind,card,target){
+  if(!DUEL||DUEL.gameResult||(!DUEL.shareStudy&&!window.XLW_ROOM_SERVER))return;
+  const list=DUEL.studyActions??=[];
+  if(list.length<1000&&(yield [1,2].includes(actor)))(yield list.push({actor,turn:DUEL.turn,kind,card:(yield card?.name)||'',target:(yield target?.name)||''}));
+}).apply(this,arguments));}
 function aiArenaOpponent(playerId){return battleRun((function*(playerId){
   const race=(yield STORE.list[playerId]?.race);
   const first=(yield ['骷髏人','妖怪村莊','虛擬世界'].includes(race))?'pack':
@@ -4689,6 +4719,7 @@ function raceStarters(race){return battleRun((function*(race){
 }).apply(this,arguments));}
 // Draw from races, not decks. A second starter must not double a race's odds.
 function aiSetupOpponent(playerId,id,level=document.getElementById('aiDifficulty')?.value||'normal',starterId=''){return battleRun((function*(){
+  if(!AI_ENABLED[1])(yield window.XtcgLearning?.refresh());
   const races=(yield playableRaces());
   if(id===RANDOM_AI_RACE){
     if(!races.length)return null;
@@ -4701,7 +4732,7 @@ function aiSetupOpponent(playerId,id,level=document.getElementById('aiDifficulty
       return index<0?null:(yield aiBuildRaceDeck(id,level,null,index));
     }
     const rival=level==='hard'?STORE.list[playerId]:level==='normal'?{race:(yield STORE.list[playerId]?.race)}:null;
-    return (yield aiBuildRaceDeck(id,level,rival));
+    return (yield aiBuildRaceDeck(id,level,rival,aiArenaRound,(yield window.XtcgLearning?.rule(level,id))));
   }
   // Only the simulation drivers may supply an arbitrary deck ID.
   if(!AI_ENABLED[1])return null;
@@ -4859,7 +4890,7 @@ const AI_BEGINNER_UNITS={
 };
 const AI_BEGINNER_NEUTRALS=['野人','莉茲','觀光阿姨','彩虹維修員','石巨人','鬧鐘人','劇毒蜘蛛',
   '振奮藥水','削弱藥水','起來重打','招魂','山羊術','盾牌人偶','肌肉魔法','魔法反制'];
-function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound){return battleRun((function*(){
+function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=null){return battleRun((function*(){
   if(!(yield (yield playableRaces()).includes(race)))return null;
   if(level==='easy'){
     // Use an isolated copy of the complete printed starter, including its own extra cards.
@@ -4985,6 +5016,10 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound){return battle
     if(offensive&&!(yield aiFormationRaces.has(race)))(yield add('肌肉魔法'));
     for(const n of counters)if((yield add(n))){tailored++;break;}
     if(race==='發電獸'){(yield add('永續能源世界'));(yield add('盾牌人偶'));(yield add('削弱藥水'));(yield add('發電球'));(yield add('節約用水'));}
+  }
+  // A single flexible slot, after the race engine and first matchup answer.
+  if(learningRule&&level!=='easy'&&main<19){
+    for(const name of learningRule.include)if((yield add(name)))break;
   }
   for(const n of ['盾牌人偶','削弱藥水'])(yield add(n));
   if(offensive&&level!=='easy'&&main<(hard?20:18)&&race!=='獸人'){
@@ -9063,6 +9098,7 @@ function startDuel(options){return battleRun((function*(options){
     }
   }
   if(rotating)aiArenaRound++;
+  if(!AI_ENABLED[1]&&AI_ENABLED[2]&&!window.XLW_ROOM_SERVER)(yield window.XtcgLearning?.start(DUEL));
   (yield window.XtcgAiReport?.begin());
   const r=DUEL.opening;
   if(AI_ENABLED[r.winner]){
@@ -9306,8 +9342,9 @@ const AI_PLANS={
 };
 const AI_RACE_PLAN={"植物園":"rush","勇者公會":"press","馬戲團":"rush","歡樂島":"rush","虛擬世界":"strike","碳碳族":"rush","發電獸":"strike","妖怪村莊":"strike","山羊族":"strike","蒸汽世界":"strike","骷髏人":"press","機械軍團":"rush","甜點王國":"press","獸人":"strike","喵喵賊":"strike","特殊旅人":"rush","進化野人":"rush","藝術品":"rush","妖精":"press"};
 function aiPlan(p){return battleRun((function*(p){
-  if((yield DUEL?.aiDifficulty)!=='hard')return AI_PLANS.base;
-  return AI_PLANS[AI_RACE_PLAN[(yield getP(p)).race]]||AI_PLANS.base;
+  const base=(yield DUEL?.aiDifficulty)==='hard'?AI_PLANS[AI_RACE_PLAN[(yield getP(p)).race]]||AI_PLANS.base:AI_PLANS.base;
+  const weight=(yield aiLearningPolicy(p)?.attack);
+  return weight?{...base,attack:base.attack*(1+weight/100)}:base;
 }).apply(this,arguments));}
 function aiCompetitive(p){return battleRun((function*(p){
   return (yield DUEL?.aiDifficulty)==='hard'&&!!AI_ENABLED[p];
@@ -10828,6 +10865,13 @@ function aiHandValue(p,c){return battleRun((function*(p,c){
   return 6+2*((yield Number(c.star))||0)+(1+((yield aiPlan(p)).power-1.2)/3)*((yield Number(c.attack))||0)-3*shortfall-2*(copies-1);
 }).apply(this,arguments));}
 function aiMulliganIndices(p){return battleRun((function*(p){
+  const indices=(yield aiBaselineMulligan(p)),rule=(yield aiLearningPolicy(p));
+  if(!rule)return indices;
+  const side=(yield getP(p));
+  const early=(yield battleIter(indices,"find",i=>{return battleRun((function*(){return ((yield rule.keep.includes(side.hand[i].name))&&side.hand[i].card_type==='單位卡'&&!(yield handTributeCost(side,side.hand[i])));}).call(this));}));
+  return (yield battleIter(indices,"filter",i=>{return battleRun((function*(){return (i!==early);}).call(this));}));
+}).apply(this,arguments));}
+function aiBaselineMulligan(p){return battleRun((function*(p){
   if((yield aiEasyIsland(p))){
     const side=(yield getP(p));
     return (yield (yield battleIter(side.hand,"flatMap",(c,i)=>{return battleRun((function*(){return ((yield ['觀光阿姨','尪仔標','導遊姐姐','莉茲','民熊鬼屋'].includes(c.name))?[]:[i]);}).call(this));})).slice(0,side.deck.length));
@@ -10994,6 +11038,7 @@ function finalizeGameScore(r,winningPlayer){return battleRun((function*(r,winnin
   (yield addLog('【遊戲結束】'+r+' P1:'+s1+' vs P2:'+s2+' → '+w));
   if(window.XLW_AUTOTEST&&XLW_AUTOTEST.running){(yield xlwAutoFinish(r,s1,s2,winner));return;}
   if(window.XLW_ROOM_SERVER)return;
+  if(DUEL.shareStudy)(yield window.XtcgLearning?.finish(DUEL,[s1,s2]));
   if((yield document.body?.dataset?.screen)==='duel'){(yield window.clearBattleCards?.());(yield renderDuelBoard());}
   if((yield DUEL?.adventure))(yield globalThis.XtcgAdventure?.finish(DUEL));
 }).apply(this,arguments));}
@@ -12281,6 +12326,7 @@ registerCardEffect('好戰者任務看板',{timing:'battle_success',zone:'field'
   }).apply(this,arguments));}}]});
 function reportUnitBattle(seq,battle,attack,defense){return battleRun((function*(seq,battle,attack,defense){
   const {ak,dk,attacker,defender,win}=battle;
+  (yield aiRecordAction(seq.attacker,win?'attackWin':'attackLoss',attacker.card,defender.card));
   const stat=(yield isBlocking(defender,(yield getP(seq.defender)).slots,dk))?'星':'攻';
   (yield window.roomPublicEvent?.(seq.attacker,(yield ak.toUpperCase())+' '+(yield fieldUnitName(attacker))+'（攻 '+attack+'）進攻 '+
     (yield dk.toUpperCase())+' '+(yield fieldUnitName(defender))+'（'+stat+' '+defense+'） · '+(win?'進攻方勝':'防守方勝')));
@@ -14193,6 +14239,7 @@ function canDeclareSpell(p,card,previewPrior=null){return battleRun((function*()
   }).call(this));}));
 }).apply(this,arguments));}
 function recordSpellValue(p,card){return battleRun((function*(p,card){
+  (yield aiRecordAction(p,'spell',card));
   const side=(yield getP(p)),stamp=DUEL.turn+'|'+DUEL.active;
   if(side.spellValueTurn!==stamp){side.spellValueTurn=stamp;side.spellValueUsed=0;side.spellsDeclared=0;}
   if(DUEL.active===p&&DUEL.phIdx===1)for(const [key,u] of (yield paUnits(3-p))){
@@ -14381,6 +14428,7 @@ function useMagicBomber(p){return battleRun((function*(p){
   if(!(yield canUseMagicBomber(p,w)))return false;
   const side=(yield getP(p)),i=(yield battleIter(side.hand,"findIndex",c=>{return battleRun((function*(){return (c.name==='魔法炸彈客');}).call(this));})),target=(yield w.stack.at(-1))||w.originalTarget;
   const bomber=side.hand[i];
+  (yield aiRecordAction(p,'counter',bomber,target.card));
   (yield declareGravesBeforeAbility(p,bomber.name));
   const cause=(yield window.replayingLegacyZoneReturn?.())?undefined:p;
   (yield exileRemovedCard(p,(yield side.hand.splice(i,1))[0],false,cause));
@@ -14560,7 +14608,9 @@ function xlw57AiCounter(p,w){return battleRun((function*(p,w){
   if(!w.stack.length&&!w.onTimingResolved&&!(yield getP(3-p)).earlyCondition&&!DUEL.countdown&&(yield ['振奮藥水','削弱藥水','睡眠反擊拳'].includes(w.card.name))){
     if(w.card.name==='振奮藥水'?!(yield battleIter((yield paUnits(3-p)),"some",([,u])=>{return battleRun((function*(){return (u.state==='up'&&(yield xlwEffectiveStar(u,3-p))>=2);}).call(this));})):!(yield aiDefenseSpellTargets(3-p,w.card)).length)return false;
   }
-  var choice=(yield battleIter(counterNames,"find",function(name){return battleRun((function*(name){return (yield xlw57CounterLegal(p,name,w));}).apply(this,arguments));}));
+  // The current spell is public. Only reorder existing, legal responses.
+  const learned=(yield aiLearningPolicy(p)?.counters?.find(([spell,name])=>{return battleRun((function*(){return (spell===target.card.name&&(yield counterNames.includes(name))&&(yield xlw57CounterLegal(p,name,w)));}).call(this));}));
+  var choice=(yield learned?.[1])||(yield battleIter(counterNames,"find",function(name){return battleRun((function*(name){return (yield xlw57CounterLegal(p,name,w));}).apply(this,arguments));}));
   if((yield aiCompetitive(p))){
     const plan=(yield aiCounterPlan(p,w,choice));
     if(plan==='bomber')return (yield useMagicBomber(p));
@@ -14628,6 +14678,7 @@ function declareCounter(p,name,w){return battleRun((function*(p,name,w){
   (yield st.hand.splice(idx,1));
   (yield recordSpellValue(p,c));
   (yield w.stack.push({kind:'counter',card:c,player:p,target:target,negated:(yield spellNegatedAtDeclaration(p,c))}));
+  (yield aiRecordAction(p,'counter',c,target.card));
   (yield recordPublicChoice(p,'以「'+name+'」反制「'+target.card.name+'」'));
   w.passes=0;w.priority=p===1?2:1;
   (yield addLog('P'+p+' 使用「'+name+'」反制「'+target.card.name+'」。'));
@@ -15545,6 +15596,7 @@ function clickSlot(p,key,intent=null){return battleRun((function*(){
 
       const origin=PENDING.from,swapped=st.slots[key];
       if((yield paMoveUnit(p,origin,key))){
+        (yield aiRecordAction(p,(yield key.startsWith('b'))?'rear':'front',mu.card,(yield swapped?.card)));
         DUEL.tacticDeployDone=true;
         DUEL.tacticSequence='started';
         (yield window.roomPublicEvent?.(p,(yield origin.toUpperCase())+' '+mu.card.name+
@@ -16859,6 +16911,10 @@ function aiMagicChoices(p,allowed){return battleRun((function*(p,allowed){
       if(o.card.name==='天氣晴'&&(yield battleIter(intel.stored,"some",c=>{return battleRun((function*(){return ((yield Number(c.star))>=4);}).call(this));})))o.priority+=14;
       if(intel.upgrades&&o.card.name==='山羊術')o.priority+=9;
     }
+  }
+  const spells=(yield aiLearningPolicy(p)?.spells);
+  if(spells)for(const o of options){
+    if(o.priority>=0&&!(yield aiAssaultSpell(p,o.card))&&(yield spells.includes(o.card.name)))o.priority+=(yield aiStarterProfile(p)) ? .5 : 1;
   }
   return (yield (yield battleIter(options,"filter",o=>{return battleRun((function*(){return (o.priority>=0);}).call(this));})).sort((a,b)=>{return battleRun((function*(){return (b.priority-a.priority);}).call(this));}));
 }).apply(this,arguments));}
@@ -18418,6 +18474,13 @@ function aiDeploymentBonus(p,c,tributes){return battleRun((function*(p,c,tribute
 function aiPrintedValue(p,c){return battleRun((function*(p,c){
   const other=(yield getP(3-p)).race;
   let score=6+10*((yield Number(c.star))||0)+(yield aiPlan(p)).power*((yield Number(c.attack))||0);
+  const rule=(yield aiLearningPolicy(p));
+  if(rule){
+    const scale=(yield aiStarterProfile(p)) ? .5 : 1;
+    if((yield rule.play.includes(c.name)))score+=6*scale;
+    if((yield battleIter(rule.pairs,"some",([a,b])=>{return battleRun((function*(){return (a===c.name&&(yield battleIter((yield getP(p)).hand,"some",x=>{return battleRun((function*(){return (x.name===b);}).call(this));}))||
+       b===c.name&&(yield battleIter((yield paUnits(p)),"some",([,u])=>{return battleRun((function*(){return (u.card.name===a);}).call(this));})));}).call(this));})))score+=9*scale;
+  }
   if((yield c.effect?.includes('立即')))score+=5;
   if(c.race==='植物園'&&!DUEL.countdown&&(yield /成長|灌溉/.test(c.effect)))score+=4;
   if(other==='機械軍團'&&(yield c.effect?.includes('拆卸'))||other==='骷髏人'&&(yield c.effect?.includes('除外'))||
@@ -18625,6 +18688,7 @@ function aiDefensePositionScore(slots,threats,stats,plan,rankGuards,forecast){re
       score+=10*value.star+(u.state==='up'?1.2:.25)*(yield Math.max(0,value.power));
     }
     if(rankGuards&&front&&(yield stats.get(front)).block)score+=(yield aiGuardPost(DUEL.active,'f'+lane,(yield stats.get(rear))));
+    if(front&&rear&&!(yield stats.get(rear)).block&&(yield aiLearningPolicy(p)?.protect.includes(rear.card.name)))score+=(yield aiStarterProfile(p))?3:7;
     if((yield front?.card.name)==='鬥山羊'&&(yield aiPlansFlock(p)))score+=(yield aiRamValue(p,'f'+lane,front.card,(yield stats.get(front)).power));
     if((yield aiEasyIsland(DUEL.active))&&front&&rear&&(yield ['觀光阿姨','尪仔標','導遊姐姐'].includes(rear.card.name)))score+=18;
     if(front&&rear&&!DUEL.countdown&&(yield aiPlansTravelers(p))&&(yield aiTravelerSupply(rear.card.name)))score+=18;
@@ -23132,6 +23196,10 @@ function gainReward(side,amount){return battleRun((function*(side,amount){
 }).apply(this,arguments));}
 function presentCard(actor,card,label,isPublic=true,isReveal=false,isInspection=false){return battleRun((function*(){
   if(!(yield card?.name)||!DUEL||(!isPublic&&(window.XLW_ROOM_SERVER||AI_ENABLED[actor])))return;
+  if(isPublic&&!isInspection&&!isReveal){
+    const kind=label==='打出單位'?'play':label==='召喚單位'?'summon':(yield label?.endsWith('效果發動'))?'effect':null;
+    if(kind)(yield aiRecordAction(actor,kind,card));
+  }
   if(isPublic&&!isInspection&&!isReveal)(yield publicEffectSources.set(card,DUEL));
   const event={actor,name:card.name,label};
   if(card.artId)event.artId=card.artId;
@@ -28338,7 +28406,9 @@ body:not([data-screen="build"]) #buildTerms{display:none}
   window.XtcgAiReport=Object.freeze({
     button(){
       if(!eligible()||!DUEL.gameResult)return '';
-      return '<button type="button" data-ai-report onclick="XtcgAiReport.open()">'+(report().receipt?'已回傳戰況':'回傳 AI 戰況')+'</button>';
+      const receipt=DUEL.shareStudy?.state;
+      return '<button type="button" data-ai-report onclick="XtcgAiReport.open()">'+(report().receipt?'已回傳戰況':'回傳 AI 戰況')+'</button>'+
+        (receipt?'<small id="learnReceipt" data-learn-receipt>'+receipt+'</small>':'');
     },
     open:openReport,begin,trace,
     // Preserve the original deck lists and only the actions preceding an adventure undo.
@@ -31963,6 +32033,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     window.cancelBattleDrag?.(false);
     window.clearBattleCards?.();
     owner=DUEL=frame.duel;
+    if(DUEL.shareStudy)DUEL.studyUndo=true;
     EFFECT_ENGINE=frame.engine;
     INSP_CARD=frame.inspector;
     PENDING=null;EFFECT_TARGET_PICKER=null;
@@ -32063,6 +32134,11 @@ document.addEventListener('DOMContentLoaded',()=>{
 document.addEventListener('DOMContentLoaded',()=>{
   // Add the newest entry first. The button, date groups and read marker all use this list.
   const releases=[
+    {version:98,date:'2026-12-17',title:"匿名戰況分享與 AI 學習",items:[
+      "在遊戲設定開啟自動分享後，單機與冒險完賽會送出匿名牌組和行動紀錄。預設關閉，保留原本的手動回報。",
+      "連線完賽後可選擇是否分享，只有雙方都同意才會送出該場戰況。",
+      "三種難度都能從對戰中調整策略。新策略須先通過自我對戰比較，簡單模式仍用完整預組，普通模式仍依公開資訊判斷。"
+    ]},
     {version:97,date:'2026-12-17',title:"五族 AI 加強進攻與卡牌搭配",items:[
       "普通與困難的喵喵賊會在進攻前評估魔拳喵喵的保護，也會用招魂回收能取得獎勵的靴喵。",
       "虛擬世界新增亡靈醫院的自組打法。還魂時會保留合適的召喚目標，並評估誤診的亡靈醫生與亡靈護士長的接力。",
@@ -32176,6 +32252,81 @@ document.addEventListener('DOMContentLoaded',()=>{
   };
   dialog.querySelector('button').onclick=()=>dialog.close();
 });
+</script>
+<style>
+#gameSettings{max-width:94vw;max-height:90dvh;overflow:auto;box-sizing:border-box}
+#learnStatus{color:#a7ddff}
+#learnReceipt{display:block;line-height:1.5;font-size:13px;color:#c6eaf5}
+</style>
+<script>
+(()=>{
+  const build=/* LEARNING_BUILD */98;
+  const choice=document.getElementById('learnSolo'),status=document.getElementById('learnStatus');
+  const key='xtcg-learning-opt-in-v1';
+  const enabled=()=>{try{return localStorage.getItem(key)==='yes'}catch{return false}};
+  const online=()=>['http:','https:'].includes(location.protocol);
+  choice.checked=enabled();
+  choice.onchange=()=>{
+    try{localStorage.setItem(key,choice.checked?'yes':'no')}catch{}
+    choice.checked=enabled();
+    status.textContent=choice.checked?'已開啟，從下場起生效。':'自動分享已關閉。';
+  };
+  let policy=null,pending=false,last=0;
+  async function refresh(){
+    if(!online()||pending||Date.now()-last<60000)return;
+    pending=true;
+    try{
+      const res=await fetch('/api/learning',{cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(6000)});
+      const data=await res.json();
+      if(!res.ok||data.build!==build)throw Error();
+      policy=data.policy;
+      last=Date.now();
+    }catch{policy=null}finally{pending=false}
+  }
+  const rule=(level,race)=>policy?.[level]?.[race]||null;
+  const known=new Set(DEFAULT_CARDS.map(c=>c.name));
+  function deck(side){
+    const cards={};
+    for(const name of [...side.deck,...side.hand,...side.extra].map(c=>c.name).sort()){
+      if(!known.has(name))return null;
+      cards[name]=(cards[name]||0)+1;
+    }
+    return {race:side.race,cards};
+  }
+  function start(d){
+    const live=rule(d.aiDifficulty,d.p2.race);
+    if(live)d.learned={2:live};
+    if(!enabled()||!online()||window.XLW_AUTOTEST?.running||window.XLW_BATCH?.running||
+       window.XLW_ROOM_SERVER||window.xlwRoomChoice||document.body.dataset.screen!=='duel')return;
+    const decks=[deck(d.p1),deck(d.p2)];
+    if(decks.every(Boolean))d.shareStudy={decks};
+  }
+  async function finish(d,scores){
+    const s=d.shareStudy;
+    if(!s||s.state||!enabled()||!online()||!d.gameResult||AI_ENABLED[1]||!AI_ENABLED[2]||
+       window.XLW_ROOM_SERVER||window.xlwRoomChoice||window.XLW_AUTOTEST?.running||window.XLW_BATCH?.running)return;
+    if(d.studyUndo||!d.studyActions?.length){s.state='本場未納入學習';return}
+    function note(msg){
+      s.state=msg;
+      if(d===DUEL)for(const node of document.querySelectorAll('[data-learn-receipt]'))node.textContent=msg;
+    }
+    note('正在分享匿名戰況…');
+    try{
+      const events=d.studyActions.map(({actor,turn,kind,card,target})=>({actor,turn,kind,
+        card:known.has(card)?card:'',target:known.has(target)?target:''})).filter(e=>e.card||e.kind==='arrange');
+      const report={build,mode:d.adventure?'adventure':'solo',level:d.aiDifficulty,
+        scores,first:d.firstPlayer,winner:d.gameResult.winner,decks:s.decks,events};
+      const bytes=JSON.stringify({action:'share',consent:true,report});
+      const res=await fetch('/api/learning',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:bytes,credentials:'omit',keepalive:new TextEncoder().encode(bytes).length<60000,signal:AbortSignal.timeout(12000)});
+      if(!res.ok||!(await res.json()).ok)throw Error();
+      note('已分享匿名戰況');
+    }catch{note('匿名戰況未送達')}
+  }
+  window.XtcgLearning=Object.freeze({start,finish,rule,refresh});
+  refresh();
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
+})();
 </script>
 </body>
 </html>

@@ -23,6 +23,7 @@ function notify(message='',error=false){
   if(message&&!error)noticeTimer=setTimeout(()=>notify(),4500);
 }
 function lock(message=''){
+  closeStudy();
   token='';
   clearTimeout(idleTimer);
   clearTimeout(searchTimer);
@@ -335,7 +336,7 @@ for(const btn of filters)btn.onclick=()=>{
 };
 $('kind').onchange=$('category').onchange=()=>load({reset:true});
 $('clearFilters').onclick=()=>{resetFilters();load({reset:true});};
-$('refresh').onclick=()=>load();
+$('refresh').onclick=()=>$('learning').hidden?load():loadStudy();
 $('loadMore').onclick=()=>load({append:true});
 $('search').oninput=event=>{
   clearTimeout(searchTimer);
@@ -349,4 +350,137 @@ $('closeDetail').onclick=()=>{
 phone.addEventListener('change',()=>{
   if(!phone.matches&&!selected&&rows.length){selected=rows[0].id;renderDetail(true);}
 });
+const difficulties={easy:'簡單',normal:'普通',hard:'困難',pvp:'連線'};
+let studyRequest,studyData;
+function closeStudy(){
+  studyRequest?.abort();studyRequest=studyData=null;
+  $('learning').hidden=$('studyLoaded').hidden=true;
+  for(const id of ['studyStats','studyTables','studyPolicy','studyHistory','studyState','studyMessage','studyRace'])$(id).replaceChildren();
+  $('learnTab').textContent='AI 學習中心';
+}
+$('learnTab').onclick=()=>{
+  if(!$('learning').hidden){closeStudy();$('dashboard').hidden=false;return}
+  $('dashboard').hidden=true;$('learning').hidden=false;
+  $('learnTab').textContent='回報後台';
+  loadStudy();
+};
+async function studyApi(body,controller){
+  const res=await fetch('/api/learning',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
+    body:JSON.stringify(body),signal:controller.signal,cache:'no-store'});
+  const result=await res.json();
+  if(studyRequest!==controller)throw Error();
+  if(res.status===401){lock('請重新登入。');throw Error()}
+  if(!res.ok||!result.ok)throw Error(result.error||'無法讀取學習資料');
+  return result;
+}
+async function loadStudy(action){
+  if(!token||$('learning').hidden)return;
+  studyRequest?.abort();
+  const ctl=studyRequest=new AbortController();
+  $('studyLoaded').hidden=true;text('studyState','');text('studyMessage','正在讀取戰況…');
+  try{
+    if(action)await studyApi({action,build:studyData.build,revision:studyData.revision},ctl);
+    const data=await studyApi({action:'dashboard'},ctl);
+    while(data.next){
+      text('studyMessage','正在載入 '+data.reports.length+' / '+data.total);
+      const page=await studyApi({action:'dashboard',before:data.next},ctl);
+      if(page.revision!==data.revision||page.build!==data.build)throw Error('策略已更新，請重新整理');
+      data.reports.push(...page.reports);data.next=page.next;
+    }
+    studyData=data;
+    text('studyState','v'+data.build+' · 策略版次 '+data.revision+' · '+(data.paused?'驗證已暫停':data.pending?'待驗證 · '+difficulties[data.pending.level]+' '+data.pending.race:'開放驗證'));
+    text('studyMessage','目前版本共 '+data.reports.length+' 場。只統計同意分享的戰況，無法代表全體玩家。');
+    text('studyPause',data.paused?'恢復驗證':'暫停驗證');
+    $('studyRollback').disabled=!data.canRollback;
+    const policies=Object.entries(data.policy).flatMap(([level,map])=>Object.entries(map).map(([race,r])=>[
+      difficulties[level],race,r.attack+'%',r.keep.join('、'),r.play.join('、'),r.pairs.map(p=>p.join(' → ')).join('、'),r.protect.join('、'),r.include.join('、'),
+      (r.spells||[]).join('、'),(r.counters||[]).map(p=>p.join(' → ')).join('、')]));
+    $('studyDisable').disabled=!policies.length;
+    $('studyExport').disabled=!data.reports.length;
+    const races=[...new Set(data.reports.flatMap(r=>r.decks.map(d=>d.race)))].sort();
+    const old=$('studyRace').value;
+    $('studyRace').replaceChildren(new Option('全部種族',''),...races.map(n=>new Option(n,n)));
+    if(races.includes(old))$('studyRace').value=old;
+    $('studyPolicy').replaceChildren(studyTable(['難度','種族','進攻調整','留牌','優先出牌','順序','保護','組牌候選','施法','敵方魔法 → 反制'],policies,'尚未有通過驗證的策略，目前使用遊戲內建設定。'));
+    $('studyHistory').replaceChildren(studyTable(['台灣時間','難度','種族','組數','原勝率','新勝率','轉勝／轉敗','錯誤','結果'],
+      data.history.map(h=>[short.format(h.at),difficulties[h.level],h.race,h.pairs,ratio(h.baseWins,h.pairs),ratio(h.candidateWins,h.pairs),h.better+'／'+h.worse,h.errors,h.reason]),'尚無驗證紀錄。'));
+    renderStudy();$('studyLoaded').hidden=false;
+  }catch(e){if(studyRequest===ctl)text('studyMessage',e.message+'，請重新整理。')}
+}
+function ratio(n,d){return d?(100*n/d).toFixed(1)+'%':'—'}
+function elStudy(tag,label){const node=document.createElement(tag);node.textContent=label;return node}
+function studyTable(headers,rows,empty='此條件尚無戰況。'){
+  if(!rows.length)return elStudy('p',empty);
+  const wrap=document.createElement('div'),table=document.createElement('table');
+  wrap.className='studyScroll';wrap.tabIndex=0;
+  const head=table.createTHead().insertRow();
+  for(const name of headers)head.append(elStudy('th',name));
+  const body=table.createTBody();
+  for(const row of rows){
+    const tr=body.insertRow();
+    for(const value of row)tr.insertCell().textContent=value===''?'—':String(value);
+  }
+  wrap.append(table);return wrap;
+}
+function renderStudy(){
+  const races=new Map(),cards=new Map(),combos=new Map(),decks=new Map(),loss=new Map(),matchups=new Map();
+  const cpu=$('studySeat').value==='cpu',level=$('studyLevel').value,race=$('studyRace').value;
+  let sides=0,victories=0,matches=0;
+  for(const r of studyData.reports){
+    if(level&&r.level!==level)continue;
+    let counted=false;
+    for(const i of [0,1]){
+      const d=r.decks[i],enemy=r.decks[1-i];
+      if((i===1&&r.mode!=='online')!==cpu||race&&d.race!==race)continue;
+      if(!counted){matches++;counted=true}
+      const won=Number(r.winner===i+1);sides++;victories+=won;
+      function tally(map,name,used=false){
+        const v=map.get(name)||{name,n:0,w:0,used:0};
+        v.n++;v.w+=won;v.used+=Number(used);map.set(name,v);
+      }
+      tally(races,d.race);tally(matchups,d.race+' 對 '+enemy.race);
+      const actions=r.events.filter(e=>e.actor===i+1);
+      const used=new Set(actions.filter(e=>['play','summon','spell','counter','effect'].includes(e.kind)).map(e=>e.card));
+      const list=Object.entries(d.cards);
+      tally(decks,d.race+' · '+list.map(([n,k])=>n+(k>1?' ×'+k:'')).join('、'));
+      for(const [n] of list)tally(cards,n,used.has(n));
+      let last;
+      const pairs=new Set();
+      for(const e of actions){
+        if(e.kind==='attackLoss')tally(loss,e.card+' → '+(e.target||'對手'));
+        if(!['play','summon','spell'].includes(e.kind))continue;
+        if(last&&e.turn===last.turn&&e.card!==last.card)pairs.add(last.card+' → '+e.card);
+        last=e;
+      }
+      for(const n of pairs)tally(combos,n);
+    }
+  }
+  const top=m=>[...m.values()].sort((a,b)=>b.n-a.n||b.w-a.w);
+  const stats=$('studyStats');stats.replaceChildren();
+  for(const [title,val] of [['對戰場次',matches],['操作方樣本',sides],['勝率',ratio(victories,sides)],['不同牌組',decks.size]]){
+    const box=elStudy('div',title);box.append(elStudy('b',val));stats.append(box);
+  }
+  const tables=$('studyTables');tables.replaceChildren();
+  function group(title,map,limit=20){
+    tables.append(elStudy('h2',title),studyTable(['名稱','樣本','勝場','勝率'],top(map).slice(0,limit).map(x=>[x.name,x.n,x.w,ratio(x.w,x.n)])));
+  }
+  group('種族表現',races);
+  tables.append(elStudy('p','連線每場有兩位真人，分別計算。切換操作方可單獨檢查電腦表現。'));
+  group('常見對手',matchups);
+  tables.append(elStudy('h2','熱門卡牌'),studyTable(['卡名','組入場次','組入率','使用或發動場次','組入勝率'],
+    top(cards).slice(0,30).map(x=>[x.name,x.n,ratio(x.n,sides),x.used,ratio(x.w,x.n)])));
+  group('同回合常見出牌順序',combos);
+  tables.append(elStudy('h2','進攻失敗紀錄'),elStudy('p','可用來查找需檢討的攻防。單次戰鬥落敗仍可能是合理的交換。'),
+    studyTable(['進攻方 → 防守方','落敗次數'],top(loss).slice(0,12).map(x=>[x.name,x.n])));
+  group('常見牌組（含額外牌）',decks,8);
+}
+for(const id of ['studyLevel','studyRace','studySeat'])$(id).onchange=renderStudy;
+$('studyPause').onclick=()=>loadStudy(studyData.paused?'resume':'pause');
+$('studyRollback').onclick=()=>{if(confirm('還原至上一版策略並暫停驗證？'))loadStudy('rollback')};
+$('studyDisable').onclick=()=>{if(confirm('切回全部內建策略並暫停驗證？'))loadStudy('disable')};
+$('studyExport').onclick=()=>{
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(studyData.reports)],{type:'application/json'}));
+  a.download='xtcg-anonymous-v'+studyData.build+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+};
 lock();

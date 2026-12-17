@@ -1,4 +1,5 @@
 import catalog from './catalog.json' with {type:'json'};
+import {BUILD} from './learning-version.mjs';
 import {runBattle,rollOpeningRps} from './rules.generated.mjs';
 
 function requireRule(condition,message){
@@ -107,6 +108,15 @@ export function changeRoom(room,action,token,payload,protectResponses=false){
     }
     return;
   }
+  if(action==='learningConsent'){
+    const s=room.study;
+    requireRule(room.phase==='battle'&&!room.concession&&room.views?.[0]?.result&&s&&
+      !s.sent&&s.build===BUILD&&payload.revision===room.commands.length&&typeof payload.agree==='boolean','本場無法變更分享設定');
+    requireRule(!s.committed||payload.agree,'雙方已同意，正在分享');
+    s.votes[room.players.indexOf(player)]=payload.agree;
+    s.committed=s.votes.every(Boolean);
+    return true;
+  }
   if(action==='endRoom'&&payload.intent!==undefined){
     const battle=room.phase==='battle';
     requireRule(payload.intent===(battle?'concede':'close'),'房間狀態已變更，請重新確認操作');
@@ -184,6 +194,9 @@ export function changeRoom(room,action,token,payload,protectResponses=false){
     // Preserve v52 spell replays separately. A unit may enter before a
     // synchronous choice in the same card effect pauses the replay.
     const view=room.views[0];
+    if(view.result&&room.views.study?.length){
+      room.study={build:BUILD,votes:[false,false],events:room.views.study};
+    }
     if(!view.spellResponse)delete command.protectMagic;
     if(!view.unitEntry&&!view.battleResponsePlayer&&!view.waitingFor)delete command.protectPriority;
     // 只凍結更新前已結算的指令。新指令與之後的重播採同一個鈾238入場判定。
@@ -233,9 +246,27 @@ export function viewRoom(room,token){
   const battle=room.concession?{...current,result:room.concession,attackRestrictions:[],handDrops:[],moveDrops:[],publicHistory:[
     ...(current.publicHistory||[]).slice(-99),{turn:current.turn,player:3-room.concession.winner,text:'認輸並結束對戰'}
   ]}:current;
-  return {seat,phase:room.phase,...(room.opening?{opening:room.opening}:{}),firstPlayer:room.firstPlayer||1,...(battle?{battle,revision:room.commands.length}:{}),players:room.players.map((p,i)=>({
+  const s=room.study;
+  const learning=s&&s.build===BUILD&&battle?.result&&!room.concession?
+    s.sent?'sent':s.committed?'retry':s.votes[seat]?'waiting':'ask':null;
+  return {seat,phase:room.phase,...(learning?{learning}:{}),...(room.opening?{opening:room.opening}:{}),firstPlayer:room.firstPlayer||1,...(battle?{battle,revision:room.commands.length}:{}),players:room.players.map((p,i)=>({
     ready:p.ready,mullDone:p.mullDone,...(p.displayName?{displayName:p.displayName}:{}),handCount:battle?battle.sides[i].handCount:p.hand?.length||0,
     ...(i===seat?{hand:battle?battle.hand:p.hand?.map(cardName)||[]}:{}),
     ...(i===seat&&!battle&&p.hand?.some(name=>p.artChoices?.[name])?{handArt:p.hand.map(name=>p.artChoices[name]||null)}:{}),
   }))};
+}
+
+export function pairedStudy(room){
+  const s=room?.study,result=room?.views?.[0]?.result;
+  if(!s?.committed||s.sent||s.build!==BUILD||!result||room.concession||room.phase!=='battle'||
+      room.players.length!==2||s.votes.length!==2||!s.votes.every(v=>v===true))return null;
+  const decks=room.players.map(p=>{
+    const cards={};
+    for(const n of [...p.hand,...p.deck,...p.extra].map(cardName).sort())cards[n]=(cards[n]||0)+1;
+    return {race:p.race,cards};
+  });
+  const safe=name=>Object.hasOwn(catalog.cards,name)?name:'';
+  const events=s.events.map(({turn,actor,kind,card,target})=>({turn,actor,kind,card:safe(card),target:safe(target)}))
+    .filter(e=>e.card||e.kind==='arrange');
+  return {build:s.build,mode:'online',level:'pvp',first:room.firstPlayer,winner:result.winner,scores:result.scores,decks,events};
 }

@@ -1,4 +1,6 @@
-import { changeRoom,viewRoom } from './room.mjs';
+import { changeRoom,viewRoom,pairedStudy } from './room.mjs';
+import {learningObject} from './learning-route.mjs';
+import {createLearningInbox} from './learning.mjs';
 import {createFeedbackInbox,feedbackObject} from './feedback.mjs';
 
 // The responder's options and pass time stay private. All three kinds of
@@ -67,15 +69,27 @@ export function applyRoomRequest(room,token,body,now=Date.now()){
   return result(changed??(action!=='state'));
 }
 
+export async function deliverStudy(report,dispatch){
+  if(!report)return false;
+  try{
+    const response=await dispatch(new Request('https://learning.internal/paired',{method:'POST',body:JSON.stringify(report)}));
+    return response.ok&&(await response.json()).ok===true;
+  }catch{return false}
+}
 export class GameRoom{
   constructor(ctx,env){
     this.storage=ctx.storage;
+    this.rooms=env?.ROOMS;
     if(ctx.id&&env?.ROOMS&&ctx.id.equals(env.ROOMS.idFromName(feedbackObject))){
       this.inbox=createFeedbackInbox((sql,...args)=>ctx.storage.sql.exec(sql,...args).toArray());
+    }else if(ctx.id&&env?.ROOMS&&ctx.id.equals(env.ROOMS.idFromName(learningObject))){
+      this.learning=createLearningInbox((sql,...args)=>ctx.storage.sql.exec(sql,...args).toArray(),fn=>ctx.storage.transactionSync(fn));
     }
   }
   async fetch(request){
     const reply=(data,status=200)=>Response.json(data,{status,headers:{'cache-control':'private, no-store'}});
+    const learning=new URL(request.url).hostname==='learning.internal';
+    if(this.learning||learning)return this.learning&&learning?this.learning(request):reply({error:'找不到頁面'},404);
     const feedback=new URL(request.url).hostname==='feedback.internal';
     if(this.inbox||feedback){
       if(this.inbox&&feedback&&new URL(request.url).pathname==='/api/feedback')return this.inbox(request);
@@ -85,12 +99,21 @@ export class GameRoom{
     const token=request.headers.get('Authorization')?.replace(/^Bearer /,'');
     try{
       const body=await request.json();
-      const view=await this.storage.transaction(async tx=>{
+      const {view,study}=await this.storage.transaction(async tx=>{
         const room=await tx.get('room');
         const update=applyRoomRequest(room,token,body);
         if(update.changed)await tx.put('room',update.room);
-        return update.view;
+        return {view:update.view,study:body.action==='learningConsent'?pairedStudy(update.room):null};
       });
+      // No external I/O in a retryable storage transaction. Identical retries deduplicate in SQLite.
+      if(study&&await deliverStudy(study,r=>this.rooms.get(this.rooms.idFromName(learningObject)).fetch(r))){
+        await this.storage.transaction(async tx=>{
+          const saved=await tx.get('room');
+          saved.study={build:study.build,sent:true};
+          await tx.put('room',saved);
+        });
+        view.learning='sent';
+      }
       return reply(view);
     }catch(error){return reply({error:error.message},400);}
   }

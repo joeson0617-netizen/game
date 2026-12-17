@@ -177,3 +177,30 @@ h4{color:var(--gold);font-size:14px;font-weight:650;margin:22px 0 6px}
 @media(max-height:540px){
   .rows,.content{overscroll-behavior:auto}
 }
+#learning{padding:26px 0 60px;max-width:100%;font-size:14px}
+#learning .title{flex-wrap:wrap;gap:4px 15px}
+#learning h1{font-size:24px}
+#learning h2{font-size:17px;color:var(--gold);margin:26px 0 8px}
+#learning p{color:var(--muted);margin:6px 0 12px;max-width:80ch}
+#studyState,#tools #learnTab{color:var(--teal)}
+.studyActions{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0}
+.studyActions label{flex:1;color:var(--muted);min-width:130px}
+.studyActions select{display:block;margin-top:5px}
+#studyExport{color:var(--gold)}
+#studyStats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:24px 0}
+#studyStats>div{border:1px solid var(--line);border-radius:12px;padding:14px 17px;color:var(--muted);background:linear-gradient(140deg,#172b46,var(--panel))}
+#studyStats b{display:block;font-size:clamp(21px,3vw,29px);color:var(--teal);font-variant-numeric:tabular-nums}
+.studyScroll{overflow:auto;max-height:380px;border-radius:12px;border:1px solid var(--line);background:var(--panel)}
+.studyScroll table{width:100%;text-align:left;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.studyScroll :is(td,th){padding:10px 15px;white-space:nowrap;vertical-align:top}
+.studyScroll td:first-child{white-space:normal;min-width:9em;overflow-wrap:anywhere}
+.studyScroll th{background:#1a2b48;position:sticky;top:0;color:#c0d5ef}
+.studyScroll tbody tr+tr{border-top:1px solid var(--line)}
+.studyScroll tbody tr:hover{background:#172b46}
+@media(max-width:650px){
+  #studyStats{grid-template-columns:repeat(2,1fr)}
+  .studyActions>*{flex:1 0 45%}
+  .top:has(#tools:not([hidden])) .brand{display:none}
+  #tools{justify-content:space-between;width:100%}
+  .studyScroll :is(td,th){padding:9px}
+}
