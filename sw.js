@@ -1,4 +1,4 @@
-const CACHE = 'xtcg-20261217-updates-103';
+const CACHE = 'xtcg-20261217-updates-104';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png', './battle-theme.wav', './home-theme.wav'];
 // Revalidate the HTML when upgrading. Do not put a previous build from the
 // HTTP cache in the new offline shell or reload a match already in progress.

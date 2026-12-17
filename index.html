@@ -27971,13 +27971,24 @@ body:not([data-screen="build"]) #buildTerms{display:none}
 #aiReportDialog::backdrop{background:#030918c4;backdrop-filter:blur(5px)}
 #aiReportDialog [hidden],#aiReportStatus:empty{display:none!important}
 #aiReportDialog h2{color:#ffe2a4;font-size:21px;margin:0}
+#aiReportDialog h3{font-size:16px;color:#ffe2a4;margin:0}
+#aiReportDialog .report-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+#aiReportDialog #aiReportClose{flex:none;width:38px;min-height:36px;padding:0;font-size:22px;line-height:1;border:1px solid #4d6380;background:#172a43}
+#aiReportQuickSection{padding:11px 13px;margin-bottom:16px;border-radius:12px;background:#0a2536;border:1px solid #357587}
+#aiReportDialog #aiReportQuickSection h3{color:#a6f3e5}
+#aiReportDialog #aiReportQuickStatus{color:#d3eff2;line-height:1.5;margin:4px 0 0}
+#aiReportDialog #aiReportQuick{width:100%;margin-top:10px;border:1px solid #8de1d8;background:#83dfd0;color:#082933;font-weight:700}
+#aiReportQuickSection[data-state=done]{padding:9px 12px}
+#aiReportQuickSection[data-state=error] #aiReportQuickStatus{color:#ffc9a8}
+#aiReportDialog #aiReportQuickSection[data-state=done] h3{display:none}
 #aiReportDialog :is(p,small){color:#c0d0e4;font-size:14px;margin:5px 0}
 #aiReportDialog label{display:flex;align-items:baseline;justify-content:space-between;gap:6px;margin-top:8px;font-weight:600}
 #aiReportDialog small{font-weight:400}
 #aiReportDialog textarea{box-sizing:border-box;width:100%;font:16px/1.5 system-ui;color:#eff6ff;background:#09132a;resize:vertical;padding:9px 11px;border-radius:8px;border:1px solid #526a8d;user-select:text;-webkit-user-select:text;overflow-wrap:anywhere}
 #aiReportDescription{height:clamp(120px,28dvh,260px)}
 #aiReportNote{height:clamp(62px,12dvh,106px)}
-#aiReportDialog footer{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;position:sticky;bottom:0;z-index:1;padding-top:6px;background:#0c152b;box-shadow:0 -6px 10px #0c152b}
+#aiReportDialog{--report-gutter:clamp(14px,3vw,24px);scroll-padding-bottom:80px}
+#aiReportDialog footer{display:flex;flex-wrap:wrap;gap:8px;position:sticky;bottom:calc(-1 * var(--report-gutter));z-index:1;margin:10px calc(-1 * var(--report-gutter)) calc(-1 * var(--report-gutter));padding:10px var(--report-gutter) var(--report-gutter);background:#0c152b;box-shadow:0 -6px 10px #0c152b;border-top:1px solid #2c415e}
 @media(max-width:600px){
   #aiReportDialog{--inset:max(env(safe-area-inset-top,0px),env(safe-area-inset-bottom,0px));max-height:min(96dvh,calc(100dvh - 2 * var(--inset) - 10px))}
   #aiReportDialog #aiReportDescription{height:clamp(96px,18dvh,156px)}
@@ -28035,15 +28046,24 @@ body:not([data-screen="build"]) #buildTerms{display:none}
 .feedback-overlay>dialog[open]{position:relative;display:block;inset:auto}
 </style>
 <dialog id="aiReportDialog" aria-labelledby="aiReportTitle">
-  <h2 id="aiReportTitle">回傳 AI 戰況</h2>
+  <div class="report-head">
+    <h2 id="aiReportTitle">匿名回報</h2>
+    <button type="button" id="aiReportClose" aria-label="關閉匿名回報" autofocus>×</button>
+  </div>
+  <section id="aiReportQuickSection" hidden>
+    <h3>協助 AI 學習</h3>
+    <p id="aiReportQuickStatus" role="status" aria-live="polite"></p>
+    <button type="button" id="aiReportQuick" aria-describedby="aiReportQuickStatus">只分享匿名戰況</button>
+  </section>
   <form id="aiReportForm" autocomplete="off">
-    <p>按下「確認回傳」才會送到管理員的回報後台，供改善 AI 操作。略過不影響戰績和獎勵。</p>
+    <h3>回報給管理員</h3>
+    <p>摘要與建議只給管理員查看，請勿填寫個資。</p>
     <section id="aiReportAttachment" hidden>
       <label><input type="checkbox" id="aiReportAttach">附上雙方起始牌組與逐回合行動</label>
-      <small>包含主牌與額外牌的卡名、張數及公開行動，不含洗牌順序。編輯摘要不會變更明細，取消勾選可只送摘要。</small>
+      <small>包含主牌、額外牌的卡名與張數及公開行動。取消勾選只送文字。</small>
       <details id="aiReportDetails"><summary id="aiReportPreviewTitle"></summary><pre id="aiReportPreview"></pre></details>
       <div id="aiReportStudy" hidden>
-        <label id="aiReportLearnChoice"><input type="checkbox" id="aiReportLearn" aria-describedby="aiReportLearnHint">同時提供匿名戰況協助 AI 學習</label>
+        <label id="aiReportLearnChoice"><input type="checkbox" id="aiReportLearn" aria-describedby="aiReportLearnHint">同時分享給 AI 學習</label>
         <small id="aiReportLearnHint" aria-live="polite"></small>
         <label id="aiReportReviewChoice" hidden><input type="checkbox" id="aiReportReview">先由管理員確認再納入</label>
       </div>
@@ -28055,13 +28075,13 @@ body:not([data-screen="build"]) #buildTerms{display:none}
     <small>請勿填寫個資、密碼或房間代碼。</small>
     <p id="aiReportStatus" role="status" aria-live="polite"></p>
     <footer>
-      <button id="aiReportSkip" type="button" autofocus>略過</button>
+      <button id="aiReportSkip" type="button">略過</button>
       <button id="aiReportDownload" type="button" hidden>下載 JSON</button>
-      <button id="aiReportSend" type="submit">確認回傳</button>
+      <button id="aiReportSend" type="submit">送出回報</button>
     </footer>
   </form>
   <div id="aiReportSent" role="status" hidden>
-    <p>已收到本局戰況，謝謝你的回饋！</p>
+    <p>管理員已收到你的回報，謝謝你的回饋！</p>
     <p id="aiReportLearnResult" hidden></p>
     <small>回報編號</small>
     <code id="aiReportReceipt"></code>
@@ -28362,21 +28382,38 @@ body:not([data-screen="build"]) #buildTerms{display:none}
   function refreshLearning(){
     if(!active||active!==games.get(DUEL))return;
     const s=DUEL.shareStudy,learn=ai('Learn'),review=ai('Review');
-    const eligible=!!(active.detail&&ai('Attach').checked&&s?.report&&!DUEL.studyUndo&&!s.sending&&!s.shared);
-    if(!eligible)learn.checked=false;
+    const available=!!(s?.report&&!DUEL.studyUndo&&!s.sending&&!s.shared&&!s.held);
+    const combined=available&&active.detail&&ai('Attach').checked&&!active.receipt;
+    if(!combined)learn.checked=false;
     if(!learn.checked)review.checked=false;
-    learn.disabled=!eligible||!!active.pending;
+    learn.disabled=!combined||!!active.pending;
     review.disabled=learn.disabled||!learn.checked;
-    ai('Study').hidden=!active.detail||!s;
-    ai('LearnChoice').hidden=!eligible;
+    ai('Study').hidden=!active.detail||!available;
+    ai('LearnChoice').hidden=!combined;
     ai('ReviewChoice').hidden=!learn.checked;
-    ai('LearnHint').textContent=s?.shared?'本場已自動分享，回報不會重複計算。':
-      s?.sending?'本場正在自動分享。回報與學習分開處理。':
+    ai('LearnHint').textContent=combined?'僅限本場，不會開啟自動分享。':'若要一起分享給 AI，請先勾選附上明細。';
+    const section=ai('QuickSection'),quick=ai('Quick');
+    section.hidden=!s||!!active.learnReceipt;
+    section.dataset.state=s?.shared||s?.held?'done':available&&s.state?'error':'ready';
+    quick.hidden=!available||learn.checked;
+    quick.disabled=quick.hidden||!!active.pending;
+    quick.textContent=s?.state?'重試匿名分享':'只分享匿名戰況';
+    const privacy='只分享本場的雙方牌組、回合行動、難度與勝負分數，不含摘要和備註。';
+    ai('QuickStatus').textContent=s?.shared?'✓ 已分享匿名戰況，本場只計算一次。':
+      s?.held||s?.sending?s.state:
       DUEL.studyUndo?'本場曾使用上一步，可回報但不納入 AI 學習。':
       !s?.report?'本場沒有可分享的完整行動，仍可回報。':
-      !ai('Attach').checked?'只回傳摘要。如要提供本場給 AI 學習，請先勾選附上明細。':
-      '僅限本場。學習中心會收到雙方牌組、回合行動、難度與勝負分數，不含摘要、備註或回報編號。';
+      review.checked?'送出後先由管理員確認，再納入 AI 學習。':
+      (s.state?'上次分享未確認送達，可安全重試。':'')+privacy;
+    send.disabled=!!active.pending||!!s?.sending;
+    send.textContent=active.pending?'送出中…':review.checked?'送交確認':learn.checked?'回報並分享':'送出回報';
+    ai('Skip').textContent=active.pending||s?.shared||s?.sending?'關閉':'略過';
   }
+  ai('Quick').onclick=()=>{
+    if(!panel.open||!active||active.pending||active!==games.get(DUEL)||!eligible())return;
+    refreshLearning();
+    if(!ai('Quick').disabled)window.XtcgLearning?.share(DUEL);
+  };
   function showStatus(){
     const {pending,receipt,error}=active;
     ai('Form').hidden=!!receipt;
@@ -28388,10 +28425,8 @@ body:not([data-screen="build"]) #buildTerms{display:none}
     refreshLearning();
     ai('LearnResult').textContent=active.learnReceipt||'';
     ai('LearnResult').hidden=!active.learnReceipt;
-    send.textContent=pending?'送出中…':'確認回傳';
-    ai('Skip').textContent=pending?'關閉':'略過';
     if(receipt){
-      for(const b of document.querySelectorAll('[data-ai-report]'))b.textContent='已回傳戰況';
+      for(const b of document.querySelectorAll('[data-ai-report]'))b.textContent='已匿名回報';
       panel.scrollTop=0;ai('Done').focus();
     }
   }
@@ -28406,7 +28441,7 @@ body:not([data-screen="build"]) #buildTerms{display:none}
     panel.showModal();panel.scrollTop=0;
     showStatus();
   }
-  ai('Done').onclick=ai('Skip').onclick=()=>panel.close();
+  ai('Done').onclick=ai('Skip').onclick=ai('Close').onclick=()=>panel.close();
   panel.addEventListener('close',()=>{
     active=null;
     ai('Preview').textContent='';
@@ -28420,7 +28455,7 @@ body:not([data-screen="build"]) #buildTerms{display:none}
   ai('Form').onsubmit=async event=>{
     event.preventDefault();
     const entry=active,match=DUEL;
-    if(!eligible()||!DUEL.gameResult||!panel.open||!entry||entry!==report()||entry.pending||entry.receipt)return;
+    if(!eligible()||!DUEL.gameResult||!panel.open||!entry||entry!==report()||entry.pending||entry.receipt||match.shareStudy?.sending)return;
     refreshLearning();
     const payload=reportPayload();
     if(payload.battle&&ai('Learn').checked&&!ai('Learn').disabled){
@@ -28439,6 +28474,8 @@ body:not([data-screen="build"]) #buildTerms{display:none}
         '回報已保存，尚未確認匿名戰況是否納入。';
       // Replace any earlier automatic delivery warning, including on a
       // result screen that stays open while the player closes this dialog.
+      match.shareStudy.shared=status==='included'||status==='duplicate';
+      match.shareStudy.held=!match.shareStudy.shared;
       match.shareStudy.state=entry.learnReceipt;
       if(match===DUEL)for(const node of document.querySelectorAll('[data-learn-receipt]'))node.textContent=entry.learnReceipt;
     });
@@ -28446,15 +28483,15 @@ body:not([data-screen="build"]) #buildTerms{display:none}
     if(!entry.error)entry.receipt=entry.id;
     if(entry===active)showStatus();
     else if(entry===games.get(DUEL)&&entry.receipt){
-      for(const b of document.querySelectorAll('[data-ai-report]'))b.textContent='已回傳戰況';
+      for(const b of document.querySelectorAll('[data-ai-report]'))b.textContent='已匿名回報';
     }
   };
   window.XtcgAiReport=Object.freeze({
     button(){
       if(!eligible()||!DUEL.gameResult)return '';
       const receipt=DUEL.shareStudy?.state;
-      return '<button type="button" data-ai-report onclick="XtcgAiReport.open()">'+(report().receipt?'已回傳戰況':'回傳 AI 戰況')+'</button>'+
-        (receipt?'<small id="learnReceipt" data-learn-receipt>'+receipt+'</small>':'');
+      return '<button type="button" data-ai-report onclick="XtcgAiReport.open()">'+(report().receipt?'已匿名回報':'匿名回報')+'</button>'+
+        '<small data-learn-receipt>'+(receipt||'')+'</small>';
     },
     open:openReport,begin,trace,refreshLearning,
     // Preserve the original deck lists and only the actions preceding an adventure undo.
@@ -32180,6 +32217,11 @@ document.addEventListener('DOMContentLoaded',()=>{
 document.addEventListener('DOMContentLoaded',()=>{
   // Add the newest entry first. The button, date groups and read marker all use this list.
   const releases=[
+    {version:100,date:'2026-12-17',title:"戰後回報與匿名分享合併",items:[
+      "單機或冒險結束後，按「匿名回報」即可只分享本場戰況給 AI 學習，無須填寫說明，也不會更改自動分享設定。",
+      "想反映問題時，可在同一處把摘要和建議送給管理員，或勾選「同時分享給 AI 學習」一次送出。AI 學習資料不含你填寫的文字。",
+      "已分享或等待管理員確認的對局會顯示狀態，避免重複送出。"
+    ]},
     {version:99,date:'2026-12-17',title:"回傳 AI 戰況時可單場分享",items:[
       "單機或冒險結束後，附上對戰明細即可選擇把這一場提供給 AI 學習，也能先交由管理員確認。",
       "學習中心只接收匿名牌組、行動與對戰結果。回報摘要和備註留在回報後台，同一場不重複計算。",
@@ -32307,11 +32349,13 @@ document.addEventListener('DOMContentLoaded',()=>{
 <style>
 #gameSettings{max-width:94vw;max-height:90dvh;overflow:auto;box-sizing:border-box}
 #learnStatus{color:#a7ddff}
-#learnReceipt{display:block;line-height:1.5;font-size:13px;color:#c6eaf5}
+[data-learn-receipt]{display:block;line-height:1.5;font-size:13px;color:#c6eaf5}
+[data-learn-receipt]:empty{display:none}
+#viewDuel .md-arena:not([data-playing]) .md-phase-wheel [data-learn-receipt]{grid-column:1/-1!important;order:1;text-align:center;white-space:normal}
 </style>
 <script>
 (()=>{
-  const build=/* LEARNING_BUILD */99;
+  const build=/* LEARNING_BUILD */100;
   const choice=document.getElementById('learnSolo'),status=document.getElementById('learnStatus');
   const key='xtcg-learning-opt-in-v1';
   const enabled=()=>{try{return localStorage.getItem(key)==='yes'}catch{return false}};
@@ -32365,9 +32409,17 @@ document.addEventListener('DOMContentLoaded',()=>{
     if(d.studyUndo||!events.length){if(auto)s.state='本場未納入學習';return}
     // Both routes submit the same final scores and normalized timeline, even
     // when the editable feedback summary has changed or a receipt was lost.
-    const report=s.report={build,mode:d.adventure?'adventure':'solo',level:d.aiDifficulty,
+    s.report={build,mode:d.adventure?'adventure':'solo',level:d.aiDifficulty,
       scores:[...scores],first:d.firstPlayer,winner:d.gameResult.winner,decks:s.decks,events};
-    if(!auto)return;
+    if(auto)return share(d);
+  }
+  // A one-off click never writes the automatic sharing preference. Both paths
+  // send only the frozen match data, even if the player edited their feedback.
+  async function share(d){
+    const s=d?.shareStudy;
+    if(!s?.report||s.sending||s.shared||s.held||d!==DUEL||!d.gameResult||d.studyUndo||
+      !online()||AI_ENABLED[1]||!AI_ENABLED[2]||window.XLW_ROOM_SERVER||window.xlwRoomChoice||
+      window.XLW_AUTOTEST?.running||window.XLW_BATCH?.running)return;
     function note(msg){
       s.state=msg;
       if(d===DUEL){
@@ -32378,16 +32430,17 @@ document.addEventListener('DOMContentLoaded',()=>{
     s.sending=true;
     note('正在分享匿名戰況…');
     try{
-      const bytes=JSON.stringify({action:'share',consent:true,report});
+      const bytes=JSON.stringify({action:'share',consent:true,report:s.report});
       const res=await fetch('/api/learning',{method:'POST',headers:{'Content-Type':'application/json'},
-        body:bytes,credentials:'omit',keepalive:new TextEncoder().encode(bytes).length<60000,signal:AbortSignal.timeout(12000)});
+        body:bytes,credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',
+        keepalive:new TextEncoder().encode(bytes).length<60000,signal:AbortSignal.timeout(12000)});
       if(!res.ok||!(await res.json()).ok)throw Error();
       s.shared=true;
     }catch{ /* Keep the match available for a manual retry. */ }
     s.sending=false;
-    note(s.shared?'已分享匿名戰況':'未確認匿名戰況送達，可於回傳 AI 戰況時重試');
+    note(s.shared?'已分享匿名戰況':'未確認匿名戰況送達，可在「匿名回報」重試');
   }
-  window.XtcgLearning=Object.freeze({start,finish,rule,refresh});
+  window.XtcgLearning=Object.freeze({start,finish,share,rule,refresh});
   refresh();
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
 })();
