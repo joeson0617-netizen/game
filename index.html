@@ -731,6 +731,23 @@ body[data-card-scale="compact"] .xlw35-dialog img{max-width:min(42vw,170px);max-
 body[data-card-scale="large"] .xlw35-dialog img{max-width:min(80vw,330px);max-height:55dvh}
 .phase-notice{position:fixed;z-index:99990;top:clamp(12px,7dvh,64px);left:50%;translate:-50% 0;pointer-events:none;width:max-content;max-width:90vw;text-align:center;padding:7px 24px;color:#f3e1b7;background:linear-gradient(90deg,transparent,#111c34ed 14%,#111c34ed 86%,transparent);border-block:1px solid #a98f5b;font:600 clamp(16px,3vw,24px)/1.3 system-ui}
 .phase-notice small{display:block;color:#b7d6ee;font-size:12px;letter-spacing:.08em}
+.early-declaration{
+  --edge:#72dbff;--wash:#132e55f5;
+  position:fixed;left:50%;top:50%;translate:-50% -50%;z-index:100001;
+  width:min(100vw,850px);box-sizing:border-box;padding:clamp(12px,2.5vh,27px) 0;
+  text-align:center;white-space:nowrap;color:#fff6da;letter-spacing:.06em;
+  font:900 clamp(22px,min(8.2vw,10vh),59px)/1.32 system-ui,"Microsoft JhengHei",sans-serif;
+  background:linear-gradient(90deg,transparent,var(--wash) 14%,var(--wash) 86%,transparent);
+  text-shadow:0 2px 4px #050b17,0 0 17px var(--edge);
+  pointer-events:none;user-select:none;-webkit-user-select:none
+}
+.early-declaration[data-side="opponent"]{--edge:#ffad59;--wash:#54200ff5}
+:is(body,#roomDialog):has(>.early-declaration:not([hidden]))>.phase-notice{visibility:hidden}
+.early-declaration::before,.early-declaration::after{
+  content:"";position:absolute;inset:0 0 auto;height:2px;
+  background:linear-gradient(90deg,transparent,var(--edge) 22%,#fff8d6 50%,var(--edge) 78%,transparent)
+}
+.early-declaration::after{top:auto;bottom:0}
 @media(max-width:800px) and (orientation:portrait){
   .phase-notice{top:max(clamp(12px,7dvh,64px),calc(env(safe-area-inset-top,0px) + 4px))}
   body[data-screen="duel"] #soloCoach{
@@ -772,6 +789,72 @@ body[data-card-scale="large"] .xlw35-dialog img{max-width:min(80vw,330px);max-he
 .battle-decisions:not(:empty){position:sticky;top:0;z-index:12;background:#162238;color:#fff5d8;border:2px solid #dfb861;border-radius:8px;padding:6px;max-height:32dvh;overflow:auto;box-shadow:0 3px 12px #0007}
 .battle-decisions:empty{display:none}.battle-decisions p{margin:2px 0 5px}.battle-decisions button{margin:2px;min-height:36px}
 .battle-prompts{position:sticky;top:0;z-index:13;flex:none}
+/* A spell response is its own row in the star strip. Neither rank becomes an overlay. */
+@media(min-width:801px),(max-width:800px) and (orientation:portrait){
+  #roomControls .room-star-lines:has(>.counter-panel){
+    grid-column:1/-1;grid-template-columns:minmax(110px,15%) repeat(5,minmax(0,1fr)) minmax(110px,15%);
+  }
+  #roomControls .room-star-lines:has(>.counter-panel)>span:first-child{grid-column-start:2}
+}
+@media(max-width:800px) and (orientation:portrait){
+  #roomControls .room-star-lines:has(>.counter-panel){grid-template-columns:minmax(0,2fr) repeat(5,minmax(0,1fr)) minmax(0,2fr)}
+}
+:is(#duelArea,#roomControls) .counter-panel{
+  grid-column:1/-1;position:relative;inset:auto;min-width:0;width:100%;max-height:24dvh;overflow:auto;overscroll-behavior:contain;
+  display:flex;align-items:center;justify-content:center;gap:4px 9px;flex-wrap:wrap;
+  color:#ffebc7;background:linear-gradient(110deg,#3f2234,#211c31 55%,#1b2539);border:1px solid #d59f59;
+  padding:4px 7px;box-shadow:inset 3px 0 #ffc96c,0 0 12px #ed97332b;font-size:14px;line-height:1.3
+}
+:is(#duelArea,#roomControls) .counter-panel:has(details[open]){max-height:48dvh}
+:is(#duelArea,#roomControls) .counter-panel :is(.counter-priority,.room-spell-priority){
+  margin:0;line-height:1.35;font-size:14px;min-width:0;overflow-wrap:anywhere;font-weight:700
+}
+.counter-panel[data-can-counter] :is(.counter-priority,.room-spell-priority)::before{content:"✦ ";color:#ffca6f}
+.counter-panel .counter-actions{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:4px 8px;min-width:0;max-width:100%}
+.counter-panel .counter-option{display:inline-flex;max-width:100%;align-items:stretch;border-radius:6px;background:#12253c;border:1px solid #62869d}
+:is(#duelArea,#roomControls) .counter-panel .counter-link{
+  display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;min-height:30px;gap:4px;
+  padding:1px 5px;width:auto;max-width:100%;font:700 14px/1.3 system-ui,sans-serif;color:#aaf6f5;
+  border:0;background:none;text-decoration:underline;text-underline-offset:3px;text-decoration-color:#7ecac8;overflow-wrap:anywhere
+}
+:is(#duelArea,#roomControls) .counter-panel .counter-link::before{flex:none;width:13px;height:13px}
+:is(#duelArea,#roomControls) .counter-panel .counter-link:is(:hover,:focus-visible){background:#265166;outline:1px solid #aaf6f5}
+:is(#duelArea,#roomControls) .counter-panel button{
+  flex:none;min-height:34px;width:auto;margin:0;padding:3px 10px;line-height:1.25;font-size:14px;letter-spacing:0;
+  color:#ffe9d1;background:#2a2536;border:1px solid #9a8191;border-radius:6px;white-space:nowrap
+}
+:is(#duelArea,#roomControls) .counter-panel .counter-option button{
+  background:linear-gradient(#ffe393,#d79746);color:#301e07;border-color:#ffc76c;border-radius:0 5px 5px 0;font-weight:800
+}
+.counter-option .counter-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+:is(#duelArea,#roomControls) .counter-panel details{margin:0;width:auto;font-size:13px}
+:is(#duelArea,#roomControls) .counter-panel summary{
+  color:#d4ddff;background:#1a263b;border:1px solid #5f6d8b;border-radius:6px;padding:5px 7px;
+  font-size:13px;line-height:1.4;cursor:pointer;min-height:30px;white-space:nowrap
+}
+.counter-panel details[open]{flex-basis:100%;order:4;min-width:0}
+.counter-panel .counter-order p{margin:2px 0;text-align:center}
+body:has(#duelArea .counter-panel,#roomDialog[open] .counter-panel) .battle-card-cue{
+  align-content:start;padding-top:5dvh;font-size:12px
+}
+body:has(#duelArea .counter-panel,#roomDialog[open] .counter-panel) .battle-card-cue img{width:min(26vw,14dvh,136px)}
+@media(max-width:800px){
+  :is(#duelArea,#roomControls) .counter-panel{padding:2px 3px;gap:2px 4px}
+  .counter-panel .counter-actions{order:3;flex-basis:100%;gap:3px 6px}
+  :is(#duelArea,#roomControls) .counter-panel :is(.counter-priority,.room-spell-priority,.counter-link){font-size:13px}
+  :is(#duelArea,#roomControls) .counter-panel summary{padding:5px;font-size:12px}
+}
+/* Keep the hand accessible on a short phone even with three legal replies. */
+@media(max-height:680px) and (orientation:portrait){
+  #roomControls .room-arena:has(.counter-panel){--room-cell-height:clamp(36px,6.4dvh,44px)}
+  #roomControls .room-arena:has(.counter-panel)~.room-hand{--hand-height:clamp(48px,8.5dvh,56px)}
+  #roomControls .room-arena:has(.counter-option+.counter-option)+.room-phase-bar{
+    display:flex;justify-content:center;align-items:center;gap:6px;padding:0
+  }
+  #roomControls .room-arena:has(.counter-option+.counter-option)+.room-phase-bar .phase-track{display:flex}
+  #roomControls .room-arena:has(.counter-option+.counter-option)+.room-phase-bar .md-ph-btn:not(.active){display:none}
+  #viewDuel .md-arena:has(.counter-panel) .phase-dock:has(.phase-next:disabled):not(:has(button:enabled)){display:none}
+}
 .card-choice{margin:auto;width:min(94vw,640px);max-height:78dvh;overflow:auto;box-sizing:border-box;padding:14px;background:#141e34;color:#fff1cb;border:1px solid #c4a16b;border-radius:12px}
 .card-choice.soul-choice h3{white-space:pre-line;line-height:1.65;overflow-wrap:anywhere}
 .soul-choice .soul-actions{display:flex;justify-content:center;gap:6px;position:sticky;bottom:-14px;padding:10px 0;background:#141e34;z-index:2}
@@ -938,6 +1021,11 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>img{scale:1.08}
 </style>
 </head>
 <body data-screen="home">
+<dialog id="scoreInfo" aria-labelledby="scoreInfoTitle" aria-describedby="scoreInfoText">
+  <div><h2 id="scoreInfoTitle"></h2><form method="dialog"><button type="submit">關閉</button></form></div>
+  <p id="scoreInfoText"></p>
+  <p id="scoreInfoDetails" hidden></p>
+</dialog>
 <dialog id="wheelViewer" aria-labelledby="wheelTitle">
   <header><h2 id="wheelTitle"></h2><form method="dialog"><button type="submit">關閉</button></form></header>
   <p class="wheel-message" role="status"></p><button type="button" class="wheel-retry" hidden>重新讀取</button><div class="wheel-cards"></div><figure hidden><img alt=""><figcaption></figcaption></figure>
@@ -1364,6 +1452,23 @@ button.room-hand-caption{background:linear-gradient(90deg,#111a32,#233253,#111a3
 }
 /* Public mana is informational. Only rewards and card stars contribute to the score. */
 .battle-score{display:flex;flex:none;gap:clamp(8px,1vw,18px);align-items:center;white-space:nowrap;font-size:12px;font-variant-numeric:tabular-nums;color:#f0e9df}
+.battle-score button{
+  appearance:none;min-height:22px;margin:0;padding:0;border:0;background:transparent;color:inherit;
+  font:inherit;font-variant-numeric:tabular-nums;white-space:nowrap;touch-action:manipulation
+}
+.battle-score button span{text-decoration:underline dotted;text-underline-offset:3px;text-decoration-color:currentColor}
+.battle-score button:is(:hover,:focus-visible){background:#ffffff19;outline:1px solid currentColor;outline-offset:1px}
+#scoreInfo{
+  position:fixed;inset:auto max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) auto;
+  margin:0;width:min(372px,calc(100vw - 24px));max-height:85dvh;overflow:auto;padding:14px;
+  background:linear-gradient(130deg,#192c49,#0c1429);color:#e9efff;
+  border:1px solid #c5a060;border-radius:14px;box-shadow:0 8px 42px #030714bb;font-size:15px;line-height:1.65
+}
+#scoreInfo::backdrop{background:#03071345}
+#scoreInfo>div{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+#scoreInfo h2{font-size:17px;color:#ffda92;line-height:1.4}
+#scoreInfo button{min-height:38px;padding-inline:14px;border-color:#788bab;background:#18263f;color:#f1f5ff;font-size:14px;white-space:nowrap}
+#scoreInfoDetails{margin-top:10px;padding:7px 9px;border-radius:7px;background:#060d1d99;color:#a2eee4;font-size:14px}
 .battle-score .public-mana{color:#a6f4ee}
 .battle-score .public-mana b{font-size:1.12em}
 .battle-score .captive-score{color:#e8c7ff}
@@ -1372,7 +1477,7 @@ button.room-hand-caption{background:linear-gradient(90deg,#111a32,#233253,#111a3
   .room-arena .room-player-hud strong{font-size:11px}
   :is(.md-hud,.room-player-hud) .battle-score{gap:4px;font-size:10px}
 }
-.battle-score .md-lp{font-family:inherit;font-size:clamp(17px,1.45vw,22px);line-height:1.12}
+.battle-score .md-lp{font-family:inherit;font-size:clamp(17px,1.45vw,22px);line-height:1.12;color:#ffd28a;font-weight:bold}
 .battle-score .md-lp b{font-size:1.15em}
 .room-arena .room-player-hud{flex-wrap:nowrap;gap:6px}
 .room-arena .room-player-hud strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -1614,7 +1719,10 @@ if(typeof HTMLDialogElement!=='undefined'){
       choiceContents(panel,message,labels,names,i=>{
         if(selected)return;selected=true;panel.close();panel.remove();resolve(i);
       },DUEL?earlyBannerMarkup([DUEL.p1,DUEL.p2],1,DUEL.gameResult):'',sourceName,shown,choiceArt,groups);
-      document.body.appendChild(panel);panel.showModal();
+      document.body.appendChild(panel);
+      // The choice dock guards play commands but leaves public cards accessible.
+      if(panel.classList.contains('choice-dock'))panel.show();
+      else panel.showModal();
     }));
   };
 }
@@ -3085,6 +3193,7 @@ function choiceContents(panel,message,labels,names,select,declaration='',sourceN
   }
   (yield globalThis.XtcgLibrary?.attach(panel,visible));
   if(declaration||sourceName)(yield panel.insertAdjacentHTML('afterbegin',(yield effectSourceHeading(sourceName,caption))+declaration));
+  (yield globalThis.XtcgChoiceDock?.mount(panel));
 }).apply(this,arguments));}
 let roomTransferCount=null,roomStrikeCount=null,roomShuffleCounts=null;
 const roomHandOrigins=[];
@@ -3880,7 +3989,7 @@ function renderOnlineRoom(){return battleRun((function*(){
       else if(b.choice){
         const panel=(yield document.createElement('section'));(yield controls.appendChild(panel));
         (yield choiceContents(panel,b.choice.message,b.choice.options,b.choice.names,index=>{return battleRun((function*(){return ((yield roomAction('play',{type:'choice',index,revision:v.revision})));}).call(this));},(yield earlyBannerMarkup(b.sides,v.seat+1,b.result)),b.effectSourceName,b.choice.shown,b.choice.art,b.choice.groups));
-        (yield panel.appendChild((yield roomEndButton(v))));
+        if(!(yield panel.classList.contains('choice-dock')))(yield panel.appendChild((yield roomEndButton(v))));
       }else (yield line('等待對方選擇',responses));
       (yield playRoomTransfers(controls,v.seat,moves,previousUnits));
       return;
@@ -3949,6 +4058,7 @@ function renderOnlineRoom(){return battleRun((function*(){
       (yield globalThis.XtcgLibrary?.responses(responses,[...(yield (yield ((yield b.spellResponse?.cards)||[]).slice()).reverse()),(yield b.unitEntry?.name)],
         [...(b.magicResponses||[]),...(b.entryResponses||[]),...(b.pierceResponses||[])],true));
     }
+    if(b.spellResponse)(yield globalThis.mountSpellCounter?.(responses,(yield arena.querySelector('.room-star-lines')),b.spellResponse.cards,true));
     for(const slot of b.redirectSlots||[])(yield action((yield slot.toUpperCase())+' '+b.sides[v.seat].slots[slot].name+'：轉移進攻目標',{type:'redirect',slot}));
     if(b.canContinueBattle)(yield action('繼續下一場戰鬥',{type:'nextBattle'}));
     if(b.canAdvance||b.finishTacticLabel){
@@ -14918,8 +15028,9 @@ function xlw52ResponseHtml(){return battleRun((function*(){
   var w=DUEL&&DUEL._magicResponse;
   if(!w)return '';
   var p=w.priority;
-  var h='<div style="padding:8px;border:2px solid #facc15;border-radius:8px;background:#35220b;color:#fff;font-size:12px"><b>魔法回應：'+w.card.name+'</b><div>目前回應權：P'+p+'</div>';
-  if(w.stack.length)h+='<div>發動順序：'+w.card.name+' → '+(yield (yield battleIter(w.stack,"map",function(x){return battleRun((function*(x){return x.card.name;}).apply(this,arguments));})).join(' → '))+'</div><div style="color:#fde68a">結算順序：'+(yield (yield (yield battleIter(w.stack,"map",function(x){return battleRun((function*(x){return x.card.name;}).apply(this,arguments));})).reverse()).join(' → '))+' → '+w.card.name+'</div>';
+  const order=[...(yield (yield battleIter(w.stack,"map",x=>{return battleRun((function*(){return (x.card.name);}).call(this));})).reverse()),w.card.name];
+  var h='<p class="counter-priority" role="status">'+(AI_ENABLED[p]?'等待對手回應':'輪到你回應')+'「'+(yield xlw71Escape(order[0]))+'」</p>';
+  if(w.stack.length)h+='<details class="counter-order"><summary>結算順序</summary><p>'+(yield xlw71Escape((yield order.join(' → '))))+'</p></details>';
   if(!AI_ENABLED[p]&&(yield xlw73HasLegalCounter(p,w))){
     if((yield canUseMagicBomber(p,w)))h+='<button onclick="useMagicBomber('+p+')">發動魔法炸彈客</button>';
     if((yield canRespondWithClippers(p,w)))h+='<button onclick="respondWithClippers('+p+')">發動喵喵指甲刀</button>';
@@ -14929,8 +15040,8 @@ function xlw52ResponseHtml(){return battleRun((function*(){
       if((yield xlw57CounterLegal(p,name,w)))h+='<button onclick="xlw52Counter('+p+',&quot;'+name+'&quot;)">發動'+name+'</button>';
     }).apply(this,arguments));}));
     h+='<button class="sec" onclick="xlw52Pass('+p+')">P'+p+' 放棄回應</button>';
-  }else h+='<div>正在自動處理回應…</div>';
-  return h+'</div>';
+  }
+  return h;
 }).apply(this,arguments));}
 
 function hasInitialMagicTarget(p,card){return battleRun((function*(p,card){
@@ -16087,12 +16198,12 @@ function publicManaTotals(){return battleRun((function*(){
 }).apply(this,arguments));}
 function battleScoreMarkup(reward,captiveScore,total,publicMana){return battleRun((function*(reward,captiveScore,total,publicMana){
   const known=(yield Number.isSafeInteger(publicMana))&&publicMana>=0;
-  const hint=known?'依持有者統計場上、星星戰線、墓地、除外區及轉盤區的魔法卡，含場地卡，不含額外牌。':'房間尚未提供公開區域的法力值合計';
+  const metric=(type,cls,label,value)=>{return battleRun((function*(){return ('<button type="button" class="'+cls+'" data-score-info="'+type+'" aria-haspopup="dialog" aria-controls="scoreInfo"><span>'+label+'</span> <b>'+value+'</b></button>');}).call(this));};
   return '<div class="battle-score">'+
-    '<span class="public-mana" title="'+hint+'">法力值合計 <b>'+(known?publicMana:'—')+'</b></span>'+
-    '<span>獎勵 <b>'+(yield Number(reward||0))+'</b></span>'+
-    '<span class="captive-score" title="綁架分數已計入總分">綁架 <b>'+(yield Number(captiveScore||0))+'</b></span>'+
-    '<span class="md-lp">總分 <b>'+(yield Number(total))+'</b></span></div>';
+    (yield metric('mana','public-mana','法力值合計',known?publicMana:'—'))+
+    (yield metric('reward','reward-score','獎勵',(yield Number(reward||0))))+
+    ((yield Number(captiveScore))>0?(yield metric('captive','captive-score','綁架',(yield Number(captiveScore)))):'')+
+    (yield metric('total','md-lp','總分',(yield Number(total))))+'</div>';
 }).apply(this,arguments));}
 function renderHud(p,publicMana){return battleRun((function*(p,publicMana){
   const st=(yield getP(p)),sc=(yield calcScore(p));
@@ -16606,17 +16717,19 @@ function renderDuelBoard(){return battleRun((function*(){
       const labels=(yield Array.from((yield panel?.querySelectorAll('button'))||[],button=>{return battleRun((function*(){return ((yield (yield button.textContent.replace(/^(發動|使用)/,'')).split('：'))[0]);}).call(this));}));
       (yield globalThis.XtcgLibrary.responses(panel,source,labels,false));
     }
+    if(magic&&!EFFECT_TARGET_PICKER)(yield globalThis.mountSpellCounter?.((yield document.querySelector('#duelArea .battle-decisions')),
+      (yield document.querySelector('#duelArea .md-star-strip')),[magic.card.name,...(yield battleIter(magic.stack,"map",s=>{return battleRun((function*(){return (s.card.name);}).call(this));}))],false));
   }
   if(sliding){
     const area=(yield document.getElementById('duelArea'));
     (yield bindSlideCells(area,(yield area.querySelector('.md-phase-wheel')),sliding,DUEL.trophies,action=>{return battleRun((function*(){return ((yield applyLocalSlide(sliding,action)));}).call(this));}));
   }else if((yield pick?.quakePairs)){
     const area=(yield document.getElementById('duelArea'));
-    for(const el of (yield area.querySelectorAll('.md-cell:not([data-unit-slot]),.md-hcard,.md-hud button,.md-hud [onclick]')))el.inert=true;
+    for(const el of (yield area.querySelectorAll('.md-cell:not([data-unit-slot]),.md-hcard')))el.inert=true;
     (yield bindQuakeCells(area,(yield area.querySelector('.battle-decisions')),pick));
   }else if(pick){
     const area=(yield document.getElementById('duelArea'));
-    for(const el of (yield area.querySelectorAll('.md-cell,.md-hcard,.md-hud button,.md-hud [onclick]'))){
+    for(const el of (yield area.querySelectorAll('.md-cell,.md-hcard'))){
       (yield el.removeAttribute('data-can-drag'));
       const slot=el.dataset.unitSlot;
       if(pick.boardDecision){
@@ -26226,13 +26339,132 @@ document.addEventListener('DOMContentLoaded',()=>{
 </script>
 <script>
 (()=>{
-  const shown=new WeakMap();
+  // The game has already derived the current seat's legal responses. Keep those
+  // actual buttons and handlers, and never inspect a hand or query the other seat.
+  window.mountSpellCounter=(panel,strip,spells,online)=>{
+    const status=panel?.querySelector('.room-spell-priority,.counter-priority');
+    const source=spells.at(-1);
+    if(!strip||!source||!status||!globalThis.XtcgLibrary)return;
+    const cards=online?DEFAULT_CARDS:CARDS;
+    function link(name,text){
+      const card=cards.find(c=>c.name===name);
+      if(!card)return document.createTextNode(text);
+      const el=XtcgLibrary.zoomLink(card,null,text);
+      el.classList.add('counter-link');
+      el.title='查看「'+name+'」大圖與效果';
+      return el;
+    }
+    const quote='「'+source+'」',message=status.textContent,index=message.lastIndexOf(quote);
+    if(index<0)status.prepend(link(source,quote),' ');
+    else status.replaceChildren(message.slice(0,index),link(source,quote),message.slice(index+quote.length));
+
+    const terms=panel.querySelector('.choice-terms'),order=panel.querySelector('.counter-order,[data-room-zone="spell-order"]');
+    if(terms){
+      const summary=terms.querySelector('summary');
+      summary.setAttribute('aria-label','查看卡片與詞條');summary.textContent='詞條';
+    }
+    if(order){
+      order.classList.add('counter-order');
+      const summary=order.querySelector('summary'),list=order.querySelector('p');
+      summary.setAttribute('aria-label','查看魔法結算順序');summary.textContent='順序';
+      list.replaceChildren();
+      for(const name of spells.slice().reverse()){
+        if(list.childNodes.length)list.append(' → ');
+        list.append(link(name,name));
+      }
+    }
+    const actions=document.createElement('div');
+    actions.className='counter-actions';
+    for(const button of panel.querySelectorAll(':scope > button,:scope > .room-priority-auto > button')){
+      const label=button.textContent;
+      if(/放棄回應|保留思考時間/.test(label)){
+        button.style.order='1';
+        actions.append(button);
+        continue;
+      }
+      const display=label.replace(/^發動/,'');
+      const name=/^[FB][1-5] (圈圈魔法師 )?小圓輪轉$/i.test(display)?'圈圈魔法師 小圓':
+        /^[FB][1-5] 亡靈法師還魂 /i.test(display)?'亡靈法師':display;
+      const option=document.createElement('div');
+      option.className='counter-option';
+      const preview=link(name,display);
+      // The card name opens the viewer. The separate action still announces
+      // the specific spell to screen readers when several responses are legal.
+      const desc=document.createElement('small');
+      desc.className='counter-label';desc.textContent=display;
+      button.setAttribute('aria-label',label);
+      button.replaceChildren('發動',desc);
+      option.append(preview,button);actions.append(option);
+    }
+    panel.classList.add('counter-panel');
+    panel.toggleAttribute('data-can-counter',!!actions.querySelector('.counter-option'));
+    panel.replaceChildren(status,...[actions.childNodes.length&&actions,order,terms].filter(Boolean));
+    strip.append(panel);
+  };
+  const shown=new WeakMap(),earlyByGame=new WeakMap();
+  let earlyNode,earlyTimer;
+  function dismissEarlyNotice(){
+    clearTimeout(earlyTimer);earlyNode?.remove();earlyNode=null;
+  }
+  function positionEarlyNotice(el){
+    // The counter row is mounted after the phase is updated. A spell such as
+    // 駁回!! can open it on the same frame as the declaration.
+    requestAnimationFrame(()=>{
+      if(!el.isConnected||el.hidden)return;
+      el.style.top='';
+      const panel=el.parentNode.querySelector(el.parentNode===document.body?'#duelArea .counter-panel':'.counter-panel');
+      if(!panel)return;
+      const box=panel.getBoundingClientRect(),notice=el.getBoundingClientRect();
+      if(!box.height||notice.bottom<=box.top||notice.top>=box.bottom)return;
+      const half=notice.height/2;
+      el.style.top=(box.top>notice.height+10?box.top-half-8:Math.min(innerHeight-half,box.bottom+half+8))+'px';
+    });
+  }
+  function syncEarlyNotice(game,seat,parent){
+    const sides=game===DUEL?[game.p1,game.p2]:roomView?.battle?.sides;
+    if(!sides)return;
+    const previous=earlyByGame.get(game),current=sides.map(s=>s.earlyCondition||null);
+    earlyByGame.set(game,current);
+    // Reconnecting or restoring an adventure move should only restore the persistent banner.
+    if(!previous&&!game.earlyWindow)return;
+    const fresh=current.flatMap((c,i)=>c&&c!==previous?.[i]?[i+1]:[]);
+    if(!fresh.length){
+      if(earlyNode?.parentNode===parent){
+        if(!current[Number(earlyNode.dataset.player)-1])dismissEarlyNotice();
+        else positionEarlyNotice(earlyNode);
+      }
+      return;
+    }
+    dismissEarlyNotice();
+    const player=fresh.at(-1),mine=player===seat;
+    const el=earlyNode=document.createElement('div');
+    el.className='early-declaration';el.dataset.player=player;el.dataset.side=mine?'self':'opponent';
+    el.setAttribute('aria-hidden','true'); // The persistent early banner already has role=status.
+    el.textContent=(fresh.length===2?'雙方':mine?'我方':'對方')+'宣告提早結束';
+    parent.appendChild(el);
+    function reveal(){
+      if(earlyNode!==el)return;
+      el.hidden=false;positionEarlyNotice(el);
+      const ms=motionSpeed==='fast'?1200:2100;
+      if(motionSpeed!=='off'&&!matchMedia('(prefers-reduced-motion: reduce)').matches)
+        el.animate([{opacity:0},{opacity:1,offset:.13},{opacity:1,offset:.76},{opacity:0}],
+          {id:'early-declaration',duration:ms,fill:'both'});
+      earlyTimer=setTimeout(dismissEarlyNotice,ms);
+    }
+    const scoreInfo=document.getElementById('scoreInfo');
+    if(scoreInfo?.open){
+      el.hidden=true;
+      scoreInfo.addEventListener('close',reveal,{once:true});
+    }else reveal();
+  }
   let phaseFrame,phaseTimer,phaseNode;
   window.dismissPhaseNotice=()=>{
     if(phaseFrame)cancelAnimationFrame(phaseFrame);
     clearTimeout(phaseTimer);phaseNode?.remove();phaseNode=null;phaseFrame=0;
   };
   window.showPhaseChange=(game,turn,active,phase,seat,parent,announceFirst)=>{
+    // A declaration can arrive within the same phase, including via a room poll.
+    syncEarlyNotice(game,seat,parent);
     const previous=shown.get(game);
     if(previous?.turn===turn&&previous.active===active&&previous.phase===phase&&!phaseFrame)return;
     if(phaseFrame)cancelAnimationFrame(phaseFrame);
@@ -26420,7 +26652,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   window.focusChoiceSource=name=>{
     if(node&&node.querySelector('img')?.alt!==name)node.classList.add('stale-cue');
   };
-  window.clearBattleCards=()=>{window.dismissPhaseNotice();clearTimeout(timer);queue=[];node?.remove();node=null;};
+  window.clearBattleCards=()=>{window.dismissPhaseNotice();dismissEarlyNotice();clearTimeout(timer);queue=[];node?.remove();node=null;};
   function next(){
     const entry=queue.shift();
     if(!entry)return;
@@ -26443,6 +26675,42 @@ document.addEventListener('DOMContentLoaded',()=>{
     timer=setTimeout(()=>{node.remove();node=null;next();},ms);
   }
   window.showBattleCard=(event,seat=1)=>{queue.push({event,seat});if(!node)next();};
+})();
+// Explain the clicked public snapshot without querying either hand or advancing a pending choice.
+(()=>{
+  const dialog=document.getElementById('scoreInfo');
+  if(!dialog?.showModal)return;
+  const explanations={
+    mana:'加總公開區域（場上、星星戰線、墓地、除外區及轉盤區）的魔法卡法力值。包含場地魔法，不含額外牌。卡片即使在對方場上，也算在原持有者名下。',
+    reward:'卡牌效果給予的分數，直接計入總分。給予獎勵的單位離場後，已取得的獎勵仍會保留。單純戰鬥成功不會自動增加獎勵。',
+    captive:'這一方的單位所綁架的卡牌，其星數會加入這一方的總分。被綁架時，★ 為 X 的卡算 0 星。解除綁架後不再計入這筆分數。',
+    total:'加總場上單位和場地的星數、卡牌效果加分、獎勵及綁架分數。結算時總分高的一方獲勝，同分由後手獲勝。'
+  };
+  document.addEventListener('click',event=>{
+    const button=event.target.closest?.('.battle-score button[data-score-info]');
+    if(!button)return;
+    const bar=button.closest('.battle-score'),type=button.dataset.scoreInfo;
+    const value=key=>bar.querySelector('[data-score-info="'+key+'"] b')?.textContent;
+    const side=bar.closest('.md-hud.p1,.room-player-hud[data-side="self"]')?'我方':'對手';
+    document.getElementById('scoreInfoTitle').textContent=side+' · '+button.textContent.replace('綁架 ','綁架分數 ');
+    document.getElementById('scoreInfoText').textContent=explanations[type];
+    const details=document.getElementById('scoreInfoDetails');
+    let text='';
+    if(type==='mana'){
+      text=value('mana')==='—'?'此房間尚未提供公開區域的法力值合計。':'組牌時上限為 15 點。對戰時不必支付法力，也不計入總分。';
+    }else if(type==='total'){
+      const total=Number(value('total')),reward=Number(value('reward')),captive=Number(value('captive')||0);
+      text='場上與效果 '+(total-reward-captive)+' ＋ 獎勵 '+reward+(captive?' ＋ 綁架 '+captive:'')+' ＝ '+total;
+    }
+    details.textContent=text;
+    details.hidden=!text;
+    dialog.showModal();
+  });
+  dialog.addEventListener('click',event=>{
+    if(event.target!==dialog)return;
+    const r=dialog.getBoundingClientRect();
+    if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)dialog.close();
+  });
 })();
 </script>
 <script>
@@ -26548,7 +26816,7 @@ body:has(.fusion-picker:not([hidden])) .phase-notice {visibility:hidden}
     });
     if(!online){
       root.querySelectorAll('[data-can-drag]').forEach(el=>el.removeAttribute('data-can-drag'));
-      root.querySelectorAll('.md-hcard,.md-hud button,.md-cell:not([data-unit-slot]),.battle-decisions').forEach(el=>el.inert=true);
+      root.querySelectorAll('.md-hcard,.md-cell:not([data-unit-slot]),.battle-decisions').forEach(el=>el.inert=true);
     }
     async function done(index){
       if(model.busy||!panel.isConnected||(online&&roomBusy))return;
@@ -27885,7 +28153,8 @@ body:not([data-screen="build"]) #buildTerms{display:none}
   function preview(card,anchor){
     if(viewer.open||!anchor?.isConnected||!anchor.getClientRects().length)return;
     origin=anchor;
-    viewer.querySelector('button').textContent=anchor.closest('.zone-item,.room-zone-cards,#wheelViewer')?'← 返回列表':'← 返回選牌';
+    viewer.querySelector('button').textContent=anchor.closest('.counter-panel')?'← 返回回應':
+      anchor.closest('.zone-item,.room-zone-cards,#wheelViewer,.dock-inspection')?'← 返回列表':'← 返回選牌';
     byId('choicePreviewName').textContent=card.name;
     body.replaceChildren(cardView(card));
     viewer.showModal();body.scrollTop=0;
@@ -28039,6 +28308,302 @@ body:not([data-screen="build"]) #buildTerms{display:none}
     reject:c=>!!selected&&!cardIndex().get(selected)?.has(c),
     reset(){selected='';index=null;}
   };
+})();
+</script>
+<style>
+/* The picker stays in the lower part of the viewport. Only the row of cards
+   scrolls sideways. Its original nodes and callbacks stay alive during review. */
+dialog.card-choice.choice-dock[open],#roomControls .card-choice.choice-dock{
+  position:fixed;inset:auto max(4px,env(safe-area-inset-right)) 0 max(4px,env(safe-area-inset-left));
+  z-index:85000;width:auto;max-width:980px;margin:0 auto;box-sizing:border-box;
+  color:#edf4ff;background:linear-gradient(178deg,#192747,#0b1225 68%);
+  border:1px solid #bf985f;border-bottom:0;border-radius:14px 14px 0 0;
+  box-shadow:0 -5px 18px #05071770;padding:0 8px max(6px,env(safe-area-inset-bottom));
+  max-height:min(46dvh,350px,var(--dock-space,100dvh));height:auto;overflow:auto;overscroll-behavior:contain;
+  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;
+  grid-auto-flow:row;gap:5px;scrollbar-width:thin;scrollbar-color:#6f8bb3 #101727;
+  text-align:left;isolation:isolate;outline:none
+}
+.choice-dock>*{min-width:0;grid-column:1/-1}
+.choice-dock>.early-banner{display:none}
+.choice-dock>.effect-source,.choice-dock>.dock-actions{
+  position:sticky;z-index:2;top:0;grid-row:1;align-self:stretch;display:flex;align-items:center;
+  margin:0;padding:5px 0;gap:5px;background:#192747;border-bottom:1px solid #455575
+}
+.choice-dock>.effect-source{grid-column:1;justify-content:start;text-align:left;font-size:15px;color:#ffdb91;line-height:1.22;overflow-wrap:anywhere}
+.choice-dock>.effect-source strong{max-width:100%}
+.choice-dock>.dock-actions{grid-column:2;justify-content:end}
+.choice-dock>.dock-actions button,.choice-dock .dock-filters button,.choice-dock .dock-step{
+  box-sizing:border-box;min-height:34px;margin:0;border:1px solid #55779b;border-radius:7px;
+  font:600 13px/1.25 system-ui,sans-serif;padding:4px 10px;letter-spacing:0;white-space:nowrap;
+  color:#dcecff;background:#203656;touch-action:manipulation
+}
+.choice-dock>.dock-actions .dock-browse{background:#113742;color:#a1f3e6;border-color:#448d8c}
+.choice-dock>.dock-actions .dock-return{background:#ffdc95;color:#31220e;border-color:#ffe8b6}
+.choice-dock .dock-step{padding:4px 8px;font-size:16px}
+.choice-dock .dock-step:disabled{opacity:.45;cursor:default}
+.choice-dock h3,.choice-dock>.effect-source~h3,.choice-dock.soul-choice h3{
+  padding:0;margin:0;color:#f0f6ff;font-size:14px;line-height:1.38;overflow-wrap:anywhere;text-align:left;white-space:pre-line
+}
+.choice-dock .choice-grid,.choice-dock .dock-list,.choice-dock .revealed-before-choice{
+  display:flex;flex-flow:row nowrap;justify-content:flex-start;justify-content:safe center;align-items:stretch;
+  width:100%;max-width:100%;gap:6px;overflow-x:auto;overscroll-behavior-x:contain;
+  scrollbar-width:thin;scrollbar-color:#6590b8 #0e1526;scroll-padding-inline:3px;
+  margin:0;padding:2px 0 4px;box-sizing:border-box
+}
+.choice-dock .choice-option,.choice-dock .dock-card,.choice-dock .revealed-before-choice figure{
+  flex:0 0 clamp(83px,22vw,111px);display:flex;flex-direction:column;gap:3px;max-width:none;
+  text-align:center;align-items:stretch;justify-content:flex-start
+}
+.choice-dock .choice-grid button{
+  margin:0;padding:4px;min-width:0;min-height:40px;align-self:stretch;border:1px solid #946e46;
+  border-radius:8px;background:linear-gradient(#3b3345,#251f33);color:#fff1d6;
+  gap:3px;align-items:center;justify-content:center;grid-template-columns:minmax(0,1fr);
+  font:600 13px/1.28 system-ui,sans-serif;letter-spacing:0;overflow-wrap:anywhere;touch-action:manipulation
+}
+.choice-dock .choice-grid>button{flex:0 0 auto;min-width:76px;max-width:min(46vw,200px);padding-inline:8px}
+.choice-dock .choice-grid:not(:has(.choice-option)){flex-wrap:wrap}
+.choice-dock .choice-grid:has(.choice-option)>button{border-color:#7596bb;background:#1c304c}
+.choice-dock .choice-grid button:hover,.choice-dock .choice-grid button:focus-visible{border-color:#ffdb8d;background:#57412d}
+.choice-dock .choice-grid button:has(img+img){grid-template-columns:repeat(2,minmax(0,1fr))}
+.choice-dock .choice-grid button:has(img+img) span{grid-column:1/-1}
+.choice-dock .choice-grid img,.choice-dock .dock-list img,.choice-dock .revealed-before-choice img{
+  display:block;height:clamp(62px,11.5dvh,100px);max-width:100%;width:auto;object-fit:contain;
+  aspect-ratio:5/7;margin:auto;border-radius:4px
+}
+.choice-dock .choice-option .choice-zoom{font-size:13px;min-height:33px;padding:3px 1px;gap:3px}
+.choice-dock .choice-terms{margin:0}
+.choice-dock .choice-terms>summary{font-size:13px;min-height:30px;padding:4px 9px}
+.choice-dock .soul-actions{position:static;padding:0;gap:4px;z-index:auto}
+.choice-dock .soul-actions button{min-height:35px}
+.choice-dock .dock-inspection{min-width:0;overflow:hidden}
+.choice-dock .dock-filters{display:flex;gap:4px;align-items:center;flex-wrap:wrap;margin:0 0 5px}
+.choice-dock .dock-filters button{flex:1 0 auto;padding-inline:6px;min-height:33px;font-size:13px}
+.choice-dock .dock-filters [aria-pressed=true]{color:#052236;background:#97e8e3;border-color:#d7ffff}
+.choice-dock .dock-list{min-height:48px;align-items:stretch}
+.choice-dock .dock-list .dock-card{box-sizing:border-box;min-width:0;margin:0;line-height:1.33;
+  font-weight:600;font-size:13px;overflow-wrap:anywhere;background:#152e44;border:1px solid #527b94;
+  padding:5px;color:#e6f3ff;border-radius:8px;text-decoration:none;cursor:zoom-in}
+.choice-dock .dock-list .dock-card:before{display:none}
+.choice-dock .dock-card img{margin:0 auto}
+.choice-dock .dock-list p{margin:auto;color:#c7d6ea;font-size:14px}
+.choice-dock .dock-note{font-size:12px;color:#bfe2ff;margin:0}
+.choice-dock:is([data-inspecting],[data-folded])>:not(.effect-source,.dock-actions,.dock-inspection),
+.choice-dock [hidden],.choice-dock[data-folded]>.dock-inspection{display:none!important}
+.choice-dock[data-folded]>.effect-source,.choice-dock[data-folded]>.dock-actions{border:0}
+@media (max-width:650px){
+  .choice-dock>.effect-source{font-size:14px}
+  .choice-dock>.effect-source span,.choice-dock>.effect-source::before{display:none}
+  .choice-dock>.dock-actions button{font-size:12px;padding-inline:7px}
+  .choice-dock>.dock-actions .dock-step{font-size:17px;padding-inline:7px;min-width:30px}
+  .choice-dock .choice-option,.choice-dock .dock-card,.choice-dock .revealed-before-choice figure{flex-basis:clamp(79px,23vw,104px)}
+  .choice-dock h3,.choice-dock>.effect-source~h3,.choice-dock.soul-choice h3{font-size:13px}
+  .choice-dock .choice-grid,.choice-dock .dock-list,.choice-dock .revealed-before-choice{justify-content:flex-start;justify-content:safe center}
+}
+@media (min-width:900px) and (min-height:550px){
+  dialog.card-choice.choice-dock[open],#roomControls .card-choice.choice-dock{max-height:min(32dvh,var(--dock-space,100dvh))}
+  .choice-dock .choice-option,.choice-dock .dock-card{flex-basis:116px}
+  .choice-dock .choice-grid img,.choice-dock .dock-list img{height:clamp(55px,9.4dvh,89px)}
+}
+@media (max-height:549px){
+  dialog.card-choice.choice-dock[open],#roomControls .card-choice.choice-dock{max-height:min(53dvh,var(--dock-space,100dvh))}
+  .choice-dock .choice-grid img,.choice-dock .dock-list img{height:48px}
+}
+@media(max-height:640px){
+  .choice-dock .choice-grid img,.choice-dock .dock-list img{height:48px}
+  .choice-dock>.effect-source,.choice-dock>.dock-actions{padding:2px 0}
+  .choice-dock .dock-filters button{min-height:29px}
+  .choice-dock .dock-filters{margin-bottom:3px}
+  .choice-dock .choice-grid button{font-size:12px}
+}
+body:has(dialog.choice-dock[open]) #duelArea .md-phase-wheel button{opacity:.43;cursor:default}
+body:has(dialog.choice-dock[open]) #duelArea :is(.md-cell[data-zone],.md-cell[data-unit-slot]:has(img)){cursor:zoom-in}
+</style>
+<script>
+(()=>{
+  if(typeof HTMLDialogElement==='undefined'||typeof window.addEventListener!=='function')return;
+  const make=(tag,cls,label)=>{
+    const el=document.createElement(tag);
+    if(cls)el.className=cls;
+    if(label!=null)el.textContent=label;
+    if(tag==='button')el.type='button';
+    return el;
+  };
+  function button(label,click,cls){
+    const el=make('button',cls,label);el.onclick=click;return el;
+  }
+  const areas={board:'場上',grave:'墓地',exile:'除外區',wheel:'轉盤區',extra:'我方額外區',hand:'我方手牌'};
+  // Public data only. Never enumerate hands or extra cards for the other side.
+  // The online path consumes just the current player's projected room view.
+  function review(panel,player,zone){
+    const online=panel.tagName!=='DIALOG',battle=online?roomView?.battle:null;
+    if(online?!battle:!DUEL)return;
+    const me=online?roomView.seat+1:1;
+    if(![1,2].includes(player)||!Object.hasOwn(areas,zone))return;
+    const ownOnly=zone==='extra'||zone==='hand';
+    if(ownOnly&&player!==me)return;
+    const side=online?battle.sides[player-1]:getP(player);
+    const root=document.getElementById(online?'roomControls':'duelArea');
+    const section=panel.querySelector('.dock-inspection');
+    const nav=make('div','dock-filters'),list=make('div','dock-list');
+    const cardIcon=(card,caption,cell)=>{
+      const v=card?.variants?.[0];
+      if(!v)return;
+      const img=make('img');img.alt='';img.src=mobileImg(v.local_image);
+      const link=cell?button('',()=>window.previewRoomCard(cell)):XtcgLibrary.zoomLink(card);
+      link.classList.add('dock-card');
+      link.setAttribute('aria-label','檢視'+caption);
+      link.replaceChildren(img,make('span','',caption));
+      list.append(link);
+    };
+    const tabs=make('div','dock-filters');
+    function tab(group,title,p,key,active){
+      const control=button(title,()=>review(panel,p,key));
+      control.setAttribute('aria-pressed',String(active));
+      control.dataset.review=key;control.dataset.side=p;
+      group.append(control);
+    }
+    if(!ownOnly){
+      for(const p of [me,3-me])tab(nav,p===me?'我方':'對方',p,zone,p===player);
+      for(const key of ['board','grave','exile','wheel']){
+        if(key==='wheel'&&side.race!=='馬戲團'&&!side.wheel?.length&&zone!=='wheel')continue;
+        tab(tabs,areas[key],player,key,zone===key);
+      }
+    }
+    if(zone==='board'){
+      const base=online?'.room-grid[data-player="'+player+'"] [data-slot]':'.md-cell[data-player="'+player+'"][data-unit-slot]';
+      for(const cell of root.querySelectorAll(base)){
+        const key=cell.dataset.slot||cell.dataset.unitSlot,u=side.slots[key];
+        if(!u)continue;
+        const card=online?roomPrintedCard(u.printedName||u.name,u.artId):u.card;
+        if(card)cardIcon(card,key.toUpperCase()+' '+card.name,cell);
+      }
+      const field=online?side.field&&roomPrintedCard(side.field,side.fieldArt):side.fieldCard;
+      if(field)cardIcon(field,'場地 · '+field.name,root.querySelector(online?'[data-room-zone="'+(player-1)+'-field"]':'[data-player="'+player+'"][data-zone="field"]'));
+      for(let lane=1;lane<=5;lane++){
+        for(const c of starLaneCards(lane,battle)){
+          if(c.owner===player)cardIcon(roomPrintedCard(c.name,c.artId),'★'+lane+' '+c.name);
+        }
+      }
+    }else{
+      const faces=online?(ownOnly?battle[zone]:side[zone]):zone==='wheel'?publicWheel(side.wheel||[]):side[zone];
+      const arts=online?(ownOnly?battle:side)[zone+'Art']:null;
+      for(const [index,face] of (faces||[]).entries()){
+        const card=online?roomPrintedCard(face.name||face,face.artId||arts?.[index]):face;
+        if(!card)continue;
+        const label=face.label||card.name;
+        cardIcon(card,label);
+        if(zone==='grave'&&list.lastElementChild)list.lastElementChild.insertAdjacentHTML('beforeend',soulMarkup(soulPoints(face)));
+      }
+    }
+    const count=list.children.length;
+    const label=(ownOnly?'':player===me?'我方':'對方')+areas[zone];
+    list.setAttribute('aria-label',label);
+    if(!count)list.append(make('p','',label+'目前沒有卡牌'));
+    const note=make('p','dock-note',label+' · '+count+' 張　點選只會顯示詳情');
+    section.replaceChildren(nav,tabs,note,list);
+    section.hidden=false;
+    panel.removeAttribute('data-folded');panel.setAttribute('data-inspecting','');
+    panel.scrollTop=0;
+    panel.refreshDock();
+  }
+
+  let active=null;
+  function mount(panel){
+    const online=panel.tagName!=='DIALOG';
+    if(online?!panel.closest('#roomControls'):!DUEL||document.body.dataset.screen!=='duel')return;
+    panel.classList.add('choice-dock');
+    if(!panel.querySelector('.effect-source'))panel.prepend(make('div','effect-source','選擇效果'));
+    const actions=make('div','dock-actions');
+    const inspection=make('section','dock-inspection');
+    inspection.hidden=true;
+    const grid=panel.querySelector('.choice-grid');
+    const fresh=()=>panel.querySelector('.dock-list')||grid;
+    const jump=direction=>fresh().scrollBy({left:direction*fresh().clientWidth*.8});
+    const left=button('‹',()=>jump(-1),'dock-step'),right=button('›',()=>jump(1),'dock-step');
+    left.setAttribute('aria-label','向左瀏覽');right.setAttribute('aria-label','向右瀏覽');
+    const browse=button('公開區域',()=>review(panel,online?roomView.seat+1:1,'board'),'dock-browse');
+    const fold=button('收合',()=>{
+      panel.setAttribute('data-folded','');
+      inspection.hidden=true;inspection.replaceChildren();panel.removeAttribute('data-inspecting');
+      panel.refreshDock();
+    });
+    const resume=button('返回選牌',()=>{
+      panel.removeAttribute('data-folded');panel.removeAttribute('data-inspecting');
+      inspection.hidden=true;inspection.replaceChildren();
+      panel.refreshDock();browse.focus({preventScroll:true});
+    },'dock-return');
+    actions.append(left,right,browse,fold,resume);
+    panel.append(inspection,actions);
+    // Use the actual list's scroll position, including on touch screens.
+    function updateSteps(){
+      const row=fresh(),max=row.scrollWidth-row.clientWidth;
+      left.hidden=right.hidden=panel.hasAttribute('data-folded')||max<=1;
+      left.disabled=row.scrollLeft<1;right.disabled=row.scrollLeft>=max-1;
+    }
+    function fitBoard(){
+      const cells=document.querySelectorAll(online?'#roomControls .room-grid .room-cell':'#duelArea .md-cell[data-unit-slot]');
+      if(!cells.length)return;
+      const end=Math.max(...Array.from(cells,cell=>cell.getBoundingClientRect().bottom));
+      // Keep a scrollable header and at least one row of controls on unusually
+      // short screens. Collapse still restores access to the whole field.
+      panel.style.setProperty('--dock-space',Math.max(140,Math.floor(innerHeight-end-4))+'px');
+    }
+    panel.refreshDock=()=>{
+      const folded=panel.hasAttribute('data-folded');
+      const inspecting=panel.hasAttribute('data-inspecting');
+      browse.hidden=inspecting;fold.hidden=folded;resume.hidden=!folded&&!inspecting;
+      fitBoard();updateSteps();
+    };
+    panel.addEventListener('scroll',e=>{if(e.target===fresh())updateSteps();},true);
+    panel.addEventListener('wheel',e=>{
+      const row=e.target.closest('.choice-grid,.dock-list,.revealed-before-choice');
+      if(!row||row.scrollWidth<=row.clientWidth+1||!e.deltaY||e.deltaX||e.ctrlKey)return;
+      row.scrollLeft+=e.deltaY*(e.deltaMode===1?18:1);e.preventDefault();
+    },{passive:false});
+    panel.refreshDock();
+    requestAnimationFrame(()=>{if(panel.isConnected)panel.refreshDock();});
+    active=panel;
+    if(!online)panel.addEventListener('close',()=>{if(active===panel)active=null;},{once:true});
+  }
+  // Native modal dialogs make everything outside them inert. Keep the board
+  // available for read-only use instead, without re-entering the suspended
+  // effect or issuing a command (including drag, shortcuts and touch gestures).
+  function protect(e){
+    const panel=active;
+    if(!panel)return;
+    if(!panel.isConnected){active=null;return;}
+    const online=panel.tagName!=='DIALOG';
+    if(online?!document.getElementById('roomDialog').open:!panel.open)return;
+    const el=e.target;
+    if(!el?.closest||panel.contains(el)||el.closest('#xlw35Preview,dialog[open]:not(#roomDialog),[data-score-info],.star-inspect,[data-shown-card],.room-session-bar .room-exit'))return;
+    if(el.closest('#localHistory summary,.room-history summary,.room-hand-caption,.xlw-hand-p1 summary,#duelMusicOpen,#roomMusicOpen'))return;
+    if(e.type==='keydown'&&!['Enter',' ','Escape'].includes(e.key))return;
+    e.stopImmediatePropagation();
+    if(e.type==='pointerdown'||e.type==='mousedown'||e.type==='touchstart')return;
+    e.preventDefault();
+    if(e.type==='keydown'&&e.key==='Escape'){
+      const resume=panel.querySelector('.dock-return');
+      if(!resume.hidden)resume.click();
+      else panel.querySelector('.dock-actions button:not([class])')?.click();
+      return;
+    }
+    const pile=el.closest('[data-zone][data-player],[data-room-zone]');
+    if(pile){
+      const pair=pile.dataset.roomZone?.split('-');
+      const player=pair?Number(pair[0])+1:Number(pile.dataset.player);
+      const zone=pair?pair[1]:pile.dataset.zone;
+      if(zone==='field')window.previewRoomCard(pile);
+      else review(panel,player,zone);
+      return;
+    }
+    if(el.closest('.md-cell[data-unit-slot],.room-cell[data-slot],.md-hcard,.room-hand [data-room-card]'))window.previewRoomCard(el);
+  }
+  for(const type of ['click','pointerdown','touchstart','mousedown','contextmenu','keydown','dragstart']){
+    window.addEventListener(type,protect,{capture:true,passive:false});
+  }
+  window.addEventListener('resize',()=>{if(active?.isConnected)active.refreshDock();});
+  globalThis.XtcgChoiceDock={mount};
 })();
 </script>
 <style>
@@ -32392,6 +32957,12 @@ document.addEventListener('DOMContentLoaded',()=>{
 document.addEventListener('DOMContentLoaded',()=>{
   // Add the newest entry first. The button, date groups and read marker all use this list.
   const releases=[
+    {version:102,date:'2026-12-17',title:"選牌時也能看戰場，反制移到星星戰線",items:[
+      "效果選牌移至畫面下方，可左右滑動、收合或切換「公開區域」檢閱雙方的卡牌，再按「返回選牌」繼續。",
+      "魔法回應移到星星戰線旁。點卡名可看大圖和效果，按「發動」才會使用反制。",
+      "任一方宣告提早結束時，中央會顯示醒目提示。提示淡出後仍保留上方提醒。",
+      "點獎勵、法力值合計或總分可查看說明。雙方各自在有綁架分數時才顯示綁架，點它也能查看計分方式。"
+    ]},
     {version:101,date:'2026-12-17',title:"大廳與對戰都能自由換歌",items:[
       "大廳與對戰各新增 10 首音樂，保留原版主題曲，兩邊各有 11 首可選。",
       "在首頁點「換歌」或進入「遊戲設定」就能試聽、切換曲目。這台裝置會分別記住大廳和對戰的選擇。",
@@ -32535,7 +33106,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 </style>
 <script>
 (()=>{
-  const build=/* LEARNING_BUILD */101;
+  const build=/* LEARNING_BUILD */102;
   const choice=document.getElementById('learnSolo'),status=document.getElementById('learnStatus');
   const key='xtcg-learning-opt-in-v1';
   const enabled=()=>{try{return localStorage.getItem(key)==='yes'}catch{return false}};

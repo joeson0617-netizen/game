@@ -1479,6 +1479,7 @@ function choiceContents(panel,message,labels,names,select,declaration='',sourceN
   }
   globalThis.XtcgLibrary?.attach(panel,visible);
   if(declaration||sourceName)panel.insertAdjacentHTML('afterbegin',effectSourceHeading(sourceName,caption)+declaration);
+  globalThis.XtcgChoiceDock?.mount(panel);
 }
 let roomTransferCount=null,roomStrikeCount=null,roomShuffleCounts=null;
 const roomHandOrigins=[];
@@ -2274,7 +2275,7 @@ function renderOnlineRoom(){
       else if(b.choice){
         const panel=document.createElement('section');controls.appendChild(panel);
         choiceContents(panel,b.choice.message,b.choice.options,b.choice.names,index=>roomAction('play',{type:'choice',index,revision:v.revision}),earlyBannerMarkup(b.sides,v.seat+1,b.result),b.effectSourceName,b.choice.shown,b.choice.art,b.choice.groups);
-        panel.appendChild(roomEndButton(v));
+        if(!panel.classList.contains('choice-dock'))panel.appendChild(roomEndButton(v));
       }else line('等待對方選擇',responses);
       playRoomTransfers(controls,v.seat,moves,previousUnits);
       return;
@@ -2343,6 +2344,7 @@ function renderOnlineRoom(){
       globalThis.XtcgLibrary?.responses(responses,[...(b.spellResponse?.cards||[]).slice().reverse(),b.unitEntry?.name],
         [...(b.magicResponses||[]),...(b.entryResponses||[]),...(b.pierceResponses||[])],true);
     }
+    if(b.spellResponse)globalThis.mountSpellCounter?.(responses,arena.querySelector('.room-star-lines'),b.spellResponse.cards,true);
     for(const slot of b.redirectSlots||[])action(slot.toUpperCase()+' '+b.sides[v.seat].slots[slot].name+'：轉移進攻目標',{type:'redirect',slot});
     if(b.canContinueBattle)action('繼續下一場戰鬥',{type:'nextBattle'});
     if(b.canAdvance||b.finishTacticLabel){
@@ -13349,8 +13351,9 @@ function xlw52ResponseHtml(){
   var w=DUEL&&DUEL._magicResponse;
   if(!w)return '';
   var p=w.priority;
-  var h='<div style="padding:8px;border:2px solid #facc15;border-radius:8px;background:#35220b;color:#fff;font-size:12px"><b>魔法回應：'+w.card.name+'</b><div>目前回應權：P'+p+'</div>';
-  if(w.stack.length)h+='<div>發動順序：'+w.card.name+' → '+w.stack.map(function(x){return x.card.name;}).join(' → ')+'</div><div style="color:#fde68a">結算順序：'+w.stack.map(function(x){return x.card.name;}).reverse().join(' → ')+' → '+w.card.name+'</div>';
+  const order=[...w.stack.map(x=>x.card.name).reverse(),w.card.name];
+  var h='<p class="counter-priority" role="status">'+(AI_ENABLED[p]?'等待對手回應':'輪到你回應')+'「'+xlw71Escape(order[0])+'」</p>';
+  if(w.stack.length)h+='<details class="counter-order"><summary>結算順序</summary><p>'+xlw71Escape(order.join(' → '))+'</p></details>';
   if(!AI_ENABLED[p]&&xlw73HasLegalCounter(p,w)){
     if(canUseMagicBomber(p,w))h+='<button onclick="useMagicBomber('+p+')">發動魔法炸彈客</button>';
     if(canRespondWithClippers(p,w))h+='<button onclick="respondWithClippers('+p+')">發動喵喵指甲刀</button>';
@@ -13360,8 +13363,8 @@ function xlw52ResponseHtml(){
       if(xlw57CounterLegal(p,name,w))h+='<button onclick="xlw52Counter('+p+',&quot;'+name+'&quot;)">發動'+name+'</button>';
     });
     h+='<button class="sec" onclick="xlw52Pass('+p+')">P'+p+' 放棄回應</button>';
-  }else h+='<div>正在自動處理回應…</div>';
-  return h+'</div>';
+  }
+  return h;
 }
 
 function hasInitialMagicTarget(p,card){
@@ -14520,12 +14523,12 @@ function publicManaTotals(){
 }
 function battleScoreMarkup(reward,captiveScore,total,publicMana){
   const known=Number.isSafeInteger(publicMana)&&publicMana>=0;
-  const hint=known?'依持有者統計場上、星星戰線、墓地、除外區及轉盤區的魔法卡，含場地卡，不含額外牌。':'房間尚未提供公開區域的法力值合計';
+  const metric=(type,cls,label,value)=>'<button type="button" class="'+cls+'" data-score-info="'+type+'" aria-haspopup="dialog" aria-controls="scoreInfo"><span>'+label+'</span> <b>'+value+'</b></button>';
   return '<div class="battle-score">'+
-    '<span class="public-mana" title="'+hint+'">法力值合計 <b>'+(known?publicMana:'—')+'</b></span>'+
-    '<span>獎勵 <b>'+Number(reward||0)+'</b></span>'+
-    '<span class="captive-score" title="綁架分數已計入總分">綁架 <b>'+Number(captiveScore||0)+'</b></span>'+
-    '<span class="md-lp">總分 <b>'+Number(total)+'</b></span></div>';
+    metric('mana','public-mana','法力值合計',known?publicMana:'—')+
+    metric('reward','reward-score','獎勵',Number(reward||0))+
+    (Number(captiveScore)>0?metric('captive','captive-score','綁架',Number(captiveScore)):'')+
+    metric('total','md-lp','總分',Number(total))+'</div>';
 }
 function renderHud(p,publicMana){
   const st=getP(p),sc=calcScore(p);
@@ -15040,17 +15043,19 @@ function renderDuelBoard(){
         button.textContent.replace(/^(發動|使用)/,'').split('：')[0]);
       globalThis.XtcgLibrary.responses(panel,source,labels,false);
     }
+    if(magic&&!EFFECT_TARGET_PICKER)globalThis.mountSpellCounter?.(document.querySelector('#duelArea .battle-decisions'),
+      document.querySelector('#duelArea .md-star-strip'),[magic.card.name,...magic.stack.map(s=>s.card.name)],false);
   }
   if(sliding){
     const area=document.getElementById('duelArea');
     bindSlideCells(area,area.querySelector('.md-phase-wheel'),sliding,DUEL.trophies,action=>applyLocalSlide(sliding,action));
   }else if(pick?.quakePairs){
     const area=document.getElementById('duelArea');
-    for(const el of area.querySelectorAll('.md-cell:not([data-unit-slot]),.md-hcard,.md-hud button,.md-hud [onclick]'))el.inert=true;
+    for(const el of area.querySelectorAll('.md-cell:not([data-unit-slot]),.md-hcard'))el.inert=true;
     bindQuakeCells(area,area.querySelector('.battle-decisions'),pick);
   }else if(pick){
     const area=document.getElementById('duelArea');
-    for(const el of area.querySelectorAll('.md-cell,.md-hcard,.md-hud button,.md-hud [onclick]')){
+    for(const el of area.querySelectorAll('.md-cell,.md-hcard')){
       el.removeAttribute('data-can-drag');
       const slot=el.dataset.unitSlot;
       if(pick.boardDecision){
