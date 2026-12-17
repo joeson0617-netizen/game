@@ -98,6 +98,12 @@ h4{color:var(--gold);font-size:14px;font-weight:650;margin:22px 0 6px}
 #battleTitle{margin:0;font-size:19px}
 #downloadBattle{color:var(--gold);border-color:#826543}
 #battleInfo{color:#c2d4f1;font-size:14px;margin-top:4px}
+#battleLearning{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px;padding:9px 12px;border-radius:9px;background:var(--base);color:var(--muted);font-size:14px}
+#battleLearningStatus{flex:1 1 190px}
+#battleLearning[data-state=included],#battleLearning[data-state=duplicate]{color:var(--teal)}
+#battleLearning[data-state=pending],.pendingLearn{color:var(--gold)}
+#learnBattle{border-color:#448875;color:var(--teal);flex:1 0 auto}
+.pendingLearn{font-size:13px;margin-right:8px}
 #battle h4{margin-top:14px}
 #battle details{background:var(--base);border:1px solid var(--line);border-radius:8px;margin-bottom:6px}
 #battle summary{display:grid;grid-template-columns:12px minmax(0,1fr) auto;align-items:center;gap:2px 8px;padding:10px 12px;font-size:15px;font-weight:600;min-height:44px;cursor:pointer}

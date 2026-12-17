@@ -1,6 +1,6 @@
 import { changeRoom,viewRoom,pairedStudy } from './room.mjs';
 import {learningObject} from './learning-route.mjs';
-import {createLearningInbox} from './learning.mjs';
+import {createLearningInbox,manualLearning} from './learning.mjs';
 import {createFeedbackInbox,feedbackObject} from './feedback.mjs';
 
 // The responder's options and pass time stay private. All three kinds of
@@ -81,7 +81,8 @@ export class GameRoom{
     this.storage=ctx.storage;
     this.rooms=env?.ROOMS;
     if(ctx.id&&env?.ROOMS&&ctx.id.equals(env.ROOMS.idFromName(feedbackObject))){
-      this.inbox=createFeedbackInbox((sql,...args)=>ctx.storage.sql.exec(sql,...args).toArray());
+      this.inbox=createFeedbackInbox((sql,...args)=>ctx.storage.sql.exec(sql,...args).toArray(),
+        manualLearning(request=>this.rooms.get(this.rooms.idFromName(learningObject)).fetch(request)));
     }else if(ctx.id&&env?.ROOMS&&ctx.id.equals(env.ROOMS.idFromName(learningObject))){
       this.learning=createLearningInbox((sql,...args)=>ctx.storage.sql.exec(sql,...args).toArray(),fn=>ctx.storage.transactionSync(fn));
     }

@@ -1,6 +1,13 @@
 // Credentials and report text live only in this page. Never persist them in the game.
 const $=id=>document.getElementById(id);
 const statusLabels={new:'待處理',doing:'處理中',fixed:'已修復'};
+const learningLabels={
+  pending:'玩家已同意分享。只匯入匿名戰況，不含摘要與補充。',
+  included:'已依玩家授權納入 AI 學習中心。',
+  duplicate:'學習中心已有這場戰況，不會重複計算。',
+  expired:'戰況版本不同，無法納入本版 AI 學習。'
+};
+const knownLearningStatus=value=>typeof value==='string'&&Object.hasOwn(learningLabels,value);
 const filters=[...document.querySelectorAll('[data-filter]')];
 const actions=[...document.querySelectorAll('#states button')];
 const phone=matchMedia('(max-width:760px)');
@@ -80,7 +87,9 @@ async function request(params,controller,patch){
       throw Object.assign(new Error(message),{status:response.status});
     }
     if(!result||(!patch&&(!Array.isArray(result.reports)||!result.counts))||
-       (patch&&(result.id!==patch.id||result.status!==patch.status||result.revision!==patch.revision+1))){
+       (patch&&(result.id!==patch.id||(patch.action==='learn'
+         ?!knownLearningStatus(result.learningStatus)
+         :result.status!==patch.status||result.revision!==patch.revision+1)))){
       throw new Error('請確認網站與房間 Worker 已更新到支援後台的版本。');
     }
     return result;
@@ -107,6 +116,8 @@ function updateControls(){
   }
   for(const id of ['kind','category','search','clearFilters'])$(id).disabled=updating;
   $('loadMore').disabled=$('refresh').disabled=loading;
+  $('learnBattle').disabled=loading;
+  $('learnTab').disabled=$('closeDetail').disabled=updating;
   $('loadMore').hidden=!cursor;
   for(const button of actions)button.disabled=loading;
 }
@@ -131,7 +142,9 @@ function rowButton(row){
   top.append(badge,span('category',row.category),date);
   const match=row.battle;
   const label=match?.version===1?match.player.race+' 對 '+match.ai.race+' · '+match.difficulty:row.card||row.kind;
-  button.append(top,span('rowName',label),span('snippet',row.description));
+  const name=span('rowName',label);
+  if(canImport(row))name.prepend(span('pendingLearn','待納入 AI'));
+  button.append(top,name,span('snippet',row.description));
   button.onclick=()=>{
     if(saving)return;
     selected=row.id;
@@ -180,9 +193,20 @@ function battleTurn(turn){
   else box.append(span('quiet','本回合沒有行動紀錄'));
   return box;
 }
+function canImport(row){
+  return row?.battle?.version===1&&row.category==='AI 對戰'&&row.learningStatus==='pending';
+}
+function renderImport(row){
+  const state=row?.learningStatus;
+  const known=knownLearningStatus(state);
+  $('battleLearning').dataset.state=known?state:'';
+  text('battleLearningStatus',row?.battle?(known?learningLabels[state]:'這筆回報沒有 AI 學習授權，無法匯入。'):'');
+  $('learnBattle').hidden=!canImport(row);
+}
 // Keep the same disclosure state while updating the status of an immutable report.
 function renderBattle(row){
   const panel=$('battle'),battle=row?.battle;
+  renderImport(row);
   panel.hidden=battle?.version!==1;
   if(panel.hidden){
     delete panel.dataset.report;
@@ -286,6 +310,36 @@ async function load({append=false,reset=false,login=false,conflict=false}={}){
   }
 }
 
+$('learnBattle').onclick=async()=>{
+  const row=rows.find(r=>r.id===selected);
+  if(!token||reading||saving||!canImport(row))return;
+  const controller=saving=new AbortController();
+  updateControls();
+  notify();
+  text('battleLearningStatus','正在匯入匿名戰況…');
+  try{
+    // The server reads the immutable consent and events. No free text is resubmitted.
+    const result=await request({},controller,{id:row.id,action:'learn'});
+    if(controller!==saving)return;
+    row.learningStatus=result.learningStatus;
+    renderList();
+    if(canImport(row))notify('尚未完成匯入，請稍後再試。',true);
+  }catch(error){
+    if(controller!==saving)return;
+    if(error.status===401)return lock(error.message);
+    if([403,404,409].includes(error.status)){
+      saving=null;
+      return load({conflict:true});
+    }
+    notify(error.message,true);
+  }finally{
+    if(controller===saving){
+      saving=null;
+      renderImport(rows.find(r=>r.id===selected));
+      updateControls();
+    }
+  }
+};
 async function changeStatus(next){
   const row=rows.find(r=>r.id===selected);
   if(!row||row.status===next||!token||reading||saving)return;

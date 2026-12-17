@@ -115,6 +115,10 @@ export async function feedbackRoute(request,key,dispatch){
     if(!body||typeof body.id!=='string'||!uuid.test(body.id))return fail('無效的回報編號。',400);
     if(request.method==='PATCH'){
       const {id,status,revision}=body;
+      if(body.action==='learn'&&exactFields(body,['id','action'])){
+        return await dispatch(new Request(target,{method:'PATCH',headers:{'content-type':'application/json'},
+          body:JSON.stringify({id:id.toLowerCase(),action:'learn'})}));
+      }
       if(Object.keys(body).length!==3||!statuses.includes(status)||!Number.isSafeInteger(revision)||
          revision<0||revision>=Number.MAX_SAFE_INTEGER)return fail('請確認處理狀態與回報版本。',400);
       return await dispatch(new Request(target,{method:'PATCH',headers:{'content-type':'application/json'},
@@ -126,6 +130,14 @@ export async function feedbackRoute(request,key,dispatch){
     if(typeof card!=='string'||card.length>120||category==='單卡效果'&&!card.trim())return fail('請確認卡名，最多 120 字。',400);
     if(typeof expected!=='string'||expected.length>600)return fail('預期結果最多 600 字。',400);
     const report={id:body.id.toLowerCase(),kind,category,card:card.trim(),description:description.trim(),expected:expected.trim()};
+    if(Object.hasOwn(body,'learning')){
+      const l=body.learning;
+      if(!body.battle||!exactFields(l,['consent','report','review'])||l.consent!==true||
+        typeof l.review!=='boolean'||!l.report)return fail('請附上完整戰況並確認本場的匿名分享授權。',400);
+      if(new TextEncoder().encode(JSON.stringify({action:'share',consent:true,report:l.report})).length>192*1024)
+        return fail('匿名戰況過大，請取消分享後單獨回報。',413);
+      report.learning=l;
+    }
     if(Object.hasOwn(body,'battle')){
       if(kind!=='改善建議'||category!=='AI 對戰'||!validBattle(body.battle)||
           Object.keys(body).some(k=>k!=='battle'&&!Object.hasOwn(report,k)))
@@ -141,7 +153,7 @@ export async function feedbackRoute(request,key,dispatch){
 // status tracking was introduced. A missing status row means unread/new.
 const source=`FROM feedback f LEFT JOIN feedback_status s ON s.id=f.id`;
 const currentStatus="COALESCE(s.status,'new')";
-function listFeedback(query,params){
+function listFeedback(query,params,build){
   const conditions=[],values=[];
   for(const field of ['kind','category']){
     if(params.has(field)){
@@ -184,10 +196,15 @@ function listFeedback(query,params){
   }
   const cursor=ids.length<candidates.length?String(ids.at(-1)):null;
   const rows=ids.length?query(`SELECT f.created, f.report, ${currentStatus} AS status,
+    (SELECT result FROM feedback_learning WHERE id=f.id) AS imported,
     s.updated, COALESCE(s.revision,0) AS revision ${source}
     WHERE f.seq IN (${ids.map(()=>'?').join(',')}) ORDER BY f.seq DESC`,...ids):[];
-  const reports=rows.map(row=>({...JSON.parse(row.report),createdAt:row.created,
-    status:row.status,updatedAt:row.updated,revision:row.revision}));
+  const reports=rows.map(row=>{
+    const {learning,...report}=JSON.parse(row.report);
+    if(learning?.consent===true)report.learningStatus=row.imported||
+      (learning.report?.build===build?'pending':'expired');
+    return {...report,createdAt:row.created,status:row.status,updatedAt:row.updated,revision:row.revision};
+  });
   return reply({reports,cursor,counts});
 }
 
@@ -205,25 +222,60 @@ function updateStatus(query,{id,status,revision}){
 
 // Both SQLite implementations perform the lookup and insert synchronously.
 // The per-source throttle is transient. No network identifiers enter the database.
-export function createFeedbackInbox(query){
+export function createFeedbackInbox(query,bridge){
   query('CREATE TABLE IF NOT EXISTS feedback (seq INTEGER PRIMARY KEY, id TEXT UNIQUE NOT NULL, created TEXT NOT NULL, report TEXT NOT NULL)');
   query(`CREATE TABLE IF NOT EXISTS feedback_status (id TEXT PRIMARY KEY REFERENCES feedback(id),
     status TEXT NOT NULL CHECK(status IN ('new','doing','fixed')), updated TEXT NOT NULL, revision INTEGER NOT NULL)`);
+  // Keep the original authorized attachment immutable. A failed cross-object
+  // delivery must not lose the letter, or require the player to send it again.
+  query(`CREATE TABLE IF NOT EXISTS feedback_learning (id TEXT PRIMARY KEY REFERENCES feedback(id),
+    result TEXT NOT NULL CHECK(result IN ('included','duplicate')))`);
+  const imported=id=>query('SELECT result FROM feedback_learning WHERE id=?',id)[0]?.result;
+  async function transfer(record,byAdmin){
+    const {id,learning,battle}=record;
+    if(!learning?.consent||!battle)return null;
+    const prior=imported(id);
+    if(prior)return prior;
+    if(!bridge||learning.report?.build!==bridge.build)return 'expired';
+    if(learning.review&&!byAdmin)return 'pending';
+    if(!bridge.validate(battle,learning.report))return null;
+    try{
+      const status=await bridge.deliver(learning.report);
+      if(status==='included'||status==='duplicate')
+        query('INSERT OR IGNORE INTO feedback_learning(id,result) VALUES (?,?)',id,status);
+    }catch{ /* An authorized administrator can retry. The receiver deduplicates uncertain deliveries. */ }
+    return imported(id)||'pending';
+  }
   const limits=new Map();
   return async request=>{
-    if(request.method==='GET')return listFeedback(query,new URL(request.url).searchParams);
-    if(request.method==='PATCH')return updateStatus(query,await request.json());
+    if(request.method==='GET')return listFeedback(query,new URL(request.url).searchParams,bridge?.build);
+    if(request.method==='PATCH'){
+      const change=await request.json();
+      if(change.action!=='learn')return updateStatus(query,change);
+      const row=query('SELECT report FROM feedback WHERE id=?',change.id)[0];
+      if(!row)return fail('找不到這筆回報。',404);
+      const learningStatus=await transfer(JSON.parse(row.report),true);
+      if(!learningStatus)return fail('這份回報沒有有效的匿名分享授權或完整戰況。',403);
+      return reply({id:change.id,learningStatus});
+    }
     if(request.method!=='POST')return fail('不支援此操作。',405);
-    const report=await request.text(),{id,battle}=JSON.parse(report);
+    const report=await request.text(),record=JSON.parse(report),{id,battle,learning}=record;
     const receipt=battle?{id,battleVersion:battle.version}:{id};
     const prior=query('SELECT report FROM feedback WHERE id=?',id)[0];
-    if(prior)return prior.report===report?reply(receipt):fail('這個回報編號已使用，請重新送出。',409);
+    if(prior){
+      if(prior.report!==report)return fail('這個回報編號已使用，請重新送出。',409);
+      if(learning)receipt.learningStatus=imported(id)||'pending';
+      return reply(receipt);
+    }
     const now=Date.now(),source=request.headers.get('x-feedback-source');
     for(const [key,entry] of limits){if(entry.until>now)break;limits.delete(key);}
     const quota=limits.get(source)||{until:now+60000,count:0};
     if(quota.count>=8||limits.size>=4096&&!limits.has(source))return fail('回報過於頻繁，請稍候一分鐘再試。',429);
+    if(learning&&(learning.consent!==true||!bridge?.validate(battle,learning.report)))
+      return fail('匿名戰況版本或內容與本局不符。請更新遊戲，或取消匿名分享後單獨回報。',400);
     query('INSERT INTO feedback (id,created,report) VALUES (?,?,?)',id,new Date(now).toISOString(),report);
     quota.count++;limits.set(source,quota);
+    if(learning)receipt.learningStatus=await transfer(record,false);
     return reply(receipt,201);
   };
 }

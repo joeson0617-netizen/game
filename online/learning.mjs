@@ -39,6 +39,35 @@ export function cleanReport(r,paired){
   return {build:BUILD,mode:r.mode,level:r.level,first:r.first,winner:r.winner,scores:r.scores,decks,events};
 }
 const empty=()=>({easy:{},normal:{},hard:{}});
+// Only the feedback Worker has this bridge. The Pages adapter never accepts
+// a public import by id or forwards a player's letter to the learning object.
+export function manualLearning(dispatch){
+  return {
+    build:BUILD,
+    validate(battle,raw){
+      const r=cleanReport(raw,false);
+      if(!r||!battle||r.mode!==(battle.mode==='冒險'?'adventure':'solo')||
+        r.level!==({簡單:'easy',普通:'normal',困難:'hard'})[battle.difficulty]||
+        r.first!==battle.firstPlayer||r.winner!==battle.winner)return false;
+      return [battle.player,battle.ai].every((side,i)=>{
+        const d=r.decks[i],all=side.main.concat(side.extra);
+        return d.race===side.race&&all.length===Object.keys(d.cards).length&&
+          new Set(all.map(c=>c.name)).size===all.length&&
+          all.every(c=>d.cards[c.name]===c.count)&&
+          side.main.every(c=>!catalog.cards[c.name].extra)&&side.extra.every(c=>catalog.cards[c.name].extra);
+      });
+    },
+    async deliver(report){
+      const res=await dispatch(new Request('https://learning.internal/manual',{
+        method:'POST',body:JSON.stringify(report)
+      }));
+      if(!res.ok)return 'pending';
+      const data=await res.json();
+      if(data.ok!==true)return 'pending';
+      return data.duplicate?'duplicate':'included';
+    }
+  };
+}
 const fingerprint=async text=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text))),n=>n.toString(16).padStart(2,'0')).join('');
 export function createLearningInbox(sql,atomic){
   sql('CREATE TABLE IF NOT EXISTS studies(seq INTEGER PRIMARY KEY AUTOINCREMENT,hash TEXT UNIQUE,build INTEGER,body TEXT)');
@@ -53,12 +82,12 @@ export function createLearningInbox(sql,atomic){
   const save=s=>sql('INSERT OR REPLACE INTO learner(id,body) VALUES(1,?)',JSON.stringify(s));
   const current=s=>({build:BUILD,revision:s.revision,policy:s.policy});
   const conflict=()=>fail('版本或驗證工作已變更，請重新整理',409);
-  async function ingest(raw,paired){
+  async function ingest(raw,paired,manual=false){
     const report=cleanReport(raw,paired);
     if(!report)return fail('請檢查遊戲版本、牌組與戰況格式');
     const body=JSON.stringify(report),hash=await fingerprint(body);
     return atomic(()=>{
-      if(sql('SELECT 1 FROM studies WHERE hash=?',hash).length)return ok();
+      if(sql('SELECT 1 FROM studies WHERE hash=?',hash).length)return ok(manual?{duplicate:true}:undefined);
       const s=state(),minute=Math.floor(Date.now()/60000);
       if(s.minute!==minute){s.minute=minute;s.count=0}
       if(!paired&&s.count>=120)return fail('請稍後再試',429);
@@ -138,7 +167,7 @@ export function createLearningInbox(sql,atomic){
     const url=new URL(request.url),path=url.pathname.slice(1);
     if(url.hostname!=='learning.internal'||request.method!=='POST')return fail('操作無效',403);
     const b=await request.json();
-    if(path==='solo'||path==='paired')return ingest(b,path==='paired');
+    if(path==='solo'||path==='paired'||path==='manual')return ingest(b,path==='paired',path==='manual');
     return atomic(()=>control(path,b));
   };
 }
