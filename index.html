@@ -27598,8 +27598,37 @@ body:not([data-screen="build"]) #buildTerms{display:none}
 #aiReportDetails summary{padding:8px 0 2px;color:#9de3ff;cursor:pointer;font-size:14px}
 #aiReportPreview{max-height:45dvh;overflow:auto;font:14px/1.6 system-ui;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text;margin:8px 0 0}
 #aiReportDialog #aiReportDownload{color:#abe9ff;font-size:14px;flex:1.2;min-width:88px}
-#viewDuel [data-ai-report],#adventure [data-ai-report]{color:#abe9ff;border-color:#4b86ab;background:#112f47}
+#viewDuel [data-ai-report],#adventure [data-ai-report]{color:#dbf7ff;border-color:#66cdec;background:linear-gradient(120deg,#144764,#11324b)}
 #adventure [data-ai-report]{margin-top:15px}
+/* Keep the result actions together, outside the scrolling battlefield and hand. */
+#viewDuel .md-arena:not([data-playing]) .md-phase-wheel{
+  display:grid!important;grid-template-columns:minmax(0,1fr) repeat(2,minmax(124px,16%))!important;
+  text-align:left;gap:8px!important;padding:8px 10px!important;line-height:1.4
+}
+#viewDuel .md-arena:not([data-playing]) .md-phase-wheel button{
+  grid-column:auto!important;min-height:42px!important;min-width:0;font-size:14px!important;
+  margin:0!important;padding:5px!important;white-space:nowrap
+}
+@media(max-width:800px){
+  #viewDuel #duelArea{min-width:0;max-width:100%}
+  #viewDuel .md-arena:not([data-playing]) .md-phase-wheel{
+    grid-template-columns:repeat(2,minmax(0,1fr))!important;text-align:center;gap:5px!important
+  }
+  #viewDuel .md-arena:not([data-playing]) .md-phase-wheel>div:first-child{
+    grid-column:1/-1!important;font-size:13px!important;line-height:1.4!important
+  }
+}
+@media(min-width:701px) and (max-width:800px) and (orientation:landscape){
+  #viewDuel .md-arena:not([data-playing]) .md-board-3d{min-width:0;width:100%}
+}
+@media(max-height:680px){
+  #viewDuel .md-arena:not([data-playing]) .md-phase-wheel{
+    order:-1;position:sticky!important;top:0!important;z-index:5;margin:0!important
+  }
+}
+.feedback-overlay{position:fixed;inset:0;z-index:2147483646;display:flex;background:#030918dc;overscroll-behavior:contain}
+.feedback-overlay[hidden]{display:none}
+.feedback-overlay>dialog[open]{position:relative;display:block;inset:auto}
 </style>
 <dialog id="aiReportDialog" aria-labelledby="aiReportTitle">
   <h2 id="aiReportTitle">回傳 AI 戰況</h2>
@@ -27631,9 +27660,40 @@ body:not([data-screen="build"]) #buildTerms{display:none}
 </dialog>
 <script>
 (()=>{
-  if(typeof HTMLDialogElement==='undefined')return;
   const get=key=>document.getElementById('feedback'+key);
   const dialog=get('Dialog'),form=get('Form'),card=get('Card'),matches=get('Matches');
+  if(!form?.elements?.kind)return;
+  // Some embedded browsers have no native dialog. Still collect the same
+  // in-memory match and require the same explicit confirmation before sending.
+  function prepareDialog(el){
+    if(typeof el.showModal==='function'&&typeof el.close==='function')return;
+    const overlay=document.createElement('div');
+    overlay.className='feedback-overlay';overlay.hidden=true;
+    document.body.append(overlay);overlay.append(el);
+    el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');
+    let opener;
+    el.showModal=()=>{
+      opener=document.activeElement;
+      overlay.hidden=false;el.open=true;el.setAttribute('open','');
+      el.querySelector('[autofocus]')?.focus();
+    };
+    el.close=()=>{
+      if(!el.open)return;
+      overlay.hidden=true;el.open=false;el.removeAttribute('open');
+      el.dispatchEvent(new Event('close'));opener?.focus();
+    };
+    el.addEventListener('keydown',event=>{
+      if(event.key==='Escape'){event.preventDefault();el.close();}
+      if(event.key!=='Tab')return;
+      const tabs=[...el.querySelectorAll('button,input,textarea,select,summary')].filter(b=>!b.disabled&&b.getClientRects().length);
+      const first=tabs[0],last=tabs[tabs.length-1];
+      if(event.shiftKey?event.target===first:event.target===last){
+        event.preventDefault();(event.shiftKey?last:first)?.focus();
+      }
+    });
+  }
+  prepareDialog(dialog);
+  prepareDialog(document.getElementById('aiReportDialog'));
   const description=get('Description'),expected=get('Expected'),status=get('Status');
   const fields=form.querySelector('fieldset'),manual=get('ManualCopy'),success=get('Success');
   const data=()=>({kind:form.elements.kind.value,category:get('Category').value,card:card.value.trim(),
@@ -27844,7 +27904,7 @@ body:not([data-screen="build"]) #buildTerms{display:none}
       for(const a of t.actions)lines.push(a.phase+'｜'+participant(a.actor)+'　'+a.text);
       total+=t.actions.length;
     }
-    ai('PreviewTitle').textContent='查看雙方牌組與 '+d.turns.at(-1).turn+' 回合紀錄（'+total+' 筆）';
+    ai('PreviewTitle').textContent='查看雙方牌組與 '+(d.turns.at(-1)?.turn??0)+' 回合紀錄（'+total+' 筆）';
     ai('Preview').textContent=lines.join('\n');
   }
   function reportPayload(){
@@ -27870,7 +27930,8 @@ body:not([data-screen="build"]) #buildTerms{display:none}
     const mode=DUEL.adventure?'冒險':'單機';
     const result=DUEL.gameResult;
     const end=/提早結束/.test(result.reason)?'提早結束':/黑洞羊/.test(result.reason)?'黑洞羊':/倒數/.test(result.reason)?'倒數結束':'';
-    const head=['AI 戰況 v87 · '+mode+' · '+level()+' · 第 '+DUEL.turn+' 回合',
+    const version=document.querySelector('#updatesOpen .release-number')?.textContent;
+    const head=['AI 戰況'+(version?' '+version:'')+' · '+mode+' · '+level()+' · 第 '+DUEL.turn+' 回合',
       participant(DUEL.firstPlayer)+'先手 · '+participant(result.winner)+'獲勝'+(end?' · '+end:'')];
     for(const [p,side] of [[1,DUEL.p1],[2,DUEL.p2]]){
       const lineup=Object.entries(side.slots).filter(([,u])=>u?.card).map(([k,u])=>position(k)+label(u.card)).join('、');
@@ -31671,6 +31732,10 @@ document.addEventListener('DOMContentLoaded',()=>{
 document.addEventListener('DOMContentLoaded',()=>{
   // Add the newest entry first. The button, date groups and read marker all use this list.
   const releases=[
+    {version:95,date:'2026-12-17',title:"對戰結束時更容易找到「回傳 AI 戰況」",items:[
+      "單機對戰結束後，「回傳 AI 戰況」和「結束對戰」並排顯示。螢幕高度不足時，結算區會移到戰場上方。",
+      "修正部分瀏覽器缺少回傳按鈕的問題。戰況摘要會顯示本局的遊戲版本，按「確認回傳」才會送出。"
+    ]},
     {version:94,date:'2026-12-17',title:"冒險模式新增種族教學",items:[
       "在「選擇對手」或「更換預組」點進任一副牌，按「種族教學」就能用這副牌練習。19 個種族、22 副預組各有對應內容。",
       "跟著 70 個戰場練習，從手牌選卡、找入場位置、組合效果，再看星數和獎勵怎麼影響勝負。答錯可看提示，答對會顯示盤面變化。",
