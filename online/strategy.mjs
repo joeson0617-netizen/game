@@ -1,11 +1,78 @@
-// Only human decisions contribute to learning. A match contributes at most one vote
-// per name, action pair and feature, including multiple-copy and infinite-loop cards.
+// Only humans supply positive examples. Observed combat and counter outcomes
+// provide a separate risk estimate. Repeated actions in one match get one vote.
 export const levels=['easy','normal','hard'];
 export const TRIAL_PAIRS=512;
+const ones=xs=>[...new Set(xs)].filter(Boolean);
+const pair=(a,b)=>JSON.stringify([a,b]);
+
+// A counter declaration can itself be negated, or fail to pay its cost. Only
+// a resolved counter is evidence of a failed spell, even in historical reports.
+export function failures(report,p){
+  const failed=[];
+  for(const e of report.events){
+    if(!e.card||!e.target)continue;
+    if(e.actor===p&&e.kind==='attackLoss')failed.push(['loss',e.card,e.target,e.turn]);
+    if(e.actor===3-p&&e.kind==='counterHit')failed.push(['counter',e.target,e.card,e.turn]);
+  }
+  return failed;
+}
+
+function outcomes(report,p){
+  const lost=[],wins=[],countered=[],casts=[];
+  for(const [kind,card,target] of failures(report,p)){
+    (kind==='loss'?lost:countered).push(pair(card,target));
+    if(kind==='counter')casts.push(card);
+  }
+  for(const e of report.events){
+    if(e.actor!==p||!e.card)continue;
+    if(e.kind==='attackWin'&&e.target)wins.push(pair(e.card,e.target));
+    // v111 and earlier have no counter resolution event. Their casts cannot
+    // be treated as successful when computing the denominator for v112.
+    if(e.kind==='spell'&&(report.build==null||report.build>=112))casts.push(e.card);
+  }
+  return {losses:ones(lost),wins:ones(wins),countered:ones(countered),casts:ones(casts)};
+}
+
+// Solo/adventure only. A simulated alternative may strengthen a repeated,
+// observed loss. It can never supply an extra sample or become an action label.
+export function setbacks(report){
+  if(report.mode==='online')return {losses:[],wins:[],countered:[],casts:[],safer:[]};
+  const data=outcomes(report,2),safer=[];
+  for(const replay of report.replays||[]){
+    const result=replay.outcome;
+    if(result?.win!==false||!result.target||!result.card)continue;
+    if(!report.events.some(e=>e.actor===2&&e.kind==='attackLoss'&&e.turn===result.turn&&
+      e.card===result.card&&e.target===result.target))continue;
+    // A transfer may change the final defender. Learn the actual combat pair,
+    // and compare alternative declarations with the original selection.
+    if(replay.options?.some(o=>o.win&&o.score>0&&o.from&&o.to&&
+      (o.from!==replay.from||o.to!==replay.to)))safer.push(pair(result.card,result.target));
+  }
+  return {...data,safer:ones(safer)};
+}
+
+// Keep only the boundary between consecutive turns, not every pair of cards
+// in a long combo. An intervening opponent action may separate the two plays.
+function turnChains(events){
+  const turns=new Map(),chains=[];
+  for(const e of events){
+    if(!e.card||e.card==='小旅人'||!['play','summon','spell'].includes(e.kind))continue;
+    if(!turns.has(e.turn))turns.set(e.turn,[]);
+    turns.get(e.turn).push(e.card);
+  }
+  for(const [turn,cards] of turns){
+    const next=turns.get(turn+1);
+    if(!next)continue;
+    for(const a of cards.slice(-2))for(const b of next.slice(0,2)){
+      if(a!==b)chains.push(pair(a,b));
+    }
+  }
+  return ones(chains);
+}
+
 export function features(report,actor){
   const deck=report.decks[actor-1];
   const events=report.events.filter(e=>e.actor===actor);
-  const ones=xs=>[...new Set(xs)].filter(Boolean);
   const units=events.filter(e=>['play','summon'].includes(e.kind));
   const pairs=[];
   for(let i=1;i<units.length;i++){
@@ -22,12 +89,38 @@ export function features(report,actor){
     include:ones(events.filter(e=>['play','spell','counter'].includes(e.kind)&&Object.hasOwn(deck.cards,e.card)).map(e=>e.card)),
     pairs:ones(pairs),protect:ones(events.filter(e=>e.kind==='rear').map(e=>e.card)),
     attacks:events.filter(e=>e.kind==='attackWin'||e.kind==='attackLoss').length,
-    arrange:events.filter(e=>e.kind==='arrange').length
+    arrange:events.filter(e=>e.kind==='arrange').length,
+    opponent:report.decks[2-actor]?.race||'',
+    chains:turnChains(events),
+    ...outcomes(report,actor)
   };
 }
-export function propose(level,samples,catalog){
-  // Never fit weights from just one fortunate match or a single winner.
-  if(samples.length<12)return null;
+
+// A bad outcome on its own is not a strategic mistake. Require repeated
+// failures against the same target and compare against successful attempts.
+function risks(rows){
+  const attacks=new Map(),spells=new Map(),casts=new Map();
+  const bump=(map,key,field)=>{
+    if(!map.has(key))map.set(key,{key,hits:0,wins:0,safer:0});
+    map.get(key)[field]++;
+  };
+  for(const row of rows){
+    for(const key of row.losses||[])bump(attacks,key,'hits');
+    for(const key of row.wins||[])bump(attacks,key,'wins');
+    for(const key of row.safer||[])bump(attacks,key,'safer');
+    for(const key of row.countered||[])bump(spells,key,'hits');
+    for(const card of row.casts||[])casts.set(card,(casts.get(card)||0)+1);
+  }
+  const top=(map,limit,accept)=>[...map.values()].filter(t=>t.hits>=3&&accept(t))
+    .sort((a,b)=>b.hits-a.hits||b.safer-a.safer||a.wins-b.wins||a.key.localeCompare(b.key))
+    .slice(0,limit).map(t=>JSON.parse(t.key));
+  return {
+    avoid:top(attacks,4,t=>t.safer>=2?2*t.hits>=3*t.wins:t.hits>=2*t.wins),
+    caution:top(spells,3,t=>2*t.hits>casts.get(JSON.parse(t.key)[0]))
+  };
+}
+
+function preferences(level,samples,catalog,matchup=false){
   const wins=samples.filter(s=>s.won),losses=samples.filter(s=>!s.won);
   if(Math.min(wins.length,losses.length)<3)return null;
   function rank(field,n){
@@ -45,10 +138,36 @@ export function propose(level,samples,catalog){
   const delta=rate(wins)-rate(losses);
   const cap={easy:3,normal:6,hard:10}[level];
   const attack=Math.abs(delta)<.08?0:Math.round(Math.max(-1,Math.min(1,delta*2))*cap);
-  const rule={attack,play:rank('play',4),keep:rank('keep',3),include:level==='easy'?[]:rank('include',6),
+  if(matchup)return {attack,play:rank('play',2),spells:rank('spells',2),protect:rank('protect',2)};
+  return {attack,play:rank('play',4),keep:rank('keep',3),include:level==='easy'?[]:rank('include',6),
     spells:rank('spells',3),counters:rank('counters',4).map(x=>JSON.parse(x)),
-    pairs:rank('pairs',3).map(x=>JSON.parse(x)),protect:rank('protect',3)};
-  return attack||Object.values(rule).some(x=>x.length)?rule:null;
+    pairs:rank('pairs',3).map(x=>JSON.parse(x)),protect:rank('protect',3),
+    chains:rank('chains',3).map(x=>JSON.parse(x))};
+}
+function hasSignal(rule){
+  return rule.attack!==0||Object.values(rule).some(x=>Array.isArray(x)&&x.length);
+}
+export function propose(level,samples,catalog,negative=[]){
+  // AI mistakes are never counted toward the human sample or win thresholds.
+  if(samples.length<12)return null;
+  const rule=preferences(level,samples,catalog);
+  if(!rule)return null;
+  const groups=new Map();
+  for(const sample of samples){
+    const race=sample.opponent;
+    if(!race||!catalog.races?.includes(race))continue;
+    if(!groups.has(race))groups.set(race,[]);
+    groups.get(race).push(sample);
+  }
+  const matchups=[];
+  const bySize=[...groups].sort(([a,x],[b,y])=>y.length-x.length||a.localeCompare(b));
+  for(const [race,rows] of bySize){
+    const vs=preferences(level,rows,catalog,true);
+    if(vs&&hasSignal(vs))matchups.push({race,...vs});
+    if(matchups.length===4)break;
+  }
+  const candidate={...rule,...risks([...samples,...negative]),matchups};
+  return hasSignal(candidate)?candidate:null;
 }
 // Exact paired sign test on discordant outcomes, one-sided. The game settles ties by seat.
 export function gate(r){

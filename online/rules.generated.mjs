@@ -3229,7 +3229,28 @@ function aiLearningPolicy(p){
   return DUEL&&AI_ENABLED[p]&&!window.XLW_ROOM_SERVER&&!window.xlwRoomChoice
     ?DUEL.learned?.[p]||null:null;
 }
+// 只在已採用的策略內調整評分。對手的種族是公開資料，跨回合只記本方出牌。
+function aiLearnedMatch(p,rule=aiLearningPolicy(p)){
+  return rule?.matchups?.find(m=>m.race===getP(3-p).race);
+}
+function aiChainFollow(p,name,rule=aiLearningPolicy(p)){
+  const prior=DUEL?.studyPlayed?.[p]?.[DUEL.turn-1];
+  return !!prior&&rule?.chains?.some(([a,b])=>b===name&&prior.includes(a));
+}
+function aiLearnedAttackRisk(p,unit,target,lead,defender,rule=aiLearningPolicy(p)){
+  if(!rule?.avoid?.length||lead>=3||isRanged(unit)||hasDestructionResistance(unit,getP(p),'戰鬥破壞'))return 0;
+  if(!rule.avoid.some(([a,b])=>unit.card.name===a&&target.card.name===b))return 0;
+  // 勝算高或無回應空間時，不讓歷史失利直接否決進攻。
+  const caution=DUEL.aiDifficulty==='easy'?3:DUEL.aiDifficulty==='normal'?7:10;
+  return lead<0||defender?caution:Math.ceil(caution*.4);
+}
 function aiRecordAction(actor,kind,card,target){
+  if(DUEL&&!DUEL.gameResult&&card?.name&&['play','summon','spell'].includes(kind)&&aiLearningPolicy(actor)?.chains?.length){
+    const plays=(DUEL.studyPlayed??={})[actor]??={};
+    const turn=plays[DUEL.turn]??=[];
+    if(!turn.includes(card.name))turn.push(card.name);
+    delete plays[DUEL.turn-2];
+  }
   if(!DUEL||DUEL.gameResult||(!DUEL.shareStudy&&!window.XLW_ROOM_SERVER))return;
   const list=DUEL.studyActions??=[];
   if(list.length<1000&&[1,2].includes(actor))list.push({actor,turn:DUEL.turn,kind,card:card?.name||'',target:target?.name||''});
@@ -3661,7 +3682,8 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=n
   }
   // A single flexible slot, after the race engine and first matchup answer.
   if(learningRule&&level!=='easy'&&main<19){
-    for(const name of learningRule.include)if(add(name)){learnedCard=name;break;}
+    const vs=learningRule.matchups?.find(m=>m.race===playerDeck?.race);
+    for(const name of [...(vs?.answers||[]),...learningRule.include])if(add(name)){learnedCard=name;break;}
   }
   for(const n of ['盾牌人偶','削弱藥水'])add(n);
   if(offensive&&level!=='easy'&&main<(hard?20:18)&&race!=='獸人'){
@@ -8010,7 +8032,9 @@ const AI_PLANS={
 const AI_RACE_PLAN={"植物園":"rush","勇者公會":"press","馬戲團":"rush","歡樂島":"rush","虛擬世界":"strike","碳碳族":"rush","發電獸":"strike","妖怪村莊":"strike","山羊族":"strike","蒸汽世界":"strike","骷髏人":"press","機械軍團":"rush","甜點王國":"press","獸人":"strike","喵喵賊":"strike","特殊旅人":"rush","進化野人":"rush","藝術品":"rush","妖精":"press"};
 function aiPlan(p){
   const base=DUEL?.aiDifficulty==='hard'?AI_PLANS[AI_RACE_PLAN[getP(p).race]]||AI_PLANS.base:AI_PLANS.base;
-  const weight=aiLearningPolicy(p)?.attack;
+  const learned=aiLearningPolicy(p),match=aiLearnedMatch(p,learned);
+  const cap=DUEL?.aiDifficulty==='easy'?3:DUEL?.aiDifficulty==='normal'?6:10;
+  const weight=match?Math.max(-cap,Math.min(cap,match.attack+(learned.attack||0)*.5)):learned?.attack;
   return weight?{...base,attack:base.attack*(1+weight/100)}:base;
 }
 function aiCompetitive(p){
@@ -9610,7 +9634,12 @@ function aiMulliganIndices(p){
   if(!rule)return indices;
   const side=getP(p);
   const early=indices.find(i=>rule.keep.includes(side.hand[i].name)&&side.hand[i].card_type==='單位卡'&&!handTributeCost(side,side.hand[i]));
-  return indices.filter(i=>i!==early);
+  // 缺防守選項的對局只保留一張既有的對應牌，仍須有可在前期出場的單位。
+  const reserve=aiLearnedMatch(p,rule)?.reserve;
+  const hasOpener=reserve&&side.hand.some((c,i)=>c.card_type==='單位卡'&&c.name!==reserve&&
+    (i===early||!indices.includes(i))&&!handTributeCost(side,c));
+  const response=hasOpener?indices.find(i=>side.hand[i].name===reserve):undefined;
+  return indices.filter(i=>i!==early&&i!==response);
 }
 function aiBaselineMulligan(p){
   if(aiEasyIsland(p)){
@@ -10969,7 +10998,9 @@ function xlw50AutoPassAI(){
   if(!w||DUEL._magicResponse)return;
   const p=w.priority;
   if(window.protectBattlePriority?.())return;
-  if(!xlw78PierceOptions(p,w).length)return xlw49PassResponse(p);
+  const legal=xlw78PierceOptions(p,w);
+  window.XtcgEvidence?.defense(p,legal);
+  if(!legal.length)return xlw49PassResponse(p);
   if(!AI_ENABLED[p])return;
   setTimeout(()=>{
     if(DUEL?._battleSequence?.pierceWindow!==w||w.priority!==p||DUEL._magicResponse)return;
@@ -11081,6 +11112,7 @@ registerCardEffect('好戰者任務看板',{timing:'battle_success',zone:'field'
 function reportUnitBattle(seq,battle,attack,defense){
   const {ak,dk,attacker,defender,win}=battle;
   aiRecordAction(seq.attacker,win?'attackWin':'attackLoss',attacker.card,defender.card);
+  window.XtcgReplay?.result(seq,battle,attack,defense);
   const stat=isBlocking(defender,getP(seq.defender).slots,dk)?'星':'攻';
   window.roomPublicEvent?.(seq.attacker,ak.toUpperCase()+' '+fieldUnitName(attacker)+'（攻 '+attack+'）進攻 '+
     dk.toUpperCase()+' '+fieldUnitName(defender)+'（'+stat+' '+defense+'） · '+(win?'進攻方勝':'防守方勝'));
@@ -13022,6 +13054,7 @@ function canDeclareSpell(p,card,previewPrior=null){
 }
 function recordSpellValue(p,card){
   aiRecordAction(p,'spell',card);
+  window.XtcgEvidence?.cast(p,card);
   const side=getP(p),stamp=DUEL.turn+'|'+DUEL.active;
   if(side.spellValueTurn!==stamp){side.spellValueTurn=stamp;side.spellValueUsed=0;side.spellsDeclared=0;}
   if(DUEL.active===p&&DUEL.phIdx===1)for(const [key,u] of paUnits(3-p)){
@@ -13231,6 +13264,7 @@ function useMagicBomber(p){
   // 鈾238改為召喚時沒有完成除外。炸彈客仍然除外，原魔法按原有順序結算。
   if(topExiled||window.replayingLegacyResolution?.()){
     target.negated=true;target.exileOnResolution=true;
+    aiRecordAction(p,'counterHit',bomber,target.card);
     const payment=topExiled?'除外自身與牌庫頂一張牌':'除外自身，牌庫頂的鈾238改為召喚';
     reportBattleReason(p,'魔法炸彈客 · '+payment+'，使「'+target.card.name+'」無效並除外。');
     window.XtcgAiReport?.choice?.(p,'魔法炸彈客使「'+target.card.name+'」無效並除外');
@@ -13439,6 +13473,7 @@ function xlw73AdvanceResponse(){
   if(!w)return;
   var p=w.priority;
   if(AI_ENABLED[p]){
+    window.XtcgEvidence?.response(p,w);
     if(!DUEL._summonResponse||xlw73HasLegalCounter(p,w)){xlw52AutoPass();return;}
     w._aiPassAuthorized=true;
     try{xlw52Pass(p);}finally{w._aiPassAuthorized=false;}
@@ -13458,6 +13493,7 @@ function xlw52AutoPass(){
   setTimeout(function(){
     if(!DUEL||DUEL._magicResponse!==w||w.priority!==p)return;
     if(!xlw57AiCounter(p,w)){
+      window.XtcgEvidence?.pass(p,w);
       w._aiPassAuthorized=true;
       try{xlw52Pass(p);}finally{w._aiPassAuthorized=false;}
     }
@@ -13560,6 +13596,7 @@ function settleMagicStack(w){
     if(x.kind==='counter'){
       if(!x.negated&&(x.card.name!=='黑暗道具 黑球'||spendEnergy(x.player,blackOrbCost(x.player)))){
         x.target.negated=true;
+        aiRecordAction(x.player,'counterHit',x.card,x.target.card);
         const stopped=x.card.name+' · 使「'+x.target.card.name+'」無效';
         recordPublicChoice(x.player,stopped,stopped);
         if(x.card.name==='怒吼'){
@@ -13575,6 +13612,7 @@ function settleMagicStack(w){
   // 反制目標可能是原始魔法，從已結算的最底層反制追蹤。
   // 原始目標物件由所有反制共用。
   negated=negated||!!(w.originalTarget&&w.originalTarget.negated);
+  window.XtcgEvidence?.resolved(w,negated);
   DUEL._magicResponse=null;
   if(DUEL._battleSequence?.pierceWindow?.casting)setTimeout(resumeBattleSequence,0);
   if(w.onTimingResolved){
@@ -15730,13 +15768,22 @@ function aiMagicChoices(p,allowed){
       if(intel.upgrades&&o.card.name==='山羊術')o.priority+=9;
     }
   }
-  const spells=aiLearningPolicy(p)?.spells;
-  if(spells)for(const o of options){
-    if(o.priority>=0&&!aiAssaultSpell(p,o.card)&&spells.includes(o.card.name))o.priority+=aiStarterProfile(p) ? .5 : 1;
+  const rule=aiLearningPolicy(p),match=aiLearnedMatch(p,rule);
+  if(rule)for(const o of options){
+    if(o.priority<0||aiAssaultSpell(p,o.card))continue;
+    const name=o.card.name,scale=aiStarterProfile(p)?.5:1;
+    if(rule.spells?.includes(name))o.priority+=scale;
+    if(match?.spells.includes(name))o.priority+=2*scale;
+    if(aiChainFollow(p,name,rule))o.priority+=3*scale;
+    // 有可替代施法時，先試別張牌。簡單、普通只確認對方有手牌。
+    if(options.length>1&&getP(3-p).hand.length&&rule.caution?.some(([spell,counter])=>
+      spell===name&&(!intel||intel.hand.some(c=>c.name===counter)&&aiExpectsCounter(p,intel,o.card))))
+      o.caution=3*scale;
   }
-  return options.filter(o=>o.priority>=0).sort((a,b)=>b.priority-a.priority);
+  return options.filter(o=>o.priority>=0).sort((a,b)=>(b.priority-(b.caution||0))-(a.priority-(a.caution||0)));
 }
 function aiCastAvailableMagic(p){
+  window.XtcgEvidence?.defense(p);
   return aiMagicChoices(p).some(o=>xlw52BeginMagic(p,o.index));
 }
 // 一次性的破壞無效仍由控制者決定。只在這次交戰能免破時，才扣除 AI 預估的損失。
@@ -16596,6 +16643,7 @@ function aiAttackCandidates(onlySlot){
       lossChance*Math.max(0,(canRemove&&!lethal?Math.max(0,targetValue):0)+(exposed&&!poisoned?Math.max(0,risk):0)+10*(winReward-lossReward))+
       forecast.stopped*Math.max(0,(canRemove?targetValue:0)+10*winReward-6):0;
     const shared=committed.has(targetKey)?0:Math.min(replyLoss,committedLoss);
+    if(!trophy&&!op.earlyCondition)score-=aiLearnedAttackRisk(aiP,attacker,target,atk-def,reply>0||!!preview?.redirect);
     const redirect=preview?.redirect;
     const redirectLoss=redirect?Math.max(0,score+shared-redirect.value):0;
     const safeLead=!!intel&&canWin&&!trophy&&atk>=def+3&&reply===0&&!forecast.poison&&canRemove&&!redirectLoss;
@@ -17386,6 +17434,8 @@ function aiPrintedValue(p,c){
   if(rule){
     const scale=aiStarterProfile(p) ? .5 : 1;
     if(rule.play.includes(c.name))score+=6*scale;
+    if(aiLearnedMatch(p,rule)?.play.includes(c.name))score+=8*scale;
+    if(aiChainFollow(p,c.name,rule))score+=10*scale;
     if(rule.pairs.some(([a,b])=>a===c.name&&getP(p).hand.some(x=>x.name===b)||
        b===c.name&&paUnits(p).some(([,u])=>u.card.name===a)))score+=9*scale;
   }
@@ -17596,7 +17646,10 @@ function aiDefensePositionScore(slots,threats,stats,plan,rankGuards,forecast){
       score+=10*value.star+(u.state==='up'?1.2:.25)*Math.max(0,value.power);
     }
     if(rankGuards&&front&&stats.get(front).block)score+=aiGuardPost(DUEL.active,'f'+lane,stats.get(rear));
-    if(front&&rear&&!stats.get(rear).block&&aiLearningPolicy(p)?.protect.includes(rear.card.name))score+=aiStarterProfile(p)?3:7;
+    if(front&&rear&&!stats.get(rear).block){
+      const rule=aiLearningPolicy(p);
+      if(rule?.protect.includes(rear.card.name)||aiLearnedMatch(p,rule)?.protect.includes(rear.card.name))score+=aiStarterProfile(p)?3:7;
+    }
     if(front?.card.name==='鬥山羊'&&aiPlansFlock(p))score+=aiRamValue(p,'f'+lane,front.card,stats.get(front).power);
     if(aiEasyIsland(DUEL.active)&&front&&rear&&['觀光阿姨','尪仔標','導遊姐姐'].includes(rear.card.name))score+=18;
     if(front&&rear&&!DUEL.countdown&&aiPlansTravelers(p)&&aiTravelerSupply(rear.card.name))score+=18;
@@ -17752,6 +17805,7 @@ function aiAttack(){
     requestEnemyAim(aiP,pick.key);
     renderDuelBoard();return true;
   }
+  window.XtcgReplay?.capture(aiP,pick,candidates);
   if(pick.slide)slideAndAttack(aiP,pick.key,pick.slide,pick.targetKey);
   else declareAttack(aiP,pick.key,pick.targetKey);
   xlwAiReason('進攻',unit.card.name+' → '+pick.target.card.name+'（'+pick.key.toUpperCase()+'，評分 '+pick.score+'；'+pick.reason+'）');

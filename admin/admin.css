@@ -222,3 +222,139 @@ h4{color:var(--gold);font-size:14px;font-weight:650;margin:22px 0 6px}
   #tools{justify-content:space-between;width:100%}
   .studyScroll :is(td,th){padding:9px}
 }
+.studyNav{display:flex;flex-wrap:wrap;gap:4px 12px;border-block:1px solid var(--line);margin-top:18px}
+.studyNav a{padding:10px 3px;color:var(--blue);min-height:44px}
+.studyNav a:hover{color:var(--gold)}
+.studyDeferred{padding:12px 14px;margin:10px 0 16px;border:1px solid #905d42;background:#32202b;color:#ffe1bc;border-radius:12px}
+.studyDeferred strong{color:var(--gold)}
+#learning h3{font-size:15px;color:var(--txt);margin:0 0 8px}
+#studyPolicy h3{margin-top:18px}
+#studyProgress,#studyReplay{min-width:0;overflow-wrap:anywhere}
+#studyProgress label,#studyReplay label{min-width:0;display:block;color:var(--muted)}
+#studyProgress select,#studyReplay select{display:block;margin:4px 0 0;font-size:15px;color:var(--txt);text-overflow:ellipsis}
+.studyOverview,.replaySelect,.studyCards,.studyMeters,.replayDecision,.replayControls{display:grid;gap:12px}
+.studyOverview,.replaySelect{align-items:end;grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
+.studyOverview{grid-template-columns:minmax(270px,1fr) minmax(0,2fr);align-items:center;gap:22px}
+#studyProgress .studyOverview p{margin:1px 0 0}
+.studyCards,.studyMeters,.replayControls{grid-template-columns:repeat(3,minmax(0,1fr))}
+.studyOverview strong,.studyMeters strong{color:var(--teal);font-size:17px}
+.studyMeters{margin-top:15px;font-variant-numeric:tabular-nums}
+.studyMeters>div,.studyCheck,.studyPanel,#studyReplay{min-width:0;border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:14px}
+.studyMeters>div{background:var(--base);color:var(--muted)}
+.studyMeters strong{float:right;line-height:1.3}
+.studyMeters progress{margin:8px 0 2px;display:block;width:100%;height:8px;accent-color:var(--teal)}
+.studyMeters small,.studyCheck small,.replayOutcome small{font-size:13px}
+.studyCards+.studyCards{margin-top:12px}
+.studyCheck>span{float:right;font-size:13px;border-radius:6px;padding:2px 7px;background:#203858;color:var(--blue)}
+.studyCheck [data-progress=insufficient],.studyCheck [data-progress=paused]{color:var(--gold);background:#382f2d}
+.studyCheck [data-progress=ready],.studyCheck [data-progress=pending]{color:var(--teal);background:#143c42}
+.studyCheck small{display:block;color:var(--teal)}
+.studyCheck>div{font-size:13px}
+#studyProgress .studyCheck p{clear:both;padding-top:4px}
+.studyPanel .studyScroll{max-height:214px}
+.studyPanel .studyScroll :is(th,td){font-size:13px;padding:7px}
+.studyPanel .studyScroll td:first-child{min-width:5em}
+.replayDecision{margin-top:16px;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}
+.replayField{padding:8px;background:#091323;border:1px solid #4d6081;border-radius:12px}
+.replayField b{color:var(--blue);font-size:13px}
+.replayField b:first-child{color:var(--gold)}
+.replayLine{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;text-align:center;margin:4px 0}
+.replayCell{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:3px;min-height:65px;border:1px solid var(--line);color:var(--muted);font-size:13px;line-height:1.35;border-radius:6px;padding:4px}
+.replayCell strong{color:var(--txt)}
+.replayCell[data-seat="1"]{background:#132844}
+.replayCell[data-seat="2"]{background:#342735}
+.replayCell small{font-size:12px}
+.replayCell span{color:var(--gold);font-weight:600}
+.replayCell[data-mark]{border-color:var(--teal);color:var(--teal);background:#103238}
+.replayCell[data-mark="目標"]{border-color:var(--gold);color:var(--gold);background:#413226}
+.replayStars{background:#352743;color:var(--gold);border-radius:4px;font-weight:700}
+.replayChoices button,.replayTimeline li button{display:block;width:100%;text-align:left;height:auto;line-height:1.45}
+.replayChoices button+button{margin-top:6px}
+.replayChoices button span{display:block;color:var(--muted);font-size:13px;font-weight:400}
+.replayChoices button[aria-pressed=true],.replayTimeline [aria-current] button{background:#163341;color:var(--teal);border-color:var(--teal)}
+.replayOutcome{margin-top:12px;padding:10px 12px;border-radius:8px;background:var(--base);color:var(--teal)}
+.replayOutcome[data-result=loss]{color:#ffbd9c;background:#38222e}
+.replayOutcome div{color:var(--txt)}
+.replayTimeline{margin-top:16px;padding-top:12px;border-top:1px solid var(--line)}
+.replayCurrent{display:flex;align-items:center;gap:12px;min-height:36px;font-size:16px;margin-bottom:8px}
+.replayCurrent b{color:var(--gold);font-variant-numeric:tabular-nums;flex:none}
+.replayTimeline input[type=range]{display:block;accent-color:var(--teal);padding:0;margin:0;cursor:pointer}
+.replayTimeline button:disabled{cursor:default}
+.replayTimeline ol{list-style:none;max-height:200px;overflow:auto;margin:0;padding:0;position:relative}
+.replayTimeline li+li{margin-top:3px}
+.replayTimeline li button{border-radius:6px;font-weight:400;color:var(--muted)}
+.replayTimeline li button[data-seat="2"]{color:var(--gold)}
+.replayTimeline li :focus-visible{outline-offset:-3px}
+#replayPlay{color:var(--teal)}
+.coachOverview{margin-bottom:15px}
+.coachOverview .coachMetrics{background:var(--panel);border-radius:10px;padding:13px 6px}
+.coachOverview dd{color:var(--teal);font-size:20px}
+.coachOverview dt{font-size:14px}
+#studyCoach,.replayBody{scroll-margin-top:16px}
+#studyCoach{padding-block:10px 14px;border-block:1px solid var(--line)}
+.coachHeading,.coachStepTitle,.coachCards{display:flex;gap:5px 10px;align-items:center;flex-wrap:wrap}
+#learning .coachHeading h3{margin:0;font-size:16px;color:var(--gold)}
+.coachHeading small{color:var(--muted);font-size:13px}
+.coachTabs,.coachSides,.coachStep{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.coachTabs{grid-template-columns:repeat(3,minmax(0,1fr));margin:12px 0}
+.coachTabs button{color:var(--muted);padding:5px}
+.coachTabs button[aria-pressed=true]{color:var(--teal);border-color:#538e92;background:#13323f}
+.coachSide,.coachStep,.coachEvidence{background:var(--base);border-radius:10px;padding:14px;border:1px solid var(--line)}
+.coachViews [data-seat="1"]{--seat:var(--blue)}
+.coachViews [data-seat="2"]{--seat:var(--gold)}
+.coachSide strong,.coachStepTitle strong{color:var(--seat)}
+.coachSide>small,.coachStepTitle span,.coachEvidence small{font-size:13px;color:var(--muted)}
+.coachSide>small{display:inline-block;margin-left:10px}
+.coachSide>div,.coachStep+.coachStep,.coachEvidence+.coachEvidence{margin-top:8px}
+.coachCards{font-size:13px;gap:4px}
+.coachCards span{margin-right:4px;color:var(--muted)}
+.coachCards span:empty{display:none}
+.coachCards b{padding:2px 7px;background:#213659;color:#d8e7ff;border-radius:5px;font-weight:500}
+#learning .coachSides>p{grid-column:1/-1;margin:0;font-size:13px}
+.coachSteps{max-height:min(570px,78dvh);overflow:auto}
+.coachStepTitle{grid-column:1/-1}
+.coachStepTitle button,.coachBack{margin-left:auto;background:#162542;color:var(--blue)}
+.coachBack{display:flex;margin-top:12px}
+.coachStep :is(.coachAction,.coachAdvice) small{display:block;color:var(--muted);font-size:13px;margin-bottom:4px}
+.coachStep .coachAction .coachCards{margin:5px 0}
+.coachStep .coachAdvice{background:#112d38;border-radius:8px;padding:9px 11px}
+#learning .coachSide p,.coachStep .coachAdvice small{color:var(--teal)}
+.coachMetrics{display:flex;flex-wrap:wrap;gap:8px 0;margin:10px 0;font-size:13px;color:var(--muted);text-align:center}
+.coachMetrics div{flex:1 0 48px}
+.coachMetrics div+div{border-left:1px solid var(--line)}
+.coachMetrics dd{margin:0;font-weight:700;color:var(--txt);font-variant-numeric:tabular-nums;font-size:16px}
+.replayEvidence{margin-top:16px}
+.coachEvidence{padding-block:10px}
+.coachEvidence strong{color:var(--blue)}
+.coachEvidence .coachMetrics{max-width:680px}
+.coachEvidence .coachMetrics>div{flex-basis:65px}
+@media(max-width:890px){
+  .replayDecision,.studyOverview,.studyCards{grid-template-columns:minmax(0,1fr);gap:9px}
+  .studyCheck{padding:11px}
+  .studyCheck>div{display:inline}
+  .studyCheck>div+div:before{content:" · "}
+  .studyPanel .studyScroll td:first-child{min-width:7em}
+}
+@media(max-width:650px){
+  .coachTabs,.coachSides,.coachStep{gap:6px}
+  .coachSides,.coachStep{grid-template-columns:minmax(0,1fr)}
+  .coachSide,.coachStep,.coachEvidence{padding:10px}
+  .coachSide .coachMetrics>div{flex-basis:25%}
+  .coachSide .coachMetrics>div:nth-child(5){border:0}
+  .coachEvidence .coachMetrics>div{flex-basis:33%}
+  .coachEvidence .coachMetrics>div:nth-child(4){border:0}
+  .coachStepTitle button{width:100%}
+  .studyNav{gap:0 9px}
+  .studyNav a{font-size:13px}
+  .studyMeters,.replayControls{gap:6px}
+  .studyMeters>div{padding:8px;line-height:1.4}
+  .studyMeters strong{display:block;float:none;font-size:18px}
+  .studyMeters small{font-size:12px}
+  .replaySelect{grid-template-columns:minmax(0,1fr);gap:6px}
+  #studyReplay{padding:10px}
+  .replayField{padding:5px}
+  .replayCell{padding:3px 1px;font-size:12px}
+  .replayCell small{font-size:11px}
+  .replayLine{gap:2px}
+  .replayControls button{padding-inline:3px}
+}

@@ -1,7 +1,9 @@
+import {coach} from './coach.mjs';
+import {newModel,trainingRows,trainMatch,tune} from './study-model.mjs';
 import catalog from './catalog.json' with {type:'json'};
 import {buildDeck} from './room.mjs';
 import {BUILD,SIMULATOR} from './learning-version.mjs';
-import {features,levels,propose,gate,TRIAL_PAIRS} from './strategy.mjs';
+import {features,levels,propose,gate,TRIAL_PAIRS,setbacks} from './strategy.mjs';
 
 const send=(body,status=200)=>Response.json(body,{status,headers:{'cache-control':'private, no-store'}});
 const fail=(error,status=400)=>send({error},status);
@@ -9,7 +11,7 @@ const ok=data=>send({ok:true,...data});
 const exact=(x,keys)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k));
 const seat=n=>n===1||n===2;
 const card=n=>typeof n==='string'&&Object.hasOwn(catalog.cards,n);
-const kinds=['play','summon','spell','counter','effect','attackWin','attackLoss','arrange','rear','front'];
+const kinds=['play','summon','spell','counter','effect','attackWin','attackLoss','arrange','rear','front','counterHit'];
 // Last published runner without a simulator field. This is the digest
 // measured against its exact Git checkout, not a minimum version number.
 const runner102='29f679fd1fdf5bab10fd8718a25e9c91c0ecab484dd4a3f8cc05ba84c8d1d542';
@@ -19,10 +21,48 @@ function compatibleRunner(b){
   return b.build===BUILD||b.build===102&&SIMULATOR===runner102;
 }
 
+// Replay attachments are optional public evidence. Reject unknown fields, concealed
+// zones and outcomes without a matching battle. Never deserialize a game save.
+const slot=s=>typeof s==='string'&&/^[fb][1-5]$/.test(s);
+const stat=n=>Number.isSafeInteger(n)&&Math.abs(n)<10000;
+function validReplay(t,events){
+  if(!exact(t,['turn','from','to','card','target','board','options','outcome'])||
+     !Number.isInteger(t.turn)||t.turn<1||t.turn>200||!slot(t.from)||!slot(t.to)||
+     !card(t.card)||!card(t.target)||!Array.isArray(t.board)||t.board.length<2||t.board.length>20||
+     !Array.isArray(t.options)||t.options.length<2||t.options.length>4)return false;
+  const grid=new Map(),seen=new Set();
+  for(const u of t.board){
+    if(!Array.isArray(u)||u.length!==6)return false;
+    const [p,k,name,state,power,star]=u;
+    if(!seat(p)||!slot(k)||!card(name)||!['up','atk','rest'].includes(state)||
+       !(power===null||stat(power))||!stat(star)||grid.has(p+k))return false;
+    grid.set(p+k,u);
+  }
+  if(grid.get(2+t.from)?.[2]!==t.card||grid.get(1+t.to)?.[2]!==t.target)return false;
+  for(const [i,o] of t.options.entries()){
+    if(!exact(o,['from','place','to','atk','def','win','score'])||typeof o.win!=='boolean'||
+       ![o.atk,o.def,o.score].every(stat))return false;
+    if(i===t.options.length-1){
+      if(o.from!==''||o.place!==''||o.to!==''||o.win||o.atk||o.def||o.score)return false;
+    }else{
+      if(!slot(o.from)||!slot(o.place)||!slot(o.to)||grid.get(2+o.from)?.[3]!=='up'||
+        !grid.has(1+o.to)||(o.place!==o.from&&grid.has(2+o.place))||
+        (i===0&&(t.from!==o.from||t.to!==o.to))||seen.has(o.from+o.place+o.to))return false;
+      seen.add(o.from+o.place+o.to);
+    }
+  }
+  const r=t.outcome;
+  return exact(r,['turn','from','to','card','target','atk','def','win'])&&
+    (r.turn===t.turn||r.turn===t.turn+1)&&slot(r.from)&&slot(r.to)&&
+    card(r.card)&&card(r.target)&&stat(r.atk)&&stat(r.def)&&typeof r.win==='boolean'&&
+    events.some(e=>e.turn===r.turn&&e.actor===2&&e.card===r.card&&e.target===r.target&&
+      e.kind===(r.win?'attackWin':'attackLoss'));
+}
 // Rebuild a canonical, bounded record. No personal labels, seat credentials, note
 // text, opening hands, shuffle order, IP, user IDs, or per-match time in storage.
 export function cleanReport(r,paired,archived=false){
-  if(!exact(r,['build','mode','level','scores','first','winner','decks','events'])||
+  const extended=r&&Object.hasOwn(r,'replays'),choices=r&&Object.hasOwn(r,'decisions');
+  if(!exact(r,['build','mode','level','scores','first','winner','decks','events',...(extended?['replays']:[]),...(choices?['decisions']:[])])||
     !(archived?Number.isSafeInteger(r.build)&&r.build>=81&&r.build<=BUILD:r.build===BUILD)||
     !seat(r.first)||!seat(r.winner)||!Array.isArray(r.scores)||r.scores.length!==2||
     !r.scores.every(s=>Number.isInteger(s)&&Math.abs(s)<10000)||
@@ -42,10 +82,30 @@ export function cleanReport(r,paired,archived=false){
   for(const e of r.events){
     if(!exact(e,['turn','actor','kind','card','target'])||!seat(e.actor)||!Number.isInteger(e.turn)||e.turn<last||e.turn>200||
         !kinds.includes(e.kind)||(e.kind==='arrange'?e.card!=='':!card(e.card))||e.target!==''&&!card(e.target))return null;
+    if(e.kind==='counterHit'&&(r.build<112||!e.target||!events.some(x=>x.kind==='counter'&&
+       x.actor===e.actor&&x.turn===e.turn&&x.card===e.card&&x.target===e.target)))return null;
     last=e.turn;
     events.push({turn:last,actor:e.actor,kind:e.kind,card:e.card,target:e.target});
   }
-  return {build:r.build,mode:r.mode,level:r.level,first:r.first,winner:r.winner,scores:r.scores,decks,events};
+  const clean={build:r.build,mode:r.mode,level:r.level,first:r.first,winner:r.winner,scores:r.scores,decks,events};
+  if(extended){
+    if(paired||r.build<112||!Array.isArray(r.replays)||r.replays.length<1||r.replays.length>3||
+       !r.replays.every((t,i)=>validReplay(t,events)&&(!i||t.turn>r.replays[i-1].turn)))return null;
+    clean.replays=r.replays;
+  }
+  if(choices){
+    const valid=(v,spell=false)=>{
+      const keys=['windows','ready','used','held','empty','blocked',...(spell?['resolved']:[])];
+      return exact(v,keys)&&keys.every(k=>Number.isSafeInteger(v[k])&&v[k]>=0&&v[k]<=1000)&&
+        v.windows===v.ready+v.empty+v.blocked&&v.ready===v.held+v.used&&(!spell||v.resolved<=v.windows);
+    };
+    if(paired||r.build<113||!Array.isArray(r.decisions)||!r.decisions.length||r.decisions.length>200||
+       !r.decisions.every((d,i)=>exact(d,['turn','defense','counter'])&&Number.isInteger(d.turn)&&
+         d.turn>(r.decisions[i-1]?.turn||0)&&d.turn<=200&&valid(d.defense)&&valid(d.counter,true)&&
+         d.defense.windows+d.counter.windows>0))return null;
+    clean.decisions=r.decisions;
+  }
+  return clean;
 }
 // The old AI report explicitly offered a game to the administrator to improve
 // AI play. Read only the original attachment and standard heading. Never copy
@@ -132,9 +192,147 @@ export function createLearningInbox(sql,atomic){
   sql('CREATE INDEX IF NOT EXISTS observations_race ON observations(race,seq)');
   sql('CREATE INDEX IF NOT EXISTS observations_seq ON observations(seq)');
   sql('CREATE TABLE IF NOT EXISTS learner(id INTEGER PRIMARY KEY,body TEXT)');
+  sql('CREATE TABLE IF NOT EXISTS ai_results(seq INTEGER PRIMARY KEY, race TEXT, level TEXT, sample TEXT)');
+  sql('CREATE INDEX IF NOT EXISTS ai_results_race ON ai_results(race,level,seq)');
+  // One marker per report, even for two human seats. All updates are in the
+  // same transaction as the report or its one-time historical backfill.
+  sql('CREATE TABLE IF NOT EXISTS reviewed(seq INTEGER PRIMARY KEY, signals INTEGER NOT NULL)');
+  sql('CREATE TABLE IF NOT EXISTS lessons(seq INTEGER,seat INTEGER,race TEXT,level TEXT,body TEXT,PRIMARY KEY(seq,seat))');
+  sql('CREATE INDEX IF NOT EXISTS lessons_lookup ON lessons(race,level,seq)');
+  sql('CREATE TABLE IF NOT EXISTS network(id INTEGER PRIMARY KEY, model TEXT NOT NULL)');
+  const model=()=>JSON.parse(sql('SELECT model FROM network WHERE id=1')[0]?.model||'null')||newModel();
+  function teach(seq,report,network){
+    const review=coach(report,catalog);
+    const rows=trainingRows(report,review,catalog),signals=trainMatch(network,rows,catalog);
+    sql('INSERT INTO reviewed(seq,signals) VALUES(?,?)',seq,signals);
+    for(const [i,row] of rows.entries()){
+      sql('INSERT INTO lessons VALUES(?,?,?,?,?)',seq,i+1,row.race,row.level,JSON.stringify(row));
+    }
+  }
+  function saveModel(m){
+    sql('INSERT OR REPLACE INTO network(id,model) VALUES(1,?)',JSON.stringify(m));
+  }
+  const summary=()=>{
+    const row=sql('SELECT count(*) games,coalesce(sum(signals),0) signals FROM reviewed')[0];
+    return {...row,pending:sql('SELECT count(*) total FROM studies')[0].total-row.games};
+  };
+  function backfill(s){
+    const batch=sql('SELECT s.seq,s.body FROM studies s LEFT JOIN reviewed r ON s.seq=r.seq WHERE r.seq IS NULL ORDER BY s.seq LIMIT 65');
+    if(batch.length){
+      const m=model();
+      for(const {seq,body} of batch.slice(0,64))teach(seq,JSON.parse(body),m);
+      saveModel(m);
+    }
+    if(!s.analysis113){
+      // Previously evaluated samples can now nominate a different proposal.
+      for(const race of catalog.races)for(const level of levels)delete s.seen[level+'|'+race];
+      s.analysis113=true;save(s);
+    }
+    return batch.length<=64;
+  }
+  function pageReviews(rows){
+    const reports=[],coaching=[];
+    for(const {seq,body} of rows){
+      const report=JSON.parse(body),{profiles,steps,builds}=coach(report,catalog);
+      const signals=sql('SELECT signals FROM reviewed WHERE seq=?',seq)[0]?.signals||0;
+      reports.push(report);
+      coaching.push({profiles,steps,builds,learned:signals>0,signals});
+    }
+    return {reports,coaching};
+  }
+  function recentLessons(race,level){
+    return ['human',level].flatMap(group=>sql('SELECT body FROM lessons WHERE race=? AND level=? ORDER BY seq DESC,seat LIMIT 240',race,group)
+      .map(r=>JSON.parse(r.body)));
+  }
+  function indexStudy(seq,report){
+    if(report.events.at(-1)?.turn<3||![1,2].every(p=>report.events.some(e=>e.actor===p)))return;
+    const paired=report.mode==='online';
+    for(const p of paired?[1,2]:[1]){
+      const sample=features(report,p);
+      if(sample.play.length)sql('INSERT INTO observations VALUES(?,?,?)',seq,report.decks[p-1].race,JSON.stringify(sample));
+    }
+    // AI results are risk evidence, never a vote for which cards to play.
+    if(!paired)sql('INSERT OR REPLACE INTO ai_results VALUES(?,?,?,?)',seq,report.decks[1].race,report.level,JSON.stringify(setbacks(report)));
+  }
+  // Recompute the derived summaries, never replace original reports or approved policies.
+  // Bound the work for large archives, including those with gaps after retention.
+  function reindex(s){
+    if(s.analysis112===true)return true;
+    if(s.analysis112==null){
+      s.analysis112=sql('SELECT COALESCE(MAX(seq),0) n FROM studies')[0].n+1;
+      s.seen={};s.review={};
+    }
+    const batch=sql('SELECT seq,body FROM studies WHERE seq<? ORDER BY seq DESC LIMIT 65',s.analysis112);
+    for(const {seq,body} of batch.slice(0,64)){
+      sql('DELETE FROM observations WHERE seq=?',seq);
+      indexStudy(seq,JSON.parse(body));s.analysis112=seq;
+    }
+    if(batch.length<=64)s.analysis112=true;
+    save(s);
+    return s.analysis112===true;
+  }
+  function evidence(){
+    const races=new Map(catalog.races.map(race=>[race,{race,games:0,latest:0,ai:{}}]));
+    for(const {race,n,latest} of sql('SELECT race,count(distinct seq) n,max(seq) latest FROM observations GROUP BY race')){
+      if(races.has(race))Object.assign(races.get(race),{games:n,latest});
+    }
+    for(const {race,level,latest} of sql('SELECT race,level,max(seq) latest FROM ai_results GROUP BY race,level')){
+      if(races.has(race))races.get(race).ai[level]=latest;
+    }
+    return [...races.values()];
+  }
+  const recent=race=>sql('SELECT sample FROM observations WHERE race=? ORDER BY seq DESC,rowid DESC LIMIT 240',race)
+    .map(r=>JSON.parse(r.sample));
+  const negative=(race,level)=>sql('SELECT sample FROM ai_results WHERE race=? AND level=? ORDER BY seq DESC LIMIT 240',race,level)
+    .map(r=>JSON.parse(r.sample));
+  const latestFor=(r,level)=>Math.max(r.latest,r.ai[level]||0);
+  function progress(s){
+    return evidence().map(r=>{
+      const {race,games}=r,rows=recent(race),samples=rows.length,wins=rows.filter(t=>t.won).length,losses=samples-wins;
+      const byRace=new Map(),pairs=new Map(),problems=new Map(),status={};
+      for(const row of rows){
+        if(row.opponent){
+          const vs=byRace.get(row.opponent)||{race:row.opponent,wins:0,losses:0};
+          vs[row.won?'wins':'losses']++;
+          byRace.set(vs.race,vs);
+        }
+        for(const k of row.chains||[])pairs.set(k,(pairs.get(k)||0)+1);
+      }
+      for(const level of levels){
+        const key=level+'|'+race,last=s.history.find(h=>h.level===level&&h.race===race);
+        const end=last?'上次驗證 · '+last.reason:'尚無驗證紀錄';
+        const missing=[games<12?'差 '+(12-games)+' 場':'',wins<3?'差 '+(3-wins)+' 勝':'',losses<3?'差 '+(3-losses)+' 場未勝':''].filter(Boolean);
+        let state='waiting',reason='等待新戰況。'+end;
+        if(s.analysis112!==true){state='waiting';reason='正在整理歷史戰況，請重新整理。'}
+        else if(s.paused){state='paused';reason='管理員已暫停驗證。'+end}
+        else if(s.job?.level===level&&s.job.race===race){state='pending';reason='等待配對自我對戰結果。'+end}
+        else if(missing.length){state='insufficient';reason=missing.join('、')}
+        else if(latestFor(r,level)>(s.seen[key]||0)){state='ready';reason='待排程分析新資料。'+end}
+        else if(s.review?.[key]){state='unchanged';reason=s.review[key]+'。'+end}
+        status[level]={state,reason};
+        if(!r.ai[level])continue;
+        for(const t of negative(race,level)){
+          for(const [kind,keys] of [['loss',t.losses],['counter',t.countered]]){
+            for(const k of keys){
+              const id=level+kind+k;
+              if(!problems.has(id)){
+                const [card,target]=JSON.parse(k);
+                problems.set(id,{level,kind,card,target,count:0});
+              }
+              problems.get(id).count++;
+            }
+          }
+        }
+      }
+      const matchups=[...byRace.values()].sort((a,b)=>b.wins+b.losses-a.wins-a.losses);
+      const chains=[...pairs].sort((a,b)=>b[1]-a[1]).slice(0,12).map(([k,n])=>[...JSON.parse(k),n]);
+      const failures=[...problems.values()].sort((a,b)=>b.count-a.count).slice(0,24);
+      return {race,games,samples,wins,losses,levels:status,failures,matchups,chains};
+    });
+  }
   const state=()=>{
     const s=JSON.parse(sql('SELECT body FROM learner WHERE id=1')[0]?.body||'null');
-    if(!s)return {build:BUILD,revision:0,policy:empty(),previous:null,paused:false,seen:{},history:[],job:null};
+    if(!s)return {build:BUILD,revision:0,policy:empty(),previous:null,paused:false,seen:{},history:[],job:null,analysis112:true,analysis113:true};
     if(s.build!==BUILD){
       // A trial is tied to its exact simulator. Keep the last approved policy,
       // rollback point, counters, validation history and moderation settings.
@@ -152,7 +350,8 @@ export function createLearningInbox(sql,atomic){
     const report=cleanReport(raw,paired,manual);
     if(!report)return fail('請檢查遊戲版本、牌組與戰況格式');
     if(legacy&&report.build>=99)return fail('不適用舊版補入');
-    const body=JSON.stringify(report),hash=await fingerprint(body);
+    const {replays,decisions,...identity}=report;
+    const body=JSON.stringify(report),hash=await fingerprint(JSON.stringify(identity));
     return atomic(()=>{
       if(sql('SELECT 1 FROM studies WHERE hash=?',hash).length)return ok(manual?{duplicate:true}:undefined);
       if(legacy&&report.build===98){
@@ -167,16 +366,16 @@ export function createLearningInbox(sql,atomic){
       save(s);
       const {seq}=sql('INSERT INTO studies(hash,build,body) VALUES(?,?,?) RETURNING seq',hash,report.build,
         legacy?JSON.stringify({...report,source:'legacy'}):body)[0];
-      // Avoid forced short openings, only learn from players, never feed a CPU its own choices.
-      if(report.events.at(-1).turn>=3&&[1,2].every(p=>report.events.some(e=>e.actor===p))){
-        for(const p of paired?[1,2]:[1]){
-          const sample=features(report,p);
-          if(sample.play.length)sql('INSERT INTO observations VALUES(?,?,?)',seq,report.decks[p-1].race,JSON.stringify(sample));
-        }
-      }
+      indexStudy(seq,report);
+      const network=model();
+      teach(seq,report,network);
+      saveModel(network);
       if(seq>2000){
+        sql('DELETE FROM reviewed WHERE seq<=?',seq-2000);
+        sql('DELETE FROM lessons WHERE seq<=?',seq-2000);
         sql('DELETE FROM observations WHERE seq<=?',seq-2000);
         sql('DELETE FROM studies WHERE seq<=?',seq-2000);
+        sql('DELETE FROM ai_results WHERE seq<=?',seq-2000);
       }
       return ok();
     });
@@ -184,14 +383,36 @@ export function createLearningInbox(sql,atomic){
   function nextJob(s){
     if(s.paused)return null;
     if(s.job)return s.job;
-    const races=sql('SELECT race,max(seq) latest,count(distinct seq) n FROM observations GROUP BY race HAVING count(distinct seq)>=12 ORDER BY n DESC,race');
-    const tasks=races.flatMap(r=>levels.map(level=>({...r,level,key:level+'|'+r.race})))
-      .filter(t=>t.latest>(s.seen[t.key]||0)).sort((a,b)=>(s.seen[a.key]||0)-(s.seen[b.key]||0));
+    if(!reindex(s)||!backfill(s))return null;
+    const tasks=evidence().filter(r=>r.games>=12)
+      .flatMap(r=>levels.map(level=>({race:r.race,level,key:level+'|'+r.race,latest:latestFor(r,level),n:r.games})))
+      .filter(t=>t.latest>(s.seen[t.key]||0)).sort((a,b)=>(s.seen[a.key]||0)-(s.seen[b.key]||0)||b.n-a.n);
     for(const {race,level,key,latest} of tasks){
-      const data=sql('SELECT sample FROM observations WHERE race=? ORDER BY seq DESC LIMIT 240',race);
-      const rule=propose(level,data.map(r=>JSON.parse(r.sample)),catalog);
-      s.seen[key]=latest;
-      if(!rule||JSON.stringify(rule)===JSON.stringify(s.policy[level][race]))continue;
+      const samples=recent(race);
+      const base=propose(level,samples,catalog,negative(race,level));
+      let rule=null;
+      if(base){
+        rule=tune(base,level,recentLessons(race,level),model(),catalog);
+      }else{
+        // No distinguishing human play pattern. After the same human evidence
+        // threshold, test independently observed gaps in this AI's responses.
+        // Keep the approved play preferences; do not invent human preferences.
+        const wins=samples.filter(t=>t.won).length;
+        if(samples.length>=12&&wins>=3&&samples.length-wins>=3){
+          const rows=recentLessons(race,level).filter(t=>t.level===level);
+          const current=s.policy[level][race];
+          const seed={attack:0,play:[],keep:[],include:[],spells:[],counters:[],pairs:[],protect:[],
+            chains:[],avoid:[],caution:[],matchups:[],...current};
+          const next=tune(seed,level,rows,model(),catalog);
+          if(JSON.stringify(next.matchups)!==JSON.stringify(seed.matchups))rule=next;
+        }
+      }
+      s.seen[key]=latest;s.review??={};
+      if(!rule||JSON.stringify(rule)===JSON.stringify(s.policy[level][race])){
+        s.review[key]=rule?'與現行策略相同':'未找到足夠穩定的打法差異';
+        continue;
+      }
+      delete s.review[key];
       const candidate={...s.policy,[level]:{...s.policy[level],[race]:rule}};
       s.job={id:crypto.randomUUID(),build:BUILD,revision:s.revision,level,race,base:s.policy,candidate,
         pairs:TRIAL_PAIRS,seed:crypto.getRandomValues(new Uint32Array(1))[0]};
@@ -209,12 +430,17 @@ export function createLearningInbox(sql,atomic){
       const rows=sql('SELECT seq,body FROM studies WHERE seq<? ORDER BY seq DESC LIMIT 31',before);
       const next=rows.length>30?rows[29].seq:null;
       const total=sql('SELECT count(*) n FROM studies')[0].n;
+      reindex(s);backfill(s);
       const pending=s.job?{race:s.job.race,level:s.job.level}:null;
-      return ok({...current(s),manualHistory:b.manualHistory===true,total,paused:s.paused,canRollback:!!s.previous,history:s.history,pending,next,
-        reports:rows.slice(0,30).map(r=>JSON.parse(r.body))});
+      return ok({...current(s),...(b.before==null?{progress:progress(s),deferred:s.deferred||null,training:summary()}:{}),manualHistory:b.manualHistory===true,total,paused:s.paused,canRollback:!!s.previous,history:s.history,pending,next,
+        ...pageReviews(rows.slice(0,30))});
     }
     if(path==='trial'){
-      if(!compatibleRunner(b))return ok({job:null,deferred:true,workerBuild:BUILD});
+      if(!compatibleRunner(b)){
+        s.deferred={at:Date.now(),runnerBuild:Number.isSafeInteger(b.build)?b.build:null,workerBuild:BUILD};
+        save(s);return ok({job:null,deferred:true,workerBuild:BUILD});
+      }
+      if(s.deferred){delete s.deferred;save(s)}
       const job=nextJob(s);
       // The requester checks its local build. Bind the stored job to the
       // actual Worker revision and validate its token again on submission.
