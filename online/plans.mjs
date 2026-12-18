@@ -1,0 +1,128 @@
+// Only aggregated, repeatable hypotheses go to the runner. Keep human
+// examples separate from the AI's own setbacks, including in small cohorts.
+import {propose,risks} from './strategy.mjs';
+import {tune} from './study-model.mjs';
+export const screenPairs=76; // 19 opponents, both seats and both starting orders.
+const blank=()=>({attack:0,play:[],keep:[],include:[],spells:[],counters:[],pairs:[],protect:[],chains:[],avoid:[],caution:[],matchups:[]});
+const uniq=(xs,limit)=>[...new Map(xs.map(x=>[JSON.stringify(x),x])).values()].slice(0,limit);
+const has=rule=>!!rule&&(rule.attack!==0||Object.values(rule).some(x=>Array.isArray(x)&&x.length));
+const bounds={play:4,keep:3,include:6,spells:3,counters:4,pairs:3,protect:3,chains:3};
+const pairFields=new Set(['counters','pairs','chains']);
+
+// One vote per match per action, even for a mirror match. An all-win cohort
+// can suggest an experiment but cannot estimate the lift of its own plays.
+function positives(samples,level,usable,minSupport){
+  const out=blank(),wins=samples.filter(s=>s.won).length,losses=samples.length-wins;
+  for(const [k,max] of Object.entries(bounds)){
+    if(k==='include'&&level==='easy')continue;
+    const stats=new Map();
+    for(const [i,s] of samples.entries())for(const value of new Set(s[k]||[])){
+      const card=pairFields.has(k)?JSON.parse(value):value;
+      if(!usable(k,card))continue;
+      const item=stats.get(value)||{card,w:new Set(),l:new Set(),rivals:new Set()};
+      if(s.won){item.w.add(s.seq??i);item.rivals.add(s.opponent)}
+      else item.l.add(s.seq??i);
+      stats.set(value,item);
+    }
+    out[k]=[...stats.values()].filter(t=>t.w.size>=minSupport&&
+        (!losses||t.w.size/wins>t.l.size/losses))
+      .map(t=>({...t,score:((t.w.size+1)/(wins+2)-(t.l.size+1)/(losses+2))*
+        (1-1/(t.w.size+1))+.03*Math.min(4,t.rivals.size)}))
+      .sort((a,b)=>b.score-a.score||b.w.size-a.w.size).slice(0,max).map(t=>t.card);
+  }
+  return out;
+}
+function availability(race,level,catalog){
+  const starters=level==='easy'?catalog.starters.filter(([r])=>r===race).map(([,xs])=>new Set(xs)):null;
+  return (k,value)=>{
+    const names=Array.isArray(value)?value:[value];
+    const own=k==='counters'?names.slice(1):names;
+    if(own.some(n=>!n||n==='小旅人'||!Object.hasOwn(catalog.cards,n)))return false;
+    if(starters&&!starters.some(deck=>own.every(n=>deck.has(n))))return false;
+    const meta=catalog.cards[own[0]];
+    if(k==='keep')return !!meta.free&&!meta.extra;
+    if(k==='play')return !!meta.unit&&!meta.extra;
+    if(k==='include')return !meta.extra&&!meta.banned&&meta.limit>0&&
+      (meta.race===race||catalog.neutral.includes(meta.race));
+    if(k==='pairs')return own.every(n=>catalog.cards[n].unit&&!catalog.cards[n].extra);
+    if(k==='chains')return !catalog.cards[own[1]].extra;
+    return true;
+  };
+}
+// Repeated AI mistakes only nominate remedies. They never add human wins.
+function remedies(level,negative,rows,model,catalog){
+  const ai=rows.filter(t=>t.level===level&&t.full);
+  if(negative.length<3)return null;
+  const rule=tune({...blank(),...risks(negative)},level,ai,model,catalog);
+  // Across different opposing races, look for the same missing response
+  // in at least three losses. Do not infer missing cards from a lost battle.
+  const prefers=new Map();
+  if(level!=='easy')for(const row of ai){
+    if(row.won||!row.threats?.length)continue;
+    for(const name of new Set(row.advice||[]))prefers.set(name,(prefers.get(name)||0)+1);
+  }
+  rule.include=[...prefers].filter(([,n])=>n>=3).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([name])=>name);
+  return has(rule)?rule:null;
+}
+function clean(rule,usable,support){
+  const out={...rule};
+  for(const [k,n] of Object.entries(bounds)){
+    out[k]=uniq([...(rule[k]||[]),...(support?.[k]||[])].filter(c=>usable(k,c)),n);
+  }
+  out.matchups=(rule.matchups||[]).map(m=>({...m,
+    ...Object.fromEntries(['play','protect','spells'].map(k=>[k,(m[k]||[]).filter(c=>usable(k,c))]))
+  })).filter(m=>m.attack||m.play.length||m.spells.length||m.protect.length||m.reserve||m.answers?.length);
+  return out;
+}
+export function plan({race,level,games,samples,negative,rows,model,catalog,current}){
+  const wins=samples.filter(x=>x.won).length;
+  const full=games>=12&&wins>=3&&samples.length-wins>=3;
+  const use=availability(race,level,catalog);
+  const positive=games>=3&&wins>=2?positives(samples,level,use,full?3:2):blank();
+  const defense=remedies(level,negative,rows,model,catalog);
+  const base=full?propose(level,samples,catalog,negative):null;
+  const prior={...blank(),...current};
+  delete prior.adaptive;
+  const track=full?'human':has(positive)?'pilot':defense?'defense':'waiting';
+  const variants=[];
+  if(track==='waiting')return {track,variants};
+  const reserve=defense?clean(defense,use):null;
+  let combined=base?clean(tune(base,level,rows,model,catalog),use,positive):
+    {...positive,...(reserve&&{avoid:reserve.avoid,caution:reserve.caution,matchups:reserve.matchups,
+      include:uniq([...reserve.include,...positive.include],6)})};
+  // No human signal: preserve the approved baseline, experiment only with
+  // supported defensive changes.
+  if(!base&&!has(positive)&&reserve)combined={...prior,
+    avoid:uniq([...reserve.avoid,...prior.avoid],4),caution:uniq([...reserve.caution,...prior.caution],3),
+    matchups:uniq([...reserve.matchups,...prior.matchups.filter(m=>!reserve.matchups.some(x=>x.race===m.race))],4),
+    include:uniq([...reserve.include,...prior.include],6)};
+  const signature=rule=>JSON.stringify({...blank(),...rule});
+  const seen=new Set([signature(prior)]);
+  function add(key,rule){
+    if(!has(rule)||seen.has(signature(rule)))return;
+    seen.add(signature(rule));
+    variants.push({key,rule:{...rule,adaptive:true}});
+  }
+  add('綜合調整',combined);
+  if(has(positive)||base){
+    const action={...combined,include:prior.include,matchups:combined.matchups.map(({answers,...m})=>m)};
+    add('出牌與站位',action);
+    if(level!=='easy'&&combined.include.length){
+      add('單卡調整',{...prior,include:combined.include});
+      // Try a card that fills a different role before adding already held staples.
+      const role=combined.include.filter(n=>!catalog.cards[n].unit&&
+        !['法力回收壺','山羊術','魔法反制'].includes(n));
+      // The general arm tries the first eligible card. Prefer a different
+      // racial spell here rather than testing the same neutral twice.
+      const alt=role.slice(1).find(n=>catalog.cards[n].race===race)||role[1];
+      if(alt)add('魔法搭配',{...prior,include:uniq([alt,...role,...combined.include],6)});
+    }
+    if(variants.length<4&&combined.keep.length)add('開局優先',{...prior,keep:combined.keep,
+      play:combined.keep,opening:true});
+    if(variants.length<4&&(combined.play.length||combined.pairs.length||combined.chains.length)){
+      add('單位連動',{...prior,play:combined.play,pairs:combined.pairs,chains:combined.chains});
+    }
+  }
+  if(variants.length<4&&reserve)add('防守與反制',reserve);
+  return {track,variants:variants.slice(0,4)};
+}

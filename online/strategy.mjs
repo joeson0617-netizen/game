@@ -98,7 +98,7 @@ export function features(report,actor){
 
 // A bad outcome on its own is not a strategic mistake. Require repeated
 // failures against the same target and compare against successful attempts.
-function risks(rows){
+export function risks(rows){
   const attacks=new Map(),spells=new Map(),casts=new Map();
   const bump=(map,key,field)=>{
     if(!map.has(key))map.set(key,{key,hits:0,wins:0,safer:0});

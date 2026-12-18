@@ -3538,6 +3538,48 @@ function aiBalanceMagic(deck,byName,free,hard,offensive,scout,vsOrcs,vsCats,answ
   for(const name of top.names)cards[name]=1;
   return true;
 }
+// Try one replacement against the completed list. A card already in the
+// deck cannot use up the experiment, and an illegal choice has no effect.
+function aiTestDeckChoice(original,other,rule,byName,firstAnswer){
+  const vs=rule.matchups?.find(m=>m.race===other);
+  const pool=[...new Set([...(vs?.answers||[]),...(rule.include||[])])];
+  const protectedNames=new Set([firstAnswer,'魔法炸彈客','山羊術','法力回收壺','魔抗鐵拳','法術保護','盾牌人偶',...pool]);
+  if(['喵喵賊','獸人'].includes(other)){
+    for(const n of ['終極無效化','魔法反制','和平巨人','睡眠反擊拳','地震術','削弱藥水'])protectedNames.add(n);
+  }
+  const names=Object.keys(original.cards);
+  // Only swap a single optional neutral. Retain all racial pieces, existing
+  // god, mandatory answers, and the first scouting answer in hard mode.
+  const flexible=names.filter(n=>{
+    const c=byName.get(n);
+    return c&&!c.is_extra_card&&!c.is_god_card&&original.cards[n]===1&&
+      c.race!==original.race&&!protectedNames.has(n);
+  });
+  for(const name of pool){
+    const c=byName.get(name);
+    if(!c||original.cards[name]||c.is_extra_card||getCardLimit(c)<1||!isCardAllowed(c,original.race))continue;
+    for(const old of flexible.slice().reverse()){
+      const before=byName.get(old);
+      if(isMagicCard(c)!==isMagicCard(before)||(Number(c.mana_cost)||0)!==(Number(before.mana_cost)||0))continue;
+      if(Number(before.tribute_cost)===0&&Number(c.tribute_cost)>0)continue;
+      const deck={...original,cards:Object.fromEntries(names.map(n=>[n===old?name:n,original.cards[n]]))};
+      if(!validateOfficialDeck(deck).length)return deck;
+    }
+    // Preserve both the 15-point budget and a counter when exchanging one
+    // expensive counter + one optional spell for a candidate and a cheaper counter.
+    if(!isMagicCard(c))continue;
+    for(const [out,incoming] of [['終極無效化','魔法反制'],['魔法反制','終極無效化']]){
+      if(!flexible.includes(out)||original.cards[incoming]||name===incoming||name===out)continue;
+      const delta=Number(byName.get(out).mana_cost)-Number(byName.get(incoming).mana_cost);
+      for(const old of flexible.slice().reverse()){
+        if(old===out||!isMagicCard(byName.get(old))||Number(byName.get(old).mana_cost)+delta!==Number(c.mana_cost))continue;
+        const deck={...original,cards:Object.fromEntries(names.map(n=>[n===old?name:n===out?incoming:n,original.cards[n]]))};
+        if(!validateOfficialDeck(deck).length)return deck;
+      }
+    }
+  }
+  return original;
+}
 function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=null){
   if(!playableRaces().includes(race))return null;
   if(level==='easy'){
@@ -3681,7 +3723,7 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=n
     if(race==='發電獸'){add('永續能源世界');add('盾牌人偶');add('削弱藥水');add('發電球');add('節約用水');}
   }
   // A single flexible slot, after the race engine and first matchup answer.
-  if(learningRule&&level!=='easy'&&main<19){
+  if(learningRule&&!learningRule.adaptive&&level!=='easy'&&main<19){
     const vs=learningRule.matchups?.find(m=>m.race===playerDeck?.race);
     for(const name of [...(vs?.answers||[]),...learningRule.include])if(add(name)){learnedCard=name;break;}
   }
@@ -3713,7 +3755,8 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=n
     }
     completeExtraZone(deck);
   }
-  return validateOfficialDeck(deck).length?null:deck;
+  if(validateOfficialDeck(deck).length)return null;
+  return learningRule?.adaptive&&level!=='easy'?aiTestDeckChoice(deck,playerDeck?.race,learningRule,byName,firstAnswer):deck;
 }
 function buildPState(deckOrId){
   var d=(deckOrId&&typeof deckOrId==='object'?deckOrId:STORE.list[deckOrId])||curDeck(),dk=[],ex=[];
@@ -17433,7 +17476,9 @@ function aiPrintedValue(p,c){
   const rule=aiLearningPolicy(p);
   if(rule){
     const scale=aiStarterProfile(p) ? .5 : 1;
-    if(rule.play.includes(c.name))score+=6*scale;
+    if(rule.play.includes(c.name)&&(!rule.opening||DUEL.turn<=2)){
+      score+=(rule.opening?12:6)*scale;
+    }
     if(aiLearnedMatch(p,rule)?.play.includes(c.name))score+=8*scale;
     if(aiChainFollow(p,c.name,rule))score+=10*scale;
     if(rule.pairs.some(([a,b])=>a===c.name&&getP(p).hand.some(x=>x.name===b)||

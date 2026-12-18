@@ -5365,6 +5365,48 @@ function aiBalanceMagic(deck,byName,free,hard,offensive,scout,vsOrcs,vsCats,answ
   for(const name of top.names)cards[name]=1;
   return true;
 }).apply(this,arguments));}
+// Try one replacement against the completed list. A card already in the
+// deck cannot use up the experiment, and an illegal choice has no effect.
+function aiTestDeckChoice(original,other,rule,byName,firstAnswer){return battleRun((function*(original,other,rule,byName,firstAnswer){
+  const vs=(yield rule.matchups?.find(m=>{return battleRun((function*(){return (m.race===other);}).call(this));}));
+  const pool=[...new Set([...((yield vs?.answers)||[]),...(rule.include||[])])];
+  const protectedNames=new Set([firstAnswer,'魔法炸彈客','山羊術','法力回收壺','魔抗鐵拳','法術保護','盾牌人偶',...pool]);
+  if((yield ['喵喵賊','獸人'].includes(other))){
+    for(const n of ['終極無效化','魔法反制','和平巨人','睡眠反擊拳','地震術','削弱藥水'])(yield protectedNames.add(n));
+  }
+  const names=(yield Object.keys(original.cards));
+  // Only swap a single optional neutral. Retain all racial pieces, existing
+  // god, mandatory answers, and the first scouting answer in hard mode.
+  const flexible=(yield battleIter(names,"filter",n=>{return battleRun((function*(){
+    const c=(yield byName.get(n));
+    return c&&!c.is_extra_card&&!c.is_god_card&&original.cards[n]===1&&
+      c.race!==original.race&&!(yield protectedNames.has(n));
+  }).call(this));}));
+  for(const name of pool){
+    const c=(yield byName.get(name));
+    if(!c||original.cards[name]||c.is_extra_card||(yield getCardLimit(c))<1||!(yield isCardAllowed(c,original.race)))continue;
+    for(const old of (yield (yield flexible.slice()).reverse())){
+      const before=(yield byName.get(old));
+      if((yield isMagicCard(c))!==(yield isMagicCard(before))||((yield Number(c.mana_cost))||0)!==((yield Number(before.mana_cost))||0))continue;
+      if((yield Number(before.tribute_cost))===0&&(yield Number(c.tribute_cost))>0)continue;
+      const deck={...original,cards:(yield Object.fromEntries((yield battleIter(names,"map",n=>{return battleRun((function*(){return ([n===old?name:n,original.cards[n]]);}).call(this));}))))};
+      if(!(yield validateOfficialDeck(deck)).length)return deck;
+    }
+    // Preserve both the 15-point budget and a counter when exchanging one
+    // expensive counter + one optional spell for a candidate and a cheaper counter.
+    if(!(yield isMagicCard(c)))continue;
+    for(const [out,incoming] of [['終極無效化','魔法反制'],['魔法反制','終極無效化']]){
+      if(!(yield flexible.includes(out))||original.cards[incoming]||name===incoming||name===out)continue;
+      const delta=(yield Number((yield byName.get(out)).mana_cost))-(yield Number((yield byName.get(incoming)).mana_cost));
+      for(const old of (yield (yield flexible.slice()).reverse())){
+        if(old===out||!(yield isMagicCard((yield byName.get(old))))||(yield Number((yield byName.get(old)).mana_cost))+delta!==(yield Number(c.mana_cost)))continue;
+        const deck={...original,cards:(yield Object.fromEntries((yield battleIter(names,"map",n=>{return battleRun((function*(){return ([n===old?name:n===out?incoming:n,original.cards[n]]);}).call(this));}))))};
+        if(!(yield validateOfficialDeck(deck)).length)return deck;
+      }
+    }
+  }
+  return original;
+}).apply(this,arguments));}
 function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=null){return battleRun((function*(){
   if(!(yield (yield playableRaces()).includes(race)))return null;
   if(level==='easy'){
@@ -5508,7 +5550,7 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=n
     if(race==='發電獸'){(yield add('永續能源世界'));(yield add('盾牌人偶'));(yield add('削弱藥水'));(yield add('發電球'));(yield add('節約用水'));}
   }
   // A single flexible slot, after the race engine and first matchup answer.
-  if(learningRule&&level!=='easy'&&main<19){
+  if(learningRule&&!learningRule.adaptive&&level!=='easy'&&main<19){
     const vs=(yield learningRule.matchups?.find(m=>{return battleRun((function*(){return (m.race===(yield playerDeck?.race));}).call(this));}));
     for(const name of [...((yield vs?.answers)||[]),...learningRule.include])if((yield add(name))){learnedCard=name;break;}
   }
@@ -5540,7 +5582,8 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=n
     }
     (yield completeExtraZone(deck));
   }
-  return (yield validateOfficialDeck(deck)).length?null:deck;
+  if((yield validateOfficialDeck(deck)).length)return null;
+  return (yield learningRule?.adaptive)&&level!=='easy'?(yield aiTestDeckChoice(deck,(yield playerDeck?.race),learningRule,byName,firstAnswer)):deck;
 }).apply(this,arguments));}
 function buildPState(deckOrId){return battleRun((function*(deckOrId){
   var d=(deckOrId&&typeof deckOrId==='object'?deckOrId:STORE.list[deckOrId])||(yield curDeck()),dk=[],ex=[];
@@ -19216,7 +19259,9 @@ function aiPrintedValue(p,c){return battleRun((function*(p,c){
   const rule=(yield aiLearningPolicy(p));
   if(rule){
     const scale=(yield aiStarterProfile(p)) ? .5 : 1;
-    if((yield rule.play.includes(c.name)))score+=6*scale;
+    if((yield rule.play.includes(c.name))&&(!rule.opening||DUEL.turn<=2)){
+      score+=(rule.opening?12:6)*scale;
+    }
     if((yield aiLearnedMatch(p,rule)?.play.includes(c.name)))score+=8*scale;
     if((yield aiChainFollow(p,c.name,rule)))score+=10*scale;
     if((yield battleIter(rule.pairs,"some",([a,b])=>{return battleRun((function*(){return (a===c.name&&(yield battleIter((yield getP(p)).hand,"some",x=>{return battleRun((function*(){return (x.name===b);}).call(this));}))||
@@ -33519,6 +33564,11 @@ document.addEventListener('DOMContentLoaded',()=>{
 document.addEventListener('DOMContentLoaded',()=>{
   // Add the newest entry first. The button, date groups and read marker all use this list.
   const releases=[
+    {version:114,date:'2026-12-18',title:"AI 分種族學習與策略初選",items:[
+      "學習中心可按難度查看 19 族的驗證條件。少量對局中重複出現的打法和 AI 多次遇到的防守問題也能提出候選。",
+      "簡單模式依預組內可用的卡學習。普通與困難可測試調整用牌，保留種族核心及 15 點魔法配置。",
+      "先比較出牌、搭配和構築等不同方案，再用另一批對局驗證。配對時對齊相同卡片的洗牌位置，減少牌序影響。"
+    ]},
     {version:113,date:'2026-12-18',title:"逐場分析玩家打法與 AI 決策",items:[
       "每場獲授權的戰況都會分析玩家的構築、開局打法與卡牌搭配。管理員可從分析跳到對應回合，檢視 AI 的出牌、進攻與牌組缺口。",
       "單機和冒險模式新增每回合防守與反制次數，區分沒有相關牌、條件不合及有牌保留。舊戰況不會回推手牌。",
@@ -33958,7 +34008,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 </style>
 <script>
 (()=>{
-  const build=/* LEARNING_BUILD */113;
+  const build=/* LEARNING_BUILD */114;
   const choice=document.getElementById('learnSolo'),status=document.getElementById('learnStatus');
   const key='xtcg-learning-opt-in-v1';
   const enabled=()=>{try{return localStorage.getItem(key)==='yes'}catch{return false}};

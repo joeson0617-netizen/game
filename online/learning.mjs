@@ -1,9 +1,11 @@
 import {coach} from './coach.mjs';
-import {newModel,trainingRows,trainMatch,tune} from './study-model.mjs';
+import {plan,screenPairs} from './plans.mjs';
+import {chooseVariant,validScreen} from './screen.mjs';
+import {newModel,trainingRows,trainMatch} from './study-model.mjs';
 import catalog from './catalog.json' with {type:'json'};
 import {buildDeck} from './room.mjs';
 import {BUILD,SIMULATOR} from './learning-version.mjs';
-import {features,levels,propose,gate,TRIAL_PAIRS,setbacks} from './strategy.mjs';
+import {features,levels,gate,TRIAL_PAIRS,setbacks} from './strategy.mjs';
 
 const send=(body,status=200)=>Response.json(body,{status,headers:{'cache-control':'private, no-store'}});
 const fail=(error,status=400)=>send({error},status);
@@ -272,24 +274,25 @@ export function createLearningInbox(sql,atomic){
     return s.analysis112===true;
   }
   function evidence(){
-    const races=new Map(catalog.races.map(race=>[race,{race,games:0,latest:0,ai:{}}]));
+    const races=new Map(catalog.races.map(race=>[race,{race,games:0,latest:0,ai:{},aiGames:{easy:0,normal:0,hard:0}}]));
     for(const {race,n,latest} of sql('SELECT race,count(distinct seq) n,max(seq) latest FROM observations GROUP BY race')){
       if(races.has(race))Object.assign(races.get(race),{games:n,latest});
     }
-    for(const {race,level,latest} of sql('SELECT race,level,max(seq) latest FROM ai_results GROUP BY race,level')){
-      if(races.has(race))races.get(race).ai[level]=latest;
+    for(const {race,level,latest,n} of sql('SELECT race,level,count(*) n,max(seq) latest FROM ai_results GROUP BY race,level')){
+      if(races.has(race)){races.get(race).ai[level]=latest;races.get(race).aiGames[level]=n;}
     }
     return [...races.values()];
   }
-  const recent=race=>sql('SELECT sample FROM observations WHERE race=? ORDER BY seq DESC,rowid DESC LIMIT 240',race)
-    .map(r=>JSON.parse(r.sample));
+  const recent=race=>sql('SELECT seq,sample FROM observations WHERE race=? ORDER BY seq DESC,rowid DESC LIMIT 240',race)
+    .map(r=>({...JSON.parse(r.sample),seq:r.seq}));
   const negative=(race,level)=>sql('SELECT sample FROM ai_results WHERE race=? AND level=? ORDER BY seq DESC LIMIT 240',race,level)
     .map(r=>JSON.parse(r.sample));
   const latestFor=(r,level)=>Math.max(r.latest,r.ai[level]||0);
   function progress(s){
+    const network=model();
     return evidence().map(r=>{
       const {race,games}=r,rows=recent(race),samples=rows.length,wins=rows.filter(t=>t.won).length,losses=samples-wins;
-      const byRace=new Map(),pairs=new Map(),problems=new Map(),status={};
+      const byRace=new Map(),pairs=new Map(),problems=new Map(),status={},paths={};
       for(const row of rows){
         if(row.opponent){
           const vs=byRace.get(row.opponent)||{race:row.opponent,wins:0,losses:0};
@@ -301,17 +304,21 @@ export function createLearningInbox(sql,atomic){
       for(const level of levels){
         const key=level+'|'+race,last=s.history.find(h=>h.level===level&&h.race===race);
         const end=last?'上次驗證 · '+last.reason:'尚無驗證紀錄';
+        const neg=r.ai[level]?negative(race,level):[];
+        const track=paths[level]=games>=12&&Math.min(wins,losses)>=3?'human':
+          games<3&&neg.length<3?'waiting':plan({race,level,games,samples:rows,negative:neg,
+            rows:recentLessons(race,level),model:network,catalog,current:s.policy[level][race]}).track;
         const missing=[games<12?'差 '+(12-games)+' 場':'',wins<3?'差 '+(3-wins)+' 勝':'',losses<3?'差 '+(3-losses)+' 場未勝':''].filter(Boolean);
         let state='waiting',reason='等待新戰況。'+end;
         if(s.analysis112!==true){state='waiting';reason='正在整理歷史戰況，請重新整理。'}
         else if(s.paused){state='paused';reason='管理員已暫停驗證。'+end}
         else if(s.job?.level===level&&s.job.race===race){state='pending';reason='等待配對自我對戰結果。'+end}
-        else if(missing.length){state='insufficient';reason=missing.join('、')}
-        else if(latestFor(r,level)>(s.seen[key]||0)){state='ready';reason='待排程分析新資料。'+end}
+        else if(track==='waiting'){state='insufficient';reason=missing.join('、')+'。尚無可用的重複訊號'}
+        else if(latestFor(r,level)>(s.seen[key]||0)){state='ready';reason=(track==='pilot'?'少量打法初選。':track==='defense'?'防守檢討初選。':'待排程分析新資料。')+end}
         else if(s.review?.[key]){state='unchanged';reason=s.review[key]+'。'+end}
         status[level]={state,reason};
         if(!r.ai[level])continue;
-        for(const t of negative(race,level)){
+        for(const t of neg){
           for(const [kind,keys] of [['loss',t.losses],['counter',t.countered]]){
             for(const k of keys){
               const id=level+kind+k;
@@ -327,12 +334,15 @@ export function createLearningInbox(sql,atomic){
       const matchups=[...byRace.values()].sort((a,b)=>b.wins+b.losses-a.wins-a.losses);
       const chains=[...pairs].sort((a,b)=>b[1]-a[1]).slice(0,12).map(([k,n])=>[...JSON.parse(k),n]);
       const failures=[...problems.values()].sort((a,b)=>b.count-a.count).slice(0,24);
-      return {race,games,samples,wins,losses,levels:status,failures,matchups,chains};
+      return {race,games,samples,wins,losses,paths,aiGames:r.aiGames,levels:status,failures,matchups,chains};
     });
   }
   const state=()=>{
     const s=JSON.parse(sql('SELECT body FROM learner WHERE id=1')[0]?.body||'null');
-    if(!s)return {build:BUILD,revision:0,policy:empty(),previous:null,paused:false,seen:{},history:[],job:null,analysis112:true,analysis113:true};
+    if(!s)return {build:BUILD,revision:0,policy:empty(),previous:null,paused:false,seen:{},history:[],job:null,analysis112:true,analysis113:true,variants114:true};
+    if(!s.variants114){
+      s.seen={};s.review={};s.job=null;s.variants114=true;save(s);
+    }
     if(s.build!==BUILD){
       // A trial is tied to its exact simulator. Keep the last approved policy,
       // rollback point, counters, validation history and moderation settings.
@@ -384,38 +394,37 @@ export function createLearningInbox(sql,atomic){
     if(s.paused)return null;
     if(s.job)return s.job;
     if(!reindex(s)||!backfill(s))return null;
-    const tasks=evidence().filter(r=>r.games>=12)
-      .flatMap(r=>levels.map(level=>({race:r.race,level,key:level+'|'+r.race,latest:latestFor(r,level),n:r.games})))
-      .filter(t=>t.latest>(s.seen[t.key]||0)).sort((a,b)=>(s.seen[a.key]||0)-(s.seen[b.key]||0)||b.n-a.n);
-    for(const {race,level,key,latest} of tasks){
-      const samples=recent(race);
-      const base=propose(level,samples,catalog,negative(race,level));
-      let rule=null;
-      if(base){
-        rule=tune(base,level,recentLessons(race,level),model(),catalog);
-      }else{
-        // No distinguishing human play pattern. After the same human evidence
-        // threshold, test independently observed gaps in this AI's responses.
-        // Keep the approved play preferences; do not invent human preferences.
-        const wins=samples.filter(t=>t.won).length;
-        if(samples.length>=12&&wins>=3&&samples.length-wins>=3){
-          const rows=recentLessons(race,level).filter(t=>t.level===level);
-          const current=s.policy[level][race];
-          const seed={attack:0,play:[],keep:[],include:[],spells:[],counters:[],pairs:[],protect:[],
-            chains:[],avoid:[],caution:[],matchups:[],...current};
-          const next=tune(seed,level,rows,model(),catalog);
-          if(JSON.stringify(next.matchups)!==JSON.stringify(seed.matchups))rule=next;
-        }
-      }
+    const tasks=evidence().flatMap(r=>{
+      const done=levels.filter(l=>s.seen[l+'|'+r.race]).length;
+      return levels.map((level,i)=>({race:r.race,level,key:level+'|'+r.race,latest:latestFor(r,level),
+        n:r.games,ai:r.aiGames[level],done,i}));
+    }).filter(t=>(t.n>=3||t.ai>=3)&&t.latest>(s.seen[t.key]||0));
+    // Rotate races and difficulties across the three rounds of an Actions run.
+    // A newly active race must not be starved by high traffic on a popular one.
+    const prior=s.history.filter(h=>h.build===BUILD&&h.track);
+    const last=t=>prior.find(x=>x.race===t.race)?.id||0;
+    const byLevel=t=>prior.find(x=>x.race===t.race&&x.level===t.level)?.id||0;
+    // History is capped at 60 rows. Its length stops increasing, but the
+    // most recent completed difficulty continues to move the rotation.
+    const pick=prior.length?(levels.indexOf(prior[0].level)+1)%levels.length:0;
+    tasks.sort((a,b)=>Number(!!s.seen[a.key])-Number(!!s.seen[b.key])||
+      last(a)-last(b)||a.done-b.done||b.n-a.n||byLevel(a)-byLevel(b)||
+      (a.i+levels.length-pick)%levels.length-(b.i+levels.length-pick)%levels.length||b.ai-a.ai);
+    const network=model();
+    for(const {race,level,key,latest,n} of tasks){
+      const {track,variants}=plan({race,level,games:n,samples:recent(race),negative:negative(race,level),
+        rows:recentLessons(race,level),model:network,catalog,current:s.policy[level][race]});
       s.seen[key]=latest;s.review??={};
-      if(!rule||JSON.stringify(rule)===JSON.stringify(s.policy[level][race])){
-        s.review[key]=rule?'與現行策略相同':'未找到足夠穩定的打法差異';
+      if(!variants.length){
+        s.review[key]='未找到可重複且適用於此難度的新打法';
         continue;
       }
       delete s.review[key];
-      const candidate={...s.policy,[level]:{...s.policy[level],[race]:rule}};
-      s.job={id:crypto.randomUUID(),build:BUILD,revision:s.revision,level,race,base:s.policy,candidate,
-        pairs:TRIAL_PAIRS,seed:crypto.getRandomValues(new Uint32Array(1))[0]};
+      const choices=variants.map(({key,rule})=>({key,candidate:{...s.policy,[level]:{...s.policy[level],[race]:rule}}}));
+      let [seed,screenSeed]=crypto.getRandomValues(new Uint32Array(2));
+      if(screenSeed===seed)screenSeed=(seed+1)>>>0;
+      s.job={id:crypto.randomUUID(),build:BUILD,revision:s.revision,level,race,base:s.policy,track,
+        variants:choices,candidate:choices[0].candidate,screenPairs,screenSeed,pairs:TRIAL_PAIRS,seed};
       break;
     }
     save(s);
@@ -452,9 +461,20 @@ export function createLearningInbox(sql,atomic){
       if(!job||s.paused||b.id!==job.id||job.revision!==s.revision)return conflict();
       const decision=gate(b.result);
       if(!decision)return fail('驗證數據不完整');
-      if(decision.passed){s.previous=s.policy;s.policy=job.candidate}
+      let selected=job.candidate,metadata={};
+      if(job.variants){
+        const invalid=()=>fail('初選資料或入選方案不符');
+        if(!validScreen(b.screen,job.screenPairs,job.variants.length,{allowErrors:true}))return invalid();
+        const index=chooseVariant(b.screen,job.screenPairs);
+        if(index!==b.variant||index<0&&b.result.errors!==TRIAL_PAIRS)return invalid();
+        if(index>=0)selected=job.variants[index].candidate;
+        metadata={track:job.track,variant:job.variants[index]?.key||'初選中斷',
+          screen:b.screen.map(({pairs,baseWins,candidateWins,errors},i)=>
+            ({label:job.variants[i].key,pairs,baseWins,candidateWins,errors}))};
+      }
+      if(decision.passed){s.previous=s.policy;s.policy=selected}
       if(b.result.errors)delete s.seen[job.level+'|'+job.race];
-      s.history.unshift({at:Date.now(),id:s.revision+1,build:BUILD,runnerBuild:b.build,level:job.level,race:job.race,...b.result,...decision});
+      s.history.unshift({at:Date.now(),id:s.revision+1,build:BUILD,runnerBuild:b.build,level:job.level,race:job.race,...metadata,...b.result,...decision});
       s.history.length=Math.min(s.history.length,60);
       s.job=null;s.revision++;save(s);return ok(decision);
     }
