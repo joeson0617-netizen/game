@@ -15,6 +15,17 @@ body{font-family:"Microsoft JhengHei",sans-serif;background:radial-gradient(circ
 header{background:rgba(10,17,34,.94);padding:6px 14px;display:flex;gap:8px;align-items:center;border-bottom:1px solid #1e3a8a;flex-wrap:wrap;z-index:20}
 header h1{font-size:15px;color:#38bdf8;letter-spacing:1px}
 input,select,button{background:#0b132b;color:#f8fafc;border:1px solid #334155;padding:4px 8px;border-radius:5px;font-size:12px}
+/* WebKit 的原生選單底色可能跟隨系統亮色。各面板仍可自訂背景色。 */
+select:not([multiple]):not([size]){
+  -webkit-appearance:none;appearance:none;color-scheme:dark;-webkit-text-fill-color:currentColor;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='8' viewBox='0 0 14 8'%3E%3Cpath d='M1 1l6 6 6-6' fill='none' stroke='%23edc68e' stroke-width='2'/%3E%3C/svg%3E")!important;
+  background-repeat:no-repeat!important;background-position:right var(--select-inset,8px) center!important;
+  padding-right:var(--select-end,28px)!important;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;
+}
+select option,select optgroup{background-color:#0b132b;color:#f8fafc}
+@media(forced-colors:active){
+  select:not([multiple]):not([size]){appearance:auto;background-image:none!important;padding-right:4px!important}
+}
 button{cursor:pointer;background:linear-gradient(180deg,#1d4ed8,#1e3a8a);border-color:#3b82f6;font-weight:bold}
 button:hover{filter:brightness(1.2)}
 button.sec{background:#1e293b;border-color:#475569}
@@ -24,6 +35,8 @@ button.gold{background:#b45309;border-color:#f59e0b}
 .left{flex:1;overflow-y:auto;padding:12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(175px,1fr));grid-auto-rows:max-content;gap:12px}
 .card{background:#111c33;border:1px solid #263859;border-radius:8px;overflow:hidden;display:flex;flex-direction:column;position:relative}.card.other-race{opacity:.72}
 .card img{width:100%;height:245px;object-fit:contain;background:#030712;cursor:pointer;display:block}
+.art-retry{align-self:center;color:#fde68a;background:#14223b;border:1px solid #d4a465;min-height:32px;padding:4px 9px;font-size:12px;line-height:1.2}
+#cardGrid .card>.art-retry{position:absolute;z-index:3;top:8px;left:50%;transform:translateX(-50%);white-space:nowrap;max-width:100%}
 .card .info{padding:8px;font-size:12px;display:flex;flex-direction:column;gap:4px}
 .card .name{font-weight:bold;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .card .meta{color:#94a3b8;font-size:11px}
@@ -666,10 +679,9 @@ body[data-screen="duel"] #gameHeader .home-nav {flex:0 0 auto;padding-inline:14p
   .duel-setup h2 {font-size:22px;line-height:1.25;margin:0 0 7px}
   .duel-setup label {line-height:1.35}
   .duel-setup select,#roomControls>select[aria-label="對戰牌組"] {
-    appearance:none;-webkit-appearance:none;color-scheme:dark;color:#fff;-webkit-text-fill-color:currentColor;
-    background:#0b132b url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='8'%3E%3Cpath d='M1 1l6 6 6-6' fill='none' stroke='%23edc68e' stroke-width='2'/%3E%3C/svg%3E") right 14px center no-repeat;
+    --select-inset:14px;--select-end:40px;color:#fff;
     min-height:45px;border-color:#505772;border-radius:8px;padding:8px 40px 8px 12px;
-    font:inherit;font-size:16px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;
+    font:inherit;font-size:16px;
   }
   .duel-setup select {margin-bottom:6px}
   .duel-setup select:focus-visible,#roomControls>select:focus-visible {outline:2px solid #edc68e;outline-offset:2px}
@@ -758,18 +770,30 @@ body[data-card-scale="large"] .xlw35-dialog img{max-width:min(80vw,330px);max-he
 .battle-card-cue{position:fixed;inset:0;z-index:99999;pointer-events:none;display:grid;place-content:center;justify-items:center;gap:6px;color:white;font:600 15px system-ui}
 .battle-card-cue img{width:min(46vw,24vh,215px);border-radius:8px;box-shadow:0 6px 34px #000b}
 .battle-card-cue span{background:#151728f2;border:1px solid #be9c68;padding:5px 12px;border-radius:6px}
-#phoneFilters,#phoneDeckTools{display:none}
+#phoneFilters,#phoneDeckTools,#catalogFilters,#catalogQuickFilters{display:none}
 #deckGroups{display:flex;flex:0 0 100%;gap:4px}
 #deckGroups button{flex:1;min-height:32px;padding:4px 6px;background:#121f35;border:1px solid #374866;color:#c0cde4}
 #deckGroups button[aria-pressed="true"]{background:#452f22;color:#ffe0a0;border-color:#d7a45f}
 #deckGroups button:is(:hover,:focus-visible){border-color:#ffdd95}
 #selDeck{min-width:0}
 #deckActions{display:contents}
+#downloadDeckArt{padding-inline:7px;white-space:nowrap}
+#deckDownloadStatus{font-size:12px;color:#fde68a;line-height:1.4;overflow-wrap:anywhere}
+#deckDownloadStatus:empty{display:none}
 @media(min-width:801px){
   #viewBuild #selDeck{flex-basis:100%}
   #deckActions button{flex:1}
 }
 @media(max-width:800px) and (orientation:portrait){
+  body[data-screen="catalog"][data-catalog-pane="cards"] #gameHeader h1{flex:1 0 calc(100% - 120px)}
+  body[data-screen="catalog"][data-catalog-pane="cards"] #catalogFilters{display:inline-flex;align-items:center;justify-content:center;gap:7px;flex:0 0 110px;padding:5px}
+  #catalogFilters::after{content:"";width:6px;height:6px;border-right:2px solid;border-bottom:2px solid;transform:rotate(45deg) translate(-1px,-1px)}
+  #catalogFilters[aria-expanded="true"]::after{transform:rotate(225deg) translate(-1px,-1px)}
+  body[data-screen="catalog"] #catalogFilters[aria-expanded="false"]~#buildFilters{display:none!important}
+  body[data-screen="catalog"][data-catalog-pane="cards"] #catalogFilters[aria-expanded="false"]~#catalogQuickFilters:not([hidden]){
+    display:flex;flex:0 0 100%;min-width:0;align-items:center;gap:8px;color:#ffe0a0;font-size:13px;
+  }
+  #catalogQuickFilters span{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
   body[data-screen="build"] :is(#phoneFilters,#phoneDeckTools){display:inline-block}
   body[data-screen="build"] #phoneFilters[aria-expanded="false"]~#buildFilters{display:none!important}
   body[data-screen="build"] #gameHeader{gap:4px;padding-bottom:5px;max-height:38dvh!important;overflow-y:auto!important}
@@ -1237,8 +1261,8 @@ body[data-screen="duel"]:has(#duelArea .md-arena[data-playing]) #gameHeader #due
   <button type="button" class="music-skip" id="battleNext" aria-label="對戰下一首" title="下一首"></button>
 </div>
 <p id="musicStatus" role="status"></p>
-<audio id="homeMusic" loop preload="none" src="./home-theme.wav"></audio>
-<audio id="battleMusic" loop preload="none" src="./battle-theme.wav"></audio>
+<audio id="homeMusic" loop preload="none" data-theme="./home-theme.wav"></audio>
+<audio id="battleMusic" loop preload="none" data-theme="./battle-theme.wav"></audio>
 </section>
 <div class="settings-other">
 <section style="padding:12px;border:1px solid #586583;border-radius:10px;background:#0c162b">
@@ -1574,6 +1598,7 @@ body[data-screen="duel"]:has(#duelArea .md-arena[data-playing]) #gameHeader:has(
 </dialog>
 <header id="gameHeader">
 <h1>星靈王XTCG非官方線上版</h1>
+<button id="catalogFilters" type="button" aria-expanded="true" aria-controls="buildFilters" onclick="toggleBuildPanel(this)">搜尋與篩選</button>
 <button class="home-nav" onclick="setMode('home')">主頁</button>
 <button type="button" id="duelMusicOpen" aria-label="切換音樂" title="切換音樂" aria-haspopup="dialog" aria-controls="gameSettings">
 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M9 18V5l12-2v13M9 9l12-2"/><ellipse cx="6" cy="18" rx="3" ry="2.5" fill="currentColor"/><ellipse cx="18" cy="16" rx="3" ry="2.5" fill="currentColor"/></svg>
@@ -1596,6 +1621,7 @@ body[data-screen="duel"]:has(#duelArea .md-arena[data-playing]) #gameHeader:has(
 <button type="button" id="moreFilters" aria-haspopup="dialog" aria-controls="cardFilterDialog" hidden>進階篩選</button>
 <button type="button" class="sec" id="resetCardFilters" onclick="resetFilter()">重設</button>
 </span>
+<div id="catalogQuickFilters" hidden><span></span><button type="button" class="sec" onclick="resetFilter()">清除條件</button></div>
 </header>
 
 <div class="view" id="viewBuild">
@@ -1640,7 +1666,9 @@ body[data-screen="duel"]:has(#duelArea .md-arena[data-playing]) #gameHeader:has(
 <button class="sec" style="flex:1" onclick="exportDeck()">匯出</button>
 <button class="sec" style="flex:1" onclick="importDeck()">匯入</button>
 <button class="sec" style="flex:1" onclick="clearDeck()">清空</button>
+<button class="sec" id="downloadDeckArt" type="button" title="將這副牌組的主牌、額外牌及小旅人卡圖儲存至本機">下載卡圖</button>
 </div>
+<div id="deckDownloadStatus" role="status"></div>
 <div class="deck-list" id="deckList"></div>
 </div>
 </div>
@@ -1661,6 +1689,12 @@ body[data-screen="duel"]:has(#duelArea .md-arena[data-playing]) #gameHeader:has(
 <div class="modal" id="modal" onclick="if(event.target===this&&!(DUEL?.opening&&!(DUEL.p1.mullDone&&DUEL.p2.mullDone)))this.style.display='none'"><div class="modal-box" id="modalBody"></div></div>
 
 <script>
+function deckNameProblem(name){
+  if(typeof name!=='string'||!name.trim())return '牌組名稱不能留白。';
+  if(name.length>160)return '牌組名稱最多 160 個字元，部分表情符號會算 2 個。';
+  if(/[<>\x00-\x1f\x7f]/.test(name))return '牌組名稱不能包含 <、>、換行或控制字元。';
+  return '';
+}
 // Account saves use one atomic browser record. The three original guest keys stay
 // untouched and can still be read by older builds. Cookies never enter this record.
 (()=>{
@@ -1710,7 +1744,7 @@ body[data-screen="duel"]:has(#duelArea .md-arena[data-playing]) #gameHeader:has(
         // An unchanged starter in the guest collection is not an alternate deck.
         const preset=XLW41_PRESET_DECKS.find(p=>p.id===id);
         if(!base&&preset&&equal(copyStarterDeck(preset),a))continue;
-        const copy={...a,name:a.name.slice(0,150)+'（本機副本）'};
+        const copy={...a,name:a.name.slice(0,150).replace(/[\ud800-\udbff]$/,'')+'（本機副本）'};
         if(!Object.values(list).some(d=>equal(d,copy)||equal(d,a)))list[crypto.randomUUID()]=copy;
       }
     }
@@ -1736,7 +1770,7 @@ body[data-screen="duel"]:has(#duelArea .md-arena[data-playing]) #gameHeader:has(
   const guest=()=>!state;
   function write(field,value){
     const disk=read();
-    if(!disk||disk.username!==state.username){changed('switched');return;}
+    if(!disk||disk.username!==state.username){changed('switched');return false;}
     if(equal(state.save[field],value))return;
     let save={...state.save,[field]:value};
     if(!equal(disk.save,state.save))save=merge(save,disk.save,state.save);
@@ -1748,8 +1782,8 @@ body[data-screen="duel"]:has(#duelArea .md-arena[data-playing]) #gameHeader:has(
       const f=fields[k];
       return f==='traveler'||f==='nickname'?state.save[f]||null:JSON.stringify(state.save[f]);
     },
-    setItem(k,value){const f=fields[k];if(f)write(f,f==='traveler'||f==='nickname'?value:JSON.parse(value));},
-    removeItem(k){if(k==='xlw_traveler_art'||k===nicknameKey)write(fields[k],'');}
+    setItem(k,value){const f=fields[k];if(f)return write(f,f==='traveler'||f==='nickname'?value:JSON.parse(value));},
+    removeItem(k){if(k==='xlw_traveler_art'||k===nicknameKey)return write(fields[k],'');}
   };
   globalThis.XtcgProfile={
     storage:guest()?localStorage:storage,key,read,fromGuest,merge,equal,commit,
@@ -1956,7 +1990,40 @@ function xlw43DuelArt(card,deck){return battleRun((function*(card,deck){
   var copy=(yield Object.assign({},card));copy.artId=(yield String(card.variants[i].card_id));copy.variants=(yield [card.variants[i]].concat((yield battleIter(card.variants,"filter",function(v,j){return battleRun((function*(v,j){return j!==i}).apply(this,arguments));}))));return copy;
 }).apply(this,arguments));}
 function curDeck(){return battleRun((function*(){return STORE.list[STORE.cur]}).apply(this,arguments));}
-function saveStore(){return battleRun((function*(){(yield playerStorage.setItem('xlw_multi_decks',(yield JSON.stringify(STORE))));(yield renderDeckUI());(yield renderCards())}).apply(this,arguments));}
+// Mutating deck controls share a rollback point, including first-run presets
+// when the browser had no room to persist the initial collection.
+const savedDeckStores=new WeakMap();
+function writeDeckStore(next){return battleRun((function*(next){
+  const text=(yield JSON.stringify(next));
+  if((yield playerStorage.setItem('xlw_multi_decks',text))===false)throw (yield Error('其他分頁已切換帳號，請重新整理。'));
+  const merged=(yield globalThis.XtcgProfile?.state?.save.decks);
+  const saved=merged?(yield JSON.stringify(merged)):text;
+  (yield Object.assign(STORE,saved===text?next:(yield JSON.parse(saved))));
+}).apply(this,arguments));}
+function deckStorageError(error){return battleRun((function*(error){
+  const reason=error.name==='QuotaExceededError'?'瀏覽器儲存空間不足。':
+    error.name==='SecurityError'?'瀏覽器禁止儲存資料。':error.message;
+  return '無法儲存這次修改，已保留原牌組。'+reason+'請確認儲存空間後重試，或先匯出原牌組備份。';
+}).apply(this,arguments));}
+function saveStore(){return battleRun((function*(){
+  try{(yield writeDeckStore(STORE))}
+  catch(error){
+    const previous=(yield savedDeckStores.get(STORE))||(yield playerStorage.getItem('xlw_multi_decks'));
+    if(previous)(yield Object.assign(STORE,(yield JSON.parse(previous))));
+    (yield renderDeckUI());(yield renderCards());
+    (yield alert((yield deckStorageError(error))));
+    return false;
+  }
+  (yield renderDeckUI());(yield renderCards());
+  return true;
+}).apply(this,arguments));}
+function askDeckName(label,current){return battleRun((function*(label,current){
+  const value=(yield prompt(label,current)?.trim());
+  if(value===undefined)return null;
+  const problem=(yield deckNameProblem(value));
+  if(problem){(yield alert(problem));return null;}
+  return value;
+}).apply(this,arguments));}
 function escAttr(s){return battleRun((function*(s){return (yield (yield (yield (yield String(s)).replace(/\\/g,'\\\\')).replace(/'/g,"\\'")).replace(/"/g,'&quot;'))}).apply(this,arguments));}
 function getP(p){return battleRun((function*(p){return p===1?DUEL.p1:DUEL.p2}).apply(this,arguments));}
 function cardHistoryButton(text,{reveal,inspection}){return battleRun((function*(){
@@ -2626,10 +2693,17 @@ function summonedTravelerWeight(ctx){return battleRun((function*(ctx){
 }).apply(this,arguments));}
 function nl(){return battleRun((function*(){return (yield String.fromCharCode(10))}).apply(this,arguments));}
 
+try{
+  if(localStorage.getItem('xtcg-catalog-filters')==='collapsed')document.getElementById('catalogFilters').setAttribute('aria-expanded','false');
+}catch{}
 function toggleBuildPanel(button){return battleRun((function*(button){
   (yield button.setAttribute('aria-expanded',(yield String((yield button.getAttribute('aria-expanded'))!=='true'))));
+  if(button.id==='catalogFilters')try{
+    (yield localStorage.setItem('xtcg-catalog-filters',(yield button.getAttribute('aria-expanded'))==='true'?'expanded':'collapsed'));
+  }catch{}
 }).apply(this,arguments));}
 function setMode(m){return battleRun((function*(m){
+  if(m==='duel'&&!DUEL&&(yield window.XtcgCheckpoint?.offer('solo')))return;
   (yield window.clearBattleCards?.());document.body.dataset.screen=m;(yield window.syncBattleMusic?.());
   if(m==='catalog')(yield switchCatalogPane(false));
   const browse=m==='build'||m==='catalog';
@@ -2832,6 +2906,9 @@ function switchDeckGroup(group){return battleRun((function*(group){
   (yield switchDeck((yield ids.includes(last))?last:ids[0]));
 }).apply(this,arguments));}
 function renderDeckSelectors(){return battleRun((function*(){
+  // Starter installation and profile refresh can replace the collection
+  // without a user edit. Keep the most recently displayed version.
+  (yield savedDeckStores.set(STORE,(yield JSON.stringify(STORE))));
   const groups=(yield deckGroups()),{mine,starters,current,presets}=groups;
   (yield lastDeckByStore.set(STORE,{...(yield lastDeckByStore.get(STORE)),[current]:STORE.cur}));
   const own=(yield document.getElementById('myDecks')),builtIn=(yield document.getElementById('starterDecks'));
@@ -2856,7 +2933,7 @@ function renderDeckSelectors(){return battleRun((function*(){
     (starters.length?'<optgroup label="內建預組">'+options.starters+'</optgroup>':'');
 }).apply(this,arguments));}
 function copyDeck(){return battleRun((function*(){
-  const source=(yield curDeck()),name=(yield prompt('複製牌組名稱',source.name+' 副本')?.trim());
+  const source=(yield curDeck()),name=(yield askDeckName('複製牌組名稱',(yield (yield source.name.slice(0,157)).replace(/[\ud800-\udbff]$/,''))+' 副本'));
   if(!name)return;
   const id=(yield crypto.randomUUID());
   STORE.list[id]={...(yield JSON.parse((yield JSON.stringify(source)))),name};
@@ -2922,14 +2999,14 @@ function fillCurrentExtras(){return battleRun((function*(){
   if(!result){message.textContent='請先選擇宣告種族。';return;}
   const list=(yield document.getElementById('deckList'));
   list.dataset.zone='extra';list.scrollTop=0;
-  if(result.added||result.corrected||result.removed)(yield saveStore());else (yield renderDeckUI());
+  if(result.added||result.corrected||result.removed){if(!(yield saveStore()))return;}else (yield renderDeckUI());
   message.textContent=(result.added?'已補入 '+result.added+' 張額外牌。':'額外區已滿。')+
     (result.removed?'已移除 '+result.removed+' 張不合規的額外牌。':'')+
     (result.corrected?'已依卡圖上限減少 '+result.corrected+' 張。':'')+
     (result.god?'神族為「'+result.god+'」。':'');
 }).apply(this,arguments));}
 function newDeck(){return battleRun((function*(){
-  var n=(yield prompt('新牌組名稱：','新牌組 '+((yield deckGroups()).mine.length+1))?.trim());
+  var n=(yield askDeckName('新牌組名稱：','新牌組 '+((yield deckGroups()).mine.length+1)));
   if(!n)return;
   var id='d'+(yield Date.now());
   STORE.list[id]={name:(yield n.trim()),race:(yield curDeck()).race||'勇者公會',cards:{}};
@@ -2937,7 +3014,7 @@ function newDeck(){return battleRun((function*(){
 }).apply(this,arguments));}
 
 function renameDeck(){return battleRun((function*(){
-  const name=(yield prompt('修改名稱：',(yield curDeck()).name)?.trim());
+  const name=(yield askDeckName('修改名稱：',(yield curDeck()).name));
   if(name){(yield curDeck()).name=name;(yield saveStore())}
 }).apply(this,arguments));}
 
@@ -3031,6 +3108,8 @@ function showCatalogDetail(name){return battleRun((function*(name){
   if(card)(yield showDetail(name,(yield catalogVariant(card,(yield (yield (yield document.getElementById('qKw')).value.trim()).toLowerCase())))));
 }).apply(this,arguments));}
 function renderCards(){return battleRun((function*(){
+  // setMode renders on entry. Background account sync also calls this function.
+  if(document.body.dataset.screen==='home'||document.body.dataset.screen==='duel')return;
   var race=(yield document.getElementById('sRace')).value;
   var type=(yield document.getElementById('sType')).value;
   var kw=(yield (yield (yield document.getElementById('qKw')).value.trim()).toLowerCase());
@@ -3075,7 +3154,7 @@ function renderCards(){return battleRun((function*(){
 
     const drag=document.body.dataset.screen==='build'&&ip&&lim>0?' draggable="true" data-deck-card="'+(yield xlw71Escape(c.name))+'"':'';
     return '<div class="card'+(al?'':' other-race')+'"'+drag+'>'+bg+
-      '<img src="'+(yield mobileImg(v.local_image))+'" onerror="this.onerror=null;this.src=\'data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%22250%22%20height%3D%22350%22%3E%3Crect%20width%3D%22100%25%22%20height%3D%22100%25%22%20fill%3D%22%2318243c%22/%3E%3Ctext%20x%3D%2250%25%22%20y%3D%2250%25%22%20fill%3D%22white%22%20font-size%3D%2220%22%20text-anchor%3D%22middle%22%3E%E5%8D%A1%E5%9C%96%E6%9C%AA%E6%94%B6%E9%8C%84%3C/text%3E%3C/svg%3E\'" onclick="showCatalogDetail(\''+sn+'\')">'+
+      '<img loading="lazy" decoding="async" alt="'+(yield xlw71Escape(c.name))+'" src="'+(yield mobileImg(v.local_image))+'" onclick="showCatalogDetail(\''+sn+'\')">'+
       '<div class="info"><div class="name">'+c.name+'</div><div class="meta">'+(yield xlw71Escape(v.raw_code||c.base_code))+' · '+c.race+'</div><div class="meta">'+st+'</div>'+
       '<div class="btns"><button class="sec" onclick="showCatalogDetail(\''+sn+'\')">詳情</button>'+
       (ip?'<button class="'+(al?'':'sec')+'" onclick="addCard(\''+sn+'\')">'+(al?'+加入':'跨種族')+'</button>':'')+
@@ -3083,6 +3162,15 @@ function renderCards(){return battleRun((function*(){
   }).apply(this,arguments));})).join(''))+(pages>1?(yield pager('下')):'');
   (yield globalThis.XtcgSearch?.summary((yield document.getElementById('cardGrid')),list.length));
   (yield globalThis.XtcgLibrary?.markFilter((yield document.getElementById('cardGrid'))));
+  if(document.body.dataset.screen==='catalog'){
+    const summary=(yield document.getElementById('catalogQuickFilters'));
+    const chips=(yield document.querySelectorAll('#cardGrid .search-summary button,#cardGrid .term-active-filter button:first-child'));
+    const labels=(yield Array.from(chips,b=>{return battleRun((function*(){return ((yield b.textContent.replace(/\s*×$/,'')));}).call(this));}));
+    if(kw)(yield labels.unshift('搜尋「'+(yield (yield document.getElementById('qKw')).value.trim())+'」'));
+    if(sort)(yield labels.push('排序 · '+(yield document.getElementById('cardSort')).selectedOptions[0].textContent));
+    summary.hidden=!labels.length;
+    summary.firstElementChild.textContent=(yield labels.join('、'));
+  }
 }).apply(this,arguments));}
 function turnCardPage(step){return battleRun((function*(step){cardPage+=step;(yield renderCards());(yield document.getElementById('cardGrid')).scrollTop=0}).apply(this,arguments));}
 document.addEventListener('DOMContentLoaded',()=>{return battleRun((function*(){
@@ -3146,6 +3234,21 @@ document.addEventListener('DOMContentLoaded',()=>{return battleRun((function*(){
 let roomPoll,roomSession,roomView,roomBusy=false,roomRendered='',roomPicks=new Set();
 let roomReading=false,roomRequest=0,roomActionCount=null,roomSawOpening=false;
 let roomAttackPick=null,roomForestPick=null;
+// 只在這個分頁保留自己的選擇。房間輪詢重新繪製時不改動組牌頁的目前牌組。
+const roomChoiceKey='xtcg-lobby-choice';
+let roomChoice=null;
+function readRoomChoice(seat){return battleRun((function*(seat){
+  if(!roomChoice)try{roomChoice=(yield JSON.parse((yield sessionStorage.getItem(roomChoiceKey))));}catch{}
+  return (yield roomChoice?.code)===roomSession.code&&roomChoice.seat===seat&&
+    roomChoice.user===((yield globalThis.XtcgProfile?.state?.username)||'')?roomChoice:null;
+}).apply(this,arguments));}
+function saveRoomChoice(choice){return battleRun((function*(choice){
+  roomChoice=choice;
+  try{
+    if(choice)(yield sessionStorage.setItem(roomChoiceKey,(yield JSON.stringify(choice))));
+    else (yield sessionStorage.removeItem(roomChoiceKey));
+  }catch{} // 儲存空間不足時，仍可在目前頁面接續。
+}).apply(this,arguments));}
 function onlineRandom(size){return battleRun((function*(size){
   return (yield (yield Array.from((yield crypto.getRandomValues(new Uint8Array(size))),v=>{return battleRun((function*(){return ((yield (yield v.toString(16)).padStart(2,'0')));}).call(this));})).join(''));
 }).apply(this,arguments));}
@@ -3157,6 +3260,7 @@ function rememberRoom(session){return battleRun((function*(session){
 }).apply(this,arguments));}
 function leaveFinishedRoom(){return battleRun((function*(){
   roomRequest++;
+  (yield saveRoomChoice(null));
   (yield localStorage.removeItem('xtcg-room-seat-'+roomSession.code));
   if((yield localStorage.getItem('xtcg-last-room'))===(yield JSON.stringify(roomSession)))(yield localStorage.removeItem('xtcg-last-room'));
   (yield sessionStorage.removeItem('xtcg-room'));roomSession=null;roomView=null;
@@ -3244,6 +3348,7 @@ function enterOnlineRoom(create){return battleRun((function*(create){
     (yield input.focus());return;
   }
   roomSession={code,token:(!create&&(yield localStorage.getItem('xtcg-room-seat-'+code)))||(yield onlineRandom(32))};
+  if(create||!(yield localStorage.getItem('xtcg-room-seat-'+code)))(yield saveRoomChoice(null));
   (yield localStorage.setItem('xtcg-room-seat-'+code,roomSession.token));
   (yield sessionStorage.setItem('xtcg-pending-room',(yield JSON.stringify({...roomSession,action,displayName}))));
   (yield roomAction(action,{displayName}));
@@ -3627,6 +3732,8 @@ function renderOnlineRoom(){return battleRun((function*(){
   }
   let turnOrder=0;
   const me=v.players[v.seat];
+  const choice=(yield readRoomChoice(v.seat));
+  if(choice&&(v.phase==='battle'||v.phase==='closed'))(yield saveRoomChoice(null));
   const playerLabel=i=>{return battleRun((function*(){return ('P'+(i+1)+((yield v.players[i]?.displayName)?' '+v.players[i].displayName:''));}).call(this));};
   const pickKey='xtcg-mulligan-'+roomSession.code+'-'+v.seat;
   if(v.phase!=='mulligan'||me.mullDone)(yield sessionStorage.removeItem(pickKey));
@@ -3645,14 +3752,37 @@ function renderOnlineRoom(){return battleRun((function*(){
   for(let i=0;v.phase!=='battle'&&i<2;i++){
     const p=v.players[i],line=(yield document.createElement('p'));
     line.textContent=(yield playerLabel(i))+(v.seat===i?'（我方）':'（對方）')+' · '+(!p?'尚未加入':p.mullDone?'調度完成':v.phase==='mulligan'?'調度中':p.ready?'已準備':'選擇牌組中');
+    if(i===v.seat&&p.ready&&(yield choice?.name)){
+      line.style.overflowWrap='anywhere';
+      (yield line.append(' · '+choice.name+'（'+choice.race+'）'));
+    }
     (yield controls.appendChild(line));
   }
   if(v.phase==='lobby'&&!me.ready){
     const select=(yield document.createElement('select'));(yield select.setAttribute('aria-label','對戰牌組'));
     for(const [id,d] of (yield Object.entries(STORE.list)))(yield select.add(new Option(d.name,id)));
-    select.value=STORE.cur;(yield controls.appendChild(select));
+    const id=(yield choice?.id)??STORE.cur;
+    if(!(yield Object.hasOwn(STORE.list,id)))(yield select.add(new Option('原牌組已移除，請重新選擇',''),0));
+    select.value=(yield Object.hasOwn(STORE.list,id))?id:'';
+    (yield controls.appendChild(select));
     const ready=(yield document.createElement('button'));ready.textContent='準備完成';
-    ready.onclick=()=>{return battleRun((function*(){return ((yield roomAction('ready',{deck:(yield xlwRoomDeck(STORE.list[select.value]))})));}).call(this));};(yield controls.appendChild(ready));
+    function rememberChoice(submitting=false){return battleRun((function*(){
+      const id=select.value,d=STORE.list[id];
+      ready.disabled=!id||!d;
+      if(!ready.disabled)(yield saveRoomChoice({code:roomSession.code,seat:v.seat,user:(yield globalThis.XtcgProfile?.state?.username)||'',
+        id,...(submitting?{name:d.name,race:d.race}:{})}));
+    }).apply(this,arguments));}
+    select.onchange=select.oninput=()=>{return battleRun((function*(){return ((yield rememberChoice()));}).call(this));};
+    (yield rememberChoice());
+    ready.onclick=async()=>{
+      if(roomBusy||!select.value||!Object.hasOwn(STORE.list,select.value))return;
+      rememberChoice(true);
+      const {race,cards,artChoices,travelerArt}=xlwRoomDeck(STORE.list[select.value]);
+      select.disabled=ready.disabled=true;
+      try{await roomAction('ready',{deck:{race,cards,artChoices,travelerArt}});}
+      finally{select.disabled=ready.disabled=false;}
+    };
+    (yield controls.appendChild(ready));
   }
   if(v.phase==='mulligan'){
     roomSawOpening=true;
@@ -4354,7 +4484,7 @@ function showDetail(name,variant,trail=null){return battleRun((function*(){
   var v=variant&&(yield battleIter((yield xlwVisibleVariants(c)),"find",p=>{return battleRun((function*(){return ((yield String(p.card_id))===(yield String(variant.card_id)));}).call(this));}))||(yield xlw43Variant(c)),sn=(yield escAttr(c.name)),lim=(yield getCardLimit(c));
   const speech=(yield globalThis.XtcgCatalogLinks?.dialogue(c,v))||{rules:(yield displayRuling(c)),lines:[]};
   (yield document.getElementById('modalBody')).innerHTML=
-    '<img src="'+(yield mobileImg(v.local_image))+'" onerror="this.onerror=null;this.src=\'data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%22250%22%20height%3D%22350%22%3E%3Crect%20width%3D%22100%25%22%20height%3D%22100%25%22%20fill%3D%22%2318243c%22/%3E%3Ctext%20x%3D%2250%25%22%20y%3D%2250%25%22%20fill%3D%22white%22%20font-size%3D%2220%22%20text-anchor%3D%22middle%22%3E%E5%8D%A1%E5%9C%96%E6%9C%AA%E6%94%B6%E9%8C%84%3C/text%3E%3C/svg%3E\'" style="width:230px;border-radius:8px">'+
+    '<img src="'+(yield mobileImg(v.local_image))+'" style="width:230px;border-radius:8px">'+
     '<div style="flex:1;min-width:240px;display:flex;flex-direction:column;gap:8px;font-size:13px">'+
     '<h2 style="color:#38bdf8">'+(yield xlw71Escape(c.name))+' ('+(yield xlw71Escape(v.raw_code||c.base_code))+')</h2>'+
     '<div>種族：<b>'+c.race+'</b>｜類別：<b>'+(yield catalogKind(c))+'</b>｜上限：'+(lim||'不入牌組')+'</div>'+
@@ -4525,6 +4655,8 @@ function parseDeckText(raw,original){return battleRun((function*(raw,original){
       const fields=(yield t.match(/^#\s*(.*?)\s*\|\s*宣告種族[:：]\s*([^|]*)$/));
       if(!fields&&(yield t.includes('宣告種族')))throw (yield Error(prefix+'請使用「# 牌組名稱 | 宣告種族:種族名稱」。'));
       draft.name=(yield (fields?fields[1]:(yield t.slice(1))).trim())||original.name;
+      const problem=(yield deckNameProblem(draft.name));
+      if(problem)throw (yield Error(prefix+problem));
       if(fields)draft.race=(yield fields[2].trim());
       continue;
     }
@@ -4552,8 +4684,9 @@ function importDeck(){return battleRun((function*(){
     try{
       const draft=(yield parseDeckText(box.value,original));
       if(id!==STORE.cur||original!==(yield curDeck()))throw (yield Error('目前牌組已改變，請重新開啟匯入。'));
-      STORE.list[id]=draft;
-      try{(yield saveStore());}catch(error){STORE.list[id]=original;throw error;}
+      try{(yield writeDeckStore({...STORE,list:{...STORE.list,[id]:draft}}))}
+      catch(error){status.textContent=(yield deckStorageError(error));return;}
+      (yield renderDeckUI());(yield renderCards());
       (yield dialog.close());
     }catch(error){
       status.textContent=error.name==='QuotaExceededError'?'儲存空間不足，已保留原牌組。':error.message;
@@ -9630,6 +9763,7 @@ function xlw45ExpireMods(endedPlayer){return battleRun((function*(endedPlayer){
 function startDuel(options){return battleRun((function*(options){
   const adventure=typeof (yield options?.stageId)==='string'&&options.stageId.length>0;
   if(adventure&&(DUEL||!(yield options.player?.cards)||!(yield options.enemy?.cards)))return;
+  if(!DUEL&&(yield window.XtcgCheckpoint?.offer(adventure?'adventure':'solo')))return;
   EFFECT_TARGET_PICKER=null;
   EFFECT_ENGINE.queue=[];EFFECT_ENGINE.current=null;EFFECT_ENGINE.waiting=false;EFFECT_ENGINE.resolving=false;
   let player,enemy,rotating=false;
@@ -9675,6 +9809,7 @@ function startDuel(options){return battleRun((function*(options){
     }
   }
   if(rotating)aiArenaRound++;
+  (yield window.XtcgCheckpoint?.begin(DUEL));
   if(!AI_ENABLED[1]&&AI_ENABLED[2]&&!window.XLW_ROOM_SERVER)(yield window.XtcgLearning?.start(DUEL));
   (yield window.XtcgAiReport?.begin());
   const r=DUEL.opening;
@@ -9709,6 +9844,7 @@ function chooseLocalOrder(first){return battleRun((function*(first){
 
 function resetDuelSetup(){return battleRun((function*(){
   if(!(yield DUEL?.gameResult)&&!(yield confirm('結束目前對局？')))return;
+  (yield window.XtcgCheckpoint?.clear(DUEL));
   const adventure=(yield DUEL?.adventure);
   (yield window.clearBattleCards?.());DUEL=null;PENDING=null;EFFECT_TARGET_PICKER=null;
   if(adventure){
@@ -11611,7 +11747,7 @@ function renderMull(p){return battleRun((function*(p){
     '<div class="draw-grid">'+(yield (yield battleIter(st.hand,"map",function(c,i){return battleRun((function*(c,i){
       var v=c.variants[0];
       return '<div class="draw-card'+(MULL_SEL[i]?' sel':'')+'" onclick="MULL_SEL['+i+']=!MULL_SEL['+i+'];renderMull('+p+')">'+
-      '<img src="'+(yield mobileImg(v.local_image))+'" onerror="this.onerror=null;this.src=\'data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%22250%22%20height%3D%22350%22%3E%3Crect%20width%3D%22100%25%22%20height%3D%22100%25%22%20fill%3D%22%2318243c%22/%3E%3Ctext%20x%3D%2250%25%22%20y%3D%2250%25%22%20fill%3D%22white%22%20font-size%3D%2220%22%20text-anchor%3D%22middle%22%3E%E5%8D%A1%E5%9C%96%E6%9C%AA%E6%94%B6%E9%8C%84%3C/text%3E%3C/svg%3E\'"><div style="font-size:12px;margin-top:4px">'+c.name+'</div></div>';
+      '<img src="'+(yield mobileImg(v.local_image))+'"><div style="font-size:12px;margin-top:4px">'+c.name+'</div></div>';
     }).apply(this,arguments));})).join(''))+'</div>'+
     '<div class="mull-actions"><button class="gold" onclick="execMull('+p+')">確認調度</button>'+
     '<button class="sec" onclick="openMull('+p+')"'+(count?'':' disabled')+'>取消選取</button>'+
@@ -11695,6 +11831,7 @@ function finalizeGameScore(r,winningPlayer){return battleRun((function*(r,winnin
   (yield addLog('【遊戲結束】'+r+' P1:'+s1+' vs P2:'+s2+' → '+w));
   if(window.XLW_AUTOTEST&&XLW_AUTOTEST.running){(yield xlwAutoFinish(r,s1,s2,winner));return;}
   if(window.XLW_ROOM_SERVER)return;
+  (yield window.XtcgCheckpoint?.clear(DUEL));
   if(DUEL.shareStudy)(yield window.XtcgLearning?.finish(DUEL,[s1,s2]));
   if((yield document.body?.dataset?.screen)==='duel'){(yield window.clearBattleCards?.());(yield renderDuelBoard());}
   if((yield DUEL?.adventure))(yield globalThis.XtcgAdventure?.finish(DUEL));
@@ -16362,7 +16499,7 @@ function openZone(p,z){return battleRun((function*(p,z){
     '<div class="zone-grid">'+(yield (yield battleIter(arr,"map",function(c,index){return battleRun((function*(c,index){
       var v=c.variants[0];
       return '<div class="zone-item" data-preview-card="'+(yield xlw71Escape(c.name))+'" data-preview-art="'+(yield xlw71Escape(v.card_id))+'" onmouseover="setInsp(this.dataset.previewCard,this.dataset.previewArt)">'+
-      '<img src="'+(yield mobileImg(v.local_image))+'" onerror="this.onerror=null;this.src=\'data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%22250%22%20height%3D%22350%22%3E%3Crect%20width%3D%22100%25%22%20height%3D%22100%25%22%20fill%3D%22%2318243c%22/%3E%3Ctext%20x%3D%2250%25%22%20y%3D%2250%25%22%20fill%3D%22white%22%20font-size%3D%2220%22%20text-anchor%3D%22middle%22%3E%E5%8D%A1%E5%9C%96%E6%9C%AA%E6%94%B6%E9%8C%84%3C/text%3E%3C/svg%3E\'"><div>'+c.name+'</div>'+(z==='grave'?(yield soulMarkup((yield soulPoints(c))))+(yield graveCountBadge(c,index,(yield graveMultiplicity(st,c))))+(yield graveControlButtons(countLabels,index+1)):'')+'</div>';
+      '<img src="'+(yield mobileImg(v.local_image))+'"><div>'+c.name+'</div>'+(z==='grave'?(yield soulMarkup((yield soulPoints(c))))+(yield graveCountBadge(c,index,(yield graveMultiplicity(st,c))))+(yield graveControlButtons(countLabels,index+1)):'')+'</div>';
     }).apply(this,arguments));})).join(''))+'</div></div>';
   if(editable)for(const btn of (yield (yield document.getElementById('modalBody')).querySelectorAll('[data-grave-control]')))btn.onclick=event=>{return battleRun((function*(){
     (yield event.stopPropagation());
@@ -16566,7 +16703,7 @@ function render3DSide(p){return battleRun((function*(p){
         ((yield PENDING?.type)==='rangedAttack'?(yield (yield legalAttackPositions(DUEL.active,PENDING.from)).includes(k)):
         (yield battleIter((yield Object.keys((yield getP(DUEL.active)).slots)),"some",from=>{return battleRun((function*(){return ((yield tacticAttackAllowed(DUEL.active,from))&&(yield (yield legalAttackPositions(DUEL.active,from)).includes(k)));}).call(this));})));
       return '<div data-unit-slot="'+k+'" data-player="'+p+'" class="md-cell'+pc+sc+targetClass+(ownAttack?' xlw36-attacker':'')+(enemyTarget?' xlw36-target':'')+(legal?' hl':'')+(legal&&PENDING&&PENDING.type==='tribute'?' xlw76-tribute':'')+(moving?' move-origin':isT&&!legal?' dim-target':'')+'"'+((yield u.card.fusionMaterials?.length)?' title="雙擊查看合體素材"':'')+' onmouseover="setInsp(\''+(yield escAttr(u.card.name))+'\',\''+(yield escAttr(u.card.artId||''))+'\')" onclick="activateBoardSlot('+p+',\''+k+'\')">'+
-      '<img src="'+(yield mobileImg(v.local_image))+'" onerror="this.onerror=null;this.src=\'data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%22250%22%20height%3D%22350%22%3E%3Crect%20width%3D%22100%25%22%20height%3D%22100%25%22%20fill%3D%22%2318243c%22/%3E%3Ctext%20x%3D%2250%25%22%20y%3D%2250%25%22%20fill%3D%22white%22%20font-size%3D%2220%22%20text-anchor%3D%22middle%22%3E%E5%8D%A1%E5%9C%96%E6%9C%AA%E6%94%B6%E9%8C%84%3C/text%3E%3C/svg%3E\'">'+
+      '<img src="'+(yield mobileImg(v.local_image))+'">'+
       '<div class="md-stat-pill" style="--stat-digits:'+(yield unitStatDigits(stats.attack,stats.star))+'"><span class="'+(changed?'xlw77-changed':'')+'">'+(badges.blocking?(yield blockShield()):'攻'+(yield attackLabel(stats.attack)))+'</span> <span class="'+(stats.star!==((yield Number(u.card.star))||0)?'xlw77-changed':'')+'">★'+stats.star+'</span></div>'+(yield cornerMarkup(u,badges))+'</div>';
     }).apply(this,arguments));})).join(''));
   }).apply(this,arguments));}
@@ -16732,7 +16869,7 @@ function renderFanHand(p){return battleRun((function*(p){
     const status=(yield XLW77_SELECTED_HAND?.idx)===i?' xlw77-selected':playable?' hand-ready':' hand-wait';
     const drag=playable&&standard&&(yield standardDropSlots(p,i)).length?' data-can-drag="hand"':'';
     return '<div class="md-hcard'+status+'" data-hand-index="'+i+'"'+drag+' onmouseover="setInsp(\''+(yield escAttr(c.name))+'\',\''+(yield escAttr(c.artId||''))+'\')" onclick="clickHandCard('+p+','+i+')">'+
-    '<img src="'+(yield mobileImg(v.local_image))+'" onerror="this.onerror=null;this.src=\'data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%22250%22%20height%3D%22350%22%3E%3Crect%20width%3D%22100%25%22%20height%3D%22100%25%22%20fill%3D%22%2318243c%22/%3E%3Ctext%20x%3D%2250%25%22%20y%3D%2250%25%22%20fill%3D%22white%22%20font-size%3D%2220%22%20text-anchor%3D%22middle%22%3E%E5%8D%A1%E5%9C%96%E6%9C%AA%E6%94%B6%E9%8C%84%3C/text%3E%3C/svg%3E\'"></div>';
+    '<img src="'+(yield mobileImg(v.local_image))+'"></div>';
   }).apply(this,arguments));})).join(''))+'</div></div>';
 }).apply(this,arguments));}
 
@@ -17201,7 +17338,7 @@ function renderDuelBoard(){return battleRun((function*(){
   }
   (yield document.getElementById('duelArea')).innerHTML=
     '<div class="md-inspector">'+
-    '<img id="mdInspImg" class="md-insp-img" src="'+(yield mobileImg(iv.local_image))+'" onerror="this.onerror=null;this.src=\'data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%22250%22%20height%3D%22350%22%3E%3Crect%20width%3D%22100%25%22%20height%3D%22100%25%22%20fill%3D%22%2318243c%22/%3E%3Ctext%20x%3D%2250%25%22%20y%3D%2250%25%22%20fill%3D%22white%22%20font-size%3D%2220%22%20text-anchor%3D%22middle%22%3E%E5%8D%A1%E5%9C%96%E6%9C%AA%E6%94%B6%E9%8C%84%3C/text%3E%3C/svg%3E\'">'+
+    '<img id="mdInspImg" class="md-insp-img" src="'+(yield mobileImg(iv.local_image))+'">'+
     '<div id="mdInspTitle" class="md-insp-title">'+(ic?(yield xlw71Escape(ic.name+' ('+(iv.raw_code||ic.base_code)+')')):'')+'</div>'+
     '<div id="mdInspStat" class="md-insp-stat">'+(ic?ic.race+' · '+ic.card_type:'')+'</div>'+
     '<div id="mdInspTxt" class="md-insp-txt">'+(yield inspectorMarkup(ic))+'</div>'+
@@ -17277,7 +17414,6 @@ function setInsp(n,artId){return battleRun((function*(n,artId){
   if(!el)return;
   var v=c.variants[0];
   el.src=(yield mobileImg(v.local_image));
-  el.onerror=function(){return battleRun((function*(){this.onerror=null;this.src="data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%22250%22%20height%3D%22350%22%3E%3Crect%20width%3D%22100%25%22%20height%3D%22100%25%22%20fill%3D%22%2318243c%22/%3E%3Ctext%20x%3D%2250%25%22%20y%3D%2250%25%22%20fill%3D%22white%22%20font-size%3D%2220%22%20text-anchor%3D%22middle%22%3E%E5%8D%A1%E5%9C%96%E6%9C%AA%E6%94%B6%E9%8C%84%3C/text%3E%3C/svg%3E"}).apply(this,arguments));};
   (yield document.getElementById('mdInspTitle')).innerText=c.name+' ('+(v.raw_code||c.base_code)+')';
   (yield document.getElementById('mdInspStat')).innerText=c.race+' · '+c.card_type+' | 祭:'+(c.tribute_cost!=null?c.tribute_cost:'-')+' 攻:'+(yield printedAttackLabel(c))+' 星:'+(c.star!=null?c.star:'-');
   const detail=(yield document.getElementById('mdInspTxt'));
@@ -26259,6 +26395,107 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
     navigator.serviceWorker.register('./sw.js').catch(function(e){ console.warn('PWA 離線功能註冊失敗', e); });
   });
 }
+// Handle real card files only. A print absent from the catalog already has
+// its own fallback. Never replace the click action on a unit or hand card.
+(()=>{
+  if(typeof HTMLImageElement==='undefined')return;
+  let names;
+  const missing=new WeakMap();
+  function retry(image){
+    const entry=missing.get(image);
+    if(!entry)return;
+    entry.button?.remove();
+    missing.delete(image);
+    delete image.dataset.artMissing;
+    if(image.src===entry.placeholder)image.src=entry.url;
+  }
+  function retryMissing(){
+    for(const image of document.querySelectorAll('img[data-art-missing]'))retry(image);
+  }
+  document.addEventListener('error',event=>{
+    const image=event.target;
+    if(!(image instanceof HTMLImageElement)||image.onerror||!image.isConnected)return;
+    const url=new URL(image.src,document.baseURI);
+    if(url.origin!==location.origin||!/^\/images\/card_\d+\.(?:jpg|png|webp)$/.test(url.pathname))return;
+    if(!names){
+      names=new Map();
+      for(const card of DEFAULT_CARDS)for(const art of card.variants){
+        const path=MOBILE_IMAGES[art.local_image];
+        if(path)names.set(new URL(path,document.baseURI).pathname,card.name);
+      }
+    }
+    const label=names.get(url.pathname)||image.alt||'卡圖';
+    const reason=navigator.onLine===false?'離線，尚未下載':'卡圖載入失敗';
+    const svg='<svg xmlns="http://www.w3.org/2000/svg" width="250" height="350" viewBox="0 0 250 350">'+
+      '<rect width="250" height="350" fill="#18243c"/><g text-anchor="middle" font-family="sans-serif">'+
+      '<text x="125" y="164" font-size="24" fill="#ffe0a1">'+xlw71Escape(label.slice(0,10))+'</text>'+
+      '<text x="125" y="218" font-size="21" fill="white">'+reason+'</text>'+
+      '<text x="125" y="254" font-size="18" fill="#c4dafa">連線後自動重試</text></g></svg>';
+    const entry={url:url.href,placeholder:'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg)};
+    missing.get(image)?.button?.remove();
+    missing.set(image,entry);
+    image.dataset.artMissing=reason;
+    image.src=entry.placeholder;
+    if(image.matches('#cardGrid .card>img,#modalBody>img,#mdInspImg')){
+      const button=document.createElement('button');
+      button.type='button';button.className='art-retry';button.textContent='重試卡圖';
+      button.setAttribute('aria-label',label+'，'+reason+'，重試卡圖');
+      button.onclick=event=>{event.stopPropagation();retry(image);};
+      image.after(button);entry.button=button;
+    }
+  },true);
+  document.addEventListener('load',event=>{
+    const image=event.target,entry=missing.get(image);
+    if(entry&&entry.placeholder!==image.src)retry(image);
+  },true);
+  window.addEventListener('online',retryMissing);
+  const button=document.getElementById('downloadDeckArt'),status=document.getElementById('deckDownloadStatus');
+  button.addEventListener('click',()=>{
+    const controller=navigator.serviceWorker?.controller;
+    if(!controller){
+      status.textContent='離線功能尚未就緒，請連線並重新整理後再試。';
+      return;
+    }
+    const deck=curDeck(),title='「'+deck.name+'」';
+    const paths=new Set();
+    let unavailable=0;
+    function add(variant){
+      const src=mobileImg(variant?.local_image);
+      if(src.startsWith('./images/'))paths.add(new URL(src,document.baseURI).pathname);
+      else unavailable++;
+    }
+    for(const [name,qty] of Object.entries(deck.cards)){
+      if(qty>0)add(xlw43Variant(CARDS.find(card=>card.name===name)));
+    }
+    if(!paths.size){status.textContent=title+'沒有可下載的牌組卡圖。';return;}
+    add(travelerPrints.get(selectedTravelerArt())?.variant);
+    button.disabled=true;
+    const channel=new MessageChannel();
+    let timer;
+    function finish(message){
+      clearTimeout(timer);
+      channel.port1.close();
+      button.disabled=false;
+      status.textContent=title+message;
+    }
+    function progress(count){
+      status.textContent=title+'正在儲存卡圖 '+count+'／'+paths.size;
+      clearTimeout(timer);
+      timer=setTimeout(()=>finish('下載逾時，請重新整理後重試。'),24000);
+    }
+    channel.port1.onmessage=({data})=>{
+      if(data.error)return finish('無法使用本機儲存空間，請確認瀏覽器設定後重試。');
+      if(data.completed!==data.total)return progress(data.completed);
+      const failed=data.total-data.saved+unavailable;
+      finish('已儲存 '+data.saved+' 張卡圖（含小旅人）。'+
+        (failed?failed+' 張未儲存，請檢查連線與空間後再按「下載卡圖」。':'可在此裝置離線查看。'));
+      if(data.saved)retryMissing();
+    };
+    progress(0);
+    try{controller.postMessage({type:'save-deck-art',paths:[...paths]},[channel.port2]);}
+    catch{finish('離線功能尚未就緒，請重新整理後重試。');}
+  });
+})();
 </script>
 <script>
 // Future practice and matchmaking modules can register a working entry on load.
@@ -26282,6 +26519,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   if(!window.history?.pushState||!window.MutationObserver)return;
   const screens=['build','catalog','duel'];
   const rootDialogs={
+    checkpointDialog:'[data-battle-mode="solo"]',
     roomDialog:'[data-battle-mode="room"]',adventure:'[data-battle-mode="adventure"]',
     firstLesson:'[data-battle-mode="practice"]',feedbackDialog:'#feedbackOpen',updatesDialog:'#updatesOpen',accountDialog:'#accountOpen',
     gameSettings:'[onclick="openGameSettings()"]',playGuide:'[onclick*="playGuide"]'
@@ -27139,7 +27377,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     }
     function setupTrack(key,label,names){
       const audio=id(key+'Music'),select=id(key+'Track'),button=id(key+'Preview');
-      const original=audio.getAttribute('src'),storageKey='xlw-music-'+key;
+      const original=audio.dataset.theme,storageKey='xlw-music-'+key;
       const track={audio,select,button,label,row:select.closest('.music-row'),fallback:false};
       select.add(new Option('原版主題曲','0'));
       names.forEach((name,i)=>select.add(new Option(String(i+1).padStart(2,'0')+'　'+name,String(i+1))));
@@ -27179,7 +27417,9 @@ document.addEventListener('DOMContentLoaded',()=>{
         }else showMusicState();
       });
       for(const event of ['playing','pause'])audio.addEventListener(event,showMusicState);
-      changeSource();
+      // WebKit may still probe src with preload="none". Attach it only
+      // when this specific scene is actually going to play.
+      track.changeSource=changeSource;
       return track;
     }
     function showMusicState(){
@@ -27209,8 +27449,9 @@ document.addEventListener('DOMContentLoaded',()=>{
     }
     function syncBattleMusic(){
       if(!settings.open){preview=null;paused=false;}
-      const next=(preview||scene()).audio,volume=Number(musicVolume.value)/100;
+      const selected=preview||scene(),next=selected.audio,volume=Number(musicVolume.value)/100;
       const audible=unlocked&&volume&&!paused&&!document.hidden&&!leaving;
+      if(audible&&!next.hasAttribute('src'))selected.changeSource();
       for(const {audio} of tracks){
         audio.volume=volume;
         if(audio!==next||!audible){
@@ -29872,6 +30113,11 @@ body:has(dialog.choice-dock[open]) #duelArea :is(.md-cell[data-zone],.md-cell[da
         '<small data-learn-receipt>'+(receipt||'')+'</small>';
     },
     open:openReport,begin,trace,refreshLearning,
+    checkpoint(d){
+      const e=games.get(d);
+      if(e)return {lines:e.lines,detail:e.detail};
+    },
+    restore(d,e){if(e)games.set(d,{lines:e.lines,detail:e.detail,note:''});},
     // Preserve the original deck lists and only the actions preceding an adventure undo.
     copyAdventure(from,to){
       const entry=games.get(from);
@@ -31346,6 +31592,10 @@ document.addEventListener('DOMContentLoaded',()=>{
   function visit(n,pos=0,note=''){
     lesson=n;index=pos;finished=false;save();paint(note);
   }
+  function visitChapter(n,note=''){
+    const pos=completed.has(n)?0:bookmarks[chapters[n].id]||0;
+    visit(n,pos,note+(pos?'已接續這一課的上次進度。':''));
+  }
   function pass(){
     const s=progress();
     if(index+1<chapters[lesson].steps.length){
@@ -31358,7 +31608,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     }
     let n=(lesson+1)%chapters.length;
     while(completed.has(n))n=(n+1)%chapters.length;
-    visit(n,0,'第 '+(lesson+1)+' 課完成！');
+    visitChapter(n,'第 '+(lesson+1)+' 課完成！');
   }
   function open(){
     if(guide.open)guide.close();
@@ -31426,8 +31676,7 @@ document.addEventListener('DOMContentLoaded',()=>{
       guide.showModal();guide.scrollTop=0;return;
     }
     if(key.startsWith('chapter-')){
-      const n=Number(key.slice(8)),pos=completed.has(n)?0:bookmarks[chapters[n].id]||0;
-      visit(n,pos,pos?'已接續這一課的上次進度。':'');return;
+      visitChapter(Number(key.slice(8)));return;
     }
     if(key==='lab'||key==='lab-start'){practice.toggle();return;}
     if(practice.active()){practice.click(key,button);return;}
@@ -33313,6 +33562,7 @@ globalThis.XtcgRaceLesson=(()=>{
       canEquip?button('shelfBack','','返回')+button('equip',v.card_id,'設為冒險用圖','advGold'):button('inspectBack','','返回牌表'));
   }
   function open(){
+    if(!DUEL&&window.XtcgCheckpoint?.offer('adventure'))return;
     if(DUEL?.adventure?.outcome)return result(byId.get(DUEL.adventure.stageId));
     if(DUEL){
       return display('ongoing','<div class="advMedal"><h2>目前有一場'+(DUEL.adventure?'冒險':'單機')+'對戰</h2>'+
@@ -33496,6 +33746,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     // history comparisons cannot act on the restored cards.
     window.cancelBattleDrag?.(false);
     window.clearBattleCards?.();
+    window.XtcgCheckpoint?.replace(DUEL,frame.duel);
     owner=DUEL=frame.duel;
     if(DUEL.shareStudy)DUEL.studyUndo=true;
     EFFECT_ENGINE=frame.engine;
@@ -33598,6 +33849,15 @@ document.addEventListener('DOMContentLoaded',()=>{
 document.addEventListener('DOMContentLoaded',()=>{
   // Add the newest entry first. The button, date groups and read marker all use this list.
   const releases=[
+    {version:117,date:'2026-12-19',title:"單機與冒險續玩、選牌及存檔改善",items:[
+      "單機和冒險會在輪到你操作、效果結算完畢後，於本機保留一場未完成的對局。可從首頁查看對手、回合及版本，接著玩。",
+      "線上房間保留你已選的牌組。對手加入、準備或你重整後，仍可確認自己的牌組名稱。",
+      "組牌時會檢查名稱。舊牌組名稱影響同步時，可直接更名、匯出或重試。儲存空間不足也會提示。",
+      "改善手機選單的文字對比。圖鑑可以收合搜尋與篩選，保留目前條件並一鍵清除。",
+      "新手教學自動銜接下一課時，從上次停下的題目繼續。",
+      "首頁不再預載整頁卡圖，音樂改為播放時載入。音樂下載失敗也能安裝離線遊戲。",
+      "可在牌組構成預先下載所選卡圖。離線缺圖時有重試提示，連線後可補下載。"
+    ]},
     {version:116,date:'2026-12-18',title:"AI 分難度驗證與連動判斷",items:[
       "普通與困難 AI 新增依出牌先後與回合判斷連動的候選策略，保留反制機會，通過對戰驗證後才會採用。",
       "學習中心可分三種難度同時驗證各種族，辨識實戰操作相同的方案，並顯示對多少種對手有改善或退步。"
@@ -33923,7 +34183,8 @@ document.addEventListener('DOMContentLoaded',()=>{
     if(!enabled(d))return [];
     return (studies.get(d)?.best||[]).map(item=>item.row).sort((a,b)=>a.turn-b.turn);
   }
-  window.XtcgReplay=Object.freeze({capture,result,finish});
+  window.XtcgReplay=Object.freeze({capture,result,finish,
+    checkpoint:d=>studies.get(d),restore(d,s){if(s)studies.set(d,s)}});
 })();
 </script>
 <script>
@@ -34038,6 +34299,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   // matching context. It must never suspend the game or interrupt settlement.
   const observe=fn=>(...args)=>{try{fn(...args)}catch{}};
   window.XtcgEvidence=Object.freeze({defense:observe(defense),cast:observe(cast),
+    checkpoint:d=>sessions.get(d),restore(d,s){if(s)sessions.set(d,s)},
     response:observe(response),pass:observe(pass),resolved:observe(resolved),finish});
 })();
 </script>
@@ -34050,7 +34312,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 </style>
 <script>
 (()=>{
-  const build=/* LEARNING_BUILD */116;
+  const build=/* LEARNING_BUILD */117;
   const choice=document.getElementById('learnSolo'),status=document.getElementById('learnStatus');
   const key='xtcg-learning-opt-in-v1';
   const enabled=()=>{try{return localStorage.getItem(key)==='yes'}catch{return false}};
@@ -34253,6 +34515,10 @@ document.addEventListener('DOMContentLoaded',()=>{
       <button type="button" id="accountImport">合併這台裝置的訪客進度與牌組</button>
       <p>登入後會在這台裝置保留存檔，並自動同步至雲端。共用裝置請在遊玩後登出，登出會回到原本的訪客存檔。</p>
     </div>
+    <div id="accountRepair" hidden>
+      <p id="accountRepairNote"></p>
+      <button type="button" id="accountFixNames" class="primary">修正牌組名稱</button>
+    </div>
     <p id="accountMessage" role="alert"></p>
   </div>
 </dialog>
@@ -34274,6 +34540,21 @@ document.addEventListener('DOMContentLoaded',()=>{
   const idle=()=>!active()&&document.body.dataset.screen==='home'&&!document.querySelector('dialog[open]:not(#accountDialog)');
   const status={synced:'已同步',pending:'待同步',checking:'同步中',offline:'離線',conflict:'待合併',expired:'請登入',error:'同步失敗',newer:'有新存檔'};
   let phase=state()?'checking':'guest',message='';
+  const nameWarning='有牌組名稱不符合規定，請先修正再同步。';
+  const storageWarning='瀏覽器空間不足，請先騰出空間再試。';
+  const badNames=decks=>Object.entries(decks.list).filter(([,deck])=>deckNameProblem(deck.name));
+  const deckLabel=deck=>'「'+(String(deck.name||'').trim().slice(0,30)||'未命名')+(deck.name?.length>30?'…':'')+'」';
+  // Work on a copy so cancelling any prompt keeps every deck intact.
+  function repairNames(decks,source){
+    const list={...decks.list},invalid=badNames(decks);
+    for(const [index,[id,deck]] of invalid.entries()){
+      const promptText=source+' '+(index+1)+' / '+invalid.length+' '+deckLabel(deck)+'\n'+deckNameProblem(deck.name)+'\n請輸入新名稱。';
+      const value=askDeckName(promptText,deck.name);
+      if(!value)return null;
+      list[id]={...deck,name:value};
+    }
+    return {...decks,list};
+  }
   function display(next=phase,note=message){
     if(leaving)return;
     phase=next;message=note;
@@ -34302,6 +34583,13 @@ document.addEventListener('DOMContentLoaded',()=>{
     if(!editingNickname&&nickname.value!==profile.nickname)nickname.value=profile.nickname;
     nickname.disabled=el('SaveNickname').disabled=busy||locked||expired||!!remote;
     el('Message').textContent=locked?'有對戰進行中。請先完成對戰再切換帳號或匯入存檔。':note;
+    const invalid=badNames(STORE);
+    el('Repair').hidden=!invalid.length;
+    el('FixNames').disabled=busy||locked||!!request;
+    if(invalid.length){
+      const deck=invalid[0][1];
+      el('RepairNote').textContent=invalid.length+' 副牌組需要改名才能同步。'+deckLabel(deck)+' '+deckNameProblem(deck.name)+'修正只會變更名稱，保留卡牌與冒險進度。';
+    }
     el('Submit').disabled=busy||locked;
     el('Logout').disabled=busy||!!request||locked;
     el('Import').hidden=!!remote||expired;
@@ -34415,6 +34703,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     clearTimeout(delay);
     const {username,revision,save}=state();
     const sent=profile.dirty?save:null;
+    if(sent&&badNames(sent.decks).length){display('error',nameWarning);return;}
     display('checking','');
     request=(async()=>{
       try{
@@ -34423,7 +34712,7 @@ document.addEventListener('DOMContentLoaded',()=>{
       }catch(err){
         if(err.status===409&&err.data?.username===username&&err.data.save)receive(err.data,sent);
         else if(err.status===401){expired=true;display('expired');mode(false);}
-        else display(navigator.onLine===false?'offline':'error',err.message+(profile.dirty?' 未同步的進度已留在本機。':''));
+        else display(navigator.onLine===false?'offline':'error',(err.name==='QuotaExceededError'?storageWarning:err.message)+(profile.dirty?' 未同步的進度已留在本機。':''));
       }finally{
         request=null;display();
       }
@@ -34435,7 +34724,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     if(busy||active())return;
     busy=true;display(phase,'');
     try{await task()}
-    catch(e){display(phase,e.name==='QuotaExceededError'?'瀏覽器空間不足，請先騰出空間再試。':e.message)}
+    catch(e){display(phase,e.name==='QuotaExceededError'?storageWarning:e.message)}
     finally{busy=false;display()}
   }
   nickname.oninput=()=>{
@@ -34474,6 +34763,7 @@ document.addEventListener('DOMContentLoaded',()=>{
       if(creating&&!profile.validNickname(displayName))throw Error(nicknameError);
       if(creating&&(Array.from(secret).length<15||!secret.trim()))throw Error('密碼至少要有 15 個字元，可以使用容易記住的句子。');
       if(creating&&secret!==confirmPassword.value)throw Error('兩次輸入的密碼不一致。');
+      if(creating&&badNames(STORE).length)throw Error(nameWarning);
       if(!/^https?:$/.test(location.protocol))throw Error('請從遊戲網站註冊或登入。離線版仍可使用訪客存檔。');
       const proof=await derive(username,secret);
       const fields={username,proof};
@@ -34495,17 +34785,31 @@ document.addEventListener('DOMContentLoaded',()=>{
     try{await api('logout',{username:state().username})}catch(e){if(e.status!==401)throw e}
     profile.commit(null);leaving=true;location.reload();
   });
+  el('FixNames').onclick=()=>{
+    if(busy||active()||request)return;
+    const fixed=repairNames(STORE,'修正牌組');
+    if(!fixed)return;
+    try{writeDeckStore(fixed)}
+    catch(error){display(phase,deckStorageError(error));return;}
+    renderDeckUI();renderCards();
+    display(phase,'已修正本機牌組名稱。');
+    if(state())sync();
+  };
   el('Import').onclick=()=>{
     if(!confirm('合併這台裝置的訪客通關紀錄與牌組？訪客存檔會保留，同一副牌的不同版本會分開保存。'))return;
-    const guest=profile.fromGuest(),s=state();
-    if(!guest.decks)guest.decks={list:{},cur:''};
-    applySave({...s,save:s.base},profile.merge(guest,s.save));
+    try{
+      const guest=profile.fromGuest(),s=state();
+      guest.decks=repairNames(guest.decks||{list:{},cur:''},'修正匯入副本，保留原訪客存檔');
+      if(!guest.decks)return;
+      applySave({...s,save:s.base},profile.merge(guest,s.save));
+    }catch(error){display(phase,error.name==='QuotaExceededError'?storageWarning:error.message);return;}
     sync();
   };
   el('Merge').onclick=()=>{
     if(!remote||active())return;
     const s=state();
-    applySave(remote,profile.merge(s.save,remote.save,s.base));
+    try{applySave(remote,profile.merge(s.save,remote.save,s.base))}
+    catch(error){display(phase,error.name==='QuotaExceededError'?storageWarning:error.message);return;}
     remote=null;
     sync();
   };
@@ -34795,6 +35099,273 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>xtcg-foil{scale:1.08}
   document.querySelectorAll('img').forEach(mount);
 })();
 
+</script>
+<style>
+#checkpointDialog{margin:auto;inset:0;position:fixed;color:#f3f3ff;width:min(92vw,420px);max-height:90dvh;border:1px solid #dfb576;border-radius:19px;padding:clamp(17px,5vw,26px);background:linear-gradient(145deg,#182341,#110f22);box-shadow:0 14px 55px #0009}
+#checkpointDialog::backdrop{background:#030517c4}
+#checkpointDialog h2{margin:0;color:#ffdb91;font-size:1.35rem}
+#checkpointDialog p{margin:14px 0;line-height:1.6}
+#checkpointDialog small{display:block;color:#bdd3ef;line-height:1.6}
+#checkpointDialog .continue-actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:20px}
+#checkpointDialog button{min-height:44px;flex:1 1 auto}
+#checkpointResume{flex-basis:100%!important;background:linear-gradient(#ffdc92,#d9a35e);color:#271b10}
+#checkpointStatus{position:fixed;bottom:max(15px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(92vw,480px);z-index:20000;padding:10px;color:#ffebbe;border:1px solid #e3ba74;border-radius:12px;background:#361a21;text-align:center;pointer-events:none}
+#starHome nav [data-resume]{height:auto;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:0 8px;align-content:center;padding:8px 4px;background:linear-gradient(110deg,#114459,#20244f);border-color:#77ddd9;color:#fff}
+#starHome nav [data-resume]::before{grid-area:1/1/3/2;justify-self:end;margin-left:10px}
+#starHome nav [data-resume]::after{grid-area:1/3/3/4;justify-self:start;margin-right:10px}
+#starHome [data-resume] small{display:block;grid-area:2/2;color:#a0f6ed;letter-spacing:normal;font:500 12px/1.55 system-ui}
+</style>
+<dialog id="checkpointDialog" data-build="117" aria-labelledby="checkpointTitle">
+  <h2 id="checkpointTitle">繼續未完成的對戰</h2>
+  <p id="checkpointInfo"></p>
+  <small id="checkpointNote"></small>
+  <div class="continue-actions">
+    <button type="button" id="checkpointResume">繼續對戰</button>
+    <button type="button" id="checkpointDiscard">結束並重新選擇</button>
+    <button type="button" id="checkpointCancel">返回</button>
+  </div>
+</dialog>
+<div id="checkpointStatus" role="status" hidden></div>
+<script>
+document.addEventListener('DOMContentLoaded',()=>{
+  if(typeof HTMLDialogElement==='undefined'||typeof MutationObserver==='undefined'||window.XLW_ROOM_SERVER)return;
+  const id=s=>document.getElementById(s),box=id('checkpointDialog'),status=id('checkpointStatus');
+  const build=Number(box.dataset.build);
+  const profileKey=()=>'xtcg_match_v1_'+(window.XtcgProfile?.state?.username?'user_'+XtcgProfile.state.username:'guest');
+  const here=profileKey(),local=()=>!window.XLW_ROOM_SERVER&&!window.XLW_AUTOTEST?.running&&!window.XLW_BATCH?.running&&!window.xlwRoomChoice;
+  const modules=[window.XtcgAiReport,window.XtcgReplay,window.XtcgEvidence];
+  const nav=mode=>document.querySelector('#starHome [data-battle-mode="'+mode+'"]');
+  let owner=null,last=null,writeTimer,noticeTimer,requested,offered;
+  const original=new Map();
+  function warn(text){
+    clearTimeout(noticeTimer);status.textContent=text;status.hidden=false;
+    noticeTimer=setTimeout(()=>status.hidden=true,6500);
+  }
+  function read(){
+    try{return localStorage.getItem(here)}
+    catch{return null}
+  }
+  // Intern objects once. Unit state is an accessor, and card identity is used
+  // for pending turn effects, passengers, and the AI's public decision record.
+  function encode(d){
+    const seen=new Map(),nodes=[],weak=[];
+    function ref(x){
+      if(x===undefined)return [];
+      if(x===null||typeof x==='string'||typeof x==='boolean'||Number.isFinite(x))return x;
+      if(typeof x!=='object')throw Error('transient');
+      if(seen.has(x))return [seen.get(x)];
+      const index=nodes.length;
+      seen.set(x,index);
+      const unit=x.card&&Object.getOwnPropertyDescriptor(x,'state')?.set;
+      const kind=unit?'unit':Array.isArray(x)?'list':x instanceof Map?'map':x instanceof Set?'set':
+        x instanceof WeakMap?'weakMap':x instanceof WeakSet?'weakSet':Object.getPrototypeOf(x)===null?'dict':'object';
+      const entries=[];
+      nodes.push([kind,entries,unit?x.state:Array.isArray(x)?x.length:null]);
+      if(kind==='weakMap'||kind==='weakSet')weak.push([x,entries]);
+      else if(kind==='map')for(const [k,v] of x)entries.push([ref(k),ref(v)]);
+      else if(kind==='set')for(const k of x)entries.push(ref(k));
+      else for(const k of Object.keys(x))if(!unit||k!=='state')entries.push([k,ref(x[k])]);
+      return [index];
+    }
+    ref({duel:d,engine:EFFECT_ENGINE,inspector:INSP_CARD,history:modules.map(m=>m?.checkpoint?.(d)),
+      starters:[aiStarterProfiles.get(d.p1),aiStarterProfiles.get(d.p2)]});
+    const sources=[],front=[];
+    // Weak references matter only for keys still reachable in this game.
+    for(const key of seen.keys()){
+      for(const [map,entries] of weak)if(map.has(key))
+        entries.push(map instanceof WeakMap?[ref(key),ref(map.get(key))]:ref(key));
+      if(publicEffectSources.get(key)===d)sources.push(ref(key));
+      if(shockFrontAtPlay.has(key))front.push([ref(key),ref(shockFrontAtPlay.get(key))]);
+    }
+    return {nodes,sources,front};
+  }
+  function check(ok){if(!ok)throw Error('invalid checkpoint')}
+  function decode(graph){
+    const {nodes,sources,front}=graph;
+    check(Array.isArray(nodes)&&nodes.length>0&&nodes.length<=100000);
+    const objects=nodes.map(([kind,entries,extra])=>{
+      check(Array.isArray(entries));
+      switch(kind){
+        case 'object':return {};
+        case 'dict':return Object.create(null);
+        case 'list':check(Number.isInteger(extra)&&extra>=0&&extra<=100000);return new Array(extra);
+        case 'map':return new Map();
+        case 'set':return new Set();
+        case 'weakMap':return new WeakMap();
+        case 'weakSet':return new WeakSet();
+        case 'unit':check(['up','rest','atk'].includes(extra));return unitWithPosition({},extra);
+        default:throw Error('unknown type');
+      }
+    });
+    function value(v){
+      if(!Array.isArray(v)){check(v===null||typeof v!=='object');return v}
+      if(!v.length)return undefined;
+      check(v.length===1&&Number.isInteger(v[0])&&v[0]>=0&&v[0]<objects.length);
+      return objects[v[0]];
+    }
+    nodes.forEach(([kind,entries],i)=>{
+      const out=objects[i];
+      for(const entry of entries){
+        if(kind==='set'||kind==='weakSet'){out.add(value(entry));continue}
+        const [key,v]=entry;
+        if(kind==='map'||kind==='weakMap'){out.set(value(key),value(v));continue}
+        check(typeof key==='string'&&!['__proto__','constructor','prototype'].includes(key)&&!(kind==='unit'&&key==='state'));
+        if(kind==='list')check(/^\d+$/.test(key)&&Number(key)<out.length);
+        out[key]=value(v);
+      }
+    });
+    const frame=objects[0],{duel:d,engine}=frame;
+    check(d.active===1&&Number.isInteger(d.turn)&&d.turn>0&&PHASES[d.phIdx]&&[1,2].includes(d.firstPlayer)&&
+      !d.gameResult&&!d.finishingGame&&!d.adventure?.recorded&&['easy','normal','hard'].includes(d.aiDifficulty)&&
+      Array.isArray(d.logs)&&d.stars.length===5&&Array.isArray(engine.queue)&&!engine.queue.length&&
+      !engine.current&&!engine.resolving&&!engine.waiting&&Array.isArray(engine.history));
+    if(d.adventure)check(window.XtcgAdventure.stages.some(s=>s.id===d.adventure.stageId&&s.race===d.p2.race));
+    [d.p1,d.p2].forEach((p,i)=>{
+      check(p.mullDone&&playableRaces().includes(p.race)&&p.slots&&
+        ['deck','hand','extra','grave','exile','wheel'].every(k=>Array.isArray(p[k])));
+      if(frame.starters[i])aiStarterProfiles.set(p,frame.starters[i]);
+    });
+    for(const key of sources)publicEffectSources.set(value(key),d);
+    for(const [k,v] of front)shockFrontAtPlay.set(value(k),value(v));
+    modules.forEach((m,i)=>m?.restore?.(d,frame.history[i]));
+    return frame;
+  }
+  function heading(raw){
+    if(!raw)return null;
+    try{
+      const h=JSON.parse(raw.slice(0,raw.indexOf('\n')));
+      check(Number.isInteger(h.build)&&Number.isInteger(h.turn)&&h.turn>0&&typeof h.race==='string'&&h.race.length<32);
+      return h;
+    }catch{return {bad:true}}
+  }
+  function label(h){
+    return h.bad?'無法讀取本機存檔':'對手 '+h.race+' · 第 '+h.turn+' 回合 · v'+h.build;
+  }
+  function menu(){
+    const h=heading(read());
+    for(const mode of ['solo','adventure']){
+      const button=nav(mode);
+      if(!button)continue;
+      if(!original.has(button))original.set(button,[button.textContent,button.getAttribute('aria-label')]);
+      const [name,aria]=original.get(button);
+      if(h&&mode===(h.adventure?'adventure':'solo')){
+        const text=h.bad||h.build!==build?'查看未完成對局':'繼續'+(h.adventure?'冒險':'單機')+'對戰';
+        const detail=document.createElement('small');
+        detail.textContent=label(h);
+        button.dataset.resume='';button.replaceChildren(text,detail);
+        button.setAttribute('aria-label',text+'，'+detail.textContent);
+      }else if(button.hasAttribute('data-resume')){
+        delete button.dataset.resume;button.textContent=name;
+        if(aria)button.setAttribute('aria-label',aria);else button.removeAttribute('aria-label');
+      }
+    }
+  }
+  function stable(d){
+    return d&&owner===d&&local()&&d.active===1&&!AI_ENABLED[1]&&AI_ENABLED[2]&&d.p1.mullDone&&d.p2.mullDone&&
+      !d.gameResult&&!d.finishingGame&&!d.adventure?.recorded&&!PENDING&&xlwBattleEffectsSettled()&&
+      !d._battleSequence&&!d.entryPick&&!d.enemyAim&&!d.fusionPhase&&!d._pendingEntries?.length&&
+      !d._spinResponse&&!d._payingSummonCounter&&!d._endPhaseOwner&&!d._afterEndOwner&&
+      !d.endPhaseSteps&&!d.rejuvenating&&id('modal').style.display!=='flex'&&!document.querySelector('dialog[open]');
+  }
+  function changed(){
+    return profileKey()!==here||read()!==last;
+  }
+  let failed=false;
+  function save(){
+    clearTimeout(writeTimer);
+    const d=DUEL;
+    if(!stable(d)||document.body.dataset.screen!=='duel'&&document.body.dataset.screen!=='home')return;
+    if(changed()){
+      owner=null;menu();warn('另一個分頁已變更存檔。本頁暫停自動儲存，避免覆蓋。');return;
+    }
+    try{
+      const info={build,turn:d.turn,race:d.p2.race,adventure:!!d.adventure};
+      const next=JSON.stringify(info)+'\n'+JSON.stringify(encode(d));
+      if(last===next)return;
+      localStorage.setItem(here,next);
+      last=next;failed=false;
+      if(document.body.dataset.screen==='home')menu();
+    }catch(e){
+      if(!failed)warn(e.name==='QuotaExceededError'?'本機空間不足，本次進度尚未儲存。':'這一步尚未儲存，將在下次操作後重試。');
+      failed=true;
+    }
+  }
+  function schedule(){
+    clearTimeout(writeTimer);
+    if(owner)writeTimer=setTimeout(save,45);
+  }
+  function begin(d){
+    if(!local()||AI_ENABLED[1]||!AI_ENABLED[2])return;
+    owner=d;last=null;failed=false;
+  }
+  function clear(d){
+    if(!d||d!==owner)return;
+    owner=null;clearTimeout(writeTimer);
+    try{if(last&&!changed())localStorage.removeItem(here)}
+    catch{warn('無法清除本機對局，請檢查儲存權限。')}
+    last=null;menu();
+  }
+  function error(message){
+    id('checkpointResume').hidden=true;
+    id('checkpointNote').textContent=message+' 你可以清除這場對局，牌組和已通關的紀錄會保留。';
+  }
+  function offer(mode){
+    if(!local()||DUEL)return false;
+    const raw=read(),h=heading(raw);
+    if(!h)return false;
+    requested=mode;offered=raw;
+    id('checkpointInfo').textContent=(h.bad?'':(h.adventure?'冒險':'單機')+' · ')+label(h);
+    id('checkpointNote').textContent='這台裝置會在效果結算完、輪到你操作時自動儲存一場對局。續玩從最近一次存檔開始，無法撤回存檔前的操作。';
+    id('checkpointResume').hidden=false;
+    if(h.bad)error('本機對局資料不完整。');
+    else if(h.build!==build)error('這場對局與目前版本 v'+build+' 不相容。');
+    if(!box.open)box.showModal();
+    return true;
+  }
+  function current(){
+    if(!DUEL&&profileKey()===here&&offered===read())return true;
+    box.close();menu();warn('對局已變更，請重新開啟。');return false;
+  }
+  id('checkpointResume').onclick=()=>{
+    if(!current())return;
+    const h=heading(offered);
+    if(h.bad||h.build!==build)return;
+    try{
+      const frame=decode(JSON.parse(offered.slice(offered.indexOf('\n')+1)));
+      check(frame.duel.p2.race===h.race&&!!frame.duel.adventure===h.adventure&&frame.duel.turn===h.turn);
+      owner=DUEL=frame.duel;last=offered;failed=false;
+      AI_ENABLED[1]=false;AI_ENABLED[2]=true;
+      EFFECT_ENGINE=frame.engine;INSP_CARD=frame.inspector;
+      PENDING=null;MULL_SEL={};EFFECT_TARGET_PICKER=null;
+      box.close();setMode('duel');
+    }catch{
+      DUEL=owner=null;last=null;
+      if(!box.open){setMode('home');box.showModal()}
+      error('無法還原這場對局。');
+    }
+  };
+  id('checkpointDiscard').onclick=()=>{
+    if(!confirm('確定要清除這場未完成的對局嗎？已通關的冒險進度與牌組會保留。')||!current())return;
+    try{localStorage.removeItem(here)}
+    catch{error('清除失敗，請確認瀏覽器允許儲存。');return}
+    box.close();menu();
+    if(requested==='adventure')nav('adventure').click();else setMode('duel');
+  };
+  id('checkpointCancel').onclick=()=>box.close();
+  box.addEventListener('close',()=>{if(!box.open)offered=null});
+  window.XtcgCheckpoint=Object.freeze({begin,clear,offer,replace(from,to){if(owner===from)owner=to}});
+  const watcher=new MutationObserver(schedule);
+  watcher.observe(id('duelArea'),{childList:true});
+  watcher.observe(id('modal'),{attributes:true,attributeFilter:['style']});
+  document.addEventListener('close',schedule,true);
+  new MutationObserver(()=>{
+    if(document.body.dataset.screen==='home'){save();menu()}else schedule();
+  }).observe(document.body,{attributes:true,attributeFilter:['data-screen']});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)save()});
+  window.addEventListener('pagehide',save);
+  window.addEventListener('storage',e=>{if(!e.key||e.key===here)menu()});
+  menu();
+});
 </script>
 </body>
 </html>

@@ -29,10 +29,16 @@ function validArt(data){
   // Presets can explicitly select the first print, which is not in alternateArt.
   return isObject(data)&&Object.entries(data).every(([name,id])=>isCard(name)&&typeof id==='string'&&/^\d{1,12}$/.test(id));
 }
+// Inlined into the browser build as well. Keep this function self-contained.
+export function deckNameProblem(name){
+  if(typeof name!=='string'||!name.trim())return '牌組名稱不能留白。';
+  if(name.length>160)return '牌組名稱最多 160 個字元，部分表情符號會算 2 個。';
+  if(/[<>\x00-\x1f\x7f]/.test(name))return '牌組名稱不能包含 <、>、換行或控制字元。';
+  return '';
+}
 function validDeck(deck){
   // Players can save unfinished decks. Match-specific legality is checked when starting a duel.
-  if(!hasFields(deck,['name','race','cards'],['artChoices'])||typeof deck.name!=='string'||
-      !deck.name.trim()||deck.name.length>160||/[<>\x00-\x1f\x7f]/.test(deck.name)||!catalog.races.includes(deck.race)||
+  if(!hasFields(deck,['name','race','cards'],['artChoices'])||deckNameProblem(deck.name)||!catalog.races.includes(deck.race)||
       !isObject(deck.cards)||('artChoices' in deck&&!validArt(deck.artChoices)))return false;
   return Object.entries(deck.cards).every(([name,n])=>isCard(name)&&Number.isSafeInteger(n)&&n>0&&n<=99);
 }
@@ -93,7 +99,16 @@ export async function accountRoute(request,dispatch){
       return fail('帳號須為 3 至 24 個小寫英文字母、數字、底線或短橫線。');
     if(action==='save'&&(!Number.isSafeInteger(data.revision)||data.revision<1))return fail('請確認存檔版本。');
     if('save' in data){
-      if(!validSave(data.save))return fail('存檔格式不符，請檢查牌組名稱、卡牌與冒險資料。');
+      if(!validSave(data.save)){
+        const list=data.save?.decks?.list;
+        if(isObject(list)){
+          for(const [index,deck] of Object.values(list).entries()){
+            const problem=deckNameProblem(deck?.name);
+            if(problem)return fail('第 '+(index+1)+' 副牌組無法同步。'+problem+'請在玩家帳號修正名稱。');
+          }
+        }
+        return fail('存檔格式不符，請檢查牌組、卡牌與冒險資料。');
+      }
       if(Object.hasOwn(data.save,'nickname')){
         if(!validNickname(data.save.nickname))return fail('暱稱請輸入最多 24 個字元的單行文字，或留空清除。');
         data.save.nickname=data.save.nickname.trim();

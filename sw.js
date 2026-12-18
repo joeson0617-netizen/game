@@ -1,5 +1,8 @@
-const CACHE = 'xtcg-20261218-updates-121';
-const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png', './battle-theme.wav', './home-theme.wav'];
+const CACHE = 'xtcg-20261219-updates-122';
+// Generated from the published card images, independent of the game build.
+const ART_CACHE = 'xtcg-art-b469a812837b7faf9c73db61';
+const PAGE = new URL('./', self.location.href).href;
+const EXTRAS = ['/manifest.webmanifest', '/icon-180.png', '/icon-192.png', '/icon-512.png'];
 // Revalidate the HTML when upgrading. Do not put a previous build from the
 // HTTP cache in the new offline shell or reload a match already in progress.
 const isGamePage = url => url.pathname === '/' || url.pathname === '/index.html';
@@ -33,31 +36,99 @@ async function serveMusic(request) {
   headers['Content-Length'] = end-start+1;
   return new Response(file.slice(start,end+1), {status:206, headers});
 }
-self.addEventListener('install', event => {
- const files = SHELL.map(path => {
-   const url = new URL(path, self.location.href);
-   return isGamePage(url) ? new Request(url, {cache:'no-cache'}) : path;
- });
- event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(files)).then(() => self.skipWaiting()));
+const isHTML = response => response.status === 200 && response.headers.get('content-type')?.startsWith('text/html');
+const isImage = response => response.status === 200 && response.headers.get('content-type')?.startsWith('image/');
+const isCardPath = path => /^\/images\/card_\d+\.(?:jpg|webp|png)$/.test(path);
+const isExtra = response => isImage(response) || (response.status === 200 && /^(application\/(manifest\+)?json)/.test(response.headers.get('content-type')));
+async function install() {
+  // The only indispensable asset is the self-contained game page. A failed
+  // upgrade leaves the previous worker and its working game page intact.
+  const cache = await caches.open(CACHE);
+  const page = await fetch(PAGE, {cache:'no-cache'});
+  if (!isHTML(page) || page.redirected) throw Error('Game page unavailable');
+  await cache.put(PAGE, page);
+  await Promise.all(EXTRAS.map(async path => {
+    try {
+      const response = await fetch(path, {signal:AbortSignal.timeout(4500)});
+      if (isExtra(response)) await cache.put(path, response);
+    } catch { /* An icon or manifest cannot prevent offline play. */ }
+  }));
+  await self.skipWaiting();
+}
+self.addEventListener('install', event => event.waitUntil(install()));
+self.addEventListener('activate', event => {
+  event.waitUntil((async () => {
+    const old = (await caches.keys()).filter(key => /^xtcg-(?:\d{8}-|art-)/.test(key) && key !== CACHE && key !== ART_CACHE);
+    await Promise.all(old.map(key => caches.delete(key).catch(() => false)));
+    await self.clients.claim();
+  })());
 });
-self.addEventListener('activate', event => { event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key !== CACHE).map(key => caches.delete(key)))).then(() => self.clients.claim())); });
+// A manual deck download only succeeds after the actual Cache Storage writes.
+// Limit concurrent requests even for large extra decks.
+async function saveDeck(paths, port) {
+  try {
+    const cache = await caches.open(ART_CACHE);
+    const queue = [...new Set(paths)];
+    const total = queue.length;
+    let completed = 0, saved = 0;
+    async function download() {
+      while (queue.length) {
+        const path = queue.shift();
+        try {
+          if (typeof path !== 'string' || !isCardPath(path)) continue;
+          const hit = await cache.match(path);
+          if (!hit || !isImage(hit)) {
+            const response = await fetch(path, {cache:'no-cache', signal:AbortSignal.timeout(15000)});
+            if (!isImage(response) || response.redirected) continue;
+            await cache.put(path, response);
+          }
+          saved++;
+        } catch { /* Keep working when one file or storage write fails. */ }
+        finally { port.postMessage({completed:++completed, total, saved}); }
+      }
+    }
+    await Promise.all(Array.from({length:4}, download));
+  } catch {
+    port.postMessage({error:true});
+  }
+}
+self.addEventListener('message', event => {
+  if (event.data?.type === 'save-deck-art' && Array.isArray(event.data.paths) && event.data.paths.length && event.ports[0]) {
+    event.waitUntil(saveDeck(event.data.paths, event.ports[0]));
+  }
+});
+async function serve(event, {name=CACHE, key=event.request, valid=isExtra, page=false}={}) {
+  const cache = await caches.open(name).catch(() => null);
+  const saved = () => cache?.match(key).catch(() => null);
+  if (!page) {
+    const cached = await saved();
+    if (cached && valid(cached)) return cached;
+  }
+  let response;
+  try {
+    response = await fetch(event.request, page ? {cache:'no-cache'} : {});
+  } catch {
+    return (page && await saved()) || new Response(null, {status:503});
+  }
+  if (valid(response) && !response.redirected) {
+    if (cache) event.waitUntil(cache.put(key, response.clone()).catch(() => {}));
+  } else if (page && response.status >= 500) {
+    return await saved() || response;
+  }
+  return response;
+}
 self.addEventListener('fetch', event => {
  if (event.request.method !== 'GET' || new URL(event.request.url).origin !== self.location.origin) return;
  const url = new URL(event.request.url);
- if(url.pathname.startsWith('/api/')||url.pathname==='/admin'||url.pathname.startsWith('/admin/'))return;
- if (/\/(?:music\/(?:battle|home)-(?:0[1-9]|10)\.mp3|(?:battle|home)-theme\.wav)$/.test(url.pathname)) {
+ if (/^\/(?:api|admin)(?:\/|$)/.test(url.pathname)) return;
+ if (/^\/(?:music\/(?:battle|home)-(?:0[1-9]|10)\.mp3|(?:battle|home)-theme\.wav)$/.test(url.pathname)) {
    event.respondWith(serveMusic(event.request));
- } else if (url.pathname.includes('/images/')) {
-   event.respondWith(caches.match(event.request).then(cached => cached || fetch(event.request).then(response => {
-     if (response.ok) { const copy=response.clone(); event.waitUntil(caches.open(CACHE).then(cache => cache.put(event.request,copy)).catch(()=>{})); }
-     return response;
-   })));
- } else {
-   const request = isGamePage(url) ? new Request(event.request, {cache:'no-cache'}) : event.request;
-   event.respondWith(fetch(request).then(response => {
-     if (response.ok) { const copy=response.clone(); event.waitUntil(caches.open(CACHE).then(cache=>cache.put(event.request,copy)).catch(()=>{})); }
-     return response;
-   }).catch(() => caches.match(event.request).then(cached => cached || caches.match('./index.html'))));
+ } else if (isCardPath(url.pathname)) {
+   event.respondWith(serve(event, {name:ART_CACHE, valid:isImage}));
+ } else if (isGamePage(url)) {
+   event.respondWith(serve(event, {page:true, key:PAGE, valid:isHTML}));
+ } else if (EXTRAS.includes(url.pathname)) {
+   event.respondWith(serve(event));
  }
 });
 
