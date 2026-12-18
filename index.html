@@ -1092,13 +1092,14 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>img{scale:1.08}
 </div>
 <h1>星靈王XTCG<small>非官方線上版</small></h1>
 <nav aria-label="遊戲主選單">
-<button data-battle-mode="room">開始遊戲 · 線上房間</button>
-<button data-battle-mode="solo">進入決鬥戰場</button>
+<button data-battle-mode="room">線上對戰 · 與朋友玩</button>
+<button data-battle-mode="solo">單機對戰 AI</button>
 <button type="button" id="feedbackOpen" aria-haspopup="dialog"><svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-9l-6 4v-4H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"/><path d="M7 9h10M7 13h6"/></svg>問題回報</button>
 <button onclick="setMode('build')">牌組構成</button>
 <button onclick="setMode('catalog')">全卡牌圖鑑</button>
 <button onclick="document.getElementById('playGuide').showModal()">遊戲規則與教學</button>
 <button onclick="openGameSettings()">遊戲設定</button>
+<button type="button" id="matchBookOpen" aria-haspopup="dialog" aria-controls="matchBook">個人戰績</button>
 <button type="button" id="accountOpen" aria-haspopup="dialog" aria-controls="accountDialog">
 <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a8 6 0 0 1 16 0v1" stroke-linecap="round"/></svg>
 <span id="accountLabel">玩家帳號</span></button>
@@ -1114,8 +1115,9 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>img{scale:1.08}
 <button type="button" id="guidePractice" hidden>跟著操作新手教學</button>
 <button type="button" id="guideTerms" aria-haspopup="dialog">詞條速查</button>
 <details open><summary>第一次對戰</summary><ol>
-<li>第一次玩，可以先跟著「新手教學」練習。準備好後，選「進入決鬥戰場」，挑自己的牌組、AI 種族和電腦難度。電腦會自行組牌。想自己組牌，可在「牌組構成」查看合法性。</li>
-<li>與朋友對戰時，一人建立房間，另一人輸入同一組房間代碼。暫時離開可按「返回主頁」，之後用同一瀏覽器開啟線上房間會回到原座位。要結束對戰則按「認輸並結束對戰」。</li>
+<li>第一次玩，可以先跟著「新手教學」練習。準備好後，選「單機對戰 AI」，挑自己的牌組、AI 種族和電腦難度。電腦會自行組牌。想自己組牌，可在「牌組構成」查看合法性。</li>
+<li>選「線上對戰 · 與朋友玩」，一人建立房間，另一人開啟邀請連結並確認加入，或輸入八碼房號。暫時離開可按「返回主頁」，之後用同一瀏覽器開啟線上房間會回到原座位。要結束對戰則按「認輸並結束對戰」。</li>
+<li>完成對戰後可在「個人戰績」查看最近 20 場的比分、公開行動及關鍵回合。紀錄只留在本機，和匿名回報分開。</li>
 <li>雙方準備好後自動猜拳，平手重猜。勝者選先手或後手，再由先手先確認四張起始手牌的調度。</li>
 <li>輪到你召喚時，點手牌單位或森林的小旅人，再點黃色框框入場。手機連點同一張卡牌或附加魔法兩下可查看詳情，電腦可按右鍵查看。</li>
 <li>免祭品、可直接入場的手牌可以往上拖到亮框。佈陣時可把單位拖到己方亮框移動或換位，進攻時拖到敵方紅框指定目標。放在其他位置或按 Esc 就會取消。需要先選祭品、選擇特殊入場方式或由對手指定目標時，請點選卡牌依提示操作。</li>
@@ -1280,6 +1282,17 @@ body[data-screen="duel"]:has(#duelArea .md-arena[data-playing]) #gameHeader #due
 </dialog>
 <style>
 #roomControls[aria-busy="true"] button{cursor:wait}
+#roomControls .room-invite{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:.75rem 0 1rem}
+#roomControls .room-invite:has([data-invite="share"]){grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) minmax(0,1fr)}
+#roomControls .room-invite button{font-size:clamp(13px,3.8vw,15px);letter-spacing:0;min-height:44px;padding:6px 2px;line-height:1.3;color:#c2edf7;border:1px solid #5391ac;background:linear-gradient(115deg,#1a4355,#172842)}
+#roomControls .room-invite button:is(:focus-visible,:hover){border-color:#aee5fa}
+#roomControls .room-invite :is([role="status"],input){grid-column:1/-1;width:100%;min-width:0;line-height:1.45}
+#roomControls .room-invite [role="status"]{font-size:14px;color:#ffdfab}
+#roomControls .room-invite input,#roomControls #joinCode[readonly]{font-size:16px;-webkit-user-select:text;user-select:text;-webkit-touch-callout:default;min-height:44px}
+#roomControls #joinCode[readonly]{font-weight:bold;letter-spacing:.08em;text-align:center;color:#ffdfab}
+#roomControls .room-invite-intro{line-height:1.55;margin:14px 0}
+#roomControls .room-invite-intro strong{color:#ffdfab;letter-spacing:.05em}
+#roomControls .room-invite-confirm{min-height:44px}
 #roomControls>.room-session-bar{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;background:#13233a;border-bottom:1px solid #768faa}
 #roomControls[aria-busy="true"]::before{content:"正在送出操作…";position:fixed;top:max(8px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);pointer-events:none;z-index:22;text-align:center;background:#1b3047;color:#fff2bf;padding:4px 10px;border-radius:4px}
 #roomDialog{margin:auto;background:#131e35;color:#f1f4fc;border:1px solid #bb9e67;border-radius:12px;padding:clamp(8px,2vw,20px);width:min(96vw,660px);box-sizing:border-box;max-height:96dvh;overflow:auto}
@@ -2165,6 +2178,7 @@ window.roomPublicEvent=function(player,message,reveal=null,inspection=null,cardP
   // Card plays and phase changes are recorded at their source. Never copy inspection or reveal details.
   if(!cardPresentation&&!reveal&&!inspection&&!(yield /^進入(?:抽牌|防守|召喚|戰術|結束)階段$/.test(message)))(yield window.XtcgAiReport?.trace(player,message));
   const events=(DUEL.publicHistory??=[]);
+  if(!inspection)(yield window.XtcgMatchBook?.action(DUEL,player,message));
   const text='[T'+DUEL.turn+' P'+DUEL.active+'] P'+player+' '+message;
   (yield events.unshift(reveal?{text,reveal}:inspection?{text,inspection}:text));
   if(events.length>100)(yield events.pop());
@@ -3259,6 +3273,7 @@ function rememberRoom(session){return battleRun((function*(session){
   (yield localStorage.setItem('xtcg-last-room',saved));
 }).apply(this,arguments));}
 function leaveFinishedRoom(){return battleRun((function*(){
+  (yield window.XtcgMatchBook?.leave());
   roomRequest++;
   (yield saveRoomChoice(null));
   (yield localStorage.removeItem('xtcg-room-seat-'+roomSession.code));
@@ -3359,16 +3374,21 @@ function restoreOnlineRoom(){return battleRun((function*(){
   if(same&&(yield ['join','create'].includes(pending.action)))return (yield roomAction(pending.action,{displayName:pending.displayName||''}));
   return (yield roomAction('state'));
 }).apply(this,arguments));}
-function openOnlineRoom(){return battleRun((function*(){
+function savedOnlineRoom(){return battleRun((function*(){
+  return (yield JSON.parse((yield sessionStorage.getItem('xtcg-pending-room'))||(yield sessionStorage.getItem('xtcg-room'))||(yield localStorage.getItem('xtcg-last-room'))||'null'));
+}).apply(this,arguments));}
+function openOnlineRoom(invitation=null){return battleRun((function*(){
   roomHandOrigins.length=0;
   const dialog=(yield document.getElementById('roomDialog'));
   roomRequest++;roomReading=false;roomBusy=false;
   (yield (yield document.getElementById('roomControls')).removeAttribute('aria-busy'));
   (yield document.getElementById('roomMessage')).textContent='';
-  const saved=(yield JSON.parse((yield sessionStorage.getItem('xtcg-pending-room'))||(yield sessionStorage.getItem('xtcg-room'))||(yield localStorage.getItem('xtcg-last-room'))||'null'));
+  const saved=invitation?null:(yield savedOnlineRoom());
   roomSession=saved?{code:saved.code,token:saved.token}:null;roomRendered='';roomView=null;roomActionCount=null;roomTransferCount=null;roomStrikeCount=null;roomShuffleCounts=null;roomSawOpening=false;(yield roomPicks.clear());
-  (yield dialog.showModal());(yield renderOnlineRoom());
-  if(roomSession)(yield restoreOnlineRoom());
+  if(!dialog.open)(yield dialog.showModal());
+  (yield renderOnlineRoom());
+  if(invitation)(yield showRoomInvitation(invitation));
+  else if(roomSession)(yield restoreOnlineRoom());
   (yield clearInterval(roomPoll));
   roomPoll=(yield setInterval(()=>{return battleRun((function*(){if(roomSession&&roomView)(yield roomAction('state'));}).call(this));},1000));
   dialog.onclose=()=>{return battleRun((function*(){
@@ -3700,6 +3720,7 @@ function renderOnlineRoom(){return battleRun((function*(){
   if(roomForestPick&&(roomForestPick.code!==roomSession.code||roomForestPick.revision!==v.revision))roomForestPick=null;
   const snapshot=(yield JSON.stringify([v,roomAttackPick,roomForestPick]));
   if(roomRendered===snapshot)return;
+  if(v.battle)(yield window.XtcgMatchBook?.online(v,(yield roomSession?.code)));
   (yield window.cancelBattleDrag?.(true));
   roomRendered=snapshot;
   (yield window.refreshWheelViewer?.());
@@ -3747,7 +3768,7 @@ function renderOnlineRoom(){return battleRun((function*(){
   }
   if(!(yield v.battle?.result))(yield bar.appendChild((yield roomEndButton(v))));
   if(v.phase==='lobby'&&v.players.length===1){
-    const invite=(yield document.createElement('p'));invite.textContent='把上方房間代碼傳給朋友，雙方選好牌組後點「準備完成」。';(yield controls.appendChild(invite));
+    (yield offerRoomLink(controls,roomSession.code));
   }
   for(let i=0;v.phase!=='battle'&&i<2;i++){
     const p=v.players[i],line=(yield document.createElement('p'));
@@ -3919,6 +3940,7 @@ function renderOnlineRoom(){return battleRun((function*(){
       const heading=(yield document.createElement('h3'));heading.textContent=b.result.winner===v.seat+1?'對局結束 · 我方獲勝':'對局結束 · 對手獲勝';
       (yield controls.insertBefore(heading,bar.nextSibling));
       (yield line(b.result.reason+' · P1 '+b.result.scores[0]+' 分／P2 '+b.result.scores[1]+' 分',heading.parentNode));
+      (yield window.XtcgMatchBook?.roomButton(controls));
       if(v.learning){
         const box=(yield document.createElement('div'));
         box.style.cssText='width:100%;font-size:14px;line-height:1.5;color:#cddcfa';
@@ -9810,6 +9832,7 @@ function startDuel(options){return battleRun((function*(options){
   }
   if(rotating)aiArenaRound++;
   (yield window.XtcgCheckpoint?.begin(DUEL));
+  (yield window.XtcgMatchBook?.begin(DUEL));
   if(!AI_ENABLED[1]&&AI_ENABLED[2]&&!window.XLW_ROOM_SERVER)(yield window.XtcgLearning?.start(DUEL));
   (yield window.XtcgAiReport?.begin());
   const r=DUEL.opening;
@@ -11832,6 +11855,7 @@ function finalizeGameScore(r,winningPlayer){return battleRun((function*(r,winnin
   if(window.XLW_AUTOTEST&&XLW_AUTOTEST.running){(yield xlwAutoFinish(r,s1,s2,winner));return;}
   if(window.XLW_ROOM_SERVER)return;
   (yield window.XtcgCheckpoint?.clear(DUEL));
+  (yield window.XtcgMatchBook?.finish(DUEL,s1,s2));
   if(DUEL.shareStudy)(yield window.XtcgLearning?.finish(DUEL,[s1,s2]));
   if((yield document.body?.dataset?.screen)==='duel'){(yield window.clearBattleCards?.());(yield renderDuelBoard());}
   if((yield DUEL?.adventure))(yield globalThis.XtcgAdventure?.finish(DUEL));
@@ -12923,6 +12947,7 @@ function nextTurnNumber(p){return battleRun((function*(p){
   return DUEL.turn+(yield Number(p===DUEL.active||p===(DUEL.firstPlayer||1)));
 }).apply(this,arguments));}
 function beginNextPlayerTurn(p){return battleRun((function*(p){
+  (yield window.XtcgMatchBook?.turn(DUEL));
   (yield window.XtcgAiReport?.endTurn(p));
   (yield xlw45ExpireMods(p));
   DUEL._xlw66TurnSerial=(DUEL._xlw66TurnSerial||0)+1;
@@ -17345,7 +17370,7 @@ function renderDuelBoard(){return battleRun((function*(){
     '<details id="localHistory"'+(historyOpen?' open':'')+'><summary>雙方行動紀錄</summary><div class="md-log">'+(yield actionHistory(DUEL.publicHistory||[]))+'</div></details></div>'+
     '<div class="md-arena"'+(DUEL.gameResult?'':' data-playing')+'><div class="battle-prompts">'+(yield attackWarningMarkup(limits,1))+(yield earlyBannerMarkup([DUEL.p1,DUEL.p2],1,DUEL.gameResult))+(yield countdownBanner(DUEL))+(!DUEL.gameResult&&decisions?'<section class="battle-decisions">'+decisions+'</section>':'')+'</div>'+(yield renderHud(2,manaTotals[1]))+(yield renderFanHand(2))+
     xlw36Tip+'<div class="md-stage"><div class="md-board-3d">'+(yield render3DSide(2))+sh+(yield render3DSide(1))+'</div></div>'+
-    (DUEL.gameResult?'<div class="md-phase-wheel"><div>對局結束 · '+(DUEL.gameResult.winner===1?'我方':'對手')+'獲勝<br>'+(yield xlw71Escape(DUEL.gameResult.reason))+' · '+(yield calcScore(1)).total+' 比 '+(yield calcScore(2)).total+'</div>'+((yield window.XtcgAiReport?.button())||'')+'<button onclick="resetDuelSetup()">結束對戰</button></div>':wh)+(yield renderFanHand(1))+(yield renderHud(1,manaTotals[0]))+'</div>';
+    (DUEL.gameResult?'<div class="md-phase-wheel"><div>對局結束 · '+(DUEL.gameResult.winner===1?'我方':'對手')+'獲勝<br>'+(yield xlw71Escape(DUEL.gameResult.reason))+' · '+(yield calcScore(1)).total+' 比 '+(yield calcScore(2)).total+'</div>'+((yield window.XtcgMatchBook?.button(DUEL))||'')+((yield window.XtcgAiReport?.button())||'')+'<button onclick="resetDuelSetup()">結束對戰</button></div>':wh)+(yield renderFanHand(1))+(yield renderHud(1,manaTotals[0]))+'</div>';
 
   (yield positionLocalHistory());
   if(!DUEL.gameResult&&!pick&&!sliding)(yield layoutPhaseActions((yield document.querySelector?.('#duelArea .md-phase-wheel'))));
@@ -26519,7 +26544,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   if(!window.history?.pushState||!window.MutationObserver)return;
   const screens=['build','catalog','duel'];
   const rootDialogs={
-    checkpointDialog:'[data-battle-mode="solo"]',
+    checkpointDialog:'[data-battle-mode="solo"]',matchBook:'#matchBookOpen',
     roomDialog:'[data-battle-mode="room"]',adventure:'[data-battle-mode="adventure"]',
     firstLesson:'[data-battle-mode="practice"]',feedbackDialog:'#feedbackOpen',updatesDialog:'#updatesOpen',accountDialog:'#accountOpen',
     gameSettings:'[onclick="openGameSettings()"]',playGuide:'[onclick*="playGuide"]'
@@ -26589,6 +26614,99 @@ document.addEventListener('DOMContentLoaded',()=>{
   // Reload still starts on the main menu. Consume our own old entry just as
   // tapping 主頁 would, without reopening a room or replaying a request.
   if(saved&&saved!=='home')sync();
+});
+// Invitations are public room codes only. Never copy the current query, hash,
+// player nickname, or seat token, and never join a room from a URL alone.
+function offerRoomLink(controls,code){
+  if(!/^https?:$/.test(location.protocol))return;
+  const panel=document.createElement('div');
+  panel.className='room-invite';
+  const status=document.createElement('span');
+  status.setAttribute('role','status');
+  status.textContent='把邀請連結或房號傳給朋友，雙方選好牌組後點「準備完成」。';
+  const manual=document.createElement('input');
+  manual.readOnly=true;manual.hidden=true;
+  manual.onclick=()=>manual.select();
+  const url=new URL('/',location.origin);
+  url.searchParams.set('room',code);
+  const payload={title:'星靈王 XTCG 線上對戰',url:url.href};
+  let current=0;
+  function action(key,label,value,what){
+    const button=document.createElement('button');
+    button.type='button';button.textContent=label;button.dataset.invite=key;
+    button.onclick=async()=>{
+      const turn=++current,share=key==='share';
+      manual.hidden=true;
+      try{
+        if(share)await navigator.share(payload);
+        else await navigator.clipboard.writeText(value);
+        if(turn===current)status.textContent=share?'分享視窗已關閉。':'已複製'+what+'，可貼給朋友。';
+      }catch(e){
+        if(turn!==current||!panel.isConnected)return;
+        if(share&&e.name==='AbortError'){status.textContent='已取消分享。';return;}
+        status.textContent=(share?'無法開啟分享。':'無法自動複製。')+'請手動複製下方的'+what+'。';
+        manual.setAttribute('aria-label','手動複製'+what);
+        manual.value=value;manual.hidden=false;manual.focus();manual.select();
+      }
+    };
+    panel.appendChild(button);
+  }
+  action('code','複製房號',code,'房號');
+  action('link','複製邀請連結',url.href,'邀請連結');
+  if(typeof navigator.share==='function'&&(!navigator.canShare||navigator.canShare(payload)))
+    action('share','分享邀請',url.href,'邀請連結');
+  panel.append(status,manual);controls.appendChild(panel);
+}
+function showRoomInvitation(invitation){
+  const controls=document.getElementById('roomControls');
+  const code=invitation.code,old=savedOnlineRoom();
+  const message=document.createElement('p');
+  message.className='room-invite-intro';
+  if(!code)message.textContent='邀請連結中的房號無效。';
+  else if(old){
+    const number=document.createElement('strong');
+    number.textContent=code;
+    message.append('你收到房間 ',number,' 的對戰邀請。');
+  }
+  if(old){
+    // Do not overwrite a seat or a retryable join, including one saved by
+    // another tab while this player was deciding whether to join.
+    const same=old.code===code,button=document.createElement('button');
+    message.append(same?'這台裝置已有座位，可使用原座位重新連線。':
+      '你還有房間 '+old.code+' 的連線紀錄。請先回原房間確認，結束後再開啟新邀請。');
+    button.textContent=same?'回到這個房間':'回到原房間';
+    button.type='button';button.className='gold room-invite-confirm';
+    button.onclick=()=>openOnlineRoom();
+    controls.replaceChildren(message,button);
+    return;
+  }
+  if(!code){
+    controls.firstElementChild.replaceWith(message);
+    message.append('請重新索取連結或輸入八碼房間代碼。');
+    return;
+  }
+  message.textContent='你收到一份對戰邀請。請核對下方房號再加入。';
+  controls.firstElementChild.replaceWith(message);
+  controls.querySelector('button[onclick="enterOnlineRoom(true)"]').remove();
+  const field=document.getElementById('joinCode'),join=field.nextElementSibling;
+  field.value=code;field.readOnly=true;
+  join.className='gold';join.textContent='確認加入';
+  join.onclick=()=>{
+    if(roomBusy)return;
+    if(savedOnlineRoom()){showRoomInvitation(invitation);return;}
+    enterOnlineRoom(false);
+  };
+}
+document.addEventListener('DOMContentLoaded',()=>{
+  if(typeof HTMLDialogElement==='undefined'||!/^https?:$/.test(location.protocol))return;
+  const params=new URLSearchParams(location.search),values=params.getAll('room');
+  if(!values.length)return;
+  const code=values.length===1&&/^[a-zA-Z2-9]{8}$/.test(values[0])?values[0].toUpperCase():'';
+  // Consume the invitation before opening the dialog. Refresh/back must not
+  // keep prompting a player who already declined or accepted this invite.
+  params.delete('room');
+  history.replaceState(history.state,'',location.pathname+(params.size?'?'+params:'')+location.hash);
+  openOnlineRoom({code});
 });
 // Battle gestures are an alternative input for ordinary rule commands. The DOM
 // never moves a game card by itself. The original click and inspection paths stay intact.
@@ -30169,17 +30287,59 @@ body:has(dialog.choice-dock[open]) #duelArea :is(.md-cell[data-zone],.md-cell[da
 </script>
 
 <style>
+#starHome nav{reading-flow:grid-rows}
 #starHome nav>[data-battle-mode="practice"]{
+  grid-column:1/-1;display:flex;gap:.65em;align-items:center;padding-inline:14px;
   background:linear-gradient(110deg,#12304b,#154362,#16354d);
-  border-color:#68cbc8;color:#c1fff8;gap:.7em
+  border-color:#68cbc8;color:#c1fff8
 }
-#starHome nav>[data-battle-mode="practice"]::before{content:"✧" / "";font-size:1.2em;line-height:1}
-#starHome nav>[data-battle-mode="practice"]::after{content:"›" / "";font-size:1.35em;line-height:1}
+#starHome nav>[data-battle-mode="practice"]::before{content:"✧" / "";font-size:1.25em;line-height:1}
+#starHome nav>[data-battle-mode="practice"]::after{content:"›" / "";font-size:1.4em;line-height:1}
+#homeLessonTitle{white-space:nowrap;font-size:1.1em}
+#homeLessonNote{margin-left:auto;text-align:right;font:500 clamp(12px,1.05vw,14px)/1.35 system-ui;letter-spacing:normal;text-wrap:balance}
+#homeLessonNote span{white-space:nowrap}
+#starHome nav>[data-lesson="start"],#starHome nav>[data-lesson="continue"]{order:-1}
+#starHome nav>[data-resume]{order:-2}
+#starHome nav:has(>[data-resume],>[data-lesson="start"],>[data-lesson="continue"])>[data-battle-mode="room"]{
+  color:#e5edf7;border-color:#89bfea;background:linear-gradient(105deg,#233c69,#263c63 52%,#192c51);box-shadow:inset 0 1px #ffffff14,0 4px 10px #0003
+}
+#starHome nav:not(:has(>[data-resume]))>:is([data-lesson="start"],[data-lesson="continue"]){
+  color:#271d2f;border-color:#ffe9a5;background:linear-gradient(100deg,#d9ae69,#ffdf98 50%,#cca15d);
+  box-shadow:inset 0 1px #fff4c8,0 0 18px #ffc6642b
+}
+#starHome [data-lesson]:is(:hover,:focus-visible){outline:2px solid #fff;outline-offset:2px}
+@media(max-width:420px){
+  #starHome nav>[data-battle-mode="practice"]{gap:6px;padding-inline:9px}
+  #homeLessonNote{font-size:12px}
+}
 #guidePractice{width:100%;color:#152038;border:1px solid #fae3a1;background:linear-gradient(110deg,#ffdfa5,#e0b273);font-size:16px;padding:11px;margin-bottom:14px}
-@media(max-width:670px) and (max-height:700px){
-  body[data-screen=home] #starHome{padding-block:14px}
-  #starHome .home-orbit{width:clamp(84px,20dvh,150px)}
-  #starHome nav{margin:15px 0;gap:7px}
+/* Keep the full menu reachable on short displays, including the extra
+   information line in a saved game. Leave room for the two corner controls. */
+@media(min-width:801px) and (min-height:531px) and (max-height:850px){
+  #starHome h1{font-size:clamp(40px,8dvh,72px)}
+  #starHome nav{margin:2dvh 0;gap:1dvh}
+  #starHome nav>button{padding-block:clamp(5px,calc(3dvh - 10px),14px)}
+}
+@media(max-width:800px) and (min-height:531px) and (max-height:910px){
+  #starHome .home-orbit{max-width:clamp(52px,calc(100dvh - 630px),22dvh)}
+  #starHome:has([data-resume]) .home-orbit{max-width:clamp(52px,calc(100dvh - 663px),20dvh)}
+  #starHome nav[aria-label]{margin:1.65dvh 0;gap:clamp(5px,1dvh,8px)}
+}
+@media(max-width:524px) and (max-height:530px){
+  #starHome nav[aria-label]{margin:5px 0;gap:4px}
+  #starHome nav>button{min-height:35px;padding-block:4px}
+}
+@media(min-width:525px) and (max-height:530px){
+  #starHome nav[aria-label]{width:min(100%,700px);gap:5px;margin:7px 0}
+  #starHome nav>button[data-battle-mode]{grid-column:auto;font-size:14px}
+  #starHome nav>button{min-height:clamp(34px,10dvh,44px);padding:4px}
+  #starHome nav>[data-battle-mode="practice"]{gap:5px}
+  #homeLessonNote{font-size:12px}
+  #starHome nav>[data-battle-mode="practice"]::before,#starHome nav>[data-battle-mode="practice"]::after{display:none}
+}
+@media(max-height:370px){
+  #starHome nav[aria-label]{margin:4px 0;gap:4px}
+  #starHome nav>button[data-resume]{padding-block:3px}
 }
 #firstLesson{
   --ink:#edf4ff;--faint:#adc1db;--gold:#ffe2a2;--aqua:#7ce5df;--line:#344763;
@@ -31076,8 +31236,8 @@ document.addEventListener('DOMContentLoaded',()=>{
         ()=>vs('我方劍士','4 攻','對面單位','6 攻')+caption('這回合還沒選戰術，可以選擇佈陣。'),
         [['派劍士進攻','4 攻打不贏 6 攻。劍士一旦戰敗離場，會少 3 分。'],['選佈陣，保留劍士']],'保留高星單位也能幫你贏。評估戰鬥前先比攻擊力。'),
       quiz('從主頁怎麼開始第一場？','想先和電腦練習，可以選自己的牌組、電腦種族與難度，電腦會自己組牌。下次回到主頁，要選哪個入口？',
-        ()=>ledger([['牌組構成','組牌、換牌'],['全卡牌圖鑑','查卡片效果'],['線上房間','和朋友對戰']]),
-        [['線上房間','這裡是和其他玩家連線的地方。'],['進入決鬥戰場'],['牌組構成','這裡能調整牌組，實際開局請到決鬥戰場。']],'選「進入決鬥戰場」就能和電腦玩。'),
+        ()=>ledger([['牌組構成','組牌、換牌'],['全卡牌圖鑑','查卡片效果'],['線上對戰 · 與朋友玩','和朋友對戰']]),
+        [['線上對戰 · 與朋友玩','這裡是和其他玩家連線的地方。'],['單機對戰 AI'],['牌組構成','這裡能調整牌組，和電腦對戰請選「單機對戰 AI」。']],'選「單機對戰 AI」就能和電腦玩。'),
       ...frontPractice
     ]}
   ];
@@ -31113,6 +31273,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   }
   function save(){
     bookmarks[chapters[lesson].id]=index;
+    refreshHomeLesson();
     try{
       localStorage.setItem(storageKey,JSON.stringify({lesson:chapters[lesson].id,index,lead,bookmarks,done:[...completed].map(n=>chapters[n].id),finished}));
       volatile=false;
@@ -31574,9 +31735,10 @@ document.addEventListener('DOMContentLoaded',()=>{
     if(finished){
       head.innerHTML='<div class="ft-kicker">全部課程完成<span>'+completed.size+' / '+chapters.length+'</span></div>'+
         '<h3 tabindex="-1">準備好迎接第一場對戰了！</h3><p>先看階段，確認能做的事，再決定要保留哪些單位。遇到陌生的牌，手機連點兩下、電腦按右鍵就能看大圖。</p>';
+      const saved=!DUEL&&document.querySelector('#starHome [data-resume]');
       scene.innerHTML='<div class="ft-emblem" aria-hidden="true">✦</div><div class="ft-big">新手教學完成</div>'+
-        caption(DUEL?'你還有進行中的對戰，可以回到戰場。':'試試實戰練習，或挑戰簡單電腦。對戰時可按「新手提示」。')+
-        '<div class="ft-join">'+btn('solo',DUEL?'回到原對局':'前往簡單電腦對戰','ft-go')+btn('lab-start','實戰練習與錯題複習','ft-lab-btn')+btn('build','前往牌組構成')+
+        caption(DUEL?'你還有進行中的對戰，可以回到戰場。':saved?'你還有一場未完成的對戰，可以先查看存檔再決定是否繼續。':'試試實戰練習，或挑戰簡單電腦。對戰時可按「新手提示」。')+
+        '<div class="ft-join">'+btn('solo',DUEL?'回到原對局':saved?'查看未完成對局':'前往簡單電腦對戰','ft-go')+btn('lab-start','實戰練習與錯題複習','ft-lab-btn')+btn('build','前往牌組構成')+
         btn('again','從第一課重練','ft-quiet')+'</div>';
       feedback('隨時可以選課複習。');
     }else{
@@ -31621,7 +31783,28 @@ document.addEventListener('DOMContentLoaded',()=>{
   guideStart.hidden=false;
   guideStart.addEventListener('click',open);
   registerBattleMode('practice','新手教學',open);
+  const entry=document.querySelector('#starHome [data-battle-mode="practice"]');
+  const homeNote=document.createElement('small');
+  if(entry){
+    const title=document.createElement('span');
+    title.id='homeLessonTitle';title.textContent='新手教學';
+    homeNote.id='homeLessonNote';
+    entry.setAttribute('aria-labelledby',title.id);
+    entry.setAttribute('aria-describedby',homeNote.id);
+    entry.replaceChildren(title,homeNote);
+  }
+  function refreshHomeLesson(){
+    if(!entry)return;
+    const chapter=chapters[lesson],started=Object.hasOwn(bookmarks,chapter.id);
+    entry.dataset.lesson=finished?'done':started?'continue':'start';
+    if(started&&!finished){
+      const step=document.createElement('span');
+      step.textContent=chapter.title+'　'+(index+1)+'/'+chapter.steps.length;
+      homeNote.replaceChildren('第 '+(lesson+1)+' 課　',step);
+    }else homeNote.textContent=finished?'已完成全部 '+chapters.length+' 課 · 複習':'第一次玩？從這裡開始';
+  }
   load();
+  refreshHomeLesson();
   root.addEventListener('error',e=>{
     if(e.target.tagName==='IMG')e.target.hidden=true;
   },true);
@@ -31632,8 +31815,13 @@ document.addEventListener('DOMContentLoaded',()=>{
   function goPlay(){
     root.close();
     setMode('duel');
-    if(DUEL)return;
+    const pending=document.querySelector('#checkpointDialog[open]');
+    if(pending)pending.addEventListener('close',prepareEasyDuel,{once:true});
+    else prepareEasyDuel();
+  }
+  function prepareEasyDuel(){
     const player=document.getElementById('dP1');
+    if(DUEL||!player||document.body.dataset.screen!=='duel')return;
     const preferred='official_seed_7';
     const usePreset=STORE.list[preferred]?.race==='勇者公會'&&!validateOfficialDeck(preferred).length;
     const pick=usePreset?preferred:Object.keys(STORE.list).find(id=>!validateOfficialDeck(id).length);
@@ -33517,7 +33705,7 @@ globalThis.XtcgRaceLesson=(()=>{
       '<p>'+esc(DUEL.gameResult.reason)+' · 我方 '+calcScore(1).total+' 比 '+calcScore(2).total+' 對手</p>'+
       '<p class="advOk">'+msg+'</p>'+preview+
       (achieved?'<div>'+button('claim',all?'中立':s.race,'查看解鎖卡圖')+'</div>':'')+
-      '<div class="advAdvice">'+esc(lessons[s.id].counter)+'</div>'+(globalThis.XtcgAiReport?.button()||'')+'</div>',
+      '<div class="advAdvice">'+esc(lessons[s.id].counter)+'</div>'+(globalThis.XtcgMatchBook?.button(DUEL)||'')+(globalThis.XtcgAiReport?.button()||'')+'</div>',
       button('again',s.id,'再戰一場')+button('leave','','返回選關','advGold'));
   }
   function back(){
@@ -33686,6 +33874,7 @@ document.addEventListener('DOMContentLoaded',()=>{
       if(aiStarterProfiles.has(side))aiStarterProfiles.set(seen.get(side),aiStarterProfiles.get(side));
     }
     window.XtcgAiReport?.copyAdventure?.(DUEL,duel);
+    window.XtcgMatchBook?.copy(DUEL,duel);
     return {duel,engine,inspector};
   }
 
@@ -33849,6 +34038,12 @@ document.addEventListener('DOMContentLoaded',()=>{
 document.addEventListener('DOMContentLoaded',()=>{
   // Add the newest entry first. The button, date groups and read marker all use this list.
   const releases=[
+    {version:118,date:'2026-12-19',title:"個人戰績、對局回顧與房間邀請",items:[
+      "首頁清楚區分「單機對戰 AI」與「線上對戰 · 與朋友玩」。初次遊玩會推薦教學，回來時可查看學到哪一課或接續對局。",
+      "「個人戰績」在這台裝置保留最近 20 場結算結果，可分開查看單機、冒險和連線。戰績可刪除，與匿名回報分開。",
+      "結算後可回顧每回合比分與公開行動，找出分差變化最大的回合，點卡名查看卡片效果與詞條。",
+      "線上房間可複製房號或邀請連結。朋友開啟連結後先確認再加入，也能照常輸入八碼房號。"
+    ]},
     {version:117,date:'2026-12-19',title:"單機與冒險續玩、選牌及存檔改善",items:[
       "單機和冒險會在輪到你操作、效果結算完畢後，於本機保留一場未完成的對局。可從首頁查看對手、回合及版本，接著玩。",
       "線上房間保留你已選的牌組。對手加入、準備或你重整後，仍可確認自己的牌組名稱。",
@@ -34312,7 +34507,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 </style>
 <script>
 (()=>{
-  const build=/* LEARNING_BUILD */117;
+  const build=/* LEARNING_BUILD */118;
   const choice=document.getElementById('learnSolo'),status=document.getElementById('learnStatus');
   const key='xtcg-learning-opt-in-v1';
   const enabled=()=>{try{return localStorage.getItem(key)==='yes'}catch{return false}};
@@ -35101,6 +35296,398 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>xtcg-foil{scale:1.08}
 
 </script>
 <style>
+#matchBook{margin:auto;inset:0;position:fixed;padding:0;color:#eaf0ff;background:linear-gradient(155deg,#182543,#0a0e1c 45%,#131124);border:1px solid #82735c;border-radius:20px;width:min(1000px,95vw);height:min(770px,92dvh);max-height:95dvh;overflow:hidden;color-scheme:dark}
+#matchBook::backdrop{background:#02030dd9;backdrop-filter:blur(3px)}
+#matchBook[open]{display:flex;flex-direction:column;text-align:left}
+#matchBook *{box-sizing:border-box}
+#matchBook [hidden]{display:none!important}
+#matchBook :is(h2,h3,h4,p,ol,dl,dd){margin:0}
+#matchBook button{font:inherit;color:inherit;cursor:pointer;border:1px solid #475978;border-radius:9px;padding:7px 11px;min-height:38px;background:#1b2840;letter-spacing:normal}
+#matchBook button:hover,#matchBook button:focus-visible,#matchBook [aria-pressed="true"]{background:#24435a;border-color:#6fdbec;color:#aff6ff}
+#matchBook button:focus-visible{outline:2px solid #fff;outline-offset:-3px}
+#matchBook .mb-head,#matchBook .mb-foot,#mbTabs,#matchBook .mb-ends{display:flex;align-items:center;gap:9px;justify-content:space-between}
+#matchBook .mb-head{padding:14px 18px;border-bottom:1px solid #374667}
+#matchBook .mb-head h2{font-size:21px;color:#ffdb9b}
+#matchBook #mbCount{margin-right:auto;font-size:14px;color:#a2dbea}
+#matchBook .mb-body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(244px,32%) minmax(0,1fr)}
+#mbIndex,#mbReview,#mbGames{min-height:0;min-width:0}
+#mbIndex{display:flex;flex-direction:column;background:#090e1c77;border-right:1px solid #374667}
+#mbTabs{padding:12px 10px 6px;gap:5px}
+#mbTabs button{flex:1;font-size:14px;padding:6px 0}
+#mbGames,#mbReview{overflow-y:auto;overscroll-behavior:contain;scrollbar-color:#535f80 #111629}
+#mbGames{padding:6px 10px 15px}
+#matchBook .mb-game{display:block;width:100%;text-align:left;background:#131c33;border:1px solid #303d5b;margin-bottom:8px;padding:12px;font-size:15px}
+#matchBook .mb-game[aria-current="true"]{box-shadow:inset 3px 0 #f0ca86;border-color:#b8925e;background:linear-gradient(110deg,#353246,#25283b)}
+#matchBook .mb-ends small{font-size:12px;color:#b5c5e0}
+#matchBook .mb-races{margin-top:8px;line-height:1.5;overflow-wrap:anywhere}
+#matchBook .mb-races b{font-size:20px;white-space:nowrap;letter-spacing:.01em}
+#mbReview{padding:18px 22px;font-size:15px;line-height:1.6}
+#matchBook .mb-positive{color:#88e2d3}
+#matchBook .mb-negative{color:#ffafa4}
+#matchBook .mb-hint{color:#c0cbe0;font-size:14px;margin:8px 0}
+#matchBook .mb-scoreline{padding:16px 10px;display:grid;grid-template-columns:1fr auto 1fr;gap:12px;text-align:center;background:linear-gradient(115deg,#183356,#25213f 58%,#50262d);margin:10px 0 12px;border-radius:14px;font-weight:700;align-items:center}
+#matchBook .mb-scoreline span{overflow-wrap:anywhere}
+#matchBook .mb-scoreline strong{font-size:26px;color:#ffdd9c;letter-spacing:.04em}
+#matchBook .mb-scoreline small{display:block;color:#d2ddf2;font-size:12px}
+#matchBook h3{font-size:17px;color:#f9deb3}
+#matchBook .mb-chart{display:flex;gap:6px;padding:4px 1px 9px;overflow-x:auto;overscroll-behavior:contain}
+#matchBook .mb-chart button{display:flex;flex-direction:column;flex:1;gap:4px;align-items:center;min-width:56px;font-size:13px;font-variant-numeric:tabular-nums;padding:6px 4px}
+#matchBook .mb-chart .mb-scale{height:46px;width:100%;position:relative;background:linear-gradient(transparent 49%,#657492 49%,#657492 51%,transparent 51%)}
+#matchBook .mb-scale i{position:absolute;left:30%;width:40%;border-radius:3px;background:currentColor}
+#matchBook .mb-chart [data-pivot]{border-top:3px solid #efc883}
+#matchBook .mb-pivot{border-left:3px solid #eabf79;background:#2e2936;border-radius:6px;margin:6px 0 14px;padding:10px 12px;font-size:14px;color:#fff1d5}
+#matchBook .mb-card summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;color:#9be7f3;font-weight:600;min-height:42px;gap:5px}
+#matchBook .mb-card summary::after{content:'＋'}
+#matchBook .mb-card[open] summary::after{content:'−'}
+#matchBook .mb-card{border:1px solid #344b66;border-radius:10px;margin:6px 0;background:#112136;padding:0 10px;font-size:14px}
+#matchBook .mb-card p{white-space:pre-line;padding-bottom:10px}
+#matchBook .mb-card dt{color:#f7ce8b;font-weight:700}
+#matchBook .mb-card dd{color:#d2dbf1;margin-bottom:8px}
+#matchBook .mb-log{padding:0;list-style:none}
+#matchBook .mb-log li{display:grid;grid-template-columns:3em minmax(0,1fr);padding:.45em 0;border-bottom:1px solid #2b364c;font-size:14px;overflow-wrap:anywhere}
+#matchBook .mb-empty{text-align:center;margin:35px auto;max-width:24em;color:#bccce3}
+#matchBook .mb-foot{font-size:12px;color:#b6c4dc;padding:10px 16px;border-top:1px solid #374667}
+#matchBook .mb-danger{white-space:nowrap;color:#ffc1ba;font-size:13px;background:#301e2b;border-color:#805357}
+#mbAlert:not(:empty){padding:8px 16px;font-size:14px;background:#623523;color:white}
+#matchBook #mbBack{display:none}
+@media(max-width:690px){
+  #matchBook{width:96vw;height:95dvh;max-width:96vw;border-radius:15px}
+  #matchBook .mb-head,#matchBook .mb-foot{padding:9px 10px;gap:6px}
+  #matchBook .mb-head h2{font-size:18px}
+  #matchBook #mbCount{font-size:12px}
+  #matchBook .mb-body{display:flex}
+  #mbIndex,#mbReview{width:100%;border:0}
+  #mbReview{padding:12px}
+  #matchBook:not([data-detail]) #mbReview,#matchBook[data-detail] :is(#mbIndex,#mbCount){display:none}
+  #matchBook[data-detail] #mbBack{display:block}
+  #matchBook .mb-scoreline{gap:5px;font-size:14px}
+  #matchBook .mb-scoreline strong{font-size:22px}
+}
+</style>
+<dialog id="matchBook" aria-labelledby="mbTitle">
+ <div class="mb-head"><button id="mbBack">‹ 列表</button><h2 id="mbTitle">個人戰績</h2><span id="mbCount"></span><button id="mbClose">關閉</button></div>
+ <div role="status" id="mbAlert"></div>
+ <div class="mb-body">
+  <section id="mbIndex" aria-label="已結束的對局">
+   <div id="mbTabs"><button data-filter="all">全部</button><button data-filter="solo">單機</button><button data-filter="adventure">冒險</button><button data-filter="online">連線</button></div>
+   <div id="mbGames"></div>
+  </section>
+  <section id="mbReview" aria-label="對局回顧"></section>
+ </div>
+ <div class="mb-foot"><span>本機保留最近 20 場。只記錄公開行動與比分，和匿名回報分開。</span><button id="mbClear" class="mb-danger">清空戰績</button></div>
+</dialog>
+<script>
+(()=>{
+  if(typeof HTMLDialogElement==='undefined'||window.XLW_ROOM_SERVER)return;
+  const id=s=>document.getElementById(s),dialog=id('matchBook'),list=id('mbGames'),pane=id('mbReview');
+  const titles={solo:'單機',adventure:'冒險',online:'連線'};
+  const levels={easy:'簡單',normal:'普通',hard:'困難'};
+  const profile=()=>window.XtcgProfile?.state?.username;
+  const key=()=>'xtcg_history_v1_'+(profile()?'user_'+profile():'guest');
+  const uid=()=>Array.from(crypto.getRandomValues(new Uint32Array(4)),x=>x.toString(16).padStart(8,'0')).join('');
+  const sessions=new WeakMap();
+  let lobby=null,selection=null,scope='all',failure='';
+  // Keep the archive independent of account data, anonymous submissions and game saves.
+  // Whitelist public text and relative scores. Never persist DUEL, a room view or hidden card metadata here.
+  function read(){
+    try{
+      const items=JSON.parse(localStorage.getItem(key())||'[]');
+      return items.filter(g=>g&&Object.hasOwn(titles,g.mode)&&typeof g.id==='string'&&Number.isFinite(g.at)&&
+        Array.isArray(g.races)&&Array.isArray(g.rows)&&g.rows.length&&g.rows.every(r=>Number.isInteger(r.turn)&&
+          (r.score===null||r.score?.length===2&&r.score.every(Number.isFinite))&&
+          Array.isArray(r.events)&&r.events.every(e=>Array.isArray(e)&&typeof e[1]==='string'))&&g.rows.at(-1).score).slice(0,20);
+    }catch{return []}
+  }
+  function store(items){
+    try{
+      if(items.length)localStorage.setItem(key(),JSON.stringify(items));
+      else localStorage.removeItem(key());
+      failure='';return true;
+    }catch{failure='無法更新本機戰績，請確認瀏覽器的儲存空間及權限。';return false}
+  }
+  function create(mode){
+    return {id:uid(),mode,rows:[],partial:false};
+  }
+  function row(g,turn){
+    let last=g.rows.at(-1);
+    if(last?.turn!==turn){
+      if((last?.turn||0)+1<turn)g.partial=true;
+      last={turn,score:null,events:[]};g.rows.push(last);
+    }
+    return last;
+  }
+  function record(g,turn,actor,message){
+    if(typeof message!=='string'||!message||![1,2].includes(actor))return;
+    const r=row(g,turn);
+    if(r.events.length>=180){r.events.shift();g.partial=true}
+    r.events.push([actor,message.slice(0,260)]);
+    if(message.length>260)g.partial=true;
+  }
+  function archive(g,winner,reason,first,races){
+    if(g.at)return;
+    g.at=Date.now();g.won=winner===1;g.reason=String(reason||'結算').slice(0,100);
+    g.first=first===1;g.races=races;
+    // Bound archive size on devices that also keep several active profiles.
+    if(g.rows.length>80){g.rows=g.rows.slice(-80);g.partial=true}
+    if(JSON.stringify(g).length>65000){
+      g.partial=true;
+      let left=36000;
+      for(const r of g.rows.slice().reverse()){
+        let i=r.events.length;
+        while(i>0&&left>0)left-=r.events[--i][1].length+12;
+        r.events=r.events.slice(i);
+      }
+    }
+    store([g,...read().filter(v=>v.id!==g.id)].slice(0,20));
+  }
+  function begin(d){
+    if(AI_ENABLED[1]||!AI_ENABLED[2]||window.XLW_AUTOTEST?.running||window.XLW_BATCH?.running||window.xlwRoomChoice)return;
+    const game=create(d.adventure?'adventure':'solo');
+    if(!d.adventure)game.level=d.aiDifficulty;
+    else game.stage=d.adventure.stageId;
+    sessions.set(d,game);
+  }
+  function action(d,actor,text){
+    const g=sessions.get(d);
+    if(g&&!g.at)record(g,d.turn,actor,text);
+  }
+  function turn(d){
+    const g=sessions.get(d);
+    if(g&&!g.at)row(g,d.turn).score=[calcScore(1).total,calcScore(2).total];
+  }
+  function finish(d,a,b){
+    const g=sessions.get(d);
+    if(!g||g.at||!d.gameResult)return;
+    row(g,d.turn).score=[a,b];
+    archive(g,d.gameResult.winner,d.gameResult.reason,d.firstPlayer,[d.p1.race,d.p2.race]);
+  }
+  // Undo uses a new duel identity. A turn restored after a reload also has its own log.
+  const copy=(d,next)=>{
+    const g=sessions.get(d);
+    if(g)sessions.set(next,structuredClone(g));
+  };
+  function button(d){
+    const g=sessions.get(d);
+    if(!g?.at)return '';
+    return '<button type="button" data-match-review>'+(g.won?'回顧對局':'敗局回顧')+'</button>';
+  }
+  // Stitch consecutive 100-line public windows. A reconnect may miss whole turns.
+  // Room codes only identify the tab's temporary cache, never a saved result.
+  function leave(){
+    if(lobby)try{sessionStorage.removeItem(lobby.key)}catch{}
+    lobby=null;
+  }
+  function online(view,roomCode){
+    const b=view.battle,me=view.seat,other=1-me;
+    if(!roomCode||!b?.sides||!b.turn||![0,1].includes(me))return;
+    const cache=key()+'_pending_'+roomCode+'_'+me;
+    if(lobby?.key!==cache){
+      let prior;
+      try{prior=JSON.parse(sessionStorage.getItem(cache)||'null')}catch{}
+      lobby={key:cache,g:prior?.g||create('online'),tail:prior?.tail||[],count:prior?.count,done:prior?.done};
+    }
+    if(lobby.done)return;
+    const game=lobby.g;
+    const text=s=>String(s).replace(/P([12])\b/g,(_,n)=>Number(n)===me+1?'我方':'對手');
+    const lines=(b.publicHistory||[]).map(e=>[e.turn,e.player===me+1?1:2,e.inspection?'檢視卡片':text(e.text)]);
+    const incoming=lines.map(e=>JSON.stringify(e)),prior=lobby.tail;
+    let common=Math.min(incoming.length,prior.length);
+    if(Number.isInteger(b.publicEventCount)&&Number.isInteger(lobby.count)){
+      const added=b.publicEventCount-lobby.count;
+      if(added<0)return;
+      common=Math.max(0,lines.length-added);
+      if(added>lines.length)game.partial=true;
+    }else{
+      while(common&&!incoming.slice(0,common).every((item,i)=>item===prior[prior.length-common+i]))common--;
+      if(!common&&incoming.length>=100)game.partial=true;
+    }
+    for(const [t,p,msg] of lines.slice(common)){
+      if(t<game.rows.at(-1)?.turn){game.partial=true;continue}
+      record(game,t,p,msg);
+    }
+    const scores=b.result?.scores||b.sides.map(s=>s.score);
+    row(game,b.turn).score=[scores[me],scores[other]];
+    for(const [turn,p1,p2] of b.completedScores||[]){
+      if(turn>=b.turn)continue;
+      let r=game.rows.find(s=>s.turn===turn);
+      if(!r){r={turn,events:[]};game.rows.push(r);game.partial=true}
+      r.score=me?[p2,p1]:[p1,p2];
+    }
+    game.rows.sort((a,b)=>a.turn-b.turn);
+    lobby.count=b.publicEventCount;lobby.tail=incoming;
+    if(b.result){
+      archive(game,b.result.winner===me+1?1:2,text(b.result.reason),view.firstPlayer===me+1?1:2,[b.sides[me].race,b.sides[other].race]);
+      lobby.done=true;
+    }
+    try{
+      sessionStorage.setItem(cache,JSON.stringify(lobby.done?{g:{id:game.id},done:true}:{g:game,tail:incoming,count:lobby.count}));
+    }catch{}
+  }
+  function roomButton(host){
+    if(!lobby?.done)return;
+    const b=document.createElement('button');b.type='button';b.textContent='回顧對局';
+    b.onclick=()=>open(lobby.g);host.append(b);
+  }
+  const safe=fn=>(...args)=>{try{return fn(...args)}catch{failure='無法更新本機戰績。'}};
+  window.XtcgMatchBook=Object.freeze({begin:safe(begin),action:safe(action),turn:safe(turn),finish:safe(finish),
+    copy:safe(copy),button,online:safe(online),leave,roomButton,checkpoint:d=>sessions.get(d),
+    restore(d,g){if(g?.rows&&!g.at)sessions.set(d,g)}
+  });
+  const item=(host,tag,cls,text)=>{
+    const el=document.createElement(tag);
+    if(cls)el.className=cls;
+    if(text!==undefined)el.textContent=text;
+    host.append(el);return el;
+  };
+  const versus=g=>g.rows.at(-1).score.join(' ∶ ');
+  const modeName=g=>titles[g.mode]+(levels[g.level]?' · '+levels[g.level]:'');
+  const outcome=g=>g.won?'勝利':'落敗';
+  const color=v=>v===0?'':v>0?'mb-positive':'mb-negative';
+  const signed=v=>v>0?'+'+v:String(v);
+  const formatDate=new Intl.DateTimeFormat('zh-TW',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false});
+  const mobile=()=>matchMedia('(max-width:690px)').matches;
+  function notice(){id('mbAlert').textContent=failure}
+  function refresh(preferred,detail=false){
+    const all=read(),filtered=all.filter(g=>scope==='all'||g.mode===scope);
+    selection=filtered.find(g=>g.id===preferred?.id)||preferred||filtered[0];
+    if(preferred&&!filtered.some(g=>g.id===preferred.id)&&preferred.at)filtered.unshift(preferred);
+    id('mbCount').textContent=filtered.length+' 場 · '+filtered.filter(g=>g.won).length+' 勝';
+    id('mbClear').disabled=!all.length;
+    for(const b of id('mbTabs').children)b.setAttribute('aria-pressed',String(scope===b.dataset.filter));
+    list.replaceChildren();pane.replaceChildren();notice();
+    dialog.toggleAttribute('data-detail',!!(selection&&detail));
+    if(!selection){
+      item(list,'p','mb-empty',all.length?'這個模式還沒有戰績。':'完成第一場對戰後，就能在這裡回顧。');
+      item(pane,'p','mb-empty','結算後會標出分差變化最大的回合。');return;
+    }
+    for(const g of filtered){
+      const button=item(list,'button','mb-game');
+      const head=item(button,'div','mb-ends');
+      item(head,'small','',modeName(g));item(head,'small','',formatDate.format(g.at));
+      const vs=item(button,'div','mb-races mb-ends');
+      item(vs,'span','',g.races.join(' 對 '));
+      item(vs,'b',g.won?'mb-positive':'mb-negative',versus(g));
+      item(button,'small',g.won?'mb-positive':'mb-negative',outcome(g)+' · 第 '+g.rows.at(-1).turn+' 回合');
+      button.setAttribute('aria-current',String(g===selection));
+      button.onclick=()=>{
+        selection=g;
+        for(const btn of list.children)btn.setAttribute('aria-current',String(btn===button));
+        dialog.setAttribute('data-detail','');review(g);
+        if(mobile())id('mbBack').focus({preventScroll:true});
+      };
+    }
+    review(selection);
+  }
+  function terms(host,events){
+    const found=new Map(),all=new Map(DEFAULT_CARDS.map(c=>[c.name,c]));
+    // Prefer full names, so a short card name embedded in another card is not misidentified.
+    const names=Array.from(all.keys()).filter(name=>name&&name.length>1).sort((a,b)=>b.length-a.length);
+    for(const [,line] of events){
+      let remaining=line;
+      for(const name of names)if(remaining.includes(name)){
+        found.set(name,all.get(name));remaining=remaining.replaceAll(name,' ');
+      }
+    }
+    if(!found.size)return;
+    item(host,'h4','','本回合卡牌 · 點開查看效果與詞條');
+    for(const [name,card] of found){
+      const box=item(host,'details','mb-card');
+      item(box,'summary','',name);
+      item(box,'p','',card.effect||'無額外效果');
+      const dl=item(box,'dl');
+      for(const t of window.XtcgTerms?.lookup(card)||[]){
+        item(dl,'dt','',t.name);item(dl,'dd','',t.summary);
+      }
+    }
+  }
+  function review(g){
+    pane.replaceChildren();pane.scrollTop=0;
+    const head=item(pane,'div','mb-ends');
+    item(head,'h3','',modeName(g)+' · '+outcome(g));
+    const del=item(head,'button','mb-danger','刪除本場');
+    del.onclick=()=>{
+      if(!confirm('從這台裝置刪除這場戰績？不會影響冒險通關紀錄。'))return;
+      if(store(read().filter(s=>s.id!==g.id)))refresh();else notice();
+    };
+    const match=item(pane,'div','mb-scoreline');
+    const home=item(match,'span','',g.races[0]);item(home,'small','',g.first?'我方先手':'我方後手');
+    item(match,'strong','',versus(g));
+    const away=item(match,'span','',g.races[1]);item(away,'small','',g.first?'對手後手':'對手先手');
+    const title=g.stage&&window.XtcgAdventure?.stages.find(s=>s.id===g.stage)?.name;
+    item(pane,'p','mb-hint',formatDate.format(g.at)+' · '+(title?title+' · ':'')+g.reason);
+    const scored=g.rows.map((r,i)=>{
+      const diff=s=>s?s[0]-s[1]:null,margin=diff(r.score);
+      const before=i===0&&r.turn===1?0:g.rows[i-1]?.turn===r.turn-1?diff(g.rows[i-1].score):null;
+      return {...r,margin,delta:margin===null||before===null?null:margin-before};
+    });
+    const known=scored.filter(r=>r.delta!==null),pivot=known.reduce((best,r)=>
+      !best||Math.abs(r.delta)>Math.abs(best.delta)||Math.abs(r.delta)===Math.abs(best.delta)&&
+      (g.won?r.delta>=best.delta:r.delta<=best.delta)?r:best,null);
+    const changed=pivot&&pivot.delta!==0;
+    item(pane,'h3','','每回合分差');
+    item(pane,'p','mb-hint','我方總分減對手總分。點選回合查看公開行動。');
+    const chart=item(pane,'div','mb-chart'),scale=Math.max(1,...scored.map(r=>Math.abs(r.margin||0)));
+    const content=item(pane,'div','mb-turn');
+    function show(r,button){
+      content.replaceChildren();
+      for(const b of chart.children)b.setAttribute('aria-pressed',String(b===button));
+      chart.scrollLeft=button.offsetLeft-chart.offsetLeft-(chart.clientWidth-button.clientWidth)/2;
+      const point=item(content,'div','mb-pivot');
+      const diff=r.delta===null?'':r.delta===0?'，分差持平':'，分差變化 '+signed(r.delta);
+      item(point,'strong','',(changed&&r===pivot?'關鍵回合 · ':'')+'第 '+r.turn+' 回合'+(r.score?'　'+r.score.join(' 比 '):'　缺少比分')+diff);
+      if(g.partial||g.mode==='online')item(point,'p','mb-hint',g.mode==='online'?'依這台裝置收到的公開紀錄整理。離線期間可能缺少動作或比分。':'對局較長，部分行動未保留。');
+      const active=r.events.filter(([,t])=>!/^(手牌|牌庫|墓地|除外區|額外區)\s*\d+\s*→|^進入/.test(t));
+      terms(content,active);
+      item(content,'h4','','公開行動');
+      if(!r.events.length)item(content,'p','mb-hint','本回合沒有記錄到公開行動。');
+      const log=item(content,'ol','mb-log');
+      for(const [player,text] of r.events){
+        const li=item(log,'li');
+        item(li,'b',player===1?'mb-positive':'mb-negative',player===1?'我方':'對手');
+        item(li,'span','',text.replace(/P([12])\b/g,(_,n)=>n==='1'?'我方':'對手'));
+      }
+    }
+    for(const r of scored){
+      const b=item(chart,'button');
+      if(changed&&r===pivot)b.setAttribute('data-pivot','');
+      item(b,'small','',r.turn+' 回');
+      const range=item(b,'span','mb-scale');
+      const bar=item(range,'i',color(r.margin));
+      bar.style.height=(Math.abs(r.margin||0)/scale*50)+'%';
+      bar.style[r.margin>0?'bottom':'top']='50%';
+      item(b,'b',color(r.margin),r.margin===null?'—':signed(r.margin));
+      b.setAttribute('aria-label','第 '+r.turn+' 回合，'+(r.margin===null?'缺少分數':'分差 '+signed(r.margin))+(changed&&r===pivot?'，關鍵回合':''));
+      b.onclick=()=>show(r,b);
+    }
+    const selected=changed?pivot:scored.at(-1);
+    show(selected,chart.children[scored.indexOf(selected)]);
+  }
+  function open(g){
+    scope='all';
+    if(!dialog.open)dialog.showModal();
+    refresh(g?.at?g:undefined,!!g?.at);list.scrollTop=0;
+  }
+  id('matchBookOpen').onclick=()=>open();
+  document.addEventListener('click',e=>{
+    if(e.target.closest?.('[data-match-review]'))open(sessions.get(DUEL));
+  });
+  for(const b of id('mbTabs').children)b.onclick=()=>{scope=b.dataset.filter;refresh();list.scrollTop=0};
+  id('mbBack').onclick=()=>{
+    dialog.removeAttribute('data-detail');list.querySelector('[aria-current=true]')?.focus({preventScroll:true});
+  };
+  id('mbClose').onclick=()=>dialog.close();
+  id('mbClear').onclick=()=>{
+    if(confirm('清空本機所有模式的戰績？已通關的冒險和牌組會保留。')){
+      if(store([]))refresh();else notice();
+    }
+  };
+  dialog.addEventListener('close',()=>{selection=null;list.replaceChildren();pane.replaceChildren()});
+  window.addEventListener('storage',e=>{
+    if(dialog.open&&(!e.key||e.key===key()))refresh();
+  });
+})();
+</script>
+<style>
 #checkpointDialog{margin:auto;inset:0;position:fixed;color:#f3f3ff;width:min(92vw,420px);max-height:90dvh;border:1px solid #dfb576;border-radius:19px;padding:clamp(17px,5vw,26px);background:linear-gradient(145deg,#182341,#110f22);box-shadow:0 14px 55px #0009}
 #checkpointDialog::backdrop{background:#030517c4}
 #checkpointDialog h2{margin:0;color:#ffdb91;font-size:1.35rem}
@@ -35115,7 +35702,7 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>xtcg-foil{scale:1.08}
 #starHome nav [data-resume]::after{grid-area:1/3/3/4;justify-self:start;margin-right:10px}
 #starHome [data-resume] small{display:block;grid-area:2/2;color:#a0f6ed;letter-spacing:normal;font:500 12px/1.55 system-ui}
 </style>
-<dialog id="checkpointDialog" data-build="117" aria-labelledby="checkpointTitle">
+<dialog id="checkpointDialog" data-build="118" aria-labelledby="checkpointTitle">
   <h2 id="checkpointTitle">繼續未完成的對戰</h2>
   <p id="checkpointInfo"></p>
   <small id="checkpointNote"></small>
@@ -35133,7 +35720,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   const build=Number(box.dataset.build);
   const profileKey=()=>'xtcg_match_v1_'+(window.XtcgProfile?.state?.username?'user_'+XtcgProfile.state.username:'guest');
   const here=profileKey(),local=()=>!window.XLW_ROOM_SERVER&&!window.XLW_AUTOTEST?.running&&!window.XLW_BATCH?.running&&!window.xlwRoomChoice;
-  const modules=[window.XtcgAiReport,window.XtcgReplay,window.XtcgEvidence];
+  const modules=[window.XtcgAiReport,window.XtcgReplay,window.XtcgEvidence,window.XtcgMatchBook];
   const nav=mode=>document.querySelector('#starHome [data-battle-mode="'+mode+'"]');
   let owner=null,last=null,writeTimer,noticeTimer,requested,offered;
   const original=new Map();
@@ -35242,7 +35829,11 @@ document.addEventListener('DOMContentLoaded',()=>{
     return h.bad?'無法讀取本機存檔':'對手 '+h.race+' · 第 '+h.turn+' 回合 · v'+h.build;
   }
   function menu(){
-    const h=heading(read());
+    // Keep the active match in its final menu position even while the AI is
+    // finishing the mulligan. A late first checkpoint must not move a button
+    // out from under a finger. Only persisted games are offered after reload.
+    const d=owner&&DUEL===owner&&!owner.gameResult?owner:null;
+    const h=d?{build,turn:d.turn,race:d.p2.race,adventure:!!d.adventure}:heading(read());
     for(const mode of ['solo','adventure']){
       const button=nav(mode);
       if(!button)continue;
@@ -35250,6 +35841,7 @@ document.addEventListener('DOMContentLoaded',()=>{
       const [name,aria]=original.get(button);
       if(h&&mode===(h.adventure?'adventure':'solo')){
         const text=h.bad||h.build!==build?'查看未完成對局':'繼續'+(h.adventure?'冒險':'單機')+'對戰';
+        if(button.hasAttribute('data-resume')&&button.getAttribute('aria-label')===text+'，'+label(h))continue;
         const detail=document.createElement('small');
         detail.textContent=label(h);
         button.dataset.resume='';button.replaceChildren(text,detail);

@@ -299,6 +299,7 @@ window.roomPublicEvent=function(player,message,reveal=null,inspection=null,cardP
   // Card plays and phase changes are recorded at their source. Never copy inspection or reveal details.
   if(!cardPresentation&&!reveal&&!inspection&&!/^進入(?:抽牌|防守|召喚|戰術|結束)階段$/.test(message))window.XtcgAiReport?.trace(player,message);
   const events=(DUEL.publicHistory??=[]);
+  if(!inspection)window.XtcgMatchBook?.action(DUEL,player,message);
   const text='[T'+DUEL.turn+' P'+DUEL.active+'] P'+player+' '+message;
   events.unshift(reveal?{text,reveal}:inspection?{text,inspection}:text);
   if(events.length>100)events.pop();
@@ -1396,6 +1397,7 @@ function rememberRoom(session){
   localStorage.setItem('xtcg-last-room',saved);
 }
 function leaveFinishedRoom(){
+  window.XtcgMatchBook?.leave();
   roomRequest++;
   saveRoomChoice(null);
   localStorage.removeItem('xtcg-room-seat-'+roomSession.code);
@@ -1496,16 +1498,21 @@ function restoreOnlineRoom(){
   if(same&&['join','create'].includes(pending.action))return roomAction(pending.action,{displayName:pending.displayName||''});
   return roomAction('state');
 }
-function openOnlineRoom(){
+function savedOnlineRoom(){
+  return JSON.parse(sessionStorage.getItem('xtcg-pending-room')||sessionStorage.getItem('xtcg-room')||localStorage.getItem('xtcg-last-room')||'null');
+}
+function openOnlineRoom(invitation=null){
   roomHandOrigins.length=0;
   const dialog=document.getElementById('roomDialog');
   roomRequest++;roomReading=false;roomBusy=false;
   document.getElementById('roomControls').removeAttribute('aria-busy');
   document.getElementById('roomMessage').textContent='';
-  const saved=JSON.parse(sessionStorage.getItem('xtcg-pending-room')||sessionStorage.getItem('xtcg-room')||localStorage.getItem('xtcg-last-room')||'null');
+  const saved=invitation?null:savedOnlineRoom();
   roomSession=saved?{code:saved.code,token:saved.token}:null;roomRendered='';roomView=null;roomActionCount=null;roomTransferCount=null;roomStrikeCount=null;roomShuffleCounts=null;roomSawOpening=false;roomPicks.clear();
-  dialog.showModal();renderOnlineRoom();
-  if(roomSession)restoreOnlineRoom();
+  if(!dialog.open)dialog.showModal();
+  renderOnlineRoom();
+  if(invitation)showRoomInvitation(invitation);
+  else if(roomSession)restoreOnlineRoom();
   clearInterval(roomPoll);
   roomPoll=setInterval(()=>{if(roomSession&&roomView)roomAction('state');},1000);
   dialog.onclose=()=>{
@@ -1837,6 +1844,7 @@ function renderOnlineRoom(){
   if(roomForestPick&&(roomForestPick.code!==roomSession.code||roomForestPick.revision!==v.revision))roomForestPick=null;
   const snapshot=JSON.stringify([v,roomAttackPick,roomForestPick]);
   if(roomRendered===snapshot)return;
+  if(v.battle)window.XtcgMatchBook?.online(v,roomSession?.code);
   window.cancelBattleDrag?.(true);
   roomRendered=snapshot;
   window.refreshWheelViewer?.();
@@ -1884,7 +1892,7 @@ function renderOnlineRoom(){
   }
   if(!v.battle?.result)bar.appendChild(roomEndButton(v));
   if(v.phase==='lobby'&&v.players.length===1){
-    const invite=document.createElement('p');invite.textContent='把上方房間代碼傳給朋友，雙方選好牌組後點「準備完成」。';controls.appendChild(invite);
+    offerRoomLink(controls,roomSession.code);
   }
   for(let i=0;v.phase!=='battle'&&i<2;i++){
     const p=v.players[i],line=document.createElement('p');
@@ -2056,6 +2064,7 @@ function renderOnlineRoom(){
       const heading=document.createElement('h3');heading.textContent=b.result.winner===v.seat+1?'對局結束 · 我方獲勝':'對局結束 · 對手獲勝';
       controls.insertBefore(heading,bar.nextSibling);
       line(b.result.reason+' · P1 '+b.result.scores[0]+' 分／P2 '+b.result.scores[1]+' 分',heading.parentNode);
+      window.XtcgMatchBook?.roomButton(controls);
       if(v.learning){
         const box=document.createElement('div');
         box.style.cssText='width:100%;font-size:14px;line-height:1.5;color:#cddcfa';
@@ -7955,6 +7964,7 @@ function startDuel(options){
   }
   if(rotating)aiArenaRound++;
   window.XtcgCheckpoint?.begin(DUEL);
+  window.XtcgMatchBook?.begin(DUEL);
   if(!AI_ENABLED[1]&&AI_ENABLED[2]&&!window.XLW_ROOM_SERVER)window.XtcgLearning?.start(DUEL);
   window.XtcgAiReport?.begin();
   const r=DUEL.opening;
@@ -9989,6 +9999,7 @@ function finalizeGameScore(r,winningPlayer){
   if(window.XLW_AUTOTEST&&XLW_AUTOTEST.running){xlwAutoFinish(r,s1,s2,winner);return;}
   if(window.XLW_ROOM_SERVER)return;
   window.XtcgCheckpoint?.clear(DUEL);
+  window.XtcgMatchBook?.finish(DUEL,s1,s2);
   if(DUEL.shareStudy)window.XtcgLearning?.finish(DUEL,[s1,s2]);
   if(document.body?.dataset?.screen==='duel'){window.clearBattleCards?.();renderDuelBoard();}
   if(DUEL?.adventure)globalThis.XtcgAdventure?.finish(DUEL);
@@ -11083,6 +11094,7 @@ function nextTurnNumber(p){
   return DUEL.turn+Number(p===DUEL.active||p===(DUEL.firstPlayer||1));
 }
 function beginNextPlayerTurn(p){
+  window.XtcgMatchBook?.turn(DUEL);
   window.XtcgAiReport?.endTurn(p);
   xlw45ExpireMods(p);
   DUEL._xlw66TurnSerial=(DUEL._xlw66TurnSerial||0)+1;
@@ -15521,7 +15533,7 @@ function renderDuelBoard(){
     '<details id="localHistory"'+(historyOpen?' open':'')+'><summary>雙方行動紀錄</summary><div class="md-log">'+actionHistory(DUEL.publicHistory||[])+'</div></details></div>'+
     '<div class="md-arena"'+(DUEL.gameResult?'':' data-playing')+'><div class="battle-prompts">'+attackWarningMarkup(limits,1)+earlyBannerMarkup([DUEL.p1,DUEL.p2],1,DUEL.gameResult)+countdownBanner(DUEL)+(!DUEL.gameResult&&decisions?'<section class="battle-decisions">'+decisions+'</section>':'')+'</div>'+renderHud(2,manaTotals[1])+renderFanHand(2)+
     xlw36Tip+'<div class="md-stage"><div class="md-board-3d">'+render3DSide(2)+sh+render3DSide(1)+'</div></div>'+
-    (DUEL.gameResult?'<div class="md-phase-wheel"><div>對局結束 · '+(DUEL.gameResult.winner===1?'我方':'對手')+'獲勝<br>'+xlw71Escape(DUEL.gameResult.reason)+' · '+calcScore(1).total+' 比 '+calcScore(2).total+'</div>'+(window.XtcgAiReport?.button()||'')+'<button onclick="resetDuelSetup()">結束對戰</button></div>':wh)+renderFanHand(1)+renderHud(1,manaTotals[0])+'</div>';
+    (DUEL.gameResult?'<div class="md-phase-wheel"><div>對局結束 · '+(DUEL.gameResult.winner===1?'我方':'對手')+'獲勝<br>'+xlw71Escape(DUEL.gameResult.reason)+' · '+calcScore(1).total+' 比 '+calcScore(2).total+'</div>'+(window.XtcgMatchBook?.button(DUEL)||'')+(window.XtcgAiReport?.button()||'')+'<button onclick="resetDuelSetup()">結束對戰</button></div>':wh)+renderFanHand(1)+renderHud(1,manaTotals[0])+'</div>';
 
   positionLocalHistory();
   if(!DUEL.gameResult&&!pick&&!sliding)layoutPhaseActions(document.querySelector?.('#duelArea .md-phase-wheel'));
@@ -24350,7 +24362,18 @@ window.replayingLegacyFlight=()=>readingFlightHistory&&legacyFlightCommands>0&&c
 window.protectMagicPriority=()=>commands[cursor-1]?.protectMagic===true;
 window.protectBattlePriority=()=>commands[cursor-1]?.protectPriority===true;
 const publicHistory=[];
+// Polling can skip the last board of a round. Keep its public totals so both
+// seats can reconstruct the same margin even if one temporarily disconnected.
+const completedScores=[];
+window.XtcgMatchBook={turn(d){
+  if(d===DUEL&&d.active!==(d.firstPlayer||1)){
+    completedScores.push([d.turn,calcScore(1).total,calcScore(2).total]);
+    if(completedScores.length>80)completedScores.shift();
+  }
+}};
+let publicEventCount=0;
 window.roomPublicEvent=(player,text,reveal=null,inspection=null)=>{
+  publicEventCount++;
   publicHistory.push({turn:DUEL.turn,player,text,...(reveal?{reveal}:inspection?{inspection}:{})});
   if(publicHistory.length>100)publicHistory.shift();
 };
@@ -24653,6 +24676,7 @@ const finalSeatViews=[1,2].map(p=>({
   ...(waiting?waiting.player===p&&waiting.sourceName?{effectSourceName:waiting.sourceName}:{}:
     EFFECT_TARGET_PICKER&&(EFFECT_TARGET_PICKER.rule.chooser||EFFECT_TARGET_PICKER.rule.owner)===p&&EFFECT_TARGET_PICKER.rule.sourceCard?.name?
       {effectSourceName:EFFECT_TARGET_PICKER.rule.sourceCard.name}:{}),
+  completedScores,publicEventCount,
   roomViewVersion:52,attackRestrictions:publicAttackRestrictions(),shuffleCounts:DUEL.shuffleCounts||[0,0],strikeCount:DUEL.strikeCount||0,strikes:DUEL.strikes||[],transferCount,transfers:visibleTransfers(p),publicHistory,cardActionCount:DUEL.publicCardActions?.length||0,cardActions:(DUEL.publicCardActions||[]).slice(-24),
   active:DUEL.active,turn:DUEL.turn,phase:PHASES[DUEL.phIdx],reveals,countdown:DUEL.countdown,stars:DUEL.stars.slice(),trophies:(DUEL.trophies||[]).map(({id,lane,owner,card,irrigation})=>({id,lane,owner,irrigation,...(alternateArt(card)?{artId:alternateArt(card)}:{})})),
   ...(waiting?{waitingFor:waiting.player,choice:waiting.player===p?{message:waiting.message,options:waiting.options,

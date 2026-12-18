@@ -245,7 +245,8 @@ export function viewRoom(room,token){
     const options=(gate.type||'magicResponse')+'s';
     current={...current,magicPause:gate.mode,handSpells:[],[options]:gate.mode==='held'?['放棄回應']:[]};
   }
-  const battle=room.concession?{...current,result:room.concession,attackRestrictions:[],handDrops:[],moveDrops:[],publicHistory:[
+  const battle=room.concession?{...current,result:room.concession,attackRestrictions:[],handDrops:[],moveDrops:[],
+    ...(Number.isInteger(current.publicEventCount)?{publicEventCount:current.publicEventCount+1}:{}),publicHistory:[
     ...(current.publicHistory||[]).slice(-99),{turn:current.turn,player:3-room.concession.winner,text:'認輸並結束對戰'}
   ]}:current;
   const s=room.study;
