@@ -3396,7 +3396,7 @@ const aiAssaultRaces=new Set(['獸人','進化野人','喵喵賊','妖精','蒸�
 const aiFormationRaces=new Set(['蒸汽世界','機械軍團','勇者公會']);
 function aiScoutDeck(deck,byName){
   const count={block:0,fusion:0,grave:0,field:0,immediate:0,power:0,magic:0,defense:0,denial:0,sneak:0};
-  if(!deck)return count;
+  if(!deck?.cards)return count;
   for(const [name,qty] of Object.entries(deck.cards)){
     const c=byName.get(name);if(!c)continue;
     const n=Math.min(3,Number(qty)||0)*(c.is_extra_card?.25:1),text=c.effect||'';
@@ -3421,6 +3421,98 @@ const AI_BEGINNER_UNITS={
 };
 const AI_BEGINNER_NEUTRALS=['野人','莉茲','觀光阿姨','彩虹維修員','石巨人','鬧鐘人','劇毒蜘蛛',
   '振奮藥水','削弱藥水','起來重打','招魂','山羊術','盾牌人偶','肌肉魔法','魔法反制'];
+// Rebalance only computer-built lists, before adding the extra zone. Each neutral
+// spell can be taken once. Keep the best package for each (number of slots, mana)
+// rather than filling the last slot with a card the AI cannot use.
+function aiBalanceMagic(deck,byName,free,hard,offensive,scout,vsOrcs,vsCats,answer,learned){
+  const cards=deck.cards;
+  const values={
+    '山羊術':89,'法力回收壺':68,'終極無效化':33,'魔法反制':35,
+    '和平巨人':29,'盾牌人偶':77,'削弱藥水':72,'睡眠反擊拳':45,
+    '地震術':51,'法術保護':offensive?60:31,'招魂':31,'肌肉魔法':offensive?54:13,
+    '魔抗鐵拳':offensive?45:18,'以小博大':scout.power?39:18,
+    '打斷你一下':scout.immediate>=4?35:15,'小雷擊':10,'大雷擊':8
+  };
+  // Only the hard scout receives the opponent's list. Do not sacrifice a
+  // race combo or a chosen response for an extra high-cost counterspell.
+  const keep=new Set([learned,answer,'魔抗鐵拳']);
+  if(hard){keep.add('山羊術');keep.add('法力回收壺');}
+  if(vsOrcs)for(const n of ['和平巨人','法力回收壺','山羊術','魔法反制','終極無效化'])keep.add(n);
+  // A counter for the opponent's main phase cannot stop a sneak trigger in our defense phase.
+  if(vsOrcs){values['睡眠反擊拳']=88;values['魔法反制']=61;}
+  if(vsCats){
+    values['地震術']=82;values['睡眠反擊拳']=67;values['終極無效化']=46;
+    keep.add('盾牌人偶');
+    if(!hard)keep.add('法術保護');
+    else values['削弱藥水']=95;
+  }
+  if(deck.race==='獸人'||deck.race==='山羊族')keep.add('法術保護');
+  if(deck.race==='獸人'){
+    keep.add('肌肉魔法');
+    if(hard&&!vsOrcs)keep.add('盾牌人偶');
+  }
+  const reserves=['馴羊使者 牡羊座','櫻花女武士','禁忌女巫 蛇夫座',
+    '幽靈人口','學不會維修的野人','學會滑板的野人','黑妖精 邊緣者','妖精法務員',
+    '驚喜喵','詐胡牌','學會投資的野人','武僧小魔','蒸汽城堡守衛',
+    '蒲公英','林區稻草人','火圈巨熊','節目主持人','小幫主','碳排放收集獸','智慧的般若',
+    '旅人消防車','魔法山羊','蒸汽衝刺兵','鬆餅博士','頸部痠痛的女人',
+    '背刺獸人','挑釁獸人','魔化森林妖精','小骷','流浪巨人','觀光阿姨','潔白女神 處女座'];
+  // X-200's destruction needs an enemy machine. Outside that matchup
+  // prioritize live defenses and the team's renewable tribute supply.
+  if(hard&&deck.race==='機械軍團'&&!scout.fusion)reserves.unshift('X-200');
+  if(hard&&vsCats)reserves.unshift('見習劍士','機械師 瑪琪','大骨灰');
+  // A second situational unit may take the last spell slot (e.g. hospital
+  // vs machines). Keep the primary answer and free the secondary slot only
+  // when no legal package would otherwise fit.
+  const secondary=['封印騎士','笨手笨腳的維修員','破甲小兵'];
+  const flexible=[];
+  for(const n of [...reserves,...secondary]){
+    if(cards[n]!==1||keep.has(n))continue;
+    if(!Number(byName.get(n).tribute_cost)){
+      if(free<=7)continue;
+      free--;
+    }
+    flexible.push(n);
+    if(flexible.length>=3)break;
+  }
+  const replace=[];
+  let budget=15;
+  for(const [name,count] of Object.entries(cards)){
+    const card=byName.get(name);
+    if(!isMagicCard(card))continue;
+    if(count===1&&Object.hasOwn(values,name)&&!keep.has(name))replace.push(name);
+    else budget-=count*Number(card.mana_cost);
+  }
+  const limit=replace.length+flexible.length;
+  const best=Array.from({length:limit+1},()=>Array(budget+1));
+  best[0][0]={score:0,names:[]};
+  for(const [name,value] of Object.entries(values)){
+    const card=byName.get(name);
+    if(cards[name]&&!replace.includes(name)||!card||card.is_extra_card||card.is_god_card||
+      !isMagicCard(card)||getCardLimit(card)<1||!isCardAllowed(card,deck.race))continue;
+    const cost=Number(card.mana_cost);
+    for(let n=limit;n>0;n--)for(let m=cost;m<=budget;m++){
+      const old=best[n-1][m-cost];if(!old)continue;
+      const score=old.score+value+(cards[name]?9:0);
+      if(!best[n][m]||score>best[n][m].score)best[n][m]={score,names:[...old.names,name]};
+    }
+  }
+  let top=null;
+  for(let drop=0;drop<=flexible.length;drop++){
+    const pkg=best[replace.length+drop][budget];
+    if(!pkg)continue;
+    const spells=Object.keys(cards).filter(n=>isMagicCard(byName.get(n))).length+drop;
+    const score=pkg.score-drop*(hard?33:40)-Math.max(0,spells-9)*95-
+      85*flexible.slice(0,drop).filter(n=>['觀光阿姨','流浪巨人','挑釁獸人','潔白女神 處女座'].includes(n)).length;
+    if(top&&drop&&secondary.includes(flexible[drop-1]))break;
+    if(!top||score>top.score)top={score,drop,names:pkg.names};
+  }
+  if(!top)return false;
+  for(const name of replace)if(!top.names.includes(name))delete cards[name];
+  for(const name of flexible.slice(0,top.drop))delete cards[name];
+  for(const name of top.names)cards[name]=1;
+  return true;
+}
 function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=null){
   if(!playableRaces().includes(race))return null;
   if(level==='easy'){
@@ -3466,6 +3558,7 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=n
   const pick=hard&&race==='喵喵賊'?AI_ARENA.pack:hard&&race==='進化野人'?AI_ARENA.wild:
     hard&&race==='妖精'&&s.power>=2?AI_ARENA.aries:plans[round%plans.length];
   const vsOrcs=level!=='easy'&&playerDeck?.race==='獸人';
+  const vsCats=level!=='easy'&&playerDeck?.race==='喵喵賊';
   // 自組的第二種虛擬世界打法。保留蘑菇與女武神，加入可還魂的亡靈。
   const hospital=race==='虛擬世界'&&level!=='easy'&&round%2===1;
   const core=((hard||vsOrcs&&!['發電獸','骷髏人','馬戲團'].includes(race))&&AI_HARD_CORES[race]||pick?.main||AI_RACE_CORES[race]||'').split('|');
@@ -3487,13 +3580,17 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=n
   }
   // Reserve renewable tribute material where the core has few ways to
   // deploy a second unit. Leave the matchup answers and racial engine intact.
-  const supportSlot=(hard||level==='normal'&&race==='特殊旅人')&&AI_SUPPORT_SLOT[race];
+  const supportSlot=(hard||level==='normal'&&['特殊旅人','機械軍團','植物園','山羊族'].includes(race))&&AI_SUPPORT_SLOT[race];
   const counters=[];
   if(hard){
     const answers=[[s.block,'破甲小兵'],[s.fusion,'笨手笨腳的維修員'],[s.grave/2,'封印騎士'],
       [s.field*3,'天氣晴'],[s.immediate/2,'打斷你一下'],[s.power,'以小博大'],[s.defense,'法術解析'],
       [s.magic/4,'魔法反制'],[s.sneak/2,'地震術']];
-    for(const [weight,n] of answers.sort((a,b)=>b[0]-a[0]))if(weight>=1)counters.push(n);
+    // 法術解析 only works during the opponent's defense phase. Save the
+    // slot for a counter or combat trick that can stop the sneak sequence.
+    for(const [weight,n] of answers.sort((a,b)=>b[0]-a[0])){
+      if(weight>=1&&!(vsCats&&n==='法術解析'))counters.push(n);
+    }
   }
   // Leave space for the race core, free units, and at least one defensive response.
   // Multiple copies are intentional only for units that allow them (超載).
@@ -3513,23 +3610,33 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=n
   if(!main)return null;
   const offensive=aiAssaultRaces.has(race);
   if(hospital)add('亡靈醫院');
+  if(hard&&vsCats&&['勇者公會','機械軍團'].includes(race))add('潔白女神 處女座');
   if(race==='山羊族'&&level!=='easy'){
-    for(const name of ['法術保護','魔法炸彈客','山羊術','法力回收壺'])add(name);
+    if(!(hard&&vsOrcs&&playerDeck.cards?.['紅星獎盃']))add('法術保護');
+    for(const name of ['魔法炸彈客','山羊術','法力回收壺'])add(name);
   }
   if(vsOrcs){
     // 保留防守牌，避免把格子全用在反制。只有困難會依對手的實際牌表再加反制。
     add('和平巨人');
     add('法力回收壺');
-    if(hard)add('魔法炸彈客');
+    add('魔法炸彈客');
     add('山羊術');
-    if(!hard){add('魔法反制');add('睡眠反擊拳');}
+    if(!hard||['魔抗鐵拳','法術保護','符咒獸人的符咒帽'].some(n=>playerDeck.cards?.[n]))add('魔法反制');
     if(offensive)add('魔抗鐵拳');
     if(race==='獸人')for(const n of ['符咒獸人的符咒帽','法術保護','肌肉魔法'])add(n);
+    if(!hard)add('睡眠反擊拳');
     if(hard&&playerDeck.cards?.['紅星獎盃']){
       add('魔法反制');
       add('終極無效化');
     }
     for(const name of ['睡眠反擊拳','盾牌人偶','魔法反制','削弱藥水','終極無效化'])add(name);
+  }
+  if(vsCats){
+    for(const n of ['魔法炸彈客','盾牌人偶','法術保護'])add(n);
+    if(offensive)add('魔抗鐵拳');
+    if(race==='獸人')add('肌肉魔法');
+    add('地震術');
+    if(!offensive)add('削弱藥水');
   }
   // These serve different purposes. A reaction in hand, a main-phase answer
   // and spell recovery must all survive the choice of matchup cards.
@@ -3542,15 +3649,15 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=n
   // Reserve the strongest applicable answer before filling the remaining
   // slots with generic defenses. Even the tightest lists get one flex slot.
   if(hard&&race==='骷髏人'){add('骨中劍');add('流浪巨人');}
-  let tailored=0;
+  let tailored=0,firstAnswer,learnedCard;
   if(hard){
     if(offensive&&!aiFormationRaces.has(race))add('肌肉魔法');
-    for(const n of counters)if(add(n)){tailored++;break;}
+    for(const n of counters)if(add(n)){firstAnswer=n;tailored++;break;}
     if(race==='發電獸'){add('永續能源世界');add('盾牌人偶');add('削弱藥水');add('發電球');add('節約用水');}
   }
   // A single flexible slot, after the race engine and first matchup answer.
   if(learningRule&&level!=='easy'&&main<19){
-    for(const name of learningRule.include)if(add(name))break;
+    for(const name of learningRule.include)if(add(name)){learnedCard=name;break;}
   }
   for(const n of ['盾牌人偶','削弱藥水'])add(n);
   if(offensive&&level!=='easy'&&main<(hard?20:18)&&race!=='獸人'){
@@ -3572,7 +3679,14 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=n
     if(main===20)break;
     if(c.card_type==='單位卡'&&Number(c.tribute_cost)===0)add(c.name);
   }
-  if(level!=='easy')completeExtraZone(deck);
+  if(level!=='easy'){
+    if(mana<15&&!aiBalanceMagic(deck,byName,free,hard,offensive,s,vsOrcs,vsCats,firstAnswer,learnedCard)){
+      // A learned flex card is optional if it would prevent a legal 15-point package.
+      if(learnedCard)return aiBuildRaceDeck(race,level,playerDeck,round);
+      return null;
+    }
+    completeExtraZone(deck);
+  }
   return validateOfficialDeck(deck).length?null:deck;
 }
 function buildPState(deckOrId){
@@ -4445,7 +4559,7 @@ function chooseAiEffectTarget(choices,rule){
     const best=aiMachineHeatTarget(rule.owner,legal);
     if(best)return best;
   }
-  if(rule.sourceCard?.name==='山羊術'&&!rule.sourceCard.fieldGoat&&(rule.chooser||rule.owner)===rule.owner&&aiOpponentIntel(rule.owner)){
+  if(rule.sourceCard?.name==='山羊術'&&!rule.sourceCard.fieldGoat&&(rule.chooser||rule.owner)===rule.owner&&aiPlansAssault(rule.owner)&&!window.xlwRoomChoice){
     const best=aiGoatTargets(rule.owner,rule.sourceCard,legal)[0];
     if(best)return legal.find(t=>t.player===best.player&&t.slot===best.slot);
   }
@@ -7474,7 +7588,7 @@ function xlw44RecoverFromGrave(ctx,type){
      choices.unshift(...choices.splice(monkey,1));
  }
  if(AI_ENABLED[ctx.owner]&&ctx.card.name==='法力回收壺'){
-   if(aiCompetitive(ctx.owner)||aiVsOrcs(ctx.owner)||aiCatRecall(ctx.owner))choices.sort((a,b)=>aiRecoveryValue(ctx.owner,b.card)-aiRecoveryValue(ctx.owner,a.card));
+   if(aiPlansAssault(ctx.owner))choices.sort((a,b)=>aiRecoveryValue(ctx.owner,b.card)-aiRecoveryValue(ctx.owner,a.card));
    const different=choices.findIndex(x=>x.card.name!==ctx.card.name);
    if(different>=0)choice=different;
  }
@@ -9392,6 +9506,8 @@ function aiOpeningBonus(p,c,intel){
   }
   if(intel){
     if(aiBoardEngines.has(c.name))return 35;
+    if(c.name==='潔白女神 處女座'||c.name==='櫻花女武士')return 26;
+    if(side.race==='機械軍團'&&c.name==='夾娃娃機')return 19;
     if(side.race==='甜點王國'){
       if(['草莓蛋糕','抹茶蛋糕'].includes(c.name))return 22;
       if(c.name==='千層派'&&side.hand.some(paDevour))return 24;
@@ -9485,8 +9601,17 @@ function aiBaselineMulligan(p){
   if(aiChiefDeck(p))return aiChiefMulligan(p);
   const side=getP(p),keep=new Set(),intel=aiOpponentIntel(p);
   const ranked=side.hand.map((card,i)=>({card,i,value:aiHandValue(p,card)+aiOpeningBonus(p,card,intel)})).sort((a,b)=>b.value-a.value);
-  const units=ranked.filter(x=>x.card.card_type==='單位卡'&&handTributeCost(side,x.card)===0);
+  const units=ranked.filter(x=>x.card.card_type==='單位卡'&&handTributeCost(side,x.card)===0&&
+    !(aiPlansAssault(p)&&aiReservedBomber(p,x.card)));
   for(const x of units.slice(0,2))keep.add(x.i);
+  if(aiPlansAssault(p)&&units.length){
+    const foe=getP(3-p).race;
+    const priority=foe==='獸人'?['魔法炸彈客','魔法反制','睡眠反擊拳']:
+      foe==='喵喵賊'?['盾牌人偶','魔法炸彈客','法術保護']:[];
+    const defense=ranked.find(x=>priority.includes(x.card.name));
+    if(defense)keep.add(defense.i);
+    if(defense||aiCompetitive(p)&&units.length<2)return ranked.filter(x=>!keep.has(x.i)).reverse().slice(0,side.deck.length).map(x=>x.i);
+  }
   const follow=ranked.find(x=>!keep.has(x.i)&&(units.length||isMagicCard(x.card)&&p!==DUEL.firstPlayer));
   if(follow)keep.add(follow.i);
   return ranked.filter(x=>!keep.has(x.i)).reverse().slice(0,side.deck.length).map(x=>x.i);
@@ -13157,20 +13282,23 @@ function aiReliableBomber(owner,response,nextTurn=false){
   return (response?canUseMagicBomber(owner,response):side.deck.length>0&&side.hand.some(c=>c.name==='魔法炸彈客'))&&
     (nextTurn?side.deck[0].name!=='鈾238':!replacesExileWithSummon(side,side.deck[0]));
 }
+function aiRushPriority(race,name){
+  if(race==='獸人')return ['紅星獎盃','符咒獸人的符咒帽','魔抗鐵拳','法術保護'].includes(name);
+  return race==='喵喵賊'&&['魔抗鐵拳','法術保護','偷襲匕首','雇傭兵'].includes(name);
+}
 function aiCounterPlan(p,w,ordinary){
   const intel=aiOpponentIntel(p),side=getP(p),last=w.stack.at(-1)||w.originalTarget;
   if(!intel)return 'normal';
   if(last.negated)return 'pass';
   const effect=w.stack.findLast(x=>x.kind!=='counter')||w.originalTarget;
   const urgency=DUEL.countdown||side.earlyCondition||getP(3-p).earlyCondition;
-  const orcPriority=aiVsOrcs(p)&&effect.player===3-p&&
-    ['紅星獎盃','符咒獸人的符咒帽','魔抗鐵拳','法術保護'].includes(effect.card.name);
-  const stakes=orcPriority?80:aiSpellStakes(effect.player,effect.card);
+  const rushPriority=effect.player===3-p&&aiRushPriority(getP(3-p).race,effect.card.name);
+  const stakes=rushPriority?80:aiSpellStakes(effect.player,effect.card);
   if(stakes<=0)return 'pass';
   // 困難模式才可預判可見的牌庫頂。一般回應選單不能洩漏牌庫頂。
   const bomber=aiReliableBomber(p,w);
   if(!bomber)return 'normal';
-  if(orcPriority&&effect.card.name==='紅星獎盃')return 'bomber';
+  if(rushPriority&&effect.card.name==='紅星獎盃')return 'bomber';
   // A second counter only matters if it can actually be declared at this timing.
   // The bomber removes the top spell and closes the stack without another response.
   const q=3-p,reply=ordinary&&side.hand[counterHandIndex(p,ordinary,w)];
@@ -13189,6 +13317,18 @@ function aiCounterPlan(p,w,ordinary){
   if(worth>=cost)return 'bomber';
   return ordinary||spiritMageOptions(p,w).length||circleMageOptions(p,w).length||canRespondWithClippers(p,w)?'normal':'pass';
 }
+// No second target means penetration cannot help this attack. In that case
+// save a lone main-phase response for resistance instead of losing our defense.
+function aiSaveWardCounter(p,w){
+  if(w.stack.length||w.card.name!=='3星菜刀'||!aiVsOrcs(p)||DUEL.countdown||
+     getP(p).earlyCondition||getP(3-p).earlyCondition)return false;
+  const side=getP(p);
+  if(paUnits(3-p).some(([k,u])=>u.state==='up'&&side.slots['f'+k[1]]&&side.slots['b'+k[1]]))return false;
+  const intel=aiOpponentIntel(p);
+  if(intel&&!intel.hand.some(c=>aiRushPriority('獸人',c.name)))return false;
+  const replies=['魔法反制','終極無效化'].filter(n=>xlw57CounterLegal(p,n,w)).length;
+  return replies+Number(intel?aiReliableBomber(p,w):canUseMagicBomber(p,w))===1;
+}
 function xlw57AiCounter(p,w){
   if(!DUEL||DUEL._magicResponse!==w||w.priority!==p||!AI_ENABLED[p])return false;
   var target=w.stack.length?w.stack[w.stack.length-1]:w.originalTarget;
@@ -13197,6 +13337,7 @@ function xlw57AiCounter(p,w){
   if(!w.stack.length&&!w.onTimingResolved&&!getP(3-p).earlyCondition&&!DUEL.countdown&&['振奮藥水','削弱藥水','睡眠反擊拳'].includes(w.card.name)){
     if(w.card.name==='振奮藥水'?!paUnits(3-p).some(([,u])=>u.state==='up'&&xlwEffectiveStar(u,3-p)>=2):!aiDefenseSpellTargets(3-p,w.card).length)return false;
   }
+  if(aiSaveWardCounter(p,w))return false;
   // The current spell is public. Only reorder existing, legal responses.
   const learned=aiLearningPolicy(p)?.counters?.find(([spell,name])=>
     spell===target.card.name&&counterNames.includes(name)&&xlw57CounterLegal(p,name,w));
@@ -15254,8 +15395,8 @@ function aiGoatTargets(p,card,choices=null){
   const q=3-p,side=getP(p),enemy=getP(q),intel=aiOpponentIntel(p);
   const defense=DUEL.phIdx===1,last=DUEL.countdown&&DUEL.stars?.[3];
   if(!choices){
-    if(!intel||DUEL.active!==p||!xlw43MagicTiming(card,p)||tacticSequenceBlocksMagic()||
-      !canDeclareSpell(p,card)||aiGoatCounterRisk(p,intel,card))return [];
+    if(!aiPlansAssault(p)||DUEL.active!==p||!xlw43MagicTiming(card,p)||tacticSequenceBlocksMagic()||
+      !canDeclareSpell(p,card)||intel&&aiGoatCounterRisk(p,intel,card))return [];
     // Deploy first to see whether the new attacker can solve this line for free.
     if(!card.originalUnitCard&&DUEL.phIdx===2&&DUEL.stdSummonDone===false&&canStandardSummon(p))return [];
   }
@@ -15360,7 +15501,7 @@ function aiShouldCast(p,card){
     case '小四喜':return hasTileSet(side,windTileNames);
     case '大三元':return hasTileSet(side,dragonTileNames);
     case '山羊炸彈':return opposing.some(([key])=>goatUnitAt(3-p,key));
-    case '山羊術':return aiCompetitive(p)&&!window.XLW_ROOM_SERVER&&!window.xlwRoomChoice?
+    case '山羊術':return aiPlansAssault(p)&&!window.xlwRoomChoice?
       aiGoatTargets(p,card).length>0:opposing.some(([key,u])=>isLegalEffectTarget(3-p,key,{owner:p,sourceCard:card})&&xlwEffectiveStar(u,3-p)>1);
     case '力場保護':return !!(side.deck.length||side.fieldCard&&!fieldResistsDestruction(side));
     case '天氣晴':{
@@ -15438,6 +15579,9 @@ function aiAssaultTargets(p,card,choices){
           [...aiAttackDenials].some(n=>intel.available.has(n)));
         // A spell targeting the defender can still reverse the battle.
         // Save counter-mode 法術保護 if protection changes nothing.
+        if(card.name==='法術保護'&&aiPlansAssault(p)&&getP(3-p).race==='喵喵賊'&&prev?.canWin&&gain<8&&
+           !side.hand.some(c=>c.name==='終極無效化'||aiReservedBomber(p,c))&&
+           (!intel||intel.ready.some(c=>['雇傭兵','偷襲匕首'].includes(c.name))))continue;
         if(prev?.canWin&&gain<8&&(!protectedLine||next.score<20||intel&&gain<1))continue;
         if(!prev?.canWin&&gain<8)continue;
         if(!DUEL.tacticMode&&aiChooseTactic()!=='attack')continue;
@@ -15505,7 +15649,9 @@ function aiMagicChoices(p,allowed){
     }
     if(aiPlansAssault(p)&&isAttackPotion(o.card))o.priority=5;
     if(usesAiDefenseTargets(p,o.card))o.priority=aiDefenseSpellTargets(p,o.card,'plan')[0]?.gain??-1;
-    else if(intel&&o.priority>=0){
+    else if(aiPlansAssault(p)&&DUEL.phIdx===1&&o.card.name==='地震術'){
+      o.priority=Math.max(0,...redirectChoices(p,o.card).map(t=>aiRedirectGain(p,t)));
+    }else if(intel&&o.priority>=0){
       // Draw out a known counter before committing our removal or field.
       if(['招魂','法力回收壺','振奮藥水'].includes(o.card.name)&&aiExpectsCounter(p,intel,o.card))o.priority+=18;
       if(o.card.name==='天氣晴'&&intel.stored.some(c=>Number(c.star)>=4))o.priority+=14;
@@ -15528,6 +15674,9 @@ function aiCanSaveDualAxe(p,unit,key,opponent){
 }
 function aiDefenseOutcome(p,attacker,key,atkDelta=0,defDelta=0){
   const defender=getP(p).slots[key];if(!defender)return 0;
+  // Attack modifiers resolve before each axe doubles the result. Taurus uses stars instead.
+  if(atkDelta)atkDelta=attacker.taurusBlock?0:atkDelta*2**axeCount(attacker);
+  if(defDelta)defDelta=defender.taurusBlock?0:defDelta*2**axeCount(defender);
   const defense=defendingStrength(defender,p,key)+(isBlocking(defender,getP(p).slots,key)?0:defDelta);
   const wins=winsBattle(attacker,defender,orcBattleAttack(attacker,defender)+atkDelta,defense);
   const ownLoss=(wins||xlw46HasEffect(attacker,'劇毒'))&&!hasDestructionResistance(defender,getP(p),'戰鬥破壞')&&
@@ -15536,7 +15685,21 @@ function aiDefenseOutcome(p,attacker,key,atkDelta=0,defDelta=0){
     !aiCanSaveDualAxe(3-p,attacker,null,defender);
   const from=paUnits(3-p).find(([,u])=>u===attacker)?.[0];
   const reward=from?aiBattleReward(3-p,from,attacker,key,defender,wins):0;
-  return (enemyLoss?aiFieldValue(3-p,attacker):0)-(ownLoss?aiFieldValue(p,defender):0)-10*reward;
+  // Losing a small front unit can also give the cats an extra summon or
+  // destroy another unit. Value stopping that trigger, even on a token.
+  let sneakRisk=0;
+  if(wins&&!enemyLoss&&from&&aiPlansAssault(p)&&getP(3-p).race==='喵喵賊'&&canSneak(3-p,from,attacker)){
+    sneakRisk=12;
+    if(attacker.card.name==='黑喵'){
+      for(const [slot,u] of paUnits(p)){
+        if(u!==defender&&isLegalEffectTarget(p,slot,{owner:3-p,sourceCard:attacker.card})&&
+           !hasDestructionResistance(u,getP(p),'黑喵'))sneakRisk=Math.max(sneakRisk,12+aiFieldValue(p,u));
+      }
+    }
+    if(attacker.card.name==='導遊喵'||attacker.card.name==='雙子喵')sneakRisk+=14;
+    if(aiCompetitive(p))sneakRisk+=Math.min(30,aiCatRelay(3-p,attacker)*3);
+  }
+  return (enemyLoss?aiFieldValue(3-p,attacker):0)-(ownLoss?aiFieldValue(p,defender):0)-10*reward-sneakRisk;
 }
 function usesAiDefenseTargets(p,card){
   return DUEL?.phIdx===1&&DUEL.active===p&&(['削弱藥水','睡眠反擊拳','盾牌人偶','以小博大','大大術'].includes(card?.name)||
