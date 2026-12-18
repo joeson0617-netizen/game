@@ -1664,13 +1664,22 @@ body[data-screen="duel"]:has(#duelArea .md-arena[data-playing]) #gameHeader:has(
 // untouched and can still be read by older builds. Cookies never enter this record.
 (()=>{
   if(typeof HTMLDialogElement==='undefined')return;
-  const key='xtcg_profile_v1',fields={xlw_multi_decks:'decks',xlw_adventure_v1:'adventure',xlw_traveler_art:'traveler'};
+  const key='xtcg_profile_v1',nicknameKey='xlw_nickname';
+  const fields={xlw_multi_decks:'decks',xlw_adventure_v1:'adventure',xlw_traveler_art:'traveler',[nicknameKey]:'nickname'};
+  const validNickname=s=>typeof s==='string'&&s.length<=24&&s===s.trim()&&
+    !/[\p{Cc}\p{Bidi_Control}\p{Cs}\u2028\u2029]/u.test(s)&&
+    (s===''||/[^\p{White_Space}\p{Default_Ignorable_Code_Point}]/u.test(s));
+  function nickname(){
+    const text=state?state.save.nickname:localStorage.getItem(nicknameKey);
+    return validNickname(text)?text:'';
+  }
   const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
   const freshAdventure=()=>({cleared:[],deck:'',art:{}});
   const fromGuest=()=>({
     decks:JSON.parse(localStorage.getItem('xlw_multi_decks')||'null')||null,
     adventure:{...freshAdventure(),...JSON.parse(localStorage.getItem('xlw_adventure_v1')||'{}')},
-    traveler:localStorage.getItem('xlw_traveler_art')||''
+    traveler:localStorage.getItem('xlw_traveler_art')||'',
+    nickname:validNickname(localStorage.getItem(nicknameKey))?localStorage.getItem(nicknameKey):''
   });
   const read=()=>{
     const data=JSON.parse(localStorage.getItem(key)||'null');
@@ -1718,7 +1727,9 @@ body[data-screen="duel"]:has(#duelArea .md-arena[data-playing]) #gameHeader:has(
         deck:choose(local.adventure.deck,remote.adventure.deck,base?.adventure.deck)||local.adventure.deck,
         cleared:[...new Set([...remote.adventure.cleared,...local.adventure.cleared])],art
       },
-      traveler:choose(local.traveler,remote.traveler,base?.traveler)||(!base?local.traveler:'')
+      traveler:choose(local.traveler,remote.traveler,base?.traveler)||(!base?local.traveler:''),
+      // Importing a guest collection never changes an account's public name.
+      nickname:choose(local.nickname??'',remote.nickname??'',base?.nickname??'')
     };
   }
   const guest=()=>!state;
@@ -1734,13 +1745,14 @@ body[data-screen="duel"]:has(#duelArea .md-arena[data-playing]) #gameHeader:has(
   const storage={
     getItem(k){
       const f=fields[k];
-      return f==='traveler'?state.save[f]||null:JSON.stringify(state.save[f]);
+      return f==='traveler'||f==='nickname'?state.save[f]||null:JSON.stringify(state.save[f]);
     },
-    setItem(k,value){const f=fields[k];if(f)write(f,f==='traveler'?value:JSON.parse(value));},
-    removeItem(k){if(k==='xlw_traveler_art')write('traveler','');}
+    setItem(k,value){const f=fields[k];if(f)write(f,f==='traveler'||f==='nickname'?value:JSON.parse(value));},
+    removeItem(k){if(k==='xlw_traveler_art'||k===nicknameKey)write(fields[k],'');}
   };
   globalThis.XtcgProfile={
     storage:guest()?localStorage:storage,key,read,fromGuest,merge,equal,commit,
+    nicknameKey,validNickname,get nickname(){return nickname()},
     adopt(next){state=next},get state(){return state},
     get dirty(){return !!state&&!equal(state.save,state.base)},
     onChange(fn){changed=fn}
@@ -3225,9 +3237,13 @@ function enterOnlineRoom(create){return battleRun((function*(create){
   const code=create?(yield (yield Array.from((yield crypto.getRandomValues(new Uint8Array(8))),v=>{return battleRun((function*(){return (alphabet[v%32]);}).call(this));})).join('')):
     (yield (yield (yield document.getElementById('joinCode')).value.trim()).toUpperCase());
   if(!(yield /^[A-Z2-9]{8}$/.test(code))){(yield document.getElementById('roomMessage')).textContent='請輸入八碼房間代碼';return;}
+  const action=create?'create':'join',input=(yield document.getElementById('roomNickname')),displayName=(yield input.value.trim());
+  if(globalThis.XtcgProfile&&!(yield XtcgProfile.validNickname(displayName))){
+    (yield document.getElementById('roomMessage')).textContent='暱稱最多 24 字，請使用看得見的單行文字。';
+    (yield input.focus());return;
+  }
   roomSession={code,token:(!create&&(yield localStorage.getItem('xtcg-room-seat-'+code)))||(yield onlineRandom(32))};
   (yield localStorage.setItem('xtcg-room-seat-'+code,roomSession.token));
-  const action=create?'create':'join',displayName=(yield (yield document.getElementById('roomNickname')).value.trim());
   (yield sessionStorage.setItem('xtcg-pending-room',(yield JSON.stringify({...roomSession,action,displayName}))));
   (yield roomAction(action,{displayName}));
 }).apply(this,arguments));}
@@ -3570,7 +3586,8 @@ function renderOnlineRoom(){return battleRun((function*(){
   (yield window.syncBattleMusic?.());
   const controls=(yield document.getElementById('roomControls')),v=roomView;
   if(!v){
-    controls.innerHTML='<p>與朋友開啟同一個遊戲網址。一人建立房間，另一人輸入八碼房號加入。</p><p><label>房間暱稱 <input id="roomNickname" maxlength="24" placeholder="選填，其他玩家可見"></label></p><button onclick="enterOnlineRoom(true)">建立房間</button><p><input id="joinCode" aria-label="房間代碼" maxlength="8" placeholder="八碼房間代碼"> <button onclick="enterOnlineRoom(false)">加入房間</button></p>';
+    controls.innerHTML='<p>與朋友開啟同一個遊戲網址。一人建立房間，另一人輸入八碼房號加入。</p><p><label>房間暱稱 <input id="roomNickname" maxlength="24" autocomplete="off" placeholder="選填，其他玩家可見" aria-describedby="roomNicknameHint"></label><small id="roomNicknameHint">對手可見。在這裡更改只用於本房間。</small></p><button onclick="enterOnlineRoom(true)">建立房間</button><p><input id="joinCode" aria-label="房間代碼" maxlength="8" placeholder="八碼房間代碼"> <button onclick="enterOnlineRoom(false)">加入房間</button></p>';
+    (yield document.getElementById('roomNickname')).value=(yield globalThis.XtcgProfile?.nickname)||'';
     return;
   }
   if(roomAttackPick&&(roomAttackPick.code!==roomSession.code||roomAttackPick.revision!==v.revision))roomAttackPick=null;
@@ -33130,6 +33147,10 @@ document.addEventListener('DOMContentLoaded',()=>{
 document.addEventListener('DOMContentLoaded',()=>{
   // Add the newest entry first. The button, date groups and read marker all use this list.
   const releases=[
+    {version:107,date:'2026-12-18',title:"玩家暱稱與房間顯示",items:[
+      "從首頁「玩家帳號」設定暱稱，留空儲存即可移除。訪客暱稱留在目前瀏覽器，註冊時可另選暱稱，登入後會隨帳號同步。",
+      "建立或加入房間會自動填入暱稱，也能只為這一間房改名。未設定暱稱時，對手只會看到玩家編號。"
+    ]},
     {version:106,date:'2026-12-18',title:"我的牌組與內建預組分區",items:[
       "在牌組構成切換「我的牌組」和「內建預組」，清單只顯示該區的牌組。新建或複製的牌組會放進「我的牌組」。",
       "改過名稱、宣告種族或卡片組成的內建預組會標示「已修改」。從全卡牌圖鑑加牌時，也能按分類找到要加入的牌組。",
@@ -33298,7 +33319,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 </style>
 <script>
 (()=>{
-  const build=/* LEARNING_BUILD */106;
+  const build=/* LEARNING_BUILD */107;
   const choice=document.getElementById('learnSolo'),status=document.getElementById('learnStatus');
   const key='xtcg-learning-opt-in-v1';
   const enabled=()=>{try{return localStorage.getItem(key)==='yes'}catch{return false}};
@@ -33429,6 +33450,15 @@ document.addEventListener('DOMContentLoaded',()=>{
 #accountConflict h3{color:#ffdda8}
 #accountDialog #accountImport{width:100%;margin-top:8px}
 #accountDialog small{font-size:13px;color:#adc4df}
+#accountDialog #accountNicknameForm{padding:12px 14px;margin:0 0 14px;border:1px solid #386379;border-radius:12px;background:#0a1c3080}
+#accountDialog #accountNicknameForm label{margin:0;color:#a2ede3}
+#accountDialog .nickname-edit{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;margin:6px 0}
+#accountDialog .nickname-edit input{margin:0;min-width:0}
+#accountDialog #accountSaveNickname{color:#c5fff7;border-color:#518e99;background:#154354}
+#accountDialog #accountSaveNickname:is(:hover,:focus-visible){border-color:#a2ede3}
+#accountDialog #accountNicknameResult{display:block;color:#98f3d1}
+#accountDialog #accountNicknameResult[data-error]{color:#ffce92}
+#accountDialog #accountNicknameResult:empty{display:none}
 @media(max-width:670px),(max-height:680px){
  #starHome #accountOpen{padding:7px 12px}
  #accountDialog .account-bar{padding:10px 15px}
@@ -33436,6 +33466,7 @@ document.addEventListener('DOMContentLoaded',()=>{
  #accountDialog .account-info div{padding:6px 12px}
  #accountDialog .account-info b{font-size:18px}
  #accountDialog label{margin:7px 0}
+ #accountDialog #accountNicknameForm{padding:9px 10px;margin-bottom:10px}
 }
 @media(max-width:670px) and (min-height:531px) and (max-height:625px){
  #starHome .home-orbit{width:11dvh}
@@ -33444,6 +33475,19 @@ document.addEventListener('DOMContentLoaded',()=>{
 <dialog id="accountDialog" aria-labelledby="accountHeading">
   <div class="account-bar"><h2 id="accountHeading">玩家帳號</h2><button id="accountClose" type="button">關閉</button></div>
   <div class="account-body">
+    <div id="accountMember" hidden>
+      <h3 id="accountIdentity"></h3>
+      <p id="accountStatus" role="status"></p>
+    </div>
+    <form id="accountNicknameForm">
+      <label id="accountNicknameLabel" for="accountNickname">玩家暱稱</label>
+      <div class="nickname-edit">
+        <input id="accountNickname" type="text" maxlength="24" placeholder="輸入暱稱" autocomplete="off" spellcheck="false" aria-describedby="accountNicknameHint accountNicknameResult">
+        <button id="accountSaveNickname" type="submit">儲存暱稱</button>
+      </div>
+      <small id="accountNicknameHint">最多 24 字，線上對手可見。留空儲存可移除。</small>
+      <small id="accountNicknameResult" role="status"></small>
+    </form>
     <div id="accountGuest">
       <div class="account-row" id="accountTabs">
         <button id="accountLoginTab" type="button" aria-pressed="true">登入</button>
@@ -33452,15 +33496,12 @@ document.addEventListener('DOMContentLoaded',()=>{
       <p id="accountIntro"></p>
       <form id="accountForm" method="dialog">
         <label>帳號<input id="accountName" name="username" type="text" required minlength="3" maxlength="24" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="3–24 位英數、底線或短橫線"></label>
+        <label id="accountRegisterNicknameLabel" hidden>玩家暱稱（選填，線上對手可見）<input id="accountRegisterNickname" type="text" maxlength="24" autocomplete="nickname" placeholder="最多 24 字，可日後更改" spellcheck="false"></label>
         <label>密碼<input id="accountPassword" name="password" type="password" required maxlength="128" autocomplete="current-password" placeholder="請輸入密碼"></label>
         <label id="accountConfirmLabel" hidden>確認密碼<input id="accountConfirm" name="confirm" type="password" maxlength="128" autocomplete="new-password" placeholder="再輸入一次密碼"></label>
         <small id="accountReminder" hidden>請使用 15 至 128 個字元，可用一整句話。請妥善保存密碼，目前沒有忘記密碼找回功能。</small>
         <button class="primary" id="accountSubmit" type="submit">登入並載入雲端存檔</button>
       </form>
-    </div>
-    <div id="accountMember" hidden>
-      <h3 id="accountIdentity"></h3>
-      <p id="accountStatus" role="status"></p>
     </div>
     <div class="account-info">
       <div><span id="accountProgressTitle">訪客通關</span><b id="accountProgress"></b></div>
@@ -33490,6 +33531,9 @@ document.addEventListener('DOMContentLoaded',()=>{
   const dialog=el('Dialog'),entry=el('Open'),name=el('Name'),password=el('Password'),confirmPassword=el('Confirm');
   if(!entry||!dialog?.showModal)return;
   const state=()=>profile.state;
+  const nickname=el('Nickname'),registrationNickname=el('RegisterNickname'),nickResult=el('NicknameResult');
+  const nicknameError='暱稱最多 24 字，請使用看得見的單行文字。';
+  let editingNickname=false;
   let creating=false,busy=false,request=null,remote=null,delay,expired=false,leaving=false;
   const active=()=>!!(DUEL&&!DUEL.gameResult);
   const idle=()=>!active()&&document.body.dataset.screen==='home'&&!document.querySelector('dialog[open]:not(#accountDialog)');
@@ -33503,8 +33547,9 @@ document.addEventListener('DOMContentLoaded',()=>{
     if(signed)entry.dataset.user=account;
     else delete entry.dataset.user;
     entry.dataset.note=signed?status[phase]:'登入 / 註冊';
-    el('Label').textContent=signed?account:'玩家帳號';
-    entry.setAttribute('aria-label','玩家帳號，'+(account?account+'，':'')+entry.dataset.note);
+    const label=profile.nickname||account;
+    el('Label').textContent=label||'玩家帳號';
+    entry.setAttribute('aria-label','玩家帳號，'+(label?label+'，':'')+entry.dataset.note);
     if(!dialog.open)return;
     el('Guest').hidden=signed&&!expired;
     el('Member').hidden=!signed;
@@ -33517,6 +33562,10 @@ document.addEventListener('DOMContentLoaded',()=>{
     el('Progress').textContent=(a.cleared?.length||0)+' / '+XtcgAdventure.stages.length;
     el('Decks').textContent=Object.keys(STORE.list).length+' 副';
     const locked=active();
+    el('NicknameForm').hidden=expired||(!signed&&creating);
+    el('NicknameLabel').textContent=signed?'玩家暱稱':'訪客暱稱（僅存於此瀏覽器）';
+    if(!editingNickname&&nickname.value!==profile.nickname)nickname.value=profile.nickname;
+    nickname.disabled=el('SaveNickname').disabled=busy||locked||expired||!!remote;
     el('Message').textContent=locked?'有對戰進行中。請先完成對戰再切換帳號或匯入存檔。':note;
     el('Submit').disabled=busy||locked;
     el('Logout').disabled=busy||!!request||locked;
@@ -33525,7 +33574,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     el('Sync').disabled=busy||!!request||expired||!!remote;
     el('Merge').disabled=busy||!!request||locked;
     el('Close').disabled=busy;
-    for(const k of ['Name','Password','Confirm','LoginTab','RegisterTab'])el(k).disabled=busy;
+    for(const k of ['Name','Password','Confirm','LoginTab','RegisterTab','RegisterNickname'])el(k).disabled=busy;
     if(!s)return;
     el('Identity').textContent=account;
     const time=new Date(s.updatedAt).toLocaleString('zh-TW',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
@@ -33534,6 +33583,8 @@ document.addEventListener('DOMContentLoaded',()=>{
   }
   function mode(register){
     creating=register;
+    el('RegisterNicknameLabel').hidden=!register;
+    if(register)registrationNickname.value=nickname.value.trim();
     el('LoginTab').setAttribute('aria-pressed',String(!register));
     el('RegisterTab').setAttribute('aria-pressed',String(register));
     el('ConfirmLabel').hidden=el('Reminder').hidden=!register;
@@ -33652,17 +33703,46 @@ document.addEventListener('DOMContentLoaded',()=>{
     catch(e){display(phase,e.name==='QuotaExceededError'?'瀏覽器空間不足，請先騰出空間再試。':e.message)}
     finally{busy=false;display()}
   }
+  nickname.oninput=()=>{
+    editingNickname=true;
+    nickResult.textContent='';
+  };
+  el('NicknameForm').onsubmit=event=>{
+    event.preventDefault();
+    if(busy||active()||expired||remote||leaving)return;
+    const value=nickname.value.trim();
+    nickResult.toggleAttribute('data-error',false);
+    if(!profile.validNickname(value)){
+      nickResult.toggleAttribute('data-error',true);
+      nickResult.textContent=nicknameError;
+      nickname.focus();
+      return;
+    }
+    try{
+      if(value)playerStorage.setItem(profile.nicknameKey,value);
+      else playerStorage.removeItem(profile.nicknameKey);
+      editingNickname=false;
+      display();
+      nickResult.textContent=value?'已儲存暱稱。':'已移除暱稱。';
+      if(profile.dirty)sync();
+    }catch{
+      nickResult.toggleAttribute('data-error',true);
+      nickResult.textContent='無法儲存暱稱，請確認瀏覽器儲存空間。';
+    }
+  };
   el('Form').onsubmit=event=>{
     event.preventDefault();
     perform(async()=>{
       const username=name.value.trim().toLowerCase(),secret=password.value;
+      const displayName=registrationNickname.value.trim();
       if(!/^[a-z0-9_-]{3,24}$/.test(username))throw Error('帳號請輸入 3 至 24 位英數、底線或短橫線。');
+      if(creating&&!profile.validNickname(displayName))throw Error(nicknameError);
       if(creating&&(Array.from(secret).length<15||!secret.trim()))throw Error('密碼至少要有 15 個字元，可以使用容易記住的句子。');
       if(creating&&secret!==confirmPassword.value)throw Error('兩次輸入的密碼不一致。');
       if(!/^https?:$/.test(location.protocol))throw Error('請從遊戲網站註冊或登入。離線版仍可使用訪客存檔。');
       const proof=await derive(username,secret);
       const fields={username,proof};
-      if(creating)fields.save={...profile.fromGuest(),decks:STORE};
+      if(creating)fields.save={...profile.fromGuest(),decks:STORE,nickname:displayName};
       const data=await api(creating?'register':'login',fields);
       password.value=confirmPassword.value='';
       if(expired){
@@ -33701,6 +33781,9 @@ document.addEventListener('DOMContentLoaded',()=>{
   dialog.addEventListener('cancel',e=>{if(busy)e.preventDefault()});
   dialog.addEventListener('close',()=>{password.value=confirmPassword.value=''});
   entry.onclick=()=>{
+    editingNickname=false;
+    nickResult.textContent='';
+    nickname.value=profile.nickname;
     dialog.showModal();
     if(!state()||expired)mode(false);
     display();
@@ -33718,6 +33801,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     if(profile.dirty)schedule();else display('synced','');
   }
   window.addEventListener('storage',e=>{
+    if(!state()&&e.key===profile.nicknameKey)display();
     if(e.key===profile.key||e.key===null)reloadFromTab();
   });
   const checkHome=()=>{

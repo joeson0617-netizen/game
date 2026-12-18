@@ -1409,9 +1409,13 @@ function enterOnlineRoom(create){
   const code=create?Array.from(crypto.getRandomValues(new Uint8Array(8)),v=>alphabet[v%32]).join(''):
     document.getElementById('joinCode').value.trim().toUpperCase();
   if(!/^[A-Z2-9]{8}$/.test(code)){document.getElementById('roomMessage').textContent='請輸入八碼房間代碼';return;}
+  const action=create?'create':'join',input=document.getElementById('roomNickname'),displayName=input.value.trim();
+  if(globalThis.XtcgProfile&&!XtcgProfile.validNickname(displayName)){
+    document.getElementById('roomMessage').textContent='暱稱最多 24 字，請使用看得見的單行文字。';
+    input.focus();return;
+  }
   roomSession={code,token:(!create&&localStorage.getItem('xtcg-room-seat-'+code))||onlineRandom(32)};
   localStorage.setItem('xtcg-room-seat-'+code,roomSession.token);
-  const action=create?'create':'join',displayName=document.getElementById('roomNickname').value.trim();
   sessionStorage.setItem('xtcg-pending-room',JSON.stringify({...roomSession,action,displayName}));
   roomAction(action,{displayName});
 }
@@ -1754,7 +1758,8 @@ function renderOnlineRoom(){
   window.syncBattleMusic?.();
   const controls=document.getElementById('roomControls'),v=roomView;
   if(!v){
-    controls.innerHTML='<p>與朋友開啟同一個遊戲網址。一人建立房間，另一人輸入八碼房號加入。</p><p><label>房間暱稱 <input id="roomNickname" maxlength="24" placeholder="選填，其他玩家可見"></label></p><button onclick="enterOnlineRoom(true)">建立房間</button><p><input id="joinCode" aria-label="房間代碼" maxlength="8" placeholder="八碼房間代碼"> <button onclick="enterOnlineRoom(false)">加入房間</button></p>';
+    controls.innerHTML='<p>與朋友開啟同一個遊戲網址。一人建立房間，另一人輸入八碼房號加入。</p><p><label>房間暱稱 <input id="roomNickname" maxlength="24" autocomplete="off" placeholder="選填，其他玩家可見" aria-describedby="roomNicknameHint"></label><small id="roomNicknameHint">對手可見。在這裡更改只用於本房間。</small></p><button onclick="enterOnlineRoom(true)">建立房間</button><p><input id="joinCode" aria-label="房間代碼" maxlength="8" placeholder="八碼房間代碼"> <button onclick="enterOnlineRoom(false)">加入房間</button></p>';
+    document.getElementById('roomNickname').value=globalThis.XtcgProfile?.nickname||'';
     return;
   }
   if(roomAttackPick&&(roomAttackPick.code!==roomSession.code||roomAttackPick.revision!==v.revision))roomAttackPick=null;

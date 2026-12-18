@@ -36,8 +36,14 @@ function validDeck(deck){
       !isObject(deck.cards)||('artChoices' in deck&&!validArt(deck.artChoices)))return false;
   return Object.entries(deck.cards).every(([name,n])=>isCard(name)&&Number.isSafeInteger(n)&&n>0&&n<=99);
 }
+function validNickname(value){
+  // Only an explicit empty string clears a nickname. Keep emoji sequences intact.
+  return value===''||typeof value==='string'&&value.trim().length<=24&&
+    !/[\p{Cc}\p{Bidi_Control}\p{Cs}\u2028\u2029]/u.test(value)&&
+    /[^\p{White_Space}\p{Default_Ignorable_Code_Point}]/u.test(value);
+}
 function validSave(save){
-  if(!hasFields(save,['decks','adventure','traveler']))return false;
+  if(!hasFields(save,['decks','adventure','traveler'],['nickname']))return false;
   const {decks,adventure,traveler}=save;
   if(!hasFields(decks,['cur','list'],['guildPresetExtrasInstalled'])||!isObject(decks.list)||
      !identifier(decks.cur)||!Object.hasOwn(decks.list,decks.cur)||
@@ -88,6 +94,10 @@ export async function accountRoute(request,dispatch){
     if(action==='save'&&(!Number.isSafeInteger(data.revision)||data.revision<1))return fail('請確認存檔版本。');
     if('save' in data){
       if(!validSave(data.save))return fail('存檔格式不符，請檢查牌組名稱、卡牌與冒險資料。');
+      if(Object.hasOwn(data.save,'nickname')){
+        if(!validNickname(data.save.nickname))return fail('暱稱請輸入最多 24 個字元的單行文字，或留空清除。');
+        data.save.nickname=data.save.nickname.trim();
+      }
       data.save=JSON.stringify(data.save);
       if(encoder.encode(data.save).length>maxSave)return fail('存檔超過 100 KiB。',413);
     }
@@ -172,6 +182,16 @@ export function createAccountInbox(sql,transaction){
       const row=current(owner);
       if(action==='save'){
         if(row.revision!==revision)return send({error:'其他裝置已更新存檔。',...view(row)},409);
+        // Older builds can drop newer fields while merging guest decks.
+        const next=JSON.parse(save);
+        if(!Object.hasOwn(next,'nickname')){
+          const previous=JSON.parse(row.payload);
+          if(Object.hasOwn(previous,'nickname')){
+            next.nickname=previous.nickname;
+            save=JSON.stringify(next);
+            if(encoder.encode(save).length>maxSave)return fail('存檔超過 100 KiB。',413);
+          }
+        }
         row.revision++;
         row.updated=now;
         row.payload=save;
