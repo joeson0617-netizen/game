@@ -33147,6 +33147,11 @@ document.addEventListener('DOMContentLoaded',()=>{
 document.addEventListener('DOMContentLoaded',()=>{
   // Add the newest entry first. The button, date groups and read marker all use this list.
   const releases=[
+    {version:108,date:'2026-12-18',title:"異圖與全圖卡光效",items:[
+      "圖鑑、組牌及放大卡圖時，部分相近異圖會閃過金箔或雷射光澤，特殊小旅人也有柔光。",
+      "全圖卡的光效沿著邊緣顯示，保留人物、攻擊力和卡文。單機與連線戰場只顯示靜態光澤。",
+      "關閉戰場動畫或開啟裝置的減少動態效果時，卡圖只保留靜態邊光。"
+    ]},
     {version:107,date:'2026-12-18',title:"玩家暱稱與房間顯示",items:[
       "從首頁「玩家帳號」設定暱稱，留空儲存即可移除。訪客暱稱留在目前瀏覽器，註冊時可另選暱稱，登入後會隨帳號同步。",
       "建立或加入房間會自動填入暱稱，也能只為這一間房改名。未設定暱稱時，對手只會看到玩家編號。"
@@ -33319,7 +33324,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 </style>
 <script>
 (()=>{
-  const build=/* LEARNING_BUILD */107;
+  const build=/* LEARNING_BUILD */108;
   const choice=document.getElementById('learnSolo'),status=document.getElementById('learnStatus');
   const key='xtcg-learning-opt-in-v1';
   const enabled=()=>{try{return localStorage.getItem(key)==='yes'}catch{return false}};
@@ -33820,6 +33825,244 @@ document.addEventListener('DOMContentLoaded',()=>{
   window.addEventListener('pagehide',()=>{if(profile.dirty)sync(true)});
   display();
   if(state())sync();
+})();
+
+</script>
+<style id="card-foil-style">
+/* Keep the game hit targets and the layout of every print unchanged. */
+:where(.foil-anchor){position:relative}
+xtcg-foil{
+  --tint:#ace8ff;
+  --film:linear-gradient(126deg,#90b3e6 4%,#deffff 14%,#799de4 29%,#efe3ff 43%,#aca5fa 64%,#cbffff 76%,#6c95d0);
+  --edge:12%;
+  --alpha:.84;
+  position:absolute;display:block;pointer-events:none!important;user-select:none;
+  overflow:hidden;border-radius:4% / 3%;isolation:isolate;box-sizing:border-box;
+  box-shadow:inset 0 0 0 1px var(--tint),0 0 6px color-mix(in srgb,var(--tint) 55%,transparent)
+}
+xtcg-foil[hidden]{display:none}
+xtcg-foil.gold{
+  --tint:#ffdc80;
+  --film:linear-gradient(126deg,#b87218 2%,#fff9c9 15%,#fba839 31%,#fff2af 42%,#b97622 54%,#ffdf96 70%,#fffccb 82%,#e6a132)
+}
+xtcg-foil.soft{
+  --tint:#ffd5ec;
+  --film:linear-gradient(128deg,#fdc3eb 5%,#fff4bb 20%,#e2c9fc 43%,#ffb3db 60%,#ffeca9 84%,#ffa4b9)
+}
+xtcg-foil.laser,xtcg-foil.prism{
+  --tint:#a1f3ff;
+  --film:linear-gradient(130deg,#ff99d5 1%,#fff5ae 12%,#6ef8ff 23%,#a693ff 32%,#fc84dd 46%,#ffeb98 57%,#6affec 70%,#b094ff 83%,#ff96ca 95%)
+}
+xtcg-foil.full{--edge:6%;--alpha:.7}
+xtcg-foil.prism{--edge:8%;--alpha:.85}
+xtcg-foil::before,xtcg-foil::after,xtcg-foil>i{
+  content:'';pointer-events:none;position:absolute;inset:0;display:block;border-radius:inherit
+}
+xtcg-foil::before{
+  opacity:var(--alpha);background:repeating-linear-gradient(126deg,#fff7 0,transparent 1px 4px),var(--film);
+  mask-image:linear-gradient(90deg,black,transparent var(--edge),transparent calc(100% - var(--edge)),black),
+             linear-gradient(0deg,black,transparent 5%,transparent 95%,black)
+}
+xtcg-foil.laser:not(.full)::before{
+  background:repeating-conic-gradient(from 45deg,#fff7 0 25%,#332d8f24 25% 50%,transparent 50% 75%,#fff6 75% 100%) 0 0/7% 5.1%,var(--film)
+}
+xtcg-foil::after{
+  border:solid 1px transparent;background:var(--film) border-box;
+  mask:linear-gradient(#000 0 0) padding-box,linear-gradient(#000 0 0);
+  mask-composite:exclude
+}
+xtcg-foil.showcase::after{border-width:2px}
+xtcg-foil.showcase>i::before,xtcg-foil.showcase>i::after{
+  content:'';position:absolute;top:10%;left:0;width:8%;aspect-ratio:1;background:white;
+  clip-path:polygon(50% 0,59% 40%,100% 50%,59% 60%,50% 100%,41% 60%,0 50%,41% 40%);
+  opacity:.88
+}
+xtcg-foil.showcase>i::after{top:auto;bottom:16%;left:auto;right:0;width:6%}
+xtcg-foil.silver>i::before,xtcg-foil.silver>i::after{display:none}
+xtcg-foil.prism>i{
+  background:radial-gradient(circle at 7% 17%,white 0 .6%,transparent .9%),
+             radial-gradient(circle at 96% 78%,#fff5bc 0 .5%,transparent .8%)
+}
+/* One sheen on entry or hover. Both the number areas and the rules text stay clear. */
+@media (prefers-reduced-motion:no-preference){
+  xtcg-foil.sweeping::before{
+    background:linear-gradient(115deg,transparent 36%,#fffa 46%,#fff 49%,#fff6 52%,transparent 62%) 125% 50%/260% 100% no-repeat,
+               repeating-linear-gradient(126deg,#fff7 0,transparent 1px 4px),var(--film);
+    animation:xtcg-foil-pass 1.55s cubic-bezier(.2,.2,.6,.85) both
+  }
+  xtcg-foil.sweeping>i::before,xtcg-foil.sweeping>i::after{animation:xtcg-foil-star 1.2s ease-out both}
+  xtcg-foil.sweeping>i::after{animation-delay:.2s}
+  xtcg-foil.sweeping.quick::before,xtcg-foil.sweeping.quick>i::before,xtcg-foil.sweeping.quick>i::after{animation-duration:.75s}
+}
+@keyframes xtcg-foil-pass{
+  0%{background-position:125% 50%,0 0,0 0;opacity:var(--alpha)}
+  50%{opacity:1}
+  100%{background-position:-25% 50%,0 0,0 0;opacity:var(--alpha)}
+}
+@keyframes xtcg-foil-star{
+  0%,100%{transform:scale(1);opacity:.88}
+  42%{transform:rotate(25deg) scale(1.55);opacity:1}
+}
+/* No running foil animation on the battlefield. The existing card pose controls the rim. */
+xtcg-foil.tabletop{box-shadow:inset 0 0 0 1px var(--tint);opacity:.86}
+.md-cell.atk>xtcg-foil,.room-cell[data-state="atk"]>xtcg-foil{transform:rotate(-45deg) scale(.82)}
+.md-cell.rest>xtcg-foil,.room-cell[data-state="rest"]>xtcg-foil{transform:rotate(-90deg) scale(.82);opacity:.72}
+body[data-card-scale="compact"] :is(.md-cell,.md-hcard)>xtcg-foil{scale:.85}
+body[data-card-scale="large"] :is(.md-cell,.md-hcard)>xtcg-foil{scale:1.08}
+.md-hcard.hand-wait:not(:hover)>xtcg-foil{opacity:.6}
+/* Without mask compositing a gradient could cover the entire illustration. */
+@supports not ((mask-composite:exclude) and (mask-image:linear-gradient(black,transparent))){
+  xtcg-foil::before,xtcg-foil::after{display:none}
+  xtcg-foil{border:1px solid var(--tint)}
+}
+
+</style>
+<script id="card-foil">
+// A print has its own image URL even when the bytes match another print.
+// Use the URL after mobileImg's unlock check, never the requested art ID.
+(()=>{
+  const table={"./images/card_0010.jpg":"silver full","./images/card_0025.jpg":"silver full","./images/card_0026.jpg":"silver full","./images/card_0027.jpg":"prism full","./images/card_0546.jpg":"soft full","./images/card_0547.jpg":"silver full","./images/card_0555.jpg":"gold","./images/card_0032.jpg":"silver full","./images/card_0039.jpg":"silver full","./images/card_0054.jpg":"silver full","./images/card_0058.jpg":"silver full","./images/card_0077.jpg":"silver full","./images/card_0083.jpg":"prism full","./images/card_0090.jpg":"silver full","./images/card_0096.jpg":"prism full","./images/card_0103.jpg":"silver full","./images/card_0120.jpg":"silver full","./images/card_0127.jpg":"prism full","./images/card_0132.jpg":"silver full","./images/card_0134.jpg":"prism full","./images/card_0136.jpg":"prism full","./images/card_1676.jpg":"silver full","./images/card_1678.jpg":"gold","./images/card_0137.jpg":"prism full","./images/card_0140.jpg":"prism full","./images/card_0145.jpg":"prism full","./images/card_0146.jpg":"prism full","./images/card_0150.jpg":"prism full","./images/card_0151.jpg":"silver full","./images/card_0152.jpg":"prism full","./images/card_0153.jpg":"prism full","./images/card_0154.jpg":"prism full","./images/card_0155.jpg":"prism full","./images/card_0156.jpg":"prism full","./images/card_1644.jpg":"silver full","./images/card_1645.jpg":"silver full","./images/card_0164.jpg":"prism full","./images/card_0169.jpg":"silver full","./images/card_0173.jpg":"silver full","./images/card_0181.jpg":"silver full","./images/official_21744.jpg":"silver full","./images/card_0209.jpg":"silver full","./images/card_0221.jpg":"silver full","./images/card_0229.jpg":"silver full","./images/card_0230.jpg":"silver full","./images/card_0231.jpg":"prism full","./images/card_0243.jpg":"prism full","./images/card_0251.jpg":"silver full","./images/card_0252.jpg":"silver full","./images/card_0260.jpg":"silver full","./images/card_0266.jpg":"prism full","./images/card_0279.jpg":"silver full","./images/card_0281.jpg":"silver full","./images/card_0283.jpg":"prism full","./images/card_0284.jpg":"prism full","./images/card_0289.jpg":"silver full","./images/card_0290.jpg":"silver full","./images/card_0347.jpg":"prism full","./images/card_1096.jpg":"laser full","./images/card_1097.jpg":"silver full","./images/card_0291.jpg":"silver full","./images/card_0322.jpg":"prism full","./images/card_0821.jpg":"prism full","./images/card_0822.jpg":"silver full","./images/card_0580.jpg":"silver full","./images/card_0619.jpg":"silver full","./images/card_0665.jpg":"prism full","./images/card_0666.jpg":"silver full","./images/card_0710.jpg":"prism full","./images/card_0712.jpg":"gold","./images/card_0754.jpg":"silver full","./images/card_0755.jpg":"gold","./images/card_0313.jpg":"prism full","./images/card_1041.jpg":"silver full","./images/card_1376.jpg":"silver full","./images/card_1474.jpg":"laser","./images/card_0314.jpg":"prism full","./images/card_0315.jpg":"prism full","./images/card_0316.jpg":"prism full","./images/card_0317.jpg":"prism full","./images/card_0319.jpg":"prism full","./images/card_0320.jpg":"prism full","./images/card_0321.jpg":"prism full","./images/card_0883.jpg":"silver full","./images/card_0885.jpg":"silver full","./images/card_0896.jpg":"laser","./images/card_0354.jpg":"silver full","./images/card_0361.jpg":"silver full","./images/card_1036.jpg":"laser","./images/card_0376.jpg":"silver full","./images/card_1143.jpg":"silver full","./images/card_1144.jpg":"laser","./images/card_1146.jpg":"silver full","./images/card_0383.jpg":"silver full","./images/card_1299.jpg":"silver full","./images/card_0403.jpg":"prism full","./images/card_0404.jpg":"silver full","./images/card_0411.jpg":"silver full","./images/card_0427.jpg":"prism full","./images/card_0429.jpg":"prism full","./images/card_0431.jpg":"prism full","./images/card_0434.jpg":"prism full","./images/card_0436.jpg":"prism full","./images/card_0439.jpg":"silver full","./images/card_0445.jpg":"silver full","./images/card_0450.jpg":"silver full","./images/card_0452.jpg":"prism full","./images/card_0457.jpg":"prism full","./images/card_0460.jpg":"silver full","./images/card_0462.jpg":"silver full","./images/card_0467.jpg":"prism full","./images/card_0468.jpg":"gold","./images/card_0475.jpg":"prism full","./images/card_0476.jpg":"gold","./images/card_0478.jpg":"prism full","./images/card_0480.jpg":"gold","./images/card_0481.jpg":"prism full","./images/card_0482.jpg":"gold","./images/card_0484.jpg":"prism full","./images/card_0486.jpg":"gold","./images/card_0494.jpg":"prism full","./images/card_0495.jpg":"gold","./images/card_0497.jpg":"prism full","./images/card_0498.jpg":"gold","./images/card_0500.jpg":"prism full","./images/card_0501.jpg":"gold","./images/card_0503.jpg":"prism full","./images/card_0504.jpg":"gold","./images/card_0506.jpg":"gold","./images/card_0508.jpg":"prism full","./images/card_0509.jpg":"gold","./images/card_0511.jpg":"prism full","./images/card_0512.jpg":"gold","./images/card_0517.jpg":"gold","./images/card_0531.jpg":"silver full","./images/card_0538.jpg":"silver full","./images/card_0543.jpg":"silver full","./images/card_0548.jpg":"gold","./images/card_0551.jpg":"prism full","./images/card_0552.jpg":"silver full","./images/card_0553.jpg":"silver full","./images/card_0557.jpg":"prism full","./images/card_0558.jpg":"silver full","./images/card_0559.jpg":"silver full","./images/card_0563.jpg":"silver full","./images/card_0564.jpg":"silver full","./images/card_0569.jpg":"silver full","./images/card_0582.jpg":"prism full","./images/card_0592.jpg":"prism full","./images/card_0596.jpg":"prism full","./images/card_0597.jpg":"silver full","./images/card_0600.jpg":"prism full","./images/card_0605.jpg":"silver full","./images/card_0611.jpg":"silver full","./images/card_0623.jpg":"silver full","./images/card_0635.jpg":"silver full","./images/card_0637.jpg":"silver full","./images/card_0640.jpg":"silver full","./images/card_0642.jpg":"silver full","./images/card_0645.jpg":"silver full","./images/card_0650.jpg":"prism full","./images/card_0652.jpg":"silver full","./images/card_0658.jpg":"prism full","./images/card_0681.jpg":"prism full","./images/card_0690.jpg":"prism full","./images/card_0691.jpg":"prism full","./images/card_0692.jpg":"silver full","./images/card_0698.jpg":"gold","./images/card_0700.jpg":"gold","./images/card_0707.jpg":"gold","./images/card_0714.jpg":"gold","./images/card_0717.jpg":"gold","./images/card_0719.jpg":"gold","./images/card_0721.jpg":"silver full","./images/card_0724.jpg":"silver full","./images/card_0727.jpg":"gold","./images/card_0729.jpg":"silver full","./images/card_0733.jpg":"gold","./images/card_0741.jpg":"gold","./images/card_0748.jpg":"prism full","./images/card_0751.jpg":"silver full","./images/card_0752.jpg":"gold","./images/card_0757.jpg":"gold","./images/card_0760.jpg":"gold","./images/card_0761.jpg":"silver full","./images/card_0762.jpg":"gold","./images/card_0764.jpg":"gold","./images/card_0768.jpg":"gold","./images/card_0774.jpg":"silver full","./images/card_0782.jpg":"silver full","./images/card_0783.jpg":"silver full","./images/card_0809.jpg":"silver full","./images/card_0817.jpg":"silver full","./images/card_0819.jpg":"silver full","./images/card_0826.jpg":"silver full","./images/card_0833.jpg":"prism full","./images/card_0837.jpg":"prism full","./images/card_0849.jpg":"silver full","./images/card_0850.jpg":"silver full","./images/card_0860.jpg":"silver full","./images/card_0910.jpg":"silver full","./images/card_0916.jpg":"silver full","./images/card_0926.jpg":"silver full","./images/card_0938.jpg":"prism full","./images/card_0954.jpg":"silver full","./images/card_0956.jpg":"silver full","./images/card_0964.jpg":"silver full","./images/card_0966.jpg":"silver full","./images/card_0976.jpg":"silver full","./images/card_0988.jpg":"silver full","./images/card_0996.jpg":"silver full","./images/card_1009.jpg":"prism full","./images/card_1013.jpg":"silver full","./images/card_1029.jpg":"silver full","./images/card_1034.jpg":"silver full","./images/card_1048.jpg":"silver full","./images/official_21747.jpg":"silver full","./images/card_1062.jpg":"silver full","./images/card_1064.jpg":"silver full","./images/card_1072.jpg":"silver full","./images/card_1076.jpg":"silver full","./images/card_1087.jpg":"silver full","./images/card_1093.jpg":"silver full","./images/card_1106.jpg":"laser","./images/card_1113.jpg":"silver full","./images/card_1124.jpg":"silver full","./images/card_1159.jpg":"silver full","./images/card_1170.jpg":"silver full","./images/card_1175.jpg":"prism full","./images/card_1183.jpg":"silver full","./images/card_1198.jpg":"silver full","./images/card_1202.jpg":"silver full","./images/card_1216.jpg":"laser","./images/card_1230.jpg":"silver full","./images/card_1236.jpg":"silver full","./images/card_1238.jpg":"silver full","./images/card_1242.jpg":"silver full","./images/card_1248.jpg":"silver full","./images/card_1281.jpg":"silver full","./images/card_1287.jpg":"silver full","./images/card_1292.jpg":"laser","./images/card_1303.jpg":"silver full","./images/card_1308.jpg":"prism full","./images/card_1309.jpg":"silver full","./images/card_1313.jpg":"silver full","./images/card_1318.jpg":"silver full","./images/card_1327.jpg":"silver full","./images/card_1343.jpg":"silver full","./images/card_1348.jpg":"silver full","./images/card_1349.jpg":"laser","./images/card_1352.jpg":"silver full","./images/card_1370.jpg":"silver full","./images/card_1387.jpg":"silver full","./images/card_1413.jpg":"silver full","./images/card_1415.jpg":"silver full","./images/card_1417.jpg":"silver full","./images/card_1419.jpg":"silver full","./images/card_1424.jpg":"silver full","./images/card_1430.jpg":"silver full","./images/card_1434.jpg":"laser","./images/card_1442.jpg":"prism full","./images/card_1451.jpg":"silver full","./images/card_1456.jpg":"silver full","./images/card_1462.jpg":"silver full","./images/card_1469.jpg":"silver full","./images/card_1489.jpg":"silver full","./images/card_1506.jpg":"silver full","./images/card_1508.jpg":"silver full","./images/card_1518.jpg":"laser full","./images/card_1519.jpg":"silver full","./images/card_1528.jpg":"silver full","./images/card_1541.jpg":"silver full","./images/card_1544.jpg":"silver full","./images/card_1565.jpg":"laser","./images/card_1572.jpg":"silver full","./images/card_1576.jpg":"silver full","./images/card_1579.jpg":"silver full","./images/card_1584.jpg":"silver full","./images/card_1588.jpg":"silver full","./images/card_1589.jpg":"prism full","./images/card_1590.jpg":"prism full","./images/card_1591.jpg":"prism full","./images/card_1592.jpg":"prism full","./images/card_1593.jpg":"prism full","./images/card_1594.jpg":"prism full","./images/card_1595.jpg":"prism full","./images/official_21716.jpg":"silver full","./images/card_1597.jpg":"gold","./images/card_1599.jpg":"prism full","./images/card_1600.jpg":"prism full","./images/card_1601.jpg":"prism full","./images/card_1602.jpg":"prism full","./images/card_1603.jpg":"prism full","./images/card_1604.jpg":"prism full","./images/card_1605.jpg":"prism full","./images/card_1606.jpg":"prism full","./images/card_1607.jpg":"prism full","./images/card_1608.jpg":"prism full","./images/card_1609.jpg":"prism full","./images/card_1610.jpg":"prism full","./images/card_1613.jpg":"prism full","./images/card_1614.jpg":"prism full","./images/card_1617.jpg":"prism full","./images/card_1619.jpg":"prism full","./images/card_1620.jpg":"prism full","./images/card_1622.jpg":"prism full","./images/card_1624.jpg":"prism full","./images/card_1630.jpg":"prism full","./images/card_1631.jpg":"prism full","./images/card_1633.jpg":"prism full","./images/card_1632.jpg":"prism full","./images/card_1634.jpg":"prism full","./images/card_1636.jpg":"prism full","./images/card_1638.jpg":"prism full","./images/card_1637.jpg":"laser full","./images/card_1640.jpg":"prism full","./images/card_1641.jpg":"prism full","./images/card_1642.jpg":"prism full","./images/card_1653.jpg":"prism full","./images/card_1656.jpg":"silver full","./images/card_1658.jpg":"gold","./images/card_1661.jpg":"prism full","./images/card_1664.jpg":"silver full","./images/card_1666.jpg":"laser full","./images/card_1667.jpg":"silver full","./images/card_1670.jpg":"gold","./images/card_1683.jpg":"prism full","./images/card_1687.jpg":"prism full","./images/card_1711.jpg":"prism full","./images/card_1714.jpg":"prism full","./images/card_1716.jpg":"gold","./images/card_1719.jpg":"gold","./images/card_1721.jpg":"silver full","./images/card_1727.jpg":"silver full","./images/card_1742.jpg":"silver full","./images/card_1744.jpg":"gold","./images/card_1747.jpg":"prism full","./images/card_1748.jpg":"gold","./images/card_1750.jpg":"silver full","./images/card_1753.jpg":"gold","./images/card_1755.jpg":"prism full","./images/card_1758.jpg":"prism full","./images/card_1766.jpg":"prism full","./images/card_1769.jpg":"prism full","./images/card_1770.jpg":"gold","./images/card_1781.jpg":"soft full","./images/card_1782.jpg":"silver full","./images/card_1783.jpg":"soft full","./images/card_1784.jpg":"silver full","./images/card_1785.jpg":"soft full","./images/card_1788.jpg":"soft","./images/card_1790.jpg":"soft full","./images/card_1794.jpg":"soft full","./images/card_1795.jpg":"soft","./images/card_1799.jpg":"soft","./images/card_1804.jpg":"soft","./images/card_1805.jpg":"soft","./images/card_1806.jpg":"soft","./images/card_1807.jpg":"soft","./images/card_1808.jpg":"soft","./images/card_1810.jpg":"soft full","./images/card_1812.jpg":"soft full","./images/card_1816.jpg":"soft full","./images/card_1818.jpg":"soft full","./images/card_1820.jpg":"soft full","./images/card_1826.jpg":"soft full","./images/card_1822.jpg":"soft full","./images/card_1824.jpg":"soft full","./images/card_1828.jpg":"soft full","./images/card_1830.jpg":"soft full","./images/official_21693.jpg":"prism full"};
+  const finishes=new Map(Object.entries(table).map(([url,style])=>[new URL(url,document.baseURI).href,style]));
+  const gallery=[
+    '#cardGrid .card>img','#modalBody>img','#modalBody button[onclick*="xlw43ChooseArt"]>img',
+    '.card-related img','.traveler-pick img','#travelerCurrentImage','#travelerZoom img',
+    '#adventure .advCards img','#adventure .advZoom','#ftCardViewer img',
+    '#xlw35Preview .xlw35-content>img','#wheelViewer figure img','#choicePreview .lookup-intro img'
+  ].join(',');
+  const tableTop=[
+    '.md-cell>img','.md-hcard>img','.room-cell>img','.room-card>img','.room-field-occupied>img',
+    '.md-insp-img','.draw-card>img','.room-opening-hand img','.zone-item>img','.room-zone-cards li>img',
+    '#wheelViewer .wheel-cards img','.preview-captives-grid img','.preview-fusion-grid img'
+  ].join(',');
+  const bindings=new Map();
+  const hosts=new Map();
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+  const motion=()=>!reduced.matches&&motionSpeed!=='off';
+  // A single pass when revealed. No persistent timers or off-screen animation.
+  function gleam(layer){
+    if(!motion()||!layer.isConnected||layer.classList.contains('sweeping'))return;
+    layer.classList.toggle('quick',motionSpeed==='fast');
+    layer.classList.add('sweeping');
+  }
+  const visible=new IntersectionObserver(entries=>{
+    for(const entry of entries){
+      const state=bindings.get(entry.target);
+      if(!state?.dynamic)continue;
+      if(entry.isIntersecting&&entry.intersectionRatio>=.18)gleam(state.layer);
+      else state.layer.classList.remove('sweeping');
+    }
+  },{threshold:.18});
+  function replay(event){
+    const state=bindings.get(event.currentTarget);
+    if(state?.dynamic&&event.pointerType==='mouse')gleam(state.layer);
+  }
+  function stop(){
+    if(!motion())for(const {layer} of bindings.values())layer.classList.remove('sweeping');
+  }
+  reduced.addEventListener('change',stop);
+  document.querySelector('#motionSpeed')?.addEventListener('change',stop);
+
+  // Measure the actual paint rectangle inside object-fit:contain, including on portrait phones.
+  // Preserve the img as a direct child for drag/drop, the inspector and battle rotations.
+  function align(img){
+    const state=bindings.get(img);
+    if(!state)return;
+    const {layer}=state;
+    let w=img.clientWidth,h=img.clientHeight;
+    if(!w||!h||!img.naturalWidth){layer.hidden=true;return;}
+    const css=getComputedStyle(img);
+    let x=img.offsetLeft+img.clientLeft,y=img.offsetTop+img.clientTop;
+    if(css.objectFit==='contain'||css.objectFit==='scale-down'){
+      const s=Math.min(w/img.naturalWidth,h/img.naturalHeight,css.objectFit==='scale-down'?1:Infinity);
+      x+=(w-img.naturalWidth*s)/2;y+=(h-img.naturalHeight*s)/2;
+      w=img.naturalWidth*s;h=img.naturalHeight*s;
+    }
+    layer.style.left=x+'px';layer.style.top=y+'px';
+    layer.style.width=w+'px';layer.style.height=h+'px';
+    layer.hidden=false;
+  }
+  const resize=new ResizeObserver(entries=>{
+    const changed=new Set();
+    for(const {target} of entries){
+      if(bindings.has(target))changed.add(target);
+      else for(const img of hosts.get(target)||[])changed.add(img);
+    }
+    changed.forEach(align);
+  });
+  function remove(img){
+    const state=bindings.get(img);
+    if(!state)return;
+    const {host,layer}=state;
+    bindings.delete(img);resize.unobserve(img);visible.unobserve(img);
+    img.removeEventListener('pointerenter',replay);
+    layer.remove();
+    const set=hosts.get(host);
+    set.delete(img);
+    if(!set.size){
+      resize.unobserve(host);hosts.delete(host);host.classList.remove('foil-anchor');
+    }
+  }
+  function mount(img){
+    const old=bindings.get(img);
+    const style=img.isConnected&&img.complete&&img.naturalWidth&&finishes.get(img.src);
+    const dynamic=!!style&&img.matches(gallery);
+    const host=img.parentElement;
+    if(old&&old.host===host&&old.layer.isConnected&&old.src===img.src&&style&&old.dynamic===dynamic)return;
+    if(old)remove(img);
+    if(!style||(!dynamic&&!img.matches(tableTop)))return;
+    const layer=document.createElement('xtcg-foil');
+    layer.setAttribute('aria-hidden','true');
+    layer.className=style+(dynamic?' showcase':' tabletop');
+    if(!hosts.has(host)){
+      hosts.set(host,new Set());
+      if(getComputedStyle(host).position==='static')host.classList.add('foil-anchor');
+      resize.observe(host);
+    }
+    hosts.get(host).add(img);
+    bindings.set(img,{host,layer,src:img.src,dynamic});
+    if(dynamic){
+      layer.append(document.createElement('i'));
+      layer.addEventListener('animationend',e=>{
+        if(e.animationName==='xtcg-foil-pass')layer.classList.remove('sweeping');
+      });
+      img.addEventListener('pointerenter',replay);
+      visible.observe(img);
+    }else{
+      // Do not show a stationary frame over a card that is still turning or arriving.
+      const moving=img.getAnimations().filter(a=>a.playState==='running');
+      if(moving.length){
+        layer.style.visibility='hidden';
+        Promise.allSettled(moving.map(a=>a.finished)).then(()=>layer.style.removeProperty('visibility'));
+      }
+    }
+    if(img.matches('.room-cell>img,.md-cell>img,.room-card>img'))img.after(layer);
+    else host.append(layer);
+    resize.observe(img);
+  }
+  // Room renders may move an already loaded img into a fresh cell, without a new load event.
+  const visit=(node,targets)=>{
+    if(node.nodeType!==1||node.localName==='xtcg-foil')return;
+    if(node.localName==='img')targets.add(node);
+    else if(node.childElementCount)node.querySelectorAll('img').forEach(img=>targets.add(img));
+  };
+  new MutationObserver(records=>{
+    const changed=new Set();
+    for(const record of records){
+      if(record.type==='attributes')changed.add(record.target);
+      else{
+        record.removedNodes.forEach(node=>visit(node,changed));
+        record.addedNodes.forEach(node=>visit(node,changed));
+      }
+    }
+    changed.forEach(mount);
+  }).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['src']});
+  document.addEventListener('load',e=>{if(e.target.localName==='img')mount(e.target)},true);
+  document.addEventListener('error',e=>{if(e.target.localName==='img')remove(e.target)},true);
+  // The desktop choice preview pins its image while the card text scrolls.
+  document.addEventListener('scroll',event=>{
+    if(event.target.matches?.('#choicePreview .zoom-body'))align(event.target.querySelector('.lookup-intro img'));
+  },true);
+  document.querySelectorAll('img').forEach(mount);
 })();
 
 </script>
