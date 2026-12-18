@@ -2,12 +2,10 @@ import {BUILD,SIMULATOR} from './learning-version.mjs';
 import {simulatorId} from './simulator-id.mjs';
 import * as arena from './selfplay.mjs';
 import {TRIAL_PAIRS} from './strategy.mjs';
-import {chooseVariant,validResult,validScreen} from './screen.mjs';
+import {changed,chooseVariant,validResult,validScreen} from './screen.mjs';
 
 const interrupted=errors=>({pairs:0,better:0,worse:0,same:0,baseWins:0,candidateWins:0,errors});
 async function compare(job,play,playVariants){
-  // The single-proposal v113 protocol carries no screening fields.
-  if(!Object.hasOwn(job,'variants'))return {result:await play(job)};
   const {variants,screenPairs,screenSeed,base,level,build,race,seed,pairs}=job;
   if(!Array.isArray(variants)||!variants.length||variants.length>4||
       !Number.isInteger(screenPairs)||screenPairs<1||screenPairs>2000)throw Error('驗證工作格式錯誤');
@@ -16,13 +14,14 @@ async function compare(job,play,playVariants){
   try{
     if(!Number.isSafeInteger(seed)||!Number.isSafeInteger(screenSeed)||(seed>>>0)===(screenSeed>>>0)||
       !variants.every(v=>v?.candidate&&typeof v.candidate==='object'))throw Error();
-    screen=await playVariants({...common,pairs:screenPairs,seed:screenSeed},variants.map(v=>v.candidate));
+    screen=await playVariants({...common,pairs:screenPairs,seed:screenSeed,measureChanges:true},variants.map(v=>v.candidate));
     if(!validScreen(screen,screenPairs,variants.length,{allowErrors:true}))throw Error();
   }catch{
     // Never leave an acquired job waiting after a timeout or a worker crash.
-    screen=variants.map(()=>interrupted(screenPairs));
+    screen=variants.map(()=>({...interrupted(screenPairs),changedDeck:0,changedActions:0}));
   }
   const variant=chooseVariant(screen,screenPairs);
+  if(variant<0&&screen.every(row=>!row.errors))return {screen,variant,result:null};
   let result;
   if(variant>=0){
     try{
@@ -47,16 +46,29 @@ export async function train({origin,key,play=arena.simulate,playVariants=arena.s
     return data;
   }
   const decisions=[];
-  for(let n=0;n<3;n++){
+  // An unchanged cohort does not spend a holdout. Bound the cost even if
+  // the whole queue is inactive, or new reports arrive during this run.
+  let validated=0;
+  for(let n=0;n<12&&validated<3;n++){
     const {job,deferred,workerBuild}=await call({action:'trial'});
     if(deferred){console.log('房間服務 v'+workerBuild+' 使用不同的對戰程式，待更新排程後再驗證。');return decisions}
     if(!job)break;
     if(job.build!==BUILD||job.pairs!==TRIAL_PAIRS)throw Error('驗證版本不符');
     const output=await compare(job,play,playVariants);
     const decision=await call({action:'submit',id:job.id,revision:job.revision,...output});
-    if(output.screen)console.log('初選',output.screen.map(r=>[r.baseWins,r.candidateWins,r.errors]),'入選索引',output.variant);
-    console.log(job.level,job.race,output.result,decision.reason);
+    for(const [i,row] of output.screen.entries()){
+      const state=row.errors?'中斷':!changed(row)?'無變化略過':i===output.variant?'入選':'未入選';
+      console.log(job.level,job.race,'初選',job.variants[i].key,'組牌',row.changedDeck,'操作',row.changedActions,
+        '配對',row.pairs,'勝場',row.baseWins,'→',row.candidateWins,'錯誤',row.errors,state);
+    }
     decisions.push(decision);
+    if(output.result===null){
+      if(!decision.skipped||decision.passed)throw Error('初選略過狀態不符');
+      console.log(job.level,job.race,decision.reason);
+      continue;
+    }
+    validated++;
+    console.log(job.level,job.race,output.result,decision.reason);
     if(output.result.errors)throw Error('自我對戰中斷，未套用該策略');
   }
   if(!decisions.length)console.log('暫停中或目前無新候選策略。');

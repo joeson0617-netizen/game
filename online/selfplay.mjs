@@ -33,6 +33,64 @@ function alignSlots(reference,deck){
   return {...deck,cards};
 }
 
+// Main and extra cards are stored together in deck.cards. Compare counts, not
+// object insertion order, starter labels, artwork, or the shuffled draw pile.
+function composition(deck){
+  return JSON.stringify(Object.keys(deck.cards).sort().map(name=>[name,deck.cards[name]]));
+}
+
+// Observe the tested seat at commit points, never the candidates visited by
+// AI planning or scores in the log. This runs entirely inside an arena worker.
+function observeDecisions(g,note){
+  const {aiRecordAction,exchangeHandCards,emitCardEvent,paMoveUnit,chooseZoneCard,recordPublicChoice}=g;
+  const actions=new Set(['play','summon','effect','spell','counter','arrange']);
+  g.aiRecordAction=(actor,kind,card,target)=>{
+    // Attack and counter outcomes are consequences, not new decisions.
+    if(actions.has(kind)){
+      const slots=[];
+      if(card&&(kind==='play'||kind==='summon'||kind==='effect')){
+        for(const p of [1,2])for(const [key,u] of Object.entries(g.getP(p).slots))
+          if(u?.card===card)slots.push([p,key]);
+      }
+      note(actor,kind,card?.name,target?.name,slots);
+    }
+    return aiRecordAction(actor,kind,card,target);
+  };
+  g.exchangeHandCards=(p,indices)=>{
+    note(p,'exchange',indices.map(i=>[i,g.getP(p).hand[i]?.name]));
+    return exchangeHandCards(p,indices);
+  };
+  g.emitCardEvent=(timing,data)=>{
+    if(timing==='attack_phase')note(data.player,timing);
+    if(timing==='attack_declared'){
+      const {player,slot,card,detail}=data;
+      note(player,timing,card.name,slot,g.getP(player).slots[slot]?.multiTargets?.slice()||[detail.target]);
+    }
+    if(timing==='machine_fusion')note(data.player,timing,data.slot,data.detail.to,data.detail.mecha);
+    return emitCardEvent(timing,data);
+  };
+  g.paMoveUnit=(...args)=>{
+    const [p,from,to,actor=p]=args;
+    const moved=paMoveUnit(...args);
+    if(moved)note(actor,'move',p,from,to);
+    return moved;
+  };
+  g.recordPublicChoice=(p,message,legacy)=>{
+    note(p,'choice',message);
+    return recordPublicChoice(p,message,legacy);
+  };
+  g.chooseZoneCard=(...args)=>{
+    const [p,cards]=args,index=chooseZoneCard(...args);
+    if(index>=0&&cards[index]!=null){
+      const selected=cards[index];
+      const key=selected.key??selected.k??selected.slot;
+      note(p,'zone',selected.zone,selected.card?.name||selected.name,
+        typeof key==='string'||typeof key==='number'?key:null);
+    }
+    return index;
+  };
+}
+
 function createArena(job){
   const root=new URL('../',import.meta.url);
   const html=readFileSync(new URL(existsSync(new URL('index.html',root))?'index.html':'game/index.html',root),'utf8');
@@ -57,14 +115,11 @@ function createArena(job){
   Math.random=()=>{let x=random=(random+0x6d2b79f5)>>>0;x=Math.imul(x^(x>>>15),x|1);x^=x+Math.imul(x^(x>>>7),x|61);return ((x^(x>>>14))>>>0)/4294967296};
   const choose=g.chooseLocalOrder;
   g.chooseLocalOrder=()=>{g.DUEL.learned=rules;return choose(first)};
-  if(job.diagnostics===true){
-    const record=g.aiRecordAction;
-    g.aiRecordAction=(actor,kind,card,target)=>{
-      if(actor===seat&&g.DUEL&&!g.DUEL.gameResult)
-        trace.push([g.DUEL.turn,kind,card?.name,target?.name]);
-      return record(actor,kind,card,target);
-    };
-  }
+  const track=job.measureChanges===true||job.diagnostics===true;
+  if(track)observeDecisions(g,(actor,...decision)=>{
+    const d=g.DUEL;
+    if(actor===seat&&d&&!d.gameResult)trace.push([d.turn,d.active,d.phIdx,...decision]);
+  });
   const races=g.playableRaces(),cache=new Map();
   function deck(race,level,rival,round,rule){
     const scout=level==='hard'?rival:level==='normal'?{race:rival?.race}:null;
@@ -94,7 +149,7 @@ function createArena(job){
     const own=alignSlots(original,deck(race,level,enemy,ownRound,ownRule));
     nodes.clear();tasks.length=time=0;random=(seed+Math.imul(i,2654435761))>>>0;
     g.DUEL=g.PENDING=null;g.MULL_SEL={};g.EFFECT_ENGINE.eventSeq=0;
-    if(job.diagnostics===true)trace=[];
+    if(track)trace=[];
     rules={[seat]:ownRule,[3-seat]:enemyRule};
     for(const p of [1,2]){
       const key='bench'+p;
@@ -118,17 +173,23 @@ function createArena(job){
     const margin=g.calcScore(seat).total-g.calcScore(3-seat).total;
     assert.ok(Number.isFinite(margin));
     const win=d.gameResult.winner===seat?1:0;
-    if(job.diagnostics!==true)return {win};
-    return {win,margin,setup,trace:JSON.stringify(trace),deck:JSON.stringify(own.cards)};
+    if(!track)return {win};
+    return {win,margin,setup,trace:JSON.stringify(trace),deck:composition(own)};
   };
 }
 const zero=()=>({pairs:0,better:0,worse:0,same:0,baseWins:0,candidateWins:0,errors:0});
-const delta=()=>({changedDeck:0,changedActions:0,baseMargin:0,candidateMargin:0});
-const counters=diagnostics=>diagnostics?{...zero(),diagnostics:{...delta(),byOpponent:{}}}:zero();
+const changes=()=>({changedDeck:0,changedActions:0});
+const delta=()=>({...changes(),baseMargin:0,candidateMargin:0});
+const counters=job=>({...zero(),...(job.measureChanges===true&&changes()),
+  ...(job.diagnostics===true&&{diagnostics:{...delta(),byOpponent:{}}})});
 const opponent=()=>({pairs:0,baseWins:0,candidateWins:0,seat1:0,first:0,...delta(),cells:{}});
 function tally(out,a,b){
   out.pairs++;out.baseWins+=a.win;out.candidateWins+=b.win;
   out[a.win===b.win?'same':a.win>b.win?'worse':'better']++;
+  if(Object.hasOwn(out,'changedDeck')){
+    out.changedDeck+=+(a.deck!==b.deck);
+    out.changedActions+=+(a.trace!==b.trace);
+  }
   if(!out.diagnostics)return;
   // Only aggregate counts ever leave the worker, never decks or action logs.
   const {other,seat,first,ownRound,enemyRound}=a.setup;
@@ -151,7 +212,7 @@ function merge(out,part){
 }
 if(!isMainThread&&workerData?.xtcgTrial){
   const {job,start,stride,variants}=workerData,match=createArena(job);
-  const results=variants.map(()=>counters(job.diagnostics===true));
+  const results=variants.map(()=>counters(job));
   function failure(out,i,e){
     if(!out.errors++)console.error('試驗中斷',i,String(e?.message).slice(0,120));
   }
@@ -174,15 +235,15 @@ export async function simulateVariants(job,variants){
   assert.ok(Array.isArray(variants)&&variants.length>0);
   const stride=Math.min(4,availableParallelism(),Math.ceil(job.pairs/32),job.threads||4);
   assert.ok(Number.isSafeInteger(stride)&&stride>0);
-  const {race,level,build,base,pairs,seed,diagnostics}=job;
+  const {race,level,build,base,pairs,seed,diagnostics,measureChanges}=job;
   const batch=await Promise.all(Array.from({length:stride},(_,start)=>new Promise((resolve,reject)=>{
     const w=new Worker(new URL(import.meta.url),{env:{},execArgv:[],workerData:{
-      xtcgTrial:true,job:{race,level,build,base,pairs,seed,diagnostics},variants,start,stride}});
+      xtcgTrial:true,job:{race,level,build,base,pairs,seed,diagnostics,measureChanges},variants,start,stride}});
     const timeout=setTimeout(()=>{w.terminate();reject(Error('超過驗證時間'))},25*60*1000);
     w.once('message',resolve);w.once('error',reject);
     w.once('exit',n=>{clearTimeout(timeout);if(n)reject(Error('驗證程序異常結束'))});
   })));
-  const results=variants.map(()=>counters(diagnostics===true));
+  const results=variants.map(()=>counters(job));
   for(const rows of batch)for(const [index,row] of rows.entries())merge(results[index],row);
   return results;
 }

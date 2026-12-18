@@ -349,9 +349,13 @@ h4{color:var(--gold);font-size:14px;font-weight:650;margin:22px 0 6px}
 .trialPanel select{display:block;color:var(--txt);margin-top:4px;text-overflow:ellipsis}
 .trialDetail{margin-top:12px}
 .trialOptions{align-items:stretch;margin-bottom:14px}
-.trialOption{min-width:0;flex:1 1 184px;border-radius:8px;padding:8px 12px;background:var(--base);border:1px solid var(--line)}
+.trialOption{min-width:0;flex:1 1 228px;border-radius:8px;padding:8px 12px;background:var(--base);border:1px solid var(--line);font-variant-numeric:tabular-nums}
 .trialOption span{display:block;font-size:13px;color:var(--muted)}
+.trialOption .trialEvidence{margin-top:6px;padding-top:5px;border-top:1px solid var(--line);color:var(--blue)}
+.trialOption[data-state=unchanged] b,.trialOption[data-state=unchanged] .trialEvidence,.trialDetail>strong[data-skipped]{color:var(--muted)}
+.trialOption[data-state=error] b{color:#ffa998}
 .trialOption[data-chosen=true]{background:#11353d;border-color:#49817e;color:var(--teal)}
+.trialOption[data-chosen=true] .trialEvidence{color:var(--teal);border-color:#386164}
 .trialBar,.trialDetail .coachMetrics{max-width:560px}
 .trialBar{display:flex;border-radius:4px;overflow:hidden;height:8px;margin-top:12px}
 .trialBar span{background:#526686}

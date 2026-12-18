@@ -33564,6 +33564,10 @@ document.addEventListener('DOMContentLoaded',()=>{
 document.addEventListener('DOMContentLoaded',()=>{
   // Add the newest entry first. The button, date groups and read marker all use this list.
   const releases=[
+    {version:115,date:'2026-12-18',title:"AI 驗證先檢查實際變化",items:[
+      "初選會比較新舊策略的牌組與實際操作。兩者都沒變的方案會略過，即使勝負相同也能看出打法是否有變。",
+      "整組候選都沒有變化時，會改測下一組，保留正式驗證名額。學習中心可查看各方案改變組牌或操作的對局數。"
+    ]},
     {version:114,date:'2026-12-18',title:"AI 分種族學習與策略初選",items:[
       "學習中心可按難度查看 19 族的驗證條件。少量對局中重複出現的打法和 AI 多次遇到的防守問題也能提出候選。",
       "簡單模式依預組內可用的卡學習。普通與困難可測試調整用牌，保留種族核心及 15 點魔法配置。",
@@ -34008,7 +34012,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 </style>
 <script>
 (()=>{
-  const build=/* LEARNING_BUILD */114;
+  const build=/* LEARNING_BUILD */115;
   const choice=document.getElementById('learnSolo'),status=document.getElementById('learnStatus');
   const key='xtcg-learning-opt-in-v1';
   const enabled=()=>{try{return localStorage.getItem(key)==='yes'}catch{return false}};

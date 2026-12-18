@@ -615,13 +615,51 @@ const validationPaths={
   waiting:['繼續收集','目前缺少可比較的戰況或反覆出現的線索。']
 };
 function pathLabel(track){return validationPaths[track]?.[0]||''}
+function screenState(option){
+  if(option.errors)return 'error';
+  // Pre-v115 reports have no observations. Equal win totals alone say
+  // nothing about whether the two strategies took different actions.
+  if(!Number.isInteger(option.changedDeck)||!Number.isInteger(option.changedActions))return 'legacy';
+  return option.changedDeck||option.changedActions?'changed':'unchanged';
+}
+function screenOnly(h){
+  if(h.skipped)return '略過';
+  if(h.screen?.some(o=>o.errors))return '初選中斷';
+  return '';
+}
+function renderScreen(h,detail){
+  const screen=studyBox('trialOptions');
+  for(const option of h.screen){
+    const row=studyBox('trialOption'),state=screenState(option);
+    row.dataset.state=state;
+    const chosen=!h.skipped&&option.label===h.variant;
+    if(chosen)row.dataset.chosen='true';
+    const prefix=chosen?'入選 · ':state==='error'?'中斷 · ':state==='unchanged'?'略過 · ':'';
+    row.append(elStudy('b',prefix+option.label));
+    if(state==='error'){
+      row.append(elStudy('span','初選中斷 · '+option.errors+' 組出錯'));
+    }else{
+      row.append(elStudy('span',option.pairs+' 組 · '+option.baseWins+' 勝 → '+option.candidateWins+' 勝'));
+      if(state!=='legacy'){
+        const evidence=elStudy('span','組牌改變 '+option.changedDeck+' 組 · 操作改變 '+option.changedActions+' 組');
+        evidence.className='trialEvidence';
+        row.append(evidence);
+      }
+    }
+    screen.append(row);
+  }
+  const note=h.screen.some(o=>o.errors)?'有方案未完成，這批初選不送交正式驗證。':
+    h.screen.some(o=>screenState(o)==='legacy')?'這批初選未記錄組牌與操作的變化。':
+    '每組比較同樣條件下的兩場對戰。組牌和操作都沒變的方案會略過，同一組可同時有兩種變化。';
+  detail.append(elStudy('p','初選 · '+note+'初選勝場不計入正式驗證。'),screen);
+}
 function renderHistory(history){
   const root=$('studyHistory');
   root.replaceChildren();
   if(history.length){
     const panel=studyBox('trialPanel'),detail=studyBox('trialDetail');
-    const select=studySelect('trialSelect','查看驗證結果',history.map((h,i)=>[
-      String(i),h.race+' · '+difficulties[h.level]+(h.build?' · v'+h.build:'')+' · '+full.format(h.at)
+    const select=studySelect('trialSelect','查看初選與驗證結果',history.map((h,i)=>[
+      String(i),[h.race,difficulties[h.level],screenOnly(h),h.build&&'v'+h.build,full.format(h.at)].filter(Boolean).join(' · ')
     ]),panel);
     detail.setAttribute('aria-live','polite');
     function show(){
@@ -629,16 +667,12 @@ function renderHistory(history){
       detail.replaceChildren();
       const title=[pathLabel(h.track),h.variant].filter(Boolean).join(' · ');
       if(title)detail.append(elStudy('h3',title));
-      if(Array.isArray(h.screen)&&h.screen.length){
-        const screen=studyBox('trialOptions');
-        for(const option of h.screen){
-          const row=studyBox('trialOption'),chosen=option.label===h.variant;
-          if(chosen)row.dataset.chosen='true';
-          row.append(elStudy('b',(chosen?'入選 · ':'')+option.label),
-            elStudy('span',option.pairs+' 組 · '+option.baseWins+' 勝 → '+option.candidateWins+' 勝'));
-          screen.append(row);
-        }
-        detail.append(elStudy('p','初選 · 比較增加的勝場數，並考量勝負波動。初選勝場不計入正式驗證。'),screen);
+      if(Array.isArray(h.screen)&&h.screen.length)renderScreen(h,detail);
+      if(screenOnly(h)){
+        const notice=elStudy('strong',h.reason);
+        notice.dataset[h.skipped?'skipped':'failed']='true';
+        detail.append(notice);
+        return;
       }
       const net=h.candidateWins-h.baseWins;
       const change=h.pairs?(net>0?'+':'')+(100*net/h.pairs).toFixed(2)+' 個百分點':'—';
@@ -661,10 +695,12 @@ function renderHistory(history){
       }
     }
     select.onchange=show;show();
-    panel.append(detail);root.append(panel,elStudy('h3','歷次正式驗證'));
+    panel.append(detail);root.append(panel,elStudy('h3','歷次初選與正式驗證'));
   }
-  root.append(studyTable(['台灣時間','遊戲版本','難度','種族','組數','原勝率','新勝率','轉勝／轉敗','錯誤','結果'],
-    history.map(h=>[full.format(h.at),h.build?'v'+h.build:'—',difficulties[h.level],h.race,h.pairs,ratio(h.baseWins,h.pairs),ratio(h.candidateWins,h.pairs),h.better+'／'+h.worse,h.errors,h.reason]),'尚無驗證紀錄。'));
+  root.append(studyTable(['台灣時間','遊戲版本','難度','種族','正式組數','原勝率','新勝率','轉勝／轉敗','錯誤','結果'],
+    history.map(h=>[full.format(h.at),h.build?'v'+h.build:'—',difficulties[h.level],h.race,screenOnly(h)||h.pairs,
+      ratio(h.baseWins,h.pairs),ratio(h.candidateWins,h.pairs),h.pairs?h.better+'／'+h.worse:'—',
+      screenOnly(h)&&!h.skipped?'初選異常':h.errors,h.reason]),'尚無驗證紀錄。'));
 }
 // A race can qualify through different evidence at each difficulty. Always
 // use the Worker's attribution, never aggregate the three AI sample counts.
@@ -674,7 +710,7 @@ function progressPaths(list,select){
   boxes.setAttribute('aria-live','polite');
   tabs.setAttribute('role','group');tabs.setAttribute('aria-label','查看各難度的驗證依據');
   header.append(elStudy('h3','各族驗證依據'),tabs);
-  wrap.append(header,elStudy('p','點選種族可看各難度的進度。排程每次最多比較 3 項策略，已達條件的種族仍須有新的候選打法。'),boxes);
+  wrap.append(header,elStudy('p','點選種族可看各難度的進度。每次排程最多初選 12 組、正式驗證 3 項策略。若方案全數略過，排程會繼續尋找下一組。'),boxes);
   function highlight(){
     for(const b of boxes.querySelectorAll('button'))b.setAttribute('aria-pressed',String(select.value===b.value));
   }
@@ -759,15 +795,17 @@ function renderProgress(data){
       const info=r.levels[level],card=studyBox('studyCheck'),status=elStudy('span',progressLabels[info.state]||'待確認');
       status.dataset.progress=info.state;
       const last=data.history.find(h=>h.race===r.race&&h.level===level);
-      const reason=info.reason.replace(/(?:上次驗證 · .*|尚無驗證紀錄)$/u,'');
+      const reason=info.reason.replace(/(?:上次(?:驗證|初選) · .*|尚無驗證紀錄)$/u,'');
       card.append(elStudy('strong',difficulties[level]),status);
       if(paths)card.append(elStudy('div',pathLabel(r.paths[level])+' · AI 對真人 '+(r.aiGames?.[level]??'—')+' 場'));
       card.append(elStudy('p',reason),
         elStudy('small',data.policy[level]?.[r.race]?'使用已驗證策略':'使用內建策略'));
       if(last){
-        card.append(elStudy('div','上次驗證 · '+(last.build?'v'+last.build+' · ':'')+ratio(last.baseWins,last.pairs)+' → '+ratio(last.candidateWins,last.pairs)),elStudy('div',last.reason));
-        const view=elStudy('button','查看上次驗證');
-        view.type='button';view.setAttribute('aria-label','查看'+r.race+difficulties[level]+'上次驗證');
+        const stage=screenOnly(last)?'上次初選':'上次驗證';
+        const record=screenOnly(last)||(last.pairs?ratio(last.baseWins,last.pairs)+' → '+ratio(last.candidateWins,last.pairs):'中斷');
+        card.append(elStudy('div',stage+' · '+(last.build?'v'+last.build+' · ':'')+record),elStudy('div',last.reason));
+        const view=elStudy('button','查看'+stage);
+        view.type='button';view.setAttribute('aria-label','查看'+r.race+difficulties[level]+stage);
         view.onclick=()=>{
           const select=$('trialSelect');
           select.selectedIndex=data.history.indexOf(last);

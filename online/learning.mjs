@@ -288,6 +288,10 @@ export function createLearningInbox(sql,atomic){
   const negative=(race,level)=>sql('SELECT sample FROM ai_results WHERE race=? AND level=? ORDER BY seq DESC LIMIT 240',race,level)
     .map(r=>JSON.parse(r.sample));
   const latestFor=(r,level)=>Math.max(r.latest,r.ai[level]||0);
+  // A v114 holdout with no swings could have been a completely inactive
+  // proposal. Give that combination one measured screen without re-opening
+  // unrelated completed comparisons or assuming those wins were evidence.
+  const unmeasured=h=>h?.build===114&&h.track&&!h.errors&&h.same===TRIAL_PAIRS&&!h.passed;
   function progress(s){
     const network=model();
     return evidence().map(r=>{
@@ -303,7 +307,7 @@ export function createLearningInbox(sql,atomic){
       }
       for(const level of levels){
         const key=level+'|'+race,last=s.history.find(h=>h.level===level&&h.race===race);
-        const end=last?'上次驗證 · '+last.reason:'尚無驗證紀錄';
+        const end=last?(last.skipped?'上次初選 · ':'上次驗證 · ')+last.reason:'尚無驗證紀錄';
         const neg=r.ai[level]?negative(race,level):[];
         const track=paths[level]=games>=12&&Math.min(wins,losses)>=3?'human':
           games<3&&neg.length<3?'waiting':plan({race,level,games,samples:rows,negative:neg,
@@ -348,6 +352,14 @@ export function createLearningInbox(sql,atomic){
       // rollback point, counters, validation history and moderation settings.
       if(s.job)delete s.seen[s.job.level+'|'+s.job.race];
       for(const item of s.history)item.build??=s.build;
+      if(s.build===114){
+        const latest=new Set();
+        for(const item of s.history){
+          const key=item.level+'|'+item.race;
+          if(!latest.has(key)&&unmeasured(item))delete s.seen[key];
+          latest.add(key);
+        }
+      }
       s.job=null;s.build=BUILD;
       save(s);
     }
@@ -399,7 +411,7 @@ export function createLearningInbox(sql,atomic){
       return levels.map((level,i)=>({race:r.race,level,key:level+'|'+r.race,latest:latestFor(r,level),
         n:r.games,ai:r.aiGames[level],done,i}));
     }).filter(t=>(t.n>=3||t.ai>=3)&&t.latest>(s.seen[t.key]||0));
-    // Rotate races and difficulties across the three rounds of an Actions run.
+    // Rotate races and difficulties, including fully inactive cohorts.
     // A newly active race must not be starved by high traffic on a popular one.
     const prior=s.history.filter(h=>h.build===BUILD&&h.track);
     const last=t=>prior.find(x=>x.race===t.race)?.id||0;
@@ -407,7 +419,8 @@ export function createLearningInbox(sql,atomic){
     // History is capped at 60 rows. Its length stops increasing, but the
     // most recent completed difficulty continues to move the rotation.
     const pick=prior.length?(levels.indexOf(prior[0].level)+1)%levels.length:0;
-    tasks.sort((a,b)=>Number(!!s.seen[a.key])-Number(!!s.seen[b.key])||
+    const retry=t=>!s.seen[t.key]&&unmeasured(s.history.find(x=>x.race===t.race&&x.level===t.level));
+    tasks.sort((a,b)=>Number(!!retry(b))-Number(!!retry(a))||Number(!!s.seen[a.key])-Number(!!s.seen[b.key])||
       last(a)-last(b)||a.done-b.done||b.n-a.n||byLevel(a)-byLevel(b)||
       (a.i+levels.length-pick)%levels.length-(b.i+levels.length-pick)%levels.length||b.ai-a.ai);
     const network=model();
@@ -459,22 +472,22 @@ export function createLearningInbox(sql,atomic){
     if(path==='submit'){
       const job=s.job;
       if(!job||s.paused||b.id!==job.id||job.revision!==s.revision)return conflict();
-      const decision=gate(b.result);
-      if(!decision)return fail('驗證數據不完整');
-      let selected=job.candidate,metadata={};
-      if(job.variants){
-        const invalid=()=>fail('初選資料或入選方案不符');
-        if(!validScreen(b.screen,job.screenPairs,job.variants.length,{allowErrors:true}))return invalid();
-        const index=chooseVariant(b.screen,job.screenPairs);
-        if(index!==b.variant||index<0&&b.result.errors!==TRIAL_PAIRS)return invalid();
-        if(index>=0)selected=job.variants[index].candidate;
-        metadata={track:job.track,variant:job.variants[index]?.key||'初選中斷',
-          screen:b.screen.map(({pairs,baseWins,candidateWins,errors},i)=>
-            ({label:job.variants[i].key,pairs,baseWins,candidateWins,errors}))};
-      }
-      if(decision.passed){s.previous=s.policy;s.policy=selected}
-      if(b.result.errors)delete s.seen[job.level+'|'+job.race];
-      s.history.unshift({at:Date.now(),id:s.revision+1,build:BUILD,runnerBuild:b.build,level:job.level,race:job.race,...metadata,...b.result,...decision});
+      const invalid=()=>fail('初選資料或入選方案不符');
+      if(!validScreen(b.screen,job.screenPairs,job.variants?.length,{allowErrors:true}))return invalid();
+      const index=chooseVariant(b.screen,job.screenPairs);
+      const skipped=index<0&&b.screen.every(r=>!r.errors);
+      if(index!==b.variant||(skipped&&b.result!==null))return invalid();
+      const decision=skipped?{passed:false,skipped:true,reason:'初選未觀察到組牌或操作變化，略過正式驗證'}:gate(b.result);
+      if(!decision||(!skipped&&index<0&&b.result.errors!==TRIAL_PAIRS))return invalid();
+      const metadata={track:job.track,variant:skipped?'全數略過':job.variants[index]?.key||'初選中斷',
+        screen:b.screen.map(({pairs,baseWins,candidateWins,errors,changedDeck,changedActions},i)=>
+          ({label:job.variants[i].key,pairs,baseWins,candidateWins,errors,changedDeck,changedActions}))};
+      const key=job.level+'|'+job.race;
+      if(decision.passed){s.previous=s.policy;s.policy=job.variants[index].candidate}
+      if(skipped)s.review[key]='等待新戰況';
+      else if(b.result.errors)delete s.seen[key];
+      const outcome=skipped?{pairs:0,errors:0}:b.result;
+      s.history.unshift({at:Date.now(),id:s.revision+1,build:BUILD,runnerBuild:b.build,level:job.level,race:job.race,...metadata,...outcome,...decision});
       s.history.length=Math.min(s.history.length,60);
       s.job=null;s.revision++;save(s);return ok(decision);
     }

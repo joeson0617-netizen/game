@@ -18,17 +18,25 @@ export function validScreen(results,pairs,count,{allowErrors=false}={}){
   // ranges for the incumbent's full win count must still intersect.
   let lower=0,upper=pairs;
   for(const row of results){
-    if(!validResult(row,pairs)||(!allowErrors&&row.errors))return false;
+    if(!row||typeof row!=='object'||Array.isArray(row))return false;
+    const {changedDeck,changedActions,...outcome}=row;
+    if(!validResult(outcome,pairs)||(!allowErrors&&row.errors))return false;
+    // A pair can change both deck and actions. A swing without either
+    // kind of evidence signals a broken comparison, not a candidate win.
+    if(![changedDeck,changedActions].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=row.pairs)||
+        changedDeck+changedActions<row.better+row.worse)return false;
     lower=Math.max(lower,row.baseWins);
     upper=Math.min(upper,row.baseWins+row.errors);
   }
   return lower<=upper;
 }
 
+export const changed=row=>row.changedDeck>0||row.changedActions>0;
+
 export function chooseVariant(results,pairs){
   if(!validScreen(results,pairs,results?.length))return -1;
-  // Prefer a measured gain to a no-op, even when the variance penalty
-  // would rank a never-used card above every active experiment.
+  // No change in wins is still meaningful when the actual decisions
+  // differ. An identical replay never competes with an active proposal.
   const anyGain=results.some(r=>r.better>r.worse);
   let best=-Infinity,index=-1;
   for(const [i,r] of results.entries()){
@@ -37,7 +45,7 @@ export function chooseVariant(results,pairs){
     // This is a ranking heuristic only. The independent holdout still has
     // to pass the original statistical and effect size checks.
     const net=r.better-r.worse;
-    if(anyGain&&net<=0)continue;
+    if(!changed(r)||(anyGain&&net<=0))continue;
     const uncertainty=Math.sqrt(Math.max(0,r.better+r.worse-net*net/pairs));
     const score=net-.5*uncertainty;
     if(score>best){best=score;index=i}
