@@ -34038,6 +34038,11 @@ document.addEventListener('DOMContentLoaded',()=>{
 document.addEventListener('DOMContentLoaded',()=>{
   // Add the newest entry first. The button, date groups and read marker all use this list.
   const releases=[
+    {version:119,date:'2026-12-19',title:"跨裝置戰績與跨版本續玩",items:[
+      "登入同一帳號可在不同裝置查看最近 20 場戰績，新增與刪除都會同步。訪客仍可在本機保留戰績。",
+      "新註冊會一起保存訪客戰績。已有帳號可在「玩家帳號」選擇合併訪客資料。",
+      "單機和冒險對戰可在更新後從原裝置的存檔續玩，支援 v117、v118 的未完成對局。"
+    ]},
     {version:118,date:'2026-12-19',title:"個人戰績、對局回顧與房間邀請",items:[
       "首頁清楚區分「單機對戰 AI」與「線上對戰 · 與朋友玩」。初次遊玩會推薦教學，回來時可查看學到哪一課或接續對局。",
       "「個人戰績」在這台裝置保留最近 20 場結算結果，可分開查看單機、冒險和連線。戰績可刪除，與匿名回報分開。",
@@ -34507,7 +34512,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 </style>
 <script>
 (()=>{
-  const build=/* LEARNING_BUILD */118;
+  const build=/* LEARNING_BUILD */119;
   const choice=document.getElementById('learnSolo'),status=document.getElementById('learnStatus');
   const key='xtcg-learning-opt-in-v1';
   const enabled=()=>{try{return localStorage.getItem(key)==='yes'}catch{return false}};
@@ -34670,6 +34675,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     <div id="accountMember" hidden>
       <h3 id="accountIdentity"></h3>
       <p id="accountStatus" role="status"></p>
+      <p id="accountHistory" role="status"></p>
     </div>
     <form id="accountNicknameForm">
       <label id="accountNicknameLabel" for="accountNickname">玩家暱稱</label>
@@ -34707,8 +34713,8 @@ document.addEventListener('DOMContentLoaded',()=>{
     </div>
     <div id="accountTools" hidden>
       <div class="account-row"><button type="button" id="accountSync">立即同步</button><button type="button" id="accountLogout">登出</button></div>
-      <button type="button" id="accountImport">合併這台裝置的訪客進度與牌組</button>
-      <p>登入後會在這台裝置保留存檔，並自動同步至雲端。共用裝置請在遊玩後登出，登出會回到原本的訪客存檔。</p>
+      <button type="button" id="accountImport">合併訪客進度、牌組及戰績</button>
+      <p>進度、牌組與最近 20 場公開戰績會同步至雲端。未完成的單機與冒險對局只在原裝置續玩。共用裝置請在遊玩後登出。</p>
     </div>
     <div id="accountRepair" hidden>
       <p id="accountRepairNote"></p>
@@ -34812,8 +34818,8 @@ document.addEventListener('DOMContentLoaded',()=>{
     name.readOnly=expired;
     if(expired)name.value=state().username;
     el('Intro').textContent=expired?'請重新登入，尚未同步的修改會留在這台裝置。':register?
-      '註冊時會把目前的冒險進度、已解鎖卡圖、牌組及小旅人外觀存到雲端。訪客存檔會保留。':
-      '在其他裝置登入同一帳號，繼續使用雲端進度和牌組。登出後可回到這台裝置的訪客存檔。';
+      '註冊會同步目前的冒險進度、卡圖、牌組、小旅人外觀及最近 20 場戰績。原有訪客存檔會保留。':
+      '登入後可在不同裝置查看進度、牌組及最近 20 場戰績。這台裝置的訪客資料會分開保留。';
     el('Submit').textContent=register?'註冊並保存目前進度':expired?'重新登入':'登入並載入雲端存檔';
     display(phase,'');
   }
@@ -34827,6 +34833,11 @@ document.addEventListener('DOMContentLoaded',()=>{
       if(!response.ok||!data?.ok){
         throw Object.assign(new Error(data?.error||'帳號服務尚未就緒，請稍後再試。'),{status:response.status,data});
       }
+      if(action==='history'){
+        if(data.username!==fields.username||!Number.isSafeInteger(data.revision)||data.revision<0||
+           (!Array.isArray(data.history)&&(fields.add||fields.remove||fields.revision!==data.revision)))throw Error('戰績同步回應有誤，請重試。');
+        return data;
+      }
       if(action!=='logout'&&(data.username!==fields.username||!data.save?.decks?.list||!data.save?.adventure||!Number.isSafeInteger(data.revision)))
         throw Error('無法確認存檔來源，請重新登入。');
       return data;
@@ -34835,6 +34846,8 @@ document.addEventListener('DOMContentLoaded',()=>{
       throw error;
     }finally{clearTimeout(timeout)}
   }
+  // Match history has its own revision, request size and offline queue.
+  profile.history=fields=>api('history',fields);
   async function derive(username,secret){
     if(!window.isSecureContext||!crypto.subtle)throw Error('請使用 HTTPS 開啟遊戲網站。');
     const bytes=new TextEncoder();
@@ -34968,15 +34981,18 @@ document.addEventListener('DOMContentLoaded',()=>{
       if(expired){
         expired=false;
         receive(data,null);
+        window.XtcgMatchBook?.sync();
         return;
       }
       profile.commit(record(data));
+      if(creating)window.XtcgMatchBook?.importGuest(false);
       leaving=true;location.reload();
     });
   };
   el('Logout').onclick=()=>perform(async()=>{
     if(profile.dirty&&!confirm('還有修改未同步。登出會捨棄本機未同步的修改，確定登出？'))return;
     clearTimeout(delay);
+    await window.XtcgMatchBook?.flush();
     try{await api('logout',{username:state().username})}catch(e){if(e.status!==401)throw e}
     profile.commit(null);leaving=true;location.reload();
   });
@@ -34991,12 +35007,13 @@ document.addEventListener('DOMContentLoaded',()=>{
     if(state())sync();
   };
   el('Import').onclick=()=>{
-    if(!confirm('合併這台裝置的訪客通關紀錄與牌組？訪客存檔會保留，同一副牌的不同版本會分開保存。'))return;
+    if(!confirm('合併這台裝置的訪客進度、牌組及戰績？會保留最新 20 場，原訪客存檔不受影響，牌組的不同版本會分開保存。'))return;
     try{
       const guest=profile.fromGuest(),s=state();
       guest.decks=repairNames(guest.decks||{list:{},cur:''},'修正匯入副本，保留原訪客存檔');
       if(!guest.decks)return;
       applySave({...s,save:s.base},profile.merge(guest,s.save));
+      window.XtcgMatchBook?.importGuest();
     }catch(error){display(phase,error.name==='QuotaExceededError'?storageWarning:error.message);return;}
     sync();
   };
@@ -35008,7 +35025,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     remote=null;
     sync();
   };
-  el('Sync').onclick=()=>sync();
+  el('Sync').onclick=()=>{sync();window.XtcgMatchBook?.sync()};
   el('LoginTab').onclick=()=>mode(false);
   el('RegisterTab').onclick=()=>mode(true);
   el('Close').onclick=()=>dialog.close();
@@ -35348,6 +35365,8 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>xtcg-foil{scale:1.08}
 #matchBook .mb-empty{text-align:center;margin:35px auto;max-width:24em;color:#bccce3}
 #matchBook .mb-foot{font-size:12px;color:#b6c4dc;padding:10px 16px;border-top:1px solid #374667}
 #matchBook .mb-danger{white-space:nowrap;color:#ffc1ba;font-size:13px;background:#301e2b;border-color:#805357}
+#mbSyncStatus{display:block;color:#97e8d3;margin-bottom:2px}
+#mbSyncStatus:not([data-sync="synced"]),#accountHistory:not([data-sync="synced"]){color:#f3ce8f}
 #mbAlert:not(:empty){padding:8px 16px;font-size:14px;background:#623523;color:white}
 #matchBook #mbBack{display:none}
 @media(max-width:690px){
@@ -35374,7 +35393,7 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>xtcg-foil{scale:1.08}
   </section>
   <section id="mbReview" aria-label="對局回顧"></section>
  </div>
- <div class="mb-foot"><span>本機保留最近 20 場。只記錄公開行動與比分，和匿名回報分開。</span><button id="mbClear" class="mb-danger">清空戰績</button></div>
+ <div class="mb-foot"><span><strong id="mbSyncStatus" role="status">訪客戰績僅存於本機 · 最近 20 場</strong>只記錄公開行動與比分，與匿名回報分開。</span><button id="mbClear" class="mb-danger">清空戰績</button></div>
 </dialog>
 <script>
 (()=>{
@@ -35387,11 +35406,11 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>xtcg-foil{scale:1.08}
   const uid=()=>Array.from(crypto.getRandomValues(new Uint32Array(4)),x=>x.toString(16).padStart(8,'0')).join('');
   const sessions=new WeakMap();
   let lobby=null,selection=null,scope='all',failure='';
-  // Keep the archive independent of account data, anonymous submissions and game saves.
+  // The account history is independent of deck saves and optional AI reports.
   // Whitelist public text and relative scores. Never persist DUEL, a room view or hidden card metadata here.
-  function read(){
+  function read(storageKey=key()){
     try{
-      const items=JSON.parse(localStorage.getItem(key())||'[]');
+      const items=JSON.parse(localStorage.getItem(storageKey)||'[]');
       return items.filter(g=>g&&Object.hasOwn(titles,g.mode)&&typeof g.id==='string'&&Number.isFinite(g.at)&&
         Array.isArray(g.races)&&Array.isArray(g.rows)&&g.rows.length&&g.rows.every(r=>Number.isInteger(r.turn)&&
           (r.score===null||r.score?.length===2&&r.score.every(Number.isFinite))&&
@@ -35405,6 +35424,140 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>xtcg-foil{scale:1.08}
       failure='';return true;
     }catch{failure='無法更新本機戰績，請確認瀏覽器的儲存空間及權限。';return false}
   }
+    // Inlined in match-book.html. Keep the v118 list intact and remember only
+  // acknowledged IDs, the server revision and explicit deletions alongside it.
+  // Eviction, missing storage and a stale device are never delete instructions.
+  const metaKey=()=> 'xtcg_book_sync_v1_'+profile();
+  const sameUser=username=>username&&profile()===username&&window.XtcgProfile.read()?.username===username;
+  const latest=games=>Array.from(new Map(games.map(g=>[g.id,g])).values())
+    .sort((a,b)=>b.at-a.at||(a.id<b.id?1:a.id===b.id?0:-1)).slice(0,20);
+  function metadata(){
+    const m=JSON.parse(localStorage.getItem(metaKey())||'{}');
+    const ids=value=>Array.isArray(value)?value.filter(x=>typeof x==='string'&&/^[0-9a-f]{32}$/.test(x)):[];
+    return {revision:Number.isSafeInteger(m?.revision)&&m.revision>=0?m.revision:undefined,
+      ids:ids(m?.ids),remove:ids(m?.remove)};
+  }
+  function saveMeta(m){localStorage.setItem(metaKey(),JSON.stringify(m))}
+  function pending(items,m){
+    return items.filter(g=>!m.ids.includes(g.id)&&!m.remove.includes(g.id));
+  }
+  // Project onto the public schema even when reading a pre-upgrade browser cache.
+  function reviewData({id,mode,at,won,reason,first,races,partial,rows,stage,level}){
+    return {id,mode,at,won,reason,first,races,partial,
+      ...(mode==='adventure'?{stage}:mode==='solo'?{level}:{}),
+      rows:rows.map(({turn,score,events})=>({turn,score,events:events.map(([actor,line])=>[actor,line])}))};
+  }
+  let task=null,retryTimer,syncAgain=false;
+  function syncNote(phase,text){
+    for(const name of ['accountHistory','mbSyncStatus']){
+      const note=id(name);
+      if(!note)continue;
+      note.dataset.sync=phase;
+      note.textContent=text;
+    }
+  }
+  function refreshBook(){
+    if(!dialog.open)return;
+    const selected=read().find(g=>g.id===selection?.id);
+    refresh(selected,!!selected&&dialog.hasAttribute('data-detail'));
+  }
+  function importGuest(start=true){
+    if(!sameUser(profile()))return;
+    const m=metadata(),guest=read('xtcg_history_v1_guest');
+    if(guest.length&&!store(latest([...guest,...read()].filter(g=>!m.remove.includes(g.id))))){
+      syncNote('error','戰績匯入失敗，請騰出空間後重新合併訪客資料。');return;
+    }
+    if(start)sync();
+  }
+  function removeGames(ids){
+    if(!ids.length)return true;
+    const next=read().filter(g=>!ids.includes(g.id));
+    if(!profile())return store(next);
+    try{
+      if(!sameUser(profile()))throw Error();
+      const before=metadata();
+      const m={...before,remove:[...new Set([...before.remove,...ids])]};
+      saveMeta(m);
+      if(!store(next)){saveMeta(before);return false}
+      sync();
+      return true;
+    }catch{failure='無法儲存刪除要求，請確認帳號與瀏覽器空間。';return false}
+  }
+  async function exchangeHistory(username){
+    const rejected=new Set();
+    let pulled=false;
+    while(sameUser(username)){
+      const items=read(),m=metadata(),remove=m.remove.slice(0,20);
+      const add=!remove.length&&pending(items,m).find(g=>!rejected.has(g.id));
+      if(!add&&!remove.length&&pulled)break;
+      const fields={username};
+      if(remove.length)fields.remove=remove;
+      else if(add)fields.add=reviewData(add);
+      else if(m.ids.length===items.length&&items.every(g=>m.ids.includes(g.id)))fields.revision=m.revision;
+      let result;
+      try{result=await window.XtcgProfile.history(fields)}
+      catch(e){
+        // One invalid legacy entry must not block other results or a remote pull.
+        if(add&&[400,413].includes(e.status)){rejected.add(add.id);continue}
+        throw e;
+      }
+      if(!sameUser(username))return;
+      pulled=true;
+      if(!result.history)continue;
+      // Re-read after the await. A new match, deletion, or another tab's
+      // successful upload may have happened while this request was in flight.
+      const now=metadata(),local=read();
+      if(now.revision>result.revision){
+        // A different tab has already applied a later reply. Never regress the
+        // cache or loop indefinitely against a server with an older revision.
+        if(now.revision===m.revision)throw Error('older response');
+        pulled=false;
+        continue;
+      }
+      const remaining=now.remove.filter(value=>!remove.includes(value));
+      const extra=pending(local,now).filter(g=>g.id!==add?.id);
+      const merged=latest([...extra,...result.history].filter(g=>!remaining.includes(g.id)));
+      const changed=JSON.stringify(local)!==JSON.stringify(merged);
+      if(changed&&!store(merged))throw Error('storage');
+      saveMeta({revision:result.revision,ids:result.history.map(g=>g.id),remove:remaining});
+      if(changed)refreshBook();
+    }
+    if(sameUser(username))syncNote(rejected.size?'error':'synced',rejected.size?
+      '部分舊戰績格式不符，僅保留於本機。':'戰績已同步 · 最近 20 場');
+  }
+  function sync(){
+    const username=profile();
+    if(!username||!window.XtcgProfile?.history)return;
+    clearTimeout(retryTimer);
+    if(task){syncAgain=true;return task}
+    syncNote('checking','戰績同步中…');
+    task=(async()=>{
+      await Promise.resolve();
+      try{
+        do{
+          syncAgain=false;
+          const run=()=>exchangeHistory(username);
+          if(navigator.locks?.request)await navigator.locks.request(metaKey(),run);
+          else await run();
+        }while(syncAgain&&sameUser(username));
+      }catch(e){
+        if(e.status===401)syncNote('expired','戰績保留於本機，請重新登入再同步。');
+        else if(e.name==='QuotaExceededError'||e.message==='storage')syncNote('error','戰績同步空間不足，請騰出空間再試。');
+        else{
+          syncNote('pending','戰績待同步，連線後會重試。');
+          retryTimer=setTimeout(()=>{if(!document.hidden&&username===profile())sync()},60000);
+        }
+      }finally{task=null}
+    })();
+    return task;
+  }
+  function flush(){
+    if(task)return task;
+    if(profile()&&id('accountHistory')?.dataset.sync==='pending'&&navigator.onLine!==false)return sync();
+  }
+  window.addEventListener('online',sync);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});
+
   function create(mode){
     return {id:uid(),mode,rows:[],partial:false};
   }
@@ -35438,7 +35591,7 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>xtcg-foil{scale:1.08}
         r.events=r.events.slice(i);
       }
     }
-    store([g,...read().filter(v=>v.id!==g.id)].slice(0,20));
+    if(store([g,...read().filter(v=>v.id!==g.id)].slice(0,20)))sync();
   }
   function begin(d){
     if(AI_ENABLED[1]||!AI_ENABLED[2]||window.XLW_AUTOTEST?.running||window.XLW_BATCH?.running||window.xlwRoomChoice)return;
@@ -35530,7 +35683,7 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>xtcg-foil{scale:1.08}
   }
   const safe=fn=>(...args)=>{try{return fn(...args)}catch{failure='無法更新本機戰績。'}};
   window.XtcgMatchBook=Object.freeze({begin:safe(begin),action:safe(action),turn:safe(turn),finish:safe(finish),
-    copy:safe(copy),button,online:safe(online),leave,roomButton,checkpoint:d=>sessions.get(d),
+    copy:safe(copy),button,online:safe(online),leave,roomButton,sync,flush,importGuest:safe(importGuest),checkpoint:d=>sessions.get(d),
     restore(d,g){if(g?.rows&&!g.at)sessions.set(d,g)}
   });
   const item=(host,tag,cls,text)=>{
@@ -35606,8 +35759,8 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>xtcg-foil{scale:1.08}
     item(head,'h3','',modeName(g)+' · '+outcome(g));
     const del=item(head,'button','mb-danger','刪除本場');
     del.onclick=()=>{
-      if(!confirm('從這台裝置刪除這場戰績？不會影響冒險通關紀錄。'))return;
-      if(store(read().filter(s=>s.id!==g.id)))refresh();else notice();
+      if(!confirm(profile()?'從此帳號刪除這場戰績？同步後其他裝置也會移除，冒險進度不受影響。':'從這台裝置刪除這場戰績？不會影響冒險通關紀錄。'))return;
+      if(removeGames([g.id]))refresh();else notice();
     };
     const match=item(pane,'div','mb-scoreline');
     const home=item(match,'span','',g.races[0]);item(home,'small','',g.first?'我方先手':'我方後手');
@@ -35635,7 +35788,7 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>xtcg-foil{scale:1.08}
       const point=item(content,'div','mb-pivot');
       const diff=r.delta===null?'':r.delta===0?'，分差持平':'，分差變化 '+signed(r.delta);
       item(point,'strong','',(changed&&r===pivot?'關鍵回合 · ':'')+'第 '+r.turn+' 回合'+(r.score?'　'+r.score.join(' 比 '):'　缺少比分')+diff);
-      if(g.partial||g.mode==='online')item(point,'p','mb-hint',g.mode==='online'?'依這台裝置收到的公開紀錄整理。離線期間可能缺少動作或比分。':'對局較長，部分行動未保留。');
+      if(g.partial||g.mode==='online')item(point,'p','mb-hint',g.mode==='online'?'依對戰當時收到的公開紀錄整理。斷線期間可能缺少行動或比分。':'部分回合或行動未保留。');
       const active=r.events.filter(([,t])=>!/^(手牌|牌庫|墓地|除外區|額外區)\s*\d+\s*→|^進入/.test(t));
       terms(content,active);
       item(content,'h4','','公開行動');
@@ -35665,7 +35818,7 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>xtcg-foil{scale:1.08}
   function open(g){
     scope='all';
     if(!dialog.open)dialog.showModal();
-    refresh(g?.at?g:undefined,!!g?.at);list.scrollTop=0;
+    refresh(g?.at?g:undefined,!!g?.at);list.scrollTop=0;sync();
   }
   id('matchBookOpen').onclick=()=>open();
   document.addEventListener('click',e=>{
@@ -35677,14 +35830,16 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>xtcg-foil{scale:1.08}
   };
   id('mbClose').onclick=()=>dialog.close();
   id('mbClear').onclick=()=>{
-    if(confirm('清空本機所有模式的戰績？已通關的冒險和牌組會保留。')){
-      if(store([]))refresh();else notice();
+    const ids=read().map(g=>g.id);
+    if(confirm(profile()?'清空此帳號目前所有模式的戰績？同步後其他裝置也會移除，冒險進度和牌組會保留。':'清空本機所有模式的戰績？已通關的冒險和牌組會保留。')){
+      if(removeGames(ids))refresh();else notice();
     }
   };
   dialog.addEventListener('close',()=>{selection=null;list.replaceChildren();pane.replaceChildren()});
   window.addEventListener('storage',e=>{
-    if(dialog.open&&(!e.key||e.key===key()))refresh();
+    if(dialog.open&&(!e.key||e.key===key()))refreshBook();
   });
+  sync();
 })();
 </script>
 <style>
@@ -35702,7 +35857,7 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>xtcg-foil{scale:1.08}
 #starHome nav [data-resume]::after{grid-area:1/3/3/4;justify-self:start;margin-right:10px}
 #starHome [data-resume] small{display:block;grid-area:2/2;color:#a0f6ed;letter-spacing:normal;font:500 12px/1.55 system-ui}
 </style>
-<dialog id="checkpointDialog" data-build="118" aria-labelledby="checkpointTitle">
+<dialog id="checkpointDialog" data-build="119" aria-labelledby="checkpointTitle">
   <h2 id="checkpointTitle">繼續未完成的對戰</h2>
   <p id="checkpointInfo"></p>
   <small id="checkpointNote"></small>
@@ -35720,7 +35875,13 @@ document.addEventListener('DOMContentLoaded',()=>{
   const build=Number(box.dataset.build);
   const profileKey=()=>'xtcg_match_v1_'+(window.XtcgProfile?.state?.username?'user_'+XtcgProfile.state.username:'guest');
   const here=profileKey(),local=()=>!window.XLW_ROOM_SERVER&&!window.XLW_AUTOTEST?.running&&!window.XLW_BATCH?.running&&!window.xlwRoomChoice;
-  const modules=[window.XtcgAiReport,window.XtcgReplay,window.XtcgEvidence,window.XtcgMatchBook];
+  // A content release does not change this format. Increment only for an
+  // incompatible snapshot change and migrate previous shapes before restore.
+  const schema=1;
+  const modules={report:window.XtcgAiReport,replay:window.XtcgReplay,evidence:window.XtcgEvidence,book:window.XtcgMatchBook};
+  const legacy=h=>h.schema===undefined&&(h.build===117||h.build===118);
+  const compatible=h=>h&&!h.bad&&h.build<=build&&(legacy(h)||(h.build>=119&&h.schema===schema));
+  const infoFor=d=>({schema,build,turn:d.turn,race:d.p2.race,adventure:!!d.adventure});
   const nav=mode=>document.querySelector('#starHome [data-battle-mode="'+mode+'"]');
   let owner=null,last=null,writeTimer,noticeTimer,requested,offered;
   const original=new Map();
@@ -35754,7 +35915,8 @@ document.addEventListener('DOMContentLoaded',()=>{
       else for(const k of Object.keys(x))if(!unit||k!=='state')entries.push([k,ref(x[k])]);
       return [index];
     }
-    ref({duel:d,engine:EFFECT_ENGINE,inspector:INSP_CARD,history:modules.map(m=>m?.checkpoint?.(d)),
+    ref({duel:d,engine:EFFECT_ENGINE,inspector:INSP_CARD,
+      history:Object.fromEntries(Object.entries(modules).map(([name,m])=>[name,m?.checkpoint?.(d)])),
       starters:[aiStarterProfiles.get(d.p1),aiStarterProfiles.get(d.p2)]});
     const sources=[],front=[];
     // Weak references matter only for keys still reachable in this game.
@@ -35767,9 +35929,9 @@ document.addEventListener('DOMContentLoaded',()=>{
     return {nodes,sources,front};
   }
   function check(ok){if(!ok)throw Error('invalid checkpoint')}
-  function decode(graph){
+  function decode(graph,h){
     const {nodes,sources,front}=graph;
-    check(Array.isArray(nodes)&&nodes.length>0&&nodes.length<=100000);
+    check(Array.isArray(nodes)&&nodes.length>0&&nodes.length<=100000&&Array.isArray(sources)&&Array.isArray(front));
     const objects=nodes.map(([kind,entries,extra])=>{
       check(Array.isArray(entries));
       switch(kind){
@@ -35802,11 +35964,20 @@ document.addEventListener('DOMContentLoaded',()=>{
       }
     });
     const frame=objects[0],{duel:d,engine}=frame;
-    check(d.active===1&&Number.isInteger(d.turn)&&d.turn>0&&PHASES[d.phIdx]&&[1,2].includes(d.firstPlayer)&&
+    check(d.p2.race===h.race&&!!d.adventure===h.adventure&&d.turn===h.turn);
+    check(d.active===1&&Number.isInteger(d.phIdx)&&PHASES[d.phIdx]&&[1,2].includes(d.firstPlayer)&&
       !d.gameResult&&!d.finishingGame&&!d.adventure?.recorded&&['easy','normal','hard'].includes(d.aiDifficulty)&&
       Array.isArray(d.logs)&&d.stars.length===5&&Array.isArray(engine.queue)&&!engine.queue.length&&
       !engine.current&&!engine.resolving&&!engine.waiting&&Array.isArray(engine.history));
     if(d.adventure)check(window.XtcgAdventure.stages.some(s=>s.id===d.adventure.stageId&&s.race===d.p2.race));
+    check(Array.isArray(frame.starters)&&frame.starters.length===2);
+    if(legacy(h)){
+      // v117 had no match book. v118 appended it as a fourth entry.
+      check(Array.isArray(frame.history)&&frame.history.length===(h.build===117?3:4));
+      const [report,replay,evidence,book]=frame.history;
+      frame.history={report,replay,evidence,book};
+    }
+    check(frame.history&&Object.getPrototypeOf(frame.history)===Object.prototype);
     [d.p1,d.p2].forEach((p,i)=>{
       check(p.mullDone&&playableRaces().includes(p.race)&&p.slots&&
         ['deck','hand','extra','grave','exile','wheel'].every(k=>Array.isArray(p[k])));
@@ -35814,14 +35985,15 @@ document.addEventListener('DOMContentLoaded',()=>{
     });
     for(const key of sources)publicEffectSources.set(value(key),d);
     for(const [k,v] of front)shockFrontAtPlay.set(value(k),value(v));
-    modules.forEach((m,i)=>m?.restore?.(d,frame.history[i]));
+    for(const [name,m] of Object.entries(modules))m?.restore?.(d,frame.history[name]);
     return frame;
   }
   function heading(raw){
     if(!raw)return null;
     try{
-      const h=JSON.parse(raw.slice(0,raw.indexOf('\n')));
-      check(Number.isInteger(h.build)&&Number.isInteger(h.turn)&&h.turn>0&&typeof h.race==='string'&&h.race.length<32);
+      const end=raw.indexOf('\n');check(end>0&&end<raw.length-1);
+      const h=JSON.parse(raw.slice(0,end));
+      check(Number.isInteger(h.build)&&Number.isInteger(h.turn)&&h.turn>0&&typeof h.race==='string'&&h.race.length<32&&typeof h.adventure==='boolean');
       return h;
     }catch{return {bad:true}}
   }
@@ -35833,14 +36005,14 @@ document.addEventListener('DOMContentLoaded',()=>{
     // finishing the mulligan. A late first checkpoint must not move a button
     // out from under a finger. Only persisted games are offered after reload.
     const d=owner&&DUEL===owner&&!owner.gameResult?owner:null;
-    const h=d?{build,turn:d.turn,race:d.p2.race,adventure:!!d.adventure}:heading(read());
+    const h=d?infoFor(d):heading(read());
     for(const mode of ['solo','adventure']){
       const button=nav(mode);
       if(!button)continue;
       if(!original.has(button))original.set(button,[button.textContent,button.getAttribute('aria-label')]);
       const [name,aria]=original.get(button);
       if(h&&mode===(h.adventure?'adventure':'solo')){
-        const text=h.bad||h.build!==build?'查看未完成對局':'繼續'+(h.adventure?'冒險':'單機')+'對戰';
+        const text=compatible(h)?'繼續'+(h.adventure?'冒險':'單機')+'對戰':'查看未完成對局';
         if(button.hasAttribute('data-resume')&&button.getAttribute('aria-label')===text+'，'+label(h))continue;
         const detail=document.createElement('small');
         detail.textContent=label(h);
@@ -35871,7 +36043,7 @@ document.addEventListener('DOMContentLoaded',()=>{
       owner=null;menu();warn('另一個分頁已變更存檔。本頁暫停自動儲存，避免覆蓋。');return;
     }
     try{
-      const info={build,turn:d.turn,race:d.p2.race,adventure:!!d.adventure};
+      const info=infoFor(d);
       const next=JSON.stringify(info)+'\n'+JSON.stringify(encode(d));
       if(last===next)return;
       localStorage.setItem(here,next);
@@ -35910,7 +36082,9 @@ document.addEventListener('DOMContentLoaded',()=>{
     id('checkpointNote').textContent='這台裝置會在效果結算完、輪到你操作時自動儲存一場對局。續玩從最近一次存檔開始，無法撤回存檔前的操作。';
     id('checkpointResume').hidden=false;
     if(h.bad)error('本機對局資料不完整。');
-    else if(h.build!==build)error('這場對局與目前版本 v'+build+' 不相容。');
+    else if(h.build>build)error('這場對局由較新的版本儲存。請先重新整理，更新遊戲後再試。');
+    else if(!compatible(h))error('目前無法讀取這個存檔格式。原本的存檔已保留。');
+    else if(h.build!==build)id('checkpointNote').textContent='這場對局來自 v'+h.build+'，將依 v'+build+' 的規則繼續。成功續玩後才會更新本機存檔。無法撤回存檔前的操作。';
     if(!box.open)box.showModal();
     return true;
   }
@@ -35921,15 +36095,25 @@ document.addEventListener('DOMContentLoaded',()=>{
   id('checkpointResume').onclick=()=>{
     if(!current())return;
     const h=heading(offered);
-    if(h.bad||h.build!==build)return;
+    if(!compatible(h))return;
     try{
-      const frame=decode(JSON.parse(offered.slice(offered.indexOf('\n')+1)));
-      check(frame.duel.p2.race===h.race&&!!frame.duel.adventure===h.adventure&&frame.duel.turn===h.turn);
+      const frame=decode(JSON.parse(offered.slice(offered.indexOf('\n')+1)),h);
       owner=DUEL=frame.duel;last=offered;failed=false;
       AI_ENABLED[1]=false;AI_ENABLED[2]=true;
+      if(modules.book&&!modules.book.checkpoint(DUEL)){
+        modules.book.begin(DUEL);
+        const book=modules.book.checkpoint(DUEL);
+        if(book)book.partial=true;
+      }
       EFFECT_ENGINE=frame.engine;INSP_CARD=frame.inspector;
       PENDING=null;MULL_SEL={};EFFECT_TARGET_PICKER=null;
       box.close();setMode('duel');
+      // The inspector renderer looks the face up again in the current
+      // catalog. Retain the saved object's aliases until the next action.
+      INSP_CARD=frame.inspector;
+      // Reuse the normal stable-turn guard and atomic write. A failed
+      // migration, a full device or a newer tab must not erase the old save.
+      if(h.build!==build)schedule();
     }catch{
       DUEL=owner=null;last=null;
       if(!box.open){setMode('home');box.showModal()}

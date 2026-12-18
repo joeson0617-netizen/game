@@ -5,6 +5,8 @@ export const accountObject='xtcg-player-accounts-v1';
 const address='https://account.internal/api/account';
 const cookieName='__Host-xtcg-account';
 const maxSave=100*1024, maxRequest=maxSave+2048;
+// One review per request. Text in an existing v118 review can use three UTF-8 bytes per character.
+const maxReview=220*1024, maxHistoryRequest=maxReview+2048, historyLimit=20;
 const lifetime=30*24*60*60;
 const encoder=new TextEncoder();
 const send=(data,status=200,headers={})=>Response.json(data,{status,headers:{
@@ -61,22 +63,54 @@ function validSave(save){
     validArt(adventure.art)&&(traveler===''||catalog.travelerArtIds.includes(traveler));
 }
 
+const matchId=id=>typeof id==='string'&&/^[a-f0-9]{32}$/.test(id);
+const publicText=(s,max)=>typeof s==='string'&&s.length>0&&s.length<=max&&!/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\p{Bidi_Control}]/u.test(s);
+function validReview(game){
+  // Only what the match book can display. Do not accept full game saves, private
+  // choices, custom deck names, player identities, room sessions or learning reports.
+  const fields=['id','mode','at','won','reason','first','races','partial','rows'];
+  if(game?.mode==='adventure')fields.push('stage');
+  else if(game?.mode==='solo')fields.push('level');
+  else if(game?.mode!=='online')return false;
+  if(!hasFields(game,fields)||!matchId(game.id)||
+     !Number.isSafeInteger(game.at)||game.at<1||game.at>8640000000000000||
+     !publicText(game.reason,100)||typeof game.first!=='boolean'||
+     typeof game.won!=='boolean'||typeof game.partial!=='boolean'||
+     (game.mode==='solo'&&!['easy','normal','hard'].includes(game.level))||
+     (game.mode==='adventure'&&!stages.has(game.stage))||
+     !Array.isArray(game.races)||game.races.length!==2||!game.races.every(r=>catalog.races.includes(r))||
+     !Array.isArray(game.rows)||!game.rows.length||game.rows.length>80)return false;
+  let lastTurn=0;
+  for(const row of game.rows){
+    if(!hasFields(row,['turn','score','events'])||!Number.isSafeInteger(row.turn)||row.turn<=lastTurn||
+       (row.score!==null&&(!Array.isArray(row.score)||row.score.length!==2||!row.score.every(Number.isSafeInteger)))||
+       !Array.isArray(row.events)||row.events.length>180||
+       !row.events.every(e=>Array.isArray(e)&&e.length===2&&(e[0]===1||e[0]===2)&&publicText(e[1],260)))return false;
+    lastTurn=row.turn;
+  }
+  // Reconnects can leave earlier turns incomplete. The result itself must have scores.
+  return game.rows.at(-1).score!==null;
+}
+
 async function parse(request){
   if(!request.body)return fail('缺少帳號資料。');
-  if(Number(request.headers.get('content-length'))>maxRequest)return fail('存檔超過 100 KiB。',413);
-  const reader=request.body.getReader(),bytes=new Uint8Array(maxRequest);
+  const sizeError=()=>fail('資料過大。存檔上限 100 KiB，單場戰績上限 220 KiB。',413);
+  if(Number(request.headers.get('content-length'))>maxHistoryRequest)return sizeError();
+  const reader=request.body.getReader(),bytes=new Uint8Array(maxHistoryRequest);
   let length=0;
   for(;;){
     const {done,value}=await reader.read();
     if(done)break;
-    if(length+value.length>maxRequest){
+    if(length+value.length>maxHistoryRequest){
       reader.cancel().catch(()=>{});
-      return fail('存檔超過 100 KiB。',413);
+      return sizeError();
     }
     bytes.set(value,length);length+=value.length;
   }
-  try{return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes.subarray(0,length)))}
-  catch{return fail('帳號資料格式錯誤。')}
+  try{
+    const data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes.subarray(0,length)));
+    return length>maxRequest&&data?.action!=='history'?sizeError():data;
+  }catch{return length>maxRequest?sizeError():fail('帳號資料格式錯誤。')}
 }
 
 // Pages only forwards whitelisted values. Room tokens, actual IPs and other cookies never reach this object.
@@ -91,13 +125,23 @@ export async function accountRoute(request,dispatch){
     const data=await parse(request);
     if(data instanceof Response)return data;
     const fields={register:['username','proof','save'],login:['username','proof'],load:[],
-      save:['username','revision','save'],logout:['username']};
+      save:['username','revision','save'],logout:['username'],history:['username']};
     const action=data?.action;
+    const optional=action==='load'?['username']:action==='history'?['revision','add','remove']:[];
     if(typeof action!=='string'||!Object.hasOwn(fields,action)||
-       !hasFields(data,['action',...fields[action]],action==='load'?['username']:[]))return fail('帳號操作或欄位無效。');
+       !hasFields(data,['action',...fields[action]],optional))return fail('帳號操作或欄位無效。');
     if('username' in data&&(typeof data.username!=='string'||!/^[a-z0-9_-]{3,24}$/.test(data.username)))
       return fail('帳號須為 3 至 24 個小寫英文字母、數字、底線或短橫線。');
     if(action==='save'&&(!Number.isSafeInteger(data.revision)||data.revision<1))return fail('請確認存檔版本。');
+    if(action==='history'){
+      if('revision' in data&&(!Number.isSafeInteger(data.revision)||data.revision<0))return fail('請確認戰績版本。');
+      if('add' in data){
+        if('remove' in data||!validReview(data.add))return fail('戰績格式不符。');
+        if(encoder.encode(JSON.stringify(data.add)).length>maxReview)return fail('單場戰績超過 220 KiB。',413);
+      }
+      if('remove' in data&&(!Array.isArray(data.remove)||!data.remove.length||data.remove.length>historyLimit||
+         !data.remove.every(matchId)||new Set(data.remove).size!==data.remove.length))return fail('請確認要刪除的戰績。');
+    }
     if('save' in data){
       if(!validSave(data.save)){
         const list=data.save?.decks?.list;
@@ -143,6 +187,11 @@ function matches(a,b){
 const view=row=>({username:row.username,revision:row.revision,updatedAt:row.updated,save:JSON.parse(row.payload)});
 export function createAccountInbox(sql,transaction){
   sql('CREATE TABLE IF NOT EXISTS players(username TEXT PRIMARY KEY, salt TEXT NOT NULL, verifier TEXT NOT NULL, payload TEXT NOT NULL, revision INTEGER NOT NULL, updated INTEGER NOT NULL)');
+  // Separate revisions let an old client update decks without clobbering reviews,
+  // and two offline clients append different matches without a save conflict.
+  sql('CREATE TABLE IF NOT EXISTS book_versions(username TEXT PRIMARY KEY, revision INTEGER NOT NULL)');
+  sql('CREATE TABLE IF NOT EXISTS book_matches(username TEXT NOT NULL, id TEXT NOT NULL, played INTEGER, payload TEXT, PRIMARY KEY(username,id))');
+  sql('CREATE INDEX IF NOT EXISTS book_recent ON book_matches(username,played DESC,id DESC) WHERE payload IS NOT NULL');
   sql('CREATE TABLE IF NOT EXISTS sessions(digest TEXT PRIMARY KEY, username TEXT NOT NULL, expires INTEGER NOT NULL)');
   sql('CREATE INDEX IF NOT EXISTS sessions_expire ON sessions(expires)');
   sql('CREATE INDEX IF NOT EXISTS sessions_player ON sessions(username,expires)');
@@ -185,11 +234,39 @@ export function createAccountInbox(sql,transaction){
       return send({ok:true,...view(current(username))},200,{'set-cookie':cookie(token,lifetime)});
     });
   }
-  function access({session,username,action,save,revision}){
+  function history(username,{revision:known,add,remove}){
+    let revision=sql('SELECT revision FROM book_versions WHERE username=?',username)[0]?.revision??0;
+    if(!add&&!remove&&known===revision)return send({ok:true,username,revision});
+    const recent='FROM book_matches WHERE username=? AND payload IS NOT NULL ORDER BY played DESC,id DESC';
+    // Removed and evicted IDs remain as tombstones. A delayed retry from another
+    // device cannot resurrect a deleted match. Keep no score, date or actions.
+    function discard(ids){
+      const params=ids.map(()=>'?').join(',');
+      return sql('UPDATE book_matches SET played=NULL,payload=NULL WHERE username=? AND payload IS NOT NULL AND id IN ('+params+') RETURNING id',
+        username,...ids).length>0;
+    }
+    let changed=false;
+    if(add&&!sql('SELECT 1 FROM book_matches WHERE username=? AND id=?',username,add.id).length){
+      sql('INSERT INTO book_matches(username,id,played,payload) VALUES(?,?,?,?)',username,add.id,add.at,JSON.stringify(add));
+      const older=sql('SELECT id '+recent+' LIMIT 1 OFFSET ?',username,historyLimit);
+      if(older.length)discard([older[0].id]);
+      changed=older[0]?.id!==add.id;
+    }else if(remove)changed=discard(remove);
+    if(changed){
+      revision++;
+      sql('INSERT INTO book_versions(username,revision) VALUES(?,?) ON CONFLICT(username) DO UPDATE SET revision=excluded.revision',
+        username,revision);
+    }
+    const history=sql('SELECT payload '+recent+' LIMIT ?',username,historyLimit).map(row=>JSON.parse(row.payload));
+    return send({ok:true,username,revision,history});
+  }
+  function access(data){
+    let {session,username,action,save,revision}=data;
     return transaction(()=>{
       const now=Date.now();
       const owner=sql('SELECT username FROM sessions WHERE digest=? AND expires>?',session,now)[0]?.username;
       if(!owner||(username!==undefined&&username!==owner))return expired();
+      if(action==='history')return history(owner,data);
       if(action==='logout'){
         sql('DELETE FROM sessions WHERE digest=?',session);
         return send({ok:true},200,{'set-cookie':cookie('',0)});
