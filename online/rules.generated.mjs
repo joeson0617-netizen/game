@@ -40,7 +40,8 @@ var PHASES='DP 抽牌階段,DF 防守階段,SM 召喚階段,BT 戰術階段,EP �
 var DUEL=null,PENDING=null,MULL_SEL={},INSP_CARD=null;
 var AI_ENABLED={1:false,2:true};
 
-var STORE=JSON.parse(localStorage.getItem('xlw_multi_decks')||'null')||{
+var playerStorage=globalThis.XtcgProfile?.storage||localStorage;
+var STORE=JSON.parse(playerStorage.getItem('xlw_multi_decks')||'null')||{
   cur:'d1',
   list:{d1:{name:'預設牌組 1',race:'勇者公會',cards:{}}}
 };
@@ -103,7 +104,7 @@ const travelerPrints=new Map(DEFAULT_CARDS.filter(isTravelerPrint).flatMap(card=
 const defaultTravelerArt=String(DEFAULT_CARDS.find(c=>c.name==='小旅人').variants[0].card_id);
 function selectedTravelerArt(){
   try{
-    const id=localStorage.getItem('xlw_traveler_art');
+    const id=playerStorage.getItem('xlw_traveler_art');
     if(travelerPrints.has(id))return id;
   }catch{}
   return defaultTravelerArt;
@@ -123,7 +124,7 @@ function xlw43DuelArt(card,deck){
   var copy=Object.assign({},card);copy.artId=String(card.variants[i].card_id);copy.variants=[card.variants[i]].concat(card.variants.filter(function(v,j){return j!==i}));return copy;
 }
 function curDeck(){return STORE.list[STORE.cur]}
-function saveStore(){localStorage.setItem('xlw_multi_decks',JSON.stringify(STORE));renderDeckUI();renderCards()}
+function saveStore(){playerStorage.setItem('xlw_multi_decks',JSON.stringify(STORE));renderDeckUI();renderCards()}
 function escAttr(s){return String(s).replace(/\\/g,'\\\\').replace(/'/g,"\\'").replace(/"/g,'&quot;')}
 function getP(p){return p===1?DUEL.p1:DUEL.p2}
 function cardHistoryButton(text,{reveal,inspection}){
@@ -983,6 +984,48 @@ function resetFilter(){
 }
 
 function switchDeck(id){STORE.cur=id;saveStore()}
+// Identify built-ins by their original slots. Names can be edited or duplicated.
+const lastDeckByStore=new WeakMap();
+function deckGroups(){
+  const presets=new Map((XLW41_PRESET_DECKS||[]).map(p=>[p.id,p]));
+  const mine=[],starters=[];
+  for(const id of Object.keys(STORE.list))(presets.has(id)?starters:mine).push(id);
+  return {mine,starters,presets,current:presets.has(STORE.cur)?'starters':'mine'};
+}
+function switchDeckGroup(group){
+  const groups=deckGroups(),ids=groups[group];
+  if(group===groups.current)return;
+  if(!ids.length){
+    if(group==='mine')newDeck();
+    return;
+  }
+  const last=lastDeckByStore.get(STORE)?.[group];
+  switchDeck(ids.includes(last)?last:ids[0]);
+}
+function renderDeckSelectors(){
+  const groups=deckGroups(),{mine,starters,current,presets}=groups;
+  lastDeckByStore.set(STORE,{...lastDeckByStore.get(STORE),[current]:STORE.cur});
+  const own=document.getElementById('myDecks'),builtIn=document.getElementById('starterDecks');
+  own.textContent=mine.length?'我的牌組（'+mine.length+'）':'＋ 建立我的牌組';
+  builtIn.textContent='內建預組（'+starters.length+'）';
+  own.setAttribute?.('aria-pressed',String(current==='mine'));
+  builtIn.setAttribute?.('aria-pressed',String(current==='starters'));
+  builtIn.disabled=!starters.length;
+  function option(id){
+    const d=STORE.list[id],p=presets.get(id),cards=Object.entries(d.cards);
+    const total=cards.reduce((sum,[,n])=>sum+n,0);
+    const edited=p&&(d.name!==p.name||d.race!==p.race||cards.length!==Object.keys(p.cards).length||
+      cards.some(([name,n])=>p.cards[name]!==n));
+    const label=(edited?'已修改 · ':'')+d.name+' ('+d.race+'·'+total+')';
+    return '<option value="'+xlw71Escape(id)+'"'+(id===STORE.cur?' selected':'')+'>'+xlw71Escape(label)+'</option>';
+  }
+  const options={mine:mine.map(option).join(''),starters:starters.map(option).join('')};
+  document.getElementById('selDeck').innerHTML=options[current];
+  // The catalog has no group buttons. Keep both destinations accessible there.
+  document.getElementById('catalogDeck').innerHTML=
+    (mine.length?'<optgroup label="我的牌組">'+options.mine+'</optgroup>':'')+
+    (starters.length?'<optgroup label="內建預組">'+options.starters+'</optgroup>':'');
+}
 function copyDeck(){
   const source=curDeck(),name=prompt('複製牌組名稱',source.name+' 副本')?.trim();
   if(!name)return;
@@ -1057,7 +1100,7 @@ function fillCurrentExtras(){
     (result.god?'神族為「'+result.god+'」。':'');
 }
 function newDeck(){
-  var n=prompt('新牌組名稱：','新牌組 '+(Object.keys(STORE.list).length+1))?.trim();
+  var n=prompt('新牌組名稱：','新牌組 '+(deckGroups().mine.length+1))?.trim();
   if(!n)return;
   var id='d'+Date.now();
   STORE.list[id]={name:n.trim(),race:curDeck().race||'勇者公會',cards:{}};
@@ -1072,9 +1115,10 @@ function renameDeck(){
 function delDeck(){
   if(Object.keys(STORE.list).length<=1)return alert('至少保留一副牌組');
   if(confirm('刪除牌組？')){
+    const groups=deckGroups();
     delete STORE.list[STORE.cur];
-    STORE.cur=Object.keys(STORE.list)[0];
-    saveStore();
+    const next=groups[groups.current].find(id=>id!==STORE.cur);
+    switchDeck(next||Object.keys(STORE.list)[0]);
   }
 }
 
@@ -1100,8 +1144,8 @@ function updateTravelerSelection(){
 function chooseTravelerArt(id){
   if(!travelerPrints.has(id))return;
   try{
-    if(id===defaultTravelerArt)localStorage.removeItem('xlw_traveler_art');
-    else localStorage.setItem('xlw_traveler_art',id);
+    if(id===defaultTravelerArt)playerStorage.removeItem('xlw_traveler_art');
+    else playerStorage.setItem('xlw_traveler_art',id);
   }catch{
     document.getElementById('travelerCurrent').textContent='無法儲存，請檢查瀏覽器的儲存空間。';
     return;
@@ -1191,8 +1235,6 @@ function renderCards(){
     '<button type="button" '+(!cardPage?'disabled':'')+' onclick="turnCardPage(-1)">上一頁</button>'+
     '<span>'+list.length+'／'+catalogCards.length+' 張 · '+(cardPage+1)+'／'+pages+' 頁</span>'+
     '<button type="button" '+(cardPage>=pages-1?'disabled':'')+' onclick="turnCardPage(1)">下一頁</button></nav>';
-  const selector=document.getElementById('catalogDeck');
-  selector.innerHTML=document.getElementById('selDeck').innerHTML;selector.value=STORE.cur;
   document.getElementById('cardGrid').innerHTML=pager('上')+list.slice(cardPage*size,(cardPage+1)*size).map(function(c){
     var v=catalogVariant(c,kw),sn=escAttr(c.name),lim=getCardLimit(c);
     var bg=c.is_banned?'<span class="badge b-ban">禁用</span>':
@@ -2531,10 +2573,7 @@ function selectDeckZone(zone){
 }
 function renderDeckUI(){
   document.getElementById('deckDropMessage').textContent='';
-  document.getElementById('selDeck').innerHTML=Object.keys(STORE.list).map(function(id){
-    var d=STORE.list[id],tot=Object.values(d.cards).reduce(function(a,b){return a+b},0);
-    return '<option value="'+id+'"'+(id===STORE.cur?' selected':'')+'>'+xlw71Escape(d.name)+' ('+xlw71Escape(d.race)+'·'+tot+')</option>';
-  }).join('');
+  renderDeckSelectors();
 
   document.getElementById('selDeclRace').value=curDeck().race;
 
@@ -17486,7 +17525,7 @@ function xlw41InstallPresetDecks(){
   }
   if(!STORE.list[STORE.cur]){STORE.cur=Object.keys(STORE.list)[0];changed=true;}
   if(changed){
-    try{localStorage.setItem('xlw_multi_decks',JSON.stringify(STORE));}catch(e){console.warn('無法儲存預設牌組',e);}
+    try{playerStorage.setItem('xlw_multi_decks',JSON.stringify(STORE));}catch(e){console.warn('無法儲存預設牌組',e);}
     renderDeckUI();renderDuelSetup();
   }
 }

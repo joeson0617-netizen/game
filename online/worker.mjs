@@ -2,6 +2,7 @@ import { changeRoom,viewRoom,pairedStudy } from './room.mjs';
 import {learningObject} from './learning-route.mjs';
 import {createLearningInbox,manualLearning} from './learning.mjs';
 import {createFeedbackInbox,feedbackObject} from './feedback.mjs';
+import {accountObject,createAccountInbox} from './account.mjs';
 
 // The responder's options and pass time stay private. All three kinds of
 // priority are serialized by the room transaction and use the server clock.
@@ -80,7 +81,9 @@ export class GameRoom{
   constructor(ctx,env){
     this.storage=ctx.storage;
     this.rooms=env?.ROOMS;
-    if(ctx.id&&env?.ROOMS&&ctx.id.equals(env.ROOMS.idFromName(feedbackObject))){
+    if(ctx.id&&env?.ROOMS&&ctx.id.equals(env.ROOMS.idFromName(accountObject))){
+      this.accounts=createAccountInbox((sql,...args)=>ctx.storage.sql.exec(sql,...args).toArray(),fn=>ctx.storage.transactionSync(fn));
+    }else if(ctx.id&&env?.ROOMS&&ctx.id.equals(env.ROOMS.idFromName(feedbackObject))){
       this.inbox=createFeedbackInbox((sql,...args)=>ctx.storage.sql.exec(sql,...args).toArray(),
         manualLearning(request=>this.rooms.get(this.rooms.idFromName(learningObject)).fetch(request)));
     }else if(ctx.id&&env?.ROOMS&&ctx.id.equals(env.ROOMS.idFromName(learningObject))){
@@ -89,6 +92,8 @@ export class GameRoom{
   }
   async fetch(request){
     const reply=(data,status=200)=>Response.json(data,{status,headers:{'cache-control':'private, no-store'}});
+    if(this.accounts)return this.accounts(request);
+    if(new URL(request.url).hostname==='account.internal')return reply({error:'找不到頁面'},404);
     const learning=new URL(request.url).hostname==='learning.internal';
     if(this.learning||learning)return this.learning&&learning?this.learning(request):reply({error:'找不到頁面'},404);
     const feedback=new URL(request.url).hostname==='feedback.internal';
