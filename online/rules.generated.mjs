@@ -2221,7 +2221,7 @@ function renderOnlineRoom(){
     }
     const phaseBar=document.createElement('div');
     if(!b.result){
-      phaseBar.className='room-phase-bar';phaseBar.innerHTML=phaseStrip(b.turn,b.active,v.seat+1,b.phase,restricted,b.pendingDragons);controls.appendChild(phaseBar);
+      phaseBar.className='room-phase-bar';phaseBar.innerHTML=phaseStrip(b.turn,b.active,v.seat+1,b.phase,restricted,b.pendingDragons,!roomForestPick&&b.forestSlots.length);controls.appendChild(phaseBar);
     }
     const handCaption=document.createElement('button');handCaption.type='button';handCaption.className='room-hand-caption sec';controls.appendChild(handCaption);
     const hand=document.createElement('div');hand.className='room-hand';hand.id='roomBattleHand';controls.appendChild(hand);
@@ -3127,6 +3127,14 @@ function refreshBlockedAttacks(){
     }
   }
 }
+// 取消本次進攻時保留單位和戰術的宣告紀錄，避免轉正後重複進攻。
+function clearAttackTargets(unit){
+  delete unit.multiTargets;
+  delete unit.rangedSelection;
+  delete unit.redirectedAttack;
+  delete unit.trophyAim;
+  delete unit.sprintAttack;
+}
 // Recheck settled attacks after the effect and all its choices, including a
 // slide, push or delayed destruction. The tactic and unit retain separate stamps.
 function refreshTacticAttacks(){
@@ -3140,11 +3148,7 @@ function refreshTacticAttacks(){
     const targets=unit.multiTargets||[currentAttackPosition(p,key)];
     if(targets.some(to=>to&&attackTarget(p,key,to,'atk')))continue;
     unit.state='up';
-    delete unit.multiTargets;
-    delete unit.rangedSelection;
-    delete unit.redirectedAttack;
-    delete unit.trophyAim;
-    delete unit.sprintAttack;
+    clearAttackTargets(unit);
     const message=key.toUpperCase()+' '+fieldUnitName(unit)+' 已無合法進攻目標，轉正。本回合已進攻。';
     addLog(message);
     window.roomPublicEvent?.(p,message);
@@ -4274,6 +4278,10 @@ function resolveEffectQueue(){
     }
     if(DUEL&&DUEL._battleSequence&&!EFFECT_ENGINE.waiting&&!EFFECT_ENGINE.current&&!EFFECT_ENGINE.queue.length){
       setTimeout(resumeBattleSequence,0);
+    }
+    if(DUEL?._renderAfterFusion){
+      delete DUEL._renderAfterFusion;
+      renderDuelBoard();
     }
   }
 }
@@ -6805,7 +6813,7 @@ function borrowedMainSources(p,u,stamp){
 function mainUnitOptions(p){
   if(!canSelectMainAction(p))return [];
   const stamp=DUEL.turn+'|'+DUEL.active;
-  return Object.entries(getP(p).slots||{}).flatMap(([slot,u])=>{
+  const actions=Object.entries(getP(p).slots||{}).flatMap(([slot,u])=>{
     const ability=mainUnitAbilities[fairyName(u)];
     const options=ability&&u.mainAbilityTurn!==stamp&&(!ability.canUse||ability.canUse(p,u))?[{slot,label:u.card.name+'：'+ability.label}]:[];
     for(const name of new Set(borrowedMainSources(p,u,stamp).map(source=>source.card.name))){
@@ -6819,6 +6827,16 @@ function mainUnitOptions(p){
     });
     return options;
   });
+  for(const action of actions){
+    const unit=getP(p).slots[action.slot];
+    if(unit.state==='atk'&&(action.part??fairyName(unit))==='學會工藝的野人'){
+      action.cancelsAttack=true;
+      action.label+='（取消本次進攻）';
+    }
+  }
+  // 連線戰況依索引重播。新開放的斜放工藝放在最後，保留既有選項的編號。
+  if(window.XLW_ROOM_SERVER&&actions.length>1)actions.sort((a,b)=>Number(!!a.cancelsAttack)-Number(!!b.cancelsAttack));
+  return actions;
 }
 function declareBeforePublicEffect(item){
   if(window.replayingLegacyGrave?.())return false;
@@ -12463,7 +12481,11 @@ function runMachineFusionPhase(p,entrants=null,settings={}){
     delete phase.options;
     if(i<0){
       if(prior)DUEL.fusionPhase=prior;else delete DUEL.fusionPhase;
-      renderDuelBoard();settings.after?.();
+      // The last pair often finishes inside the effect queue. Main actions are
+      // disabled until it unwinds, so rebuild the controls after that point.
+      if(EFFECT_ENGINE.resolving)DUEL._renderAfterFusion=true;
+      else renderDuelBoard();
+      settings.after?.();
       if(prior?.resumePair&&DUEL.fusionPhase===prior){
         const resume=prior.resumePair;delete prior.resumePair;resume();
       }
@@ -15072,8 +15094,9 @@ function layoutPhaseActions(panel){
     observer.observe(tray);
   }
 }
-function phaseStrip(turn,active,viewer,current,restricted=false,dragons=0){
-  const badge=(restricted?'<span class="attack-ban-badge">禁攻中</span>':'')+
+function phaseStrip(turn,active,viewer,current,restricted=false,dragons=0,forestReady=false){
+  const guide=active===viewer&&current===PHASES[3]&&forestReady;
+  const badge=(guide?'<span class="arrange-guide" role="status">佈陣前先打出免祭品單位或點森林</span>':'')+(restricted?'<span class="attack-ban-badge">禁攻中</span>':'')+
     (active===viewer&&Number.isInteger(dragons)&&dragons>0?'<span class="dragon-ready" role="status">結束階段可發動小骷龍 ×'+dragons+'</span>':'');
   return '<div class="phase-caption">第 '+turn+' 回合 · '+(active===viewer?'我方行動':'對手行動')+badge+'</div><div class="phase-track" aria-label="回合階段">'+PHASES.map(ph=>'<div class="md-ph-btn'+(ph===current?' active" aria-current="step':'')+'">'+ph.replace(/^([A-Z]+ )/,'<span class="phase-code">$1</span>')+'</div>').join('')+'</div>';
 }
@@ -15151,7 +15174,7 @@ function renderDuelBoard(){
   xlw52ResponseHtml();
   const finishLabel=AI_ENABLED[DUEL.active]?null:tacticFinishLabel(DUEL.active);
   const tacticHint=tacticAdvanceHint(finishLabel);
-  var wh='<div class="md-phase-wheel">'+phaseStrip(DUEL.turn,DUEL.active,1,PHASES[DUEL.phIdx],restricted,pendingLittleDragons(1))+
+  var wh='<div class="md-phase-wheel">'+phaseStrip(DUEL.turn,DUEL.active,1,PHASES[DUEL.phIdx],restricted,pendingLittleDragons(1),canChooseForest(1))+
   tb+(finishLabel?'<button onclick="finishTacticSequence(DUEL.active)">'+finishLabel+'</button>':'')+
   unitActions+(!AI_ENABLED[DUEL.active]?plantGrowthOptions(DUEL.active).map(o=>'<button onclick="growPlant('+DUEL.active+',&quot;'+o.slot+'&quot;,&quot;'+o.name+'&quot;)">'+o.slot.toUpperCase()+' 成長為'+o.name+'</button>').join('')+
   princessOptions(DUEL.active).map(k=>'<button onclick="princessGrowth('+DUEL.active+',&quot;'+k+'&quot;)">花公主 '+k.toUpperCase()+'：使種子成長</button>').join('')+
@@ -15833,6 +15856,7 @@ function aiTakeTurn(delay=500){
       const graveOrc=orcGraveOptions(aiP)[0];
       if(graveOrc&&useOrcGrave(aiP,graveOrc))return aiTakeTurn(500);
       const ability=mainUnitOptions(aiP).find(o=>{
+        if(o.cancelsAttack)return false;
         if(!aiPlansHospital(aiP)||fairyName(getP(aiP).slots[o.slot])!=='亡靈護士長')return true;
         // 沒有召喚空位時先等獻祭。可以先湊到第二個亡靈時，避免把唯一目標還回手牌。
         return aiHasEntrySpace(aiP,1)&&(aiHospitalReserve(aiP,[5])||
@@ -20471,8 +20495,19 @@ paSpellOnUnit('就是要打打',{controller:'self',filter:wildCard,beneficial:tr
 paSpell('興奮',{can:p=>paUnits(p).some(([,u])=>wildCard(u.card)&&u.state!=='up'),run:ctx=>{
   for(const [,u] of spellBatch(ctx.owner,ctx.card,ctx.owner))if(wildCard(u.card))u.state='up';
 }});
-paAbility('學會工藝的野人', { label: '橫放，從額外區取工藝牌', canUse: (p, u) => u.state === 'up' && paHas(p, 'extra', paCraft),
-  run(ctx, u) { restUnit(u); paSearchToHand(ctx.owner, ['extra'], paCraft, '取得工藝牌'); } });
+paAbility('學會工藝的野人', { label: '橫放，從額外區取工藝牌',
+  canUse: (p, u) => (u.state === 'up' || u.state === 'atk') && paHas(p, 'extra', paCraft),
+  run(ctx, u) {
+    const attacking=u.state==='atk';
+    if(!restUnit(u))return;
+    if(attacking){
+      clearAttackTargets(u);
+      const message=ctx.slot.toUpperCase()+' '+fieldUnitName(u)+' 橫放，取消本次進攻。';
+      addLog(message);
+      window.roomPublicEvent?.(ctx.owner,message);
+    }
+    paSearchToHand(ctx.owner, ['extra'], paCraft, '取得工藝牌');
+  } });
 const paCircusCard = c => paIsUnitCard(c) && c.race === '馬戲團';
 paAbility('馬戲團團長', { label: '墓地馬戲團單位上靶', canUse: p => paHas(p, 'grave', paCircusCard),
   run(ctx) {

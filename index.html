@@ -923,6 +923,7 @@ body:has(#duelArea .effect-source,#roomDialog[open] .effect-source,dialog[open].
 .phase-track{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px}
 #viewDuel .phase-track .md-ph-btn{grid-column:auto!important}
 .dragon-ready{display:inline-block;margin-left:.5em;color:#ffdf88;white-space:nowrap;font-size:.95em}
+.phase-caption .arrange-guide{display:inline-block;color:#ffe29a;margin-inline-start:.6em;letter-spacing:0}
 .phase-caption{text-align:center;color:#9cddff;font-size:12px;font-weight:bold}
 .room-phase-bar{padding:6px;background:#181620;border:1px solid #b58e5f;border-radius:8px}
 #viewDuel .md-arena{padding-right:5px;overflow-y:auto}
@@ -4049,7 +4050,7 @@ function renderOnlineRoom(){return battleRun((function*(){
     }
     const phaseBar=(yield document.createElement('div'));
     if(!b.result){
-      phaseBar.className='room-phase-bar';phaseBar.innerHTML=(yield phaseStrip(b.turn,b.active,v.seat+1,b.phase,restricted,b.pendingDragons));(yield controls.appendChild(phaseBar));
+      phaseBar.className='room-phase-bar';phaseBar.innerHTML=(yield phaseStrip(b.turn,b.active,v.seat+1,b.phase,restricted,b.pendingDragons,!roomForestPick&&b.forestSlots.length));(yield controls.appendChild(phaseBar));
     }
     const handCaption=(yield document.createElement('button'));handCaption.type='button';handCaption.className='room-hand-caption sec';(yield controls.appendChild(handCaption));
     const hand=(yield document.createElement('div'));hand.className='room-hand';hand.id='roomBattleHand';(yield controls.appendChild(hand));
@@ -4953,6 +4954,14 @@ function refreshBlockedAttacks(){return battleRun((function*(){
     }
   }
 }).apply(this,arguments));}
+// 取消本次進攻時保留單位和戰術的宣告紀錄，避免轉正後重複進攻。
+function clearAttackTargets(unit){return battleRun((function*(unit){
+  delete unit.multiTargets;
+  delete unit.rangedSelection;
+  delete unit.redirectedAttack;
+  delete unit.trophyAim;
+  delete unit.sprintAttack;
+}).apply(this,arguments));}
 // Recheck settled attacks after the effect and all its choices, including a
 // slide, push or delayed destruction. The tactic and unit retain separate stamps.
 function refreshTacticAttacks(){return battleRun((function*(){
@@ -4966,11 +4975,7 @@ function refreshTacticAttacks(){return battleRun((function*(){
     const targets=unit.multiTargets||[(yield currentAttackPosition(p,key))];
     if((yield battleIter(targets,"some",to=>{return battleRun((function*(){return (to&&(yield attackTarget(p,key,to,'atk')));}).call(this));})))continue;
     unit.state='up';
-    delete unit.multiTargets;
-    delete unit.rangedSelection;
-    delete unit.redirectedAttack;
-    delete unit.trophyAim;
-    delete unit.sprintAttack;
+    (yield clearAttackTargets(unit));
     const message=(yield key.toUpperCase())+' '+(yield fieldUnitName(unit))+' 已無合法進攻目標，轉正。本回合已進攻。';
     (yield addLog(message));
     (yield window.roomPublicEvent?.(p,message));
@@ -6099,6 +6104,10 @@ function resolveEffectQueue(){return battleRun((function*(){
     }
     if(DUEL&&DUEL._battleSequence&&!EFFECT_ENGINE.waiting&&!EFFECT_ENGINE.current&&!EFFECT_ENGINE.queue.length){
       (yield setTimeout(resumeBattleSequence,0));
+    }
+    if((yield DUEL?._renderAfterFusion)){
+      delete DUEL._renderAfterFusion;
+      (yield renderDuelBoard());
     }
   }
 }).apply(this,arguments));}
@@ -8627,7 +8636,7 @@ function borrowedMainSources(p,u,stamp){return battleRun((function*(p,u,stamp){
 function mainUnitOptions(p){return battleRun((function*(p){
   if(!(yield canSelectMainAction(p)))return [];
   const stamp=DUEL.turn+'|'+DUEL.active;
-  return (yield battleIter((yield Object.entries((yield getP(p)).slots||{})),"flatMap",([slot,u])=>{return battleRun((function*(){
+  const actions=(yield battleIter((yield Object.entries((yield getP(p)).slots||{})),"flatMap",([slot,u])=>{return battleRun((function*(){
     const ability=mainUnitAbilities[(yield fairyName(u))];
     const options=ability&&u.mainAbilityTurn!==stamp&&(!ability.canUse||(yield ability.canUse(p,u)))?[{slot,label:u.card.name+'：'+ability.label}]:[];
     for(const name of new Set((yield battleIter((yield borrowedMainSources(p,u,stamp)),"map",source=>{return battleRun((function*(){return (source.card.name);}).call(this));})))){
@@ -8641,6 +8650,16 @@ function mainUnitOptions(p){return battleRun((function*(p){
     }).call(this));}));
     return options;
   }).call(this));}));
+  for(const action of actions){
+    const unit=(yield getP(p)).slots[action.slot];
+    if(unit.state==='atk'&&(action.part??(yield fairyName(unit)))==='學會工藝的野人'){
+      action.cancelsAttack=true;
+      action.label+='（取消本次進攻）';
+    }
+  }
+  // 連線戰況依索引重播。新開放的斜放工藝放在最後，保留既有選項的編號。
+  if(window.XLW_ROOM_SERVER&&actions.length>1)(yield actions.sort((a,b)=>{return battleRun((function*(){return ((yield Number(!!a.cancelsAttack))-(yield Number(!!b.cancelsAttack)));}).call(this));}));
+  return actions;
 }).apply(this,arguments));}
 function declareBeforePublicEffect(item){return battleRun((function*(item){
   if((yield window.replayingLegacyGrave?.()))return false;
@@ -14260,7 +14279,11 @@ function runMachineFusionPhase(p,entrants=null,settings={}){return battleRun((fu
     delete phase.options;
     if(i<0){
       if(prior)DUEL.fusionPhase=prior;else delete DUEL.fusionPhase;
-      (yield renderDuelBoard());(yield settings.after?.());
+      // The last pair often finishes inside the effect queue. Main actions are
+      // disabled until it unwinds, so rebuild the controls after that point.
+      if(EFFECT_ENGINE.resolving)DUEL._renderAfterFusion=true;
+      else (yield renderDuelBoard());
+      (yield settings.after?.());
       if((yield prior?.resumePair)&&DUEL.fusionPhase===prior){
         const resume=prior.resumePair;delete prior.resumePair;(yield resume());
       }
@@ -16861,8 +16884,9 @@ function layoutPhaseActions(panel){return battleRun((function*(panel){
     (yield observer.observe(tray));
   }
 }).apply(this,arguments));}
-function phaseStrip(turn,active,viewer,current,restricted=false,dragons=0){return battleRun((function*(){
-  const badge=(restricted?'<span class="attack-ban-badge">禁攻中</span>':'')+
+function phaseStrip(turn,active,viewer,current,restricted=false,dragons=0,forestReady=false){return battleRun((function*(){
+  const guide=active===viewer&&current===PHASES[3]&&forestReady;
+  const badge=(guide?'<span class="arrange-guide" role="status">佈陣前先打出免祭品單位或點森林</span>':'')+(restricted?'<span class="attack-ban-badge">禁攻中</span>':'')+
     (active===viewer&&(yield Number.isInteger(dragons))&&dragons>0?'<span class="dragon-ready" role="status">結束階段可發動小骷龍 ×'+dragons+'</span>':'');
   return '<div class="phase-caption">第 '+turn+' 回合 · '+(active===viewer?'我方行動':'對手行動')+badge+'</div><div class="phase-track" aria-label="回合階段">'+(yield (yield battleIter(PHASES,"map",ph=>{return battleRun((function*(){return ('<div class="md-ph-btn'+(ph===current?' active" aria-current="step':'')+'">'+(yield ph.replace(/^([A-Z]+ )/,'<span class="phase-code">$1</span>'))+'</div>');}).call(this));})).join(''))+'</div>';
 }).apply(this,arguments));}
@@ -16940,7 +16964,7 @@ function renderDuelBoard(){return battleRun((function*(){
   (yield xlw52ResponseHtml());
   const finishLabel=AI_ENABLED[DUEL.active]?null:(yield tacticFinishLabel(DUEL.active));
   const tacticHint=(yield tacticAdvanceHint(finishLabel));
-  var wh='<div class="md-phase-wheel">'+(yield phaseStrip(DUEL.turn,DUEL.active,1,PHASES[DUEL.phIdx],restricted,(yield pendingLittleDragons(1))))+
+  var wh='<div class="md-phase-wheel">'+(yield phaseStrip(DUEL.turn,DUEL.active,1,PHASES[DUEL.phIdx],restricted,(yield pendingLittleDragons(1)),(yield canChooseForest(1))))+
   tb+(finishLabel?'<button onclick="finishTacticSequence(DUEL.active)">'+finishLabel+'</button>':'')+
   unitActions+(!AI_ENABLED[DUEL.active]?(yield (yield battleIter((yield plantGrowthOptions(DUEL.active)),"map",o=>{return battleRun((function*(){return ('<button onclick="growPlant('+DUEL.active+',&quot;'+o.slot+'&quot;,&quot;'+o.name+'&quot;)">'+(yield o.slot.toUpperCase())+' 成長為'+o.name+'</button>');}).call(this));})).join(''))+
   (yield (yield battleIter((yield princessOptions(DUEL.active)),"map",k=>{return battleRun((function*(){return ('<button onclick="princessGrowth('+DUEL.active+',&quot;'+k+'&quot;)">花公主 '+(yield k.toUpperCase())+'：使種子成長</button>');}).call(this));})).join(''))+
@@ -17619,6 +17643,7 @@ function aiTakeTurn(delay=500){return battleRun((function*(){
       const graveOrc=(yield orcGraveOptions(aiP))[0];
       if(graveOrc&&(yield useOrcGrave(aiP,graveOrc)))return (yield aiTakeTurn(500));
       const ability=(yield battleIter((yield mainUnitOptions(aiP)),"find",o=>{return battleRun((function*(){
+        if(o.cancelsAttack)return false;
         if(!(yield aiPlansHospital(aiP))||(yield fairyName((yield getP(aiP)).slots[o.slot]))!=='亡靈護士長')return true;
         // 沒有召喚空位時先等獻祭。可以先湊到第二個亡靈時，避免把唯一目標還回手牌。
         return (yield aiHasEntrySpace(aiP,1))&&((yield aiHospitalReserve(aiP,[5]))||
@@ -22608,8 +22633,19 @@ paSpellOnUnit('就是要打打',{controller:'self',filter:wildCard,beneficial:tr
 paSpell('興奮',{can:p=>{return battleRun((function*(){return ((yield battleIter((yield paUnits(p)),"some",([,u])=>{return battleRun((function*(){return ((yield wildCard(u.card))&&u.state!=='up');}).call(this));})));}).call(this));},run:ctx=>{return battleRun((function*(){
   for(const [,u] of (yield spellBatch(ctx.owner,ctx.card,ctx.owner)))if((yield wildCard(u.card)))u.state='up';
 }).call(this));}});
-paAbility('學會工藝的野人', { label: '橫放，從額外區取工藝牌', canUse: (p, u) =>{return battleRun((function*(){return (u.state === 'up' && (yield paHas(p, 'extra', paCraft)));}).call(this));},
-  run(ctx, u) {return battleRun((function*(ctx,u){ (yield restUnit(u)); (yield paSearchToHand(ctx.owner, ['extra'], paCraft, '取得工藝牌')); }).apply(this,arguments));} });
+paAbility('學會工藝的野人', { label: '橫放，從額外區取工藝牌',
+  canUse: (p, u) =>{return battleRun((function*(){return ((u.state === 'up' || u.state === 'atk') && (yield paHas(p, 'extra', paCraft)));}).call(this));},
+  run(ctx, u) {return battleRun((function*(ctx,u){
+    const attacking=u.state==='atk';
+    if(!(yield restUnit(u)))return;
+    if(attacking){
+      (yield clearAttackTargets(u));
+      const message=(yield ctx.slot.toUpperCase())+' '+(yield fieldUnitName(u))+' 橫放，取消本次進攻。';
+      (yield addLog(message));
+      (yield window.roomPublicEvent?.(ctx.owner,message));
+    }
+    (yield paSearchToHand(ctx.owner, ['extra'], paCraft, '取得工藝牌'));
+  }).apply(this,arguments));} });
 const paCircusCard = c =>{return battleRun((function*(){return ((yield paIsUnitCard(c)) && c.race === '馬戲團');}).call(this));};
 paAbility('馬戲團團長', { label: '墓地馬戲團單位上靶', canUse: p =>{return battleRun((function*(){return ((yield paHas(p, 'grave', paCircusCard)));}).call(this));},
   run(ctx) {return battleRun((function*(ctx){
@@ -33310,6 +33346,10 @@ document.addEventListener('DOMContentLoaded',()=>{
 document.addEventListener('DOMContentLoaded',()=>{
   // Add the newest entry first. The button, date groups and read marker all use this list.
   const releases=[
+    {version:110,date:'2026-12-18',title:"合體後繼續佈陣與野人工藝",items:[
+      "修正機械合體結束後森林仍無法點選的問題。佈陣還需打出單位時，畫面會提示可打出免祭品單位或點選森林。",
+      "完成進攻宣告後，斜放的「學會工藝的野人」可橫放取得工藝牌。按鈕會提醒這會取消它的進攻，其他單位照常進攻。"
+    ]},
     {version:109,date:'2026-12-18',title:"AI 組牌與快攻防守",items:[
       "普通與困難 AI 自組牌的魔法卡及場地卡合計 15 點，簡單模式沿用完整預組。",
       "對上獸人會準備反制魔抗的卡，貫穿沒有第二個目標時，會考慮把最後一張反制留給符咒帽或魔抗鐵拳。",
@@ -33493,7 +33533,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 </style>
 <script>
 (()=>{
-  const build=/* LEARNING_BUILD */109;
+  const build=/* LEARNING_BUILD */110;
   const choice=document.getElementById('learnSolo'),status=document.getElementById('learnStatus');
   const key='xtcg-learning-opt-in-v1';
   const enabled=()=>{try{return localStorage.getItem(key)==='yes'}catch{return false}};
