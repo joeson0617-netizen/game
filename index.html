@@ -5060,9 +5060,24 @@ function aiLearningPolicy(p){return battleRun((function*(p){
 function aiLearnedMatch(p,rule=aiLearningPolicy(p)){return battleRun((function*(){
   return (yield rule?.matchups?.find(m=>{return battleRun((function*(){return (m.race===(yield getP(3-p)).race);}).call(this));}));
 }).apply(this,arguments));}
+function aiContextualLearning(rule){return battleRun((function*(rule){
+  return (yield rule?.contextual)===true&&(DUEL.aiDifficulty==='normal'||DUEL.aiDifficulty==='hard');
+}).apply(this,arguments));}
 function aiChainFollow(p,name,rule=aiLearningPolicy(p)){return battleRun((function*(){
   const prior=(yield DUEL?.studyPlayed?.[p]?.[DUEL.turn-1]);
+  if((yield aiContextualLearning(rule))&&((yield DUEL.studyPlayed?.[p]?.[DUEL.turn]?.length)||0)>=2)return false;
   return !!prior&&(yield rule?.chains?.some(([a,b])=>{return battleRun((function*(){return (b===name&&(yield prior.includes(a)));}).call(this));}));
+}).apply(this,arguments));}
+function aiContextPairBonus(p,c,rule,vacated){return battleRun((function*(p,c,rule,vacated){
+  // 同回合搭配只比對上一次入場。穿插魔法不會中斷，相鄰兩次入場也不要求前張仍在場。
+  const last=(yield DUEL.studyLastUnit?.[p]);
+  if((yield last?.turn)===DUEL.turn&&(yield battleIter(rule.pairs,"some",([a,b])=>{return battleRun((function*(){return (a===last.name&&b===c.name);}).call(this));})))return 9;
+  // 只有召喚階段選擇實際出牌時才預估佈陣的第二張。保留反制或受入場限制時不搶先出牌。
+  if(!vacated||DUEL.phIdx!==2||DUEL.stdSummonDone||DUEL.tacticDeployDone||
+    !(yield battleIter(rule.pairs,"some",([a])=>{return battleRun((function*(){return (a===c.name);}).call(this));}))||!(yield aiHasEntrySpace(p,2,vacated)))return 0;
+  return (yield battleIter(rule.pairs,"some",([a,b])=>{return battleRun((function*(){return (a===c.name&&(yield battleIter((yield getP(p)).hand,"some",x=>{return battleRun((function*(){return (x.name===b&&
+    x.card_type==='單位卡'&&(yield Number(x.tribute_cost||0))===0&&x.name!=='科學怪薑餅人'&&
+    !(yield aiReservedBomber(p,x))&&(yield handUnitCondition(p,x)));}).call(this));})));}).call(this));}))?4:0;
 }).apply(this,arguments));}
 function aiLearnedAttackRisk(p,unit,target,lead,defender,rule=aiLearningPolicy(p)){return battleRun((function*(){
   if(!(yield rule?.avoid?.length)||lead>=3||(yield isRanged(unit))||(yield hasDestructionResistance(unit,(yield getP(p)),'戰鬥破壞')))return 0;
@@ -5072,11 +5087,20 @@ function aiLearnedAttackRisk(p,unit,target,lead,defender,rule=aiLearningPolicy(p
   return lead<0||defender?caution:(yield Math.ceil(caution*.4));
 }).apply(this,arguments));}
 function aiRecordAction(actor,kind,card,target){return battleRun((function*(actor,kind,card,target){
-  if(DUEL&&!DUEL.gameResult&&(yield card?.name)&&(yield ['play','summon','spell'].includes(kind))&&(yield aiLearningPolicy(actor)?.chains?.length)){
-    const plays=(DUEL.studyPlayed??={})[actor]??={};
-    const turn=plays[DUEL.turn]??=[];
-    if(!(yield turn.includes(card.name)))(yield turn.push(card.name));
-    delete plays[DUEL.turn-2];
+  if(DUEL&&!DUEL.gameResult&&(yield card?.name)&&(yield ['play','summon','spell'].includes(kind))){
+    const rule=(yield aiLearningPolicy(actor)),contextual=(yield aiContextualLearning(rule));
+    if(contextual&&kind!=='spell'&&(yield rule.pairs?.length))
+      (DUEL.studyLastUnit??={})[actor]={turn:DUEL.turn,name:card.name};
+    if((yield rule?.chains?.length)&&(!contextual||card.name!=='小旅人')){
+      const plays=(DUEL.studyPlayed??={})[actor]??={};
+      const turn=plays[DUEL.turn]??=[];
+      // 與 turnChains 的樣本一致，前回合末兩張 → 本回合頭兩張，重複牌也佔位。
+      if(contextual){
+        (yield turn.push(card.name));
+        if(turn.length>2)(yield turn.shift());
+      }else if(!(yield turn.includes(card.name)))(yield turn.push(card.name));
+      delete plays[DUEL.turn-2];
+    }
   }
   if(!DUEL||DUEL.gameResult||(!DUEL.shareStudy&&!window.XLW_ROOM_SERVER))return;
   const list=DUEL.studyActions??=[];
@@ -11486,11 +11510,12 @@ function aiMulliganIndices(p){return battleRun((function*(p){
   const indices=(yield aiBaselineMulligan(p)),rule=(yield aiLearningPolicy(p));
   if(!rule)return indices;
   const side=(yield getP(p));
-  const early=(yield battleIter(indices,"find",i=>{return battleRun((function*(){return ((yield rule.keep.includes(side.hand[i].name))&&side.hand[i].card_type==='單位卡'&&!(yield handTributeCost(side,side.hand[i])));}).call(this));}));
+  const opener=c=>{return battleRun((function*(){return (c.card_type==='單位卡'&&!(yield handTributeCost(side,c))&&
+    !((yield aiContextualLearning(rule))&&(yield aiReservedBomber(p,c))));}).call(this));};
+  const early=(yield battleIter(indices,"find",i=>{return battleRun((function*(){return ((yield rule.keep.includes(side.hand[i].name))&&(yield opener(side.hand[i])));}).call(this));}));
   // 缺防守選項的對局只保留一張既有的對應牌，仍須有可在前期出場的單位。
   const reserve=(yield aiLearnedMatch(p,rule)?.reserve);
-  const hasOpener=reserve&&(yield battleIter(side.hand,"some",(c,i)=>{return battleRun((function*(){return (c.card_type==='單位卡'&&c.name!==reserve&&
-    (i===early||!(yield indices.includes(i)))&&!(yield handTributeCost(side,c)));}).call(this));}));
+  const hasOpener=reserve&&(yield battleIter(side.hand,"some",(c,i)=>{return battleRun((function*(){return (c.name!==reserve&&(i===early||!(yield indices.includes(i)))&&(yield opener(c)));}).call(this));}));
   const response=hasOpener?(yield battleIter(indices,"find",i=>{return battleRun((function*(){return (side.hand[i].name===reserve);}).call(this));})):undefined;
   return (yield battleIter(indices,"filter",i=>{return battleRun((function*(){return (i!==early&&i!==response);}).call(this));}));
 }).apply(this,arguments));}
@@ -18471,7 +18496,10 @@ function aiAttackCandidates(onlySlot){return battleRun((function*(onlySlot){
       lossChance*(yield Math.max(0,(canRemove&&!lethal?(yield Math.max(0,targetValue)):0)+(exposed&&!poisoned?(yield Math.max(0,risk)):0)+10*(winReward-lossReward)))+
       forecast.stopped*(yield Math.max(0,(canRemove?targetValue:0)+10*winReward-6)):0;
     const shared=(yield committed.has(targetKey))?0:(yield Math.min(replyLoss,committedLoss));
-    if(!trophy&&!op.earlyCondition)score-=(yield aiLearnedAttackRisk(aiP,attacker,target,atk-def,reply>0||!!(yield preview?.redirect)));
+    // 若這次預判可安全取勝，歷史上相同卡名的敗例不再降低進攻意願。
+    const safeBattle=canWin&&!reply&&!(yield preview?.redirect)&&!poisoned;
+    if(!trophy&&!op.earlyCondition&&!(safeBattle&&(yield aiContextualLearning((yield aiLearningPolicy(aiP))))))
+      score-=(yield aiLearnedAttackRisk(aiP,attacker,target,atk-def,reply>0||!!(yield preview?.redirect)));
     const redirect=(yield preview?.redirect);
     const redirectLoss=redirect?(yield Math.max(0,score+shared-redirect.value)):0;
     const safeLead=!!intel&&canWin&&!trophy&&atk>=def+3&&reply===0&&!forecast.poison&&canRemove&&!redirectLoss;
@@ -19253,18 +19281,24 @@ function aiDeploymentBonus(p,c,tributes){return battleRun((function*(p,c,tribute
   }
   return bonus+(yield Math.min(30,best*.55));
 }).apply(this,arguments));}
-function aiPrintedValue(p,c){return battleRun((function*(p,c){
+function aiPrintedValue(p,c,vacated){return battleRun((function*(p,c,vacated){
   const other=(yield getP(3-p)).race;
   let score=6+10*((yield Number(c.star))||0)+(yield aiPlan(p)).power*((yield Number(c.attack))||0);
   const rule=(yield aiLearningPolicy(p));
   if(rule){
+    const contextual=(yield aiContextualLearning(rule));
     const scale=(yield aiStarterProfile(p)) ? .5 : 1;
+    const before=score;
     if((yield rule.play.includes(c.name))&&(!rule.opening||DUEL.turn<=2)){
       score+=(rule.opening?12:6)*scale;
     }
     if((yield aiLearnedMatch(p,rule)?.play.includes(c.name)))score+=8*scale;
     if((yield aiChainFollow(p,c.name,rule)))score+=10*scale;
-    if((yield battleIter(rule.pairs,"some",([a,b])=>{return battleRun((function*(){return (a===c.name&&(yield battleIter((yield getP(p)).hand,"some",x=>{return battleRun((function*(){return (x.name===b);}).call(this));}))||
+    if(contextual){
+      const pair=(yield aiContextPairBonus(p,c,rule,vacated));
+      // 同一張牌同時入選常用、對局與連動時不重複加到超過兩顆星的價值。
+      score=before+(yield Math.min(16,score-before+pair));
+    }else if((yield battleIter(rule.pairs,"some",([a,b])=>{return battleRun((function*(){return (a===c.name&&(yield battleIter((yield getP(p)).hand,"some",x=>{return battleRun((function*(){return (x.name===b);}).call(this));}))||
        b===c.name&&(yield battleIter((yield paUnits(p)),"some",([,u])=>{return battleRun((function*(){return (u.card.name===a);}).call(this));})));}).call(this));})))score+=9*scale;
   }
   if((yield c.effect?.includes('立即')))score+=5;
@@ -19300,7 +19334,7 @@ function aiSummon(isTactic,skipGraveGuard=false){return battleRun((function*(){
     if(c.name==='偽裝喵'&&!(yield hasFreeSlot(aiP))&&DUEL.phIdx===2)needed=1;
     needed-=(yield handSpiritTributeLimit(aiP,c,needed));
     const plan=(yield aiTributePlan(aiP,c,materials,needed));
-    if(plan)(yield candidates.push({i,c,tributes:plan.keys,score:(yield aiPrintedValue(aiP,c))-plan.loss+(yield aiDeploymentBonus(aiP,c,plan.keys))}));
+    if(plan)(yield candidates.push({i,c,tributes:plan.keys,score:(yield aiPrintedValue(aiP,c,plan.keys))-plan.loss+(yield aiDeploymentBonus(aiP,c,plan.keys))}));
   }
   for(const option of (yield skeletonPlays(aiP))){
     const tribute=(yield option.tributes?.[0]);
@@ -33564,6 +33598,10 @@ document.addEventListener('DOMContentLoaded',()=>{
 document.addEventListener('DOMContentLoaded',()=>{
   // Add the newest entry first. The button, date groups and read marker all use this list.
   const releases=[
+    {version:116,date:'2026-12-18',title:"AI 分難度驗證與連動判斷",items:[
+      "普通與困難 AI 新增依出牌先後與回合判斷連動的候選策略，保留反制機會，通過對戰驗證後才會採用。",
+      "學習中心可分三種難度同時驗證各種族，辨識實戰操作相同的方案，並顯示對多少種對手有改善或退步。"
+    ]},
     {version:115,date:'2026-12-18',title:"AI 驗證先檢查實際變化",items:[
       "初選會比較新舊策略的牌組與實際操作。兩者都沒變的方案會略過，即使勝負相同也能看出打法是否有變。",
       "整組候選都沒有變化時，會改測下一組，保留正式驗證名額。學習中心可查看各方案改變組牌或操作的對局數。"
@@ -34012,7 +34050,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 </style>
 <script>
 (()=>{
-  const build=/* LEARNING_BUILD */115;
+  const build=/* LEARNING_BUILD */116;
   const choice=document.getElementById('learnSolo'),status=document.getElementById('learnStatus');
   const key='xtcg-learning-opt-in-v1';
   const enabled=()=>{try{return localStorage.getItem(key)==='yes'}catch{return false}};

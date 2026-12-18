@@ -210,6 +210,34 @@ function merge(out,part){
     else merge(out[k]??={},v);
   }
 }
+// Compare the tested side's actual choices in each fixture, before discarding
+// the traces. Equal win counts or even equal change counts are not duplicates.
+function observeCoverage(out,a,b,earlier){
+  const coverage=out.coverage??={matches:{},races:{}};
+  const row=coverage.races[a.setup.other]??={net:0,affected:0};
+  row.net+=b.win-a.win;
+  if(a.deck!==b.deck||a.trace!==b.trace)row.affected++;
+  for(const [i,v] of earlier.entries()){
+    if(v&&v.deck===b.deck&&v.trace===b.trace)
+      coverage.matches[i]=(coverage.matches[i]||0)+1;
+  }
+}
+function summarizeCoverage(out){
+  // Seat and starting order for a single opponent span workers. Count a race
+  // only after combining the wins from every visit, including offsetting ones.
+  const {matches={},races={}}=out.coverage||{};
+  delete out.coverage;
+  out.aliasOf=-1;
+  if(!out.errors&&out.pairs){
+    for(const i of Object.keys(matches)){
+      if(matches[i]===out.pairs){out.aliasOf=Number(i);break}
+    }
+  }
+  const rows=Object.values(races);
+  out.improvedRaces=rows.filter(r=>r.net>0).length;
+  out.regressedRaces=rows.filter(r=>r.net<0).length;
+  out.affectedRaces=rows.filter(r=>r.affected>0).length;
+}
 if(!isMainThread&&workerData?.xtcgTrial){
   const {job,start,stride,variants}=workerData,match=createArena(job);
   const results=variants.map(()=>counters(job));
@@ -219,9 +247,17 @@ if(!isMainThread&&workerData?.xtcgTrial){
   for(let i=start;i<job.pairs;i+=stride){
     let a;
     try{a=match(i,job.base)}catch(e){for(const out of results)failure(out,i,e);continue}
+    const earlier=job.measureCoverage?[]:null;
     for(const [index,policy] of variants.entries()){
       const out=results[index];
-      try{tally(out,a,match(i,policy))}catch(e){failure(out,i,e)}
+      try{
+        const b=match(i,policy);
+        if(earlier){
+          observeCoverage(out,a,b,earlier);
+          earlier[index]=b;
+        }
+        tally(out,a,b);
+      }catch(e){failure(out,i,e)}
     }
   }
   parentPort.postMessage(results);
@@ -236,14 +272,16 @@ export async function simulateVariants(job,variants){
   const stride=Math.min(4,availableParallelism(),Math.ceil(job.pairs/32),job.threads||4);
   assert.ok(Number.isSafeInteger(stride)&&stride>0);
   const {race,level,build,base,pairs,seed,diagnostics,measureChanges}=job;
+  const measureCoverage=measureChanges===true&&job.measureCoverage===true;
   const batch=await Promise.all(Array.from({length:stride},(_,start)=>new Promise((resolve,reject)=>{
     const w=new Worker(new URL(import.meta.url),{env:{},execArgv:[],workerData:{
-      xtcgTrial:true,job:{race,level,build,base,pairs,seed,diagnostics,measureChanges},variants,start,stride}});
+      xtcgTrial:true,job:{race,level,build,base,pairs,seed,diagnostics,measureChanges,measureCoverage},variants,start,stride}});
     const timeout=setTimeout(()=>{w.terminate();reject(Error('超過驗證時間'))},25*60*1000);
     w.once('message',resolve);w.once('error',reject);
     w.once('exit',n=>{clearTimeout(timeout);if(n)reject(Error('驗證程序異常結束'))});
   })));
   const results=variants.map(()=>counters(job));
   for(const rows of batch)for(const [index,row] of rows.entries())merge(results[index],row);
+  if(measureCoverage)results.forEach(summarizeCoverage);
   return results;
 }

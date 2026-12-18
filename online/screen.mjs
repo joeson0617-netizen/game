@@ -12,19 +12,32 @@ export function validResult(r,pairs){
     r.candidateWins-r.baseWins===r.better-r.worse;
 }
 
-export function validScreen(results,pairs,count,{allowErrors=false}={}){
+const breadth=['aliasOf','improvedRaces','regressedRaces','affectedRaces'];
+export function validScreen(results,pairs,count,{allowErrors=false,requireCoverage=false}={}){
   if(!Array.isArray(results)||!Number.isInteger(count)||count<1||count>4||results.length!==count)return false;
   // The arms use identical incumbent games. Even with missing pairs their
   // ranges for the incumbent's full win count must still intersect.
   let lower=0,upper=pairs;
-  for(const row of results){
+  const measured=requireCoverage||results.some(r=>r&&breadth.some(k=>Object.hasOwn(r,k)));
+  for(const [i,row] of results.entries()){
     if(!row||typeof row!=='object'||Array.isArray(row))return false;
-    const {changedDeck,changedActions,...outcome}=row;
+    const {changedDeck,changedActions,aliasOf,improvedRaces,regressedRaces,affectedRaces,...outcome}=row;
     if(!validResult(outcome,pairs)||(!allowErrors&&row.errors))return false;
     // A pair can change both deck and actions. A swing without either
     // kind of evidence signals a broken comparison, not a candidate win.
     if(![changedDeck,changedActions].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=row.pairs)||
         changedDeck+changedActions<row.better+row.worse)return false;
+    if(measured){
+      if(![improvedRaces,regressedRaces,affectedRaces].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=19)||
+        improvedRaces>row.better||regressedRaces>row.worse||improvedRaces+regressedRaces>affectedRaces||
+        affectedRaces>Math.min(row.pairs,changedDeck+changedActions)||!!affectedRaces!==changed(row)||
+        (row.better>row.worse&&!improvedRaces)||(row.worse>row.better&&!regressedRaces)||
+        !Number.isSafeInteger(aliasOf)||aliasOf< -1||aliasOf>=i)return false;
+      if(aliasOf>=0){
+        const earlier=results[aliasOf];
+        if(row.errors||earlier.aliasOf!==-1||Object.keys(row).some(k=>k!=='aliasOf'&&earlier[k]!==row[k]))return false;
+      }
+    }
     lower=Math.max(lower,row.baseWins);
     upper=Math.min(upper,row.baseWins+row.errors);
   }
@@ -45,9 +58,12 @@ export function chooseVariant(results,pairs){
     // This is a ranking heuristic only. The independent holdout still has
     // to pass the original statistical and effect size checks.
     const net=r.better-r.worse;
-    if(!changed(r)||(anyGain&&net<=0))continue;
+    if(!changed(r)||r.aliasOf>=0||(anyGain&&net<=0))continue;
     const uncertainty=Math.sqrt(Math.max(0,r.better+r.worse-net*net/pairs));
-    const score=net-.5*uncertainty;
+    // Prefer gains across opponents to a lucky sweep of one race. This is
+    // only a screen; it never changes the independent acceptance test.
+    const spread=(r.improvedRaces||0)-(r.regressedRaces||0);
+    const score=net-.5*uncertainty+.4*spread;
     if(score>best){best=score;index=i}
   }
   return index;

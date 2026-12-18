@@ -14,11 +14,11 @@ async function compare(job,play,playVariants){
   try{
     if(!Number.isSafeInteger(seed)||!Number.isSafeInteger(screenSeed)||(seed>>>0)===(screenSeed>>>0)||
       !variants.every(v=>v?.candidate&&typeof v.candidate==='object'))throw Error();
-    screen=await playVariants({...common,pairs:screenPairs,seed:screenSeed,measureChanges:true},variants.map(v=>v.candidate));
-    if(!validScreen(screen,screenPairs,variants.length,{allowErrors:true}))throw Error();
+    screen=await playVariants({...common,pairs:screenPairs,seed:screenSeed,measureChanges:true,measureCoverage:true},variants.map(v=>v.candidate));
+    if(!validScreen(screen,screenPairs,variants.length,{allowErrors:true,requireCoverage:true}))throw Error();
   }catch{
     // Never leave an acquired job waiting after a timeout or a worker crash.
-    screen=variants.map(()=>({...interrupted(screenPairs),changedDeck:0,changedActions:0}));
+    screen=variants.map(()=>({...interrupted(screenPairs),changedDeck:0,changedActions:0,aliasOf:-1,improvedRaces:0,regressedRaces:0,affectedRaces:0}));
   }
   const variant=chooseVariant(screen,screenPairs);
   if(variant<0&&screen.every(row=>!row.errors))return {screen,variant,result:null};
@@ -33,7 +33,8 @@ async function compare(job,play,playVariants){
 }
 
 // No training samples leave the database. Workers receive only aggregate weights.
-export async function train({origin,key,play=arena.simulate,playVariants=arena.simulateVariants,request=fetch}){
+export async function train({origin,key,level,play=arena.simulate,playVariants=arena.simulateVariants,request=fetch}){
+  if(level!==undefined&&!['easy','normal','hard'].includes(level))throw Error('驗證難度不符');
   const endpoint=new URL('/api/learning',origin);
   if(endpoint.protocol!=='https:'&&!['127.0.0.1','localhost'].includes(endpoint.hostname))throw Error('請使用 HTTPS');
   if(!key?.trim())throw Error('尚未設定 LEARNING_RUNNER_KEY');
@@ -49,17 +50,20 @@ export async function train({origin,key,play=arena.simulate,playVariants=arena.s
   // An unchanged cohort does not spend a holdout. Bound the cost even if
   // the whole queue is inactive, or new reports arrive during this run.
   let validated=0;
-  for(let n=0;n<12&&validated<3;n++){
-    const {job,deferred,workerBuild}=await call({action:'trial'});
+  const visited=[];
+  for(let n=0;n<(level?19:12)&&validated<(level?19:3);n++){
+    const {job,deferred,workerBuild}=await call({action:'trial',...(level&&{level,exclude:visited})});
     if(deferred){console.log('房間服務 v'+workerBuild+' 使用不同的對戰程式，待更新排程後再驗證。');return decisions}
     if(!job)break;
     if(job.build!==BUILD||job.pairs!==TRIAL_PAIRS)throw Error('驗證版本不符');
+    if(level&&(job.level!==level||visited.includes(job.race)))throw Error('驗證工作重複或難度不符');
+    visited.push(job.race);
     const output=await compare(job,play,playVariants);
     const decision=await call({action:'submit',id:job.id,revision:job.revision,...output});
     for(const [i,row] of output.screen.entries()){
-      const state=row.errors?'中斷':!changed(row)?'無變化略過':i===output.variant?'入選':'未入選';
+      const state=row.errors?'中斷':row.aliasOf>=0?'與方案 '+(row.aliasOf+1)+' 相同':!changed(row)?'無變化略過':i===output.variant?'入選':'未入選';
       console.log(job.level,job.race,'初選',job.variants[i].key,'組牌',row.changedDeck,'操作',row.changedActions,
-        '配對',row.pairs,'勝場',row.baseWins,'→',row.candidateWins,'錯誤',row.errors,state);
+        '改善／退步種族',row.improvedRaces,row.regressedRaces,'配對',row.pairs,'勝場',row.baseWins,'→',row.candidateWins,'錯誤',row.errors,state);
     }
     decisions.push(decision);
     if(output.result===null){
@@ -74,4 +78,4 @@ export async function train({origin,key,play=arena.simulate,playVariants=arena.s
   if(!decisions.length)console.log('暫停中或目前無新候選策略。');
   return decisions;
 }
-if(import.meta.main)await train({origin:process.env.XTCG_ORIGIN||'https://xtcg.pages.dev',key:process.env.LEARNING_RUNNER_KEY});
+if(import.meta.main)await train({origin:process.env.XTCG_ORIGIN||'https://xtcg.pages.dev',level:process.env.XTCG_LEVEL||undefined,key:process.env.LEARNING_RUNNER_KEY});

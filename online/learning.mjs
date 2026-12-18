@@ -292,6 +292,11 @@ export function createLearningInbox(sql,atomic){
   // proposal. Give that combination one measured screen without re-opening
   // unrelated completed comparisons or assuming those wins were evidence.
   const unmeasured=h=>h?.build===114&&h.track&&!h.errors&&h.same===TRIAL_PAIRS&&!h.passed;
+  const jobs=s=>[s.job,...Object.values(s.lanes||{})].filter(Boolean);
+  function cancelTrials(s){
+    for(const job of jobs(s))delete s.seen[job.level+'|'+job.race];
+    s.job=null;s.lanes={};
+  }
   function progress(s){
     const network=model();
     return evidence().map(r=>{
@@ -316,7 +321,7 @@ export function createLearningInbox(sql,atomic){
         let state='waiting',reason='等待新戰況。'+end;
         if(s.analysis112!==true){state='waiting';reason='正在整理歷史戰況，請重新整理。'}
         else if(s.paused){state='paused';reason='管理員已暫停驗證。'+end}
-        else if(s.job?.level===level&&s.job.race===race){state='pending';reason='等待配對自我對戰結果。'+end}
+        else if(jobs(s).some(j=>j.level===level&&j.race===race)){state='pending';reason='等待配對自我對戰結果。'+end}
         else if(track==='waiting'){state='insufficient';reason=missing.join('、')+'。尚無可用的重複訊號'}
         else if(latestFor(r,level)>(s.seen[key]||0)){state='ready';reason=(track==='pilot'?'少量打法初選。':track==='defense'?'防守檢討初選。':'待排程分析新資料。')+end}
         else if(s.review?.[key]){state='unchanged';reason=s.review[key]+'。'+end}
@@ -350,7 +355,7 @@ export function createLearningInbox(sql,atomic){
     if(s.build!==BUILD){
       // A trial is tied to its exact simulator. Keep the last approved policy,
       // rollback point, counters, validation history and moderation settings.
-      if(s.job)delete s.seen[s.job.level+'|'+s.job.race];
+      cancelTrials(s);
       for(const item of s.history)item.build??=s.build;
       if(s.build===114){
         const latest=new Set();
@@ -360,7 +365,7 @@ export function createLearningInbox(sql,atomic){
           latest.add(key);
         }
       }
-      s.job=null;s.build=BUILD;
+      s.job=null;s.lanes={};s.build=BUILD;
       save(s);
     }
     return s;
@@ -402,15 +407,19 @@ export function createLearningInbox(sql,atomic){
       return ok();
     });
   }
-  function nextJob(s){
+  function nextJob(s,lane,exclude=[]){
     if(s.paused)return null;
-    if(s.job)return s.job;
+    // Only distinct difficulties may run in parallel. A regular runner can
+    // resume an unfinished lane after a cancelled workflow.
+    const held=jobs(s).find(j=>!lane||lane===j.level);
+    if(held)return held;
     if(!reindex(s)||!backfill(s))return null;
     const tasks=evidence().flatMap(r=>{
       const done=levels.filter(l=>s.seen[l+'|'+r.race]).length;
       return levels.map((level,i)=>({race:r.race,level,key:level+'|'+r.race,latest:latestFor(r,level),
         n:r.games,ai:r.aiGames[level],done,i}));
-    }).filter(t=>(t.n>=3||t.ai>=3)&&t.latest>(s.seen[t.key]||0));
+    }).filter(t=>(!lane||t.level===lane)&&!exclude.includes(t.race)&&
+      (t.n>=3||t.ai>=3)&&t.latest>(s.seen[t.key]||0));
     // Rotate races and difficulties, including fully inactive cohorts.
     // A newly active race must not be starved by high traffic on a popular one.
     const prior=s.history.filter(h=>h.build===BUILD&&h.track);
@@ -433,15 +442,18 @@ export function createLearningInbox(sql,atomic){
         continue;
       }
       delete s.review[key];
-      const choices=variants.map(({key,rule})=>({key,candidate:{...s.policy,[level]:{...s.policy[level],[race]:rule}}}));
+      const base=lane?{[level]:s.policy[level]}:s.policy;
+      const choices=variants.map(({key,rule})=>({key,candidate:{...base,[level]:{...base[level],[race]:rule}}}));
       let [seed,screenSeed]=crypto.getRandomValues(new Uint32Array(2));
       if(screenSeed===seed)screenSeed=(seed+1)>>>0;
-      s.job={id:crypto.randomUUID(),build:BUILD,revision:s.revision,level,race,base:s.policy,track,
+      const trial={id:crypto.randomUUID(),build:BUILD,revision:s.revision,level,race,base,track,
         variants:choices,candidate:choices[0].candidate,screenPairs,screenSeed,pairs:TRIAL_PAIRS,seed};
+      if(lane)(s.lanes??={})[lane]=trial;
+      else s.job=trial;
       break;
     }
     save(s);
-    return s.job;
+    return lane?s.lanes?.[lane]||null:s.job;
   }
   function control(path,b){
     const s=state();
@@ -453,52 +465,60 @@ export function createLearningInbox(sql,atomic){
       const next=rows.length>30?rows[29].seq:null;
       const total=sql('SELECT count(*) n FROM studies')[0].n;
       reindex(s);backfill(s);
-      const pending=s.job?{race:s.job.race,level:s.job.level}:null;
-      return ok({...current(s),...(b.before==null?{progress:progress(s),deferred:s.deferred||null,training:summary()}:{}),manualHistory:b.manualHistory===true,total,paused:s.paused,canRollback:!!s.previous,history:s.history,pending,next,
+      const pendingJobs=jobs(s).map(({race,level})=>({race,level}));
+      return ok({...current(s),...(b.before==null?{progress:progress(s),deferred:s.deferred||null,training:summary()}:{}),manualHistory:b.manualHistory===true,total,paused:s.paused,canRollback:!!s.previous,history:s.history,pendingJobs,pending:pendingJobs[0]||null,next,
         ...pageReviews(rows.slice(0,30))});
     }
     if(path==='trial'){
+      if(b.level!==undefined&&!levels.includes(b.level)||b.exclude!==undefined&&
+        (!b.level||!Array.isArray(b.exclude)||b.exclude.length>catalog.races.length||
+          b.exclude.some(r=>!catalog.races.includes(r))||new Set(b.exclude).size!==b.exclude.length))return fail('輪次或難度無效');
       if(!compatibleRunner(b)){
         s.deferred={at:Date.now(),runnerBuild:Number.isSafeInteger(b.build)?b.build:null,workerBuild:BUILD};
         save(s);return ok({job:null,deferred:true,workerBuild:BUILD});
       }
       if(s.deferred){delete s.deferred;save(s)}
-      const job=nextJob(s);
+      const job=nextJob(s,b.level,b.exclude);
       // The requester checks its local build. Bind the stored job to the
       // actual Worker revision and validate its token again on submission.
       return ok({job:job&&{...job,build:b.build},workerBuild:BUILD});
     }
-    if(b.revision!==s.revision||(path==='submit'?!compatibleRunner(b):b.build!==BUILD))return conflict();
     if(path==='submit'){
-      const job=s.job;
-      if(!job||s.paused||b.id!==job.id||job.revision!==s.revision)return conflict();
+      const job=jobs(s).find(j=>j.id===b.id);
+      if(!job||!compatibleRunner(b)||s.paused||job.revision!==b.revision||
+         JSON.stringify(s.policy[job.level])!==JSON.stringify(job.base[job.level]))return conflict();
       const invalid=()=>fail('初選資料或入選方案不符');
-      if(!validScreen(b.screen,job.screenPairs,job.variants?.length,{allowErrors:true}))return invalid();
+      if(!validScreen(b.screen,job.screenPairs,job.variants?.length,{allowErrors:true,requireCoverage:true}))return invalid();
       const index=chooseVariant(b.screen,job.screenPairs);
       const skipped=index<0&&b.screen.every(r=>!r.errors);
       if(index!==b.variant||(skipped&&b.result!==null))return invalid();
       const decision=skipped?{passed:false,skipped:true,reason:'初選未觀察到組牌或操作變化，略過正式驗證'}:gate(b.result);
       if(!decision||(!skipped&&index<0&&b.result.errors!==TRIAL_PAIRS))return invalid();
       const metadata={track:job.track,variant:skipped?'全數略過':job.variants[index]?.key||'初選中斷',
-        screen:b.screen.map(({pairs,baseWins,candidateWins,errors,changedDeck,changedActions},i)=>
-          ({label:job.variants[i].key,pairs,baseWins,candidateWins,errors,changedDeck,changedActions}))};
+        screen:b.screen.map(({pairs,baseWins,candidateWins,errors,changedDeck,changedActions,aliasOf,improvedRaces,regressedRaces,affectedRaces,better,worse},i)=>
+          ({label:job.variants[i].key,pairs,baseWins,candidateWins,errors,changedDeck,changedActions,aliasOf,improvedRaces,regressedRaces,affectedRaces,better,worse}))};
       const key=job.level+'|'+job.race;
-      if(decision.passed){s.previous=s.policy;s.policy=job.variants[index].candidate}
+      if(decision.passed){
+        s.previous=s.policy;
+        s.policy={...s.policy,[job.level]:job.variants[index].candidate[job.level]};
+      }
       if(skipped)s.review[key]='等待新戰況';
       else if(b.result.errors)delete s.seen[key];
       const outcome=skipped?{pairs:0,errors:0}:b.result;
       s.history.unshift({at:Date.now(),id:s.revision+1,build:BUILD,runnerBuild:b.build,level:job.level,race:job.race,...metadata,...outcome,...decision});
       s.history.length=Math.min(s.history.length,60);
-      s.job=null;s.revision++;save(s);return ok(decision);
+      if(s.job===job)s.job=null;
+      else delete s.lanes[job.level];
+      s.revision++;save(s);return ok(decision);
     }
+    if(b.revision!==s.revision||b.build!==BUILD)return conflict();
     if(path==='pause'||path==='resume')s.paused=path==='pause';
     else if(path==='rollback'&&s.previous){
       s.policy=s.previous;s.previous=null;s.paused=true;
     }else if(path==='disable'){
       s.previous=s.policy;s.policy=empty();s.paused=true;
     }else return conflict();
-    if(s.job)delete s.seen[s.job.level+'|'+s.job.race];
-    s.job=null;s.revision++;save(s);
+    cancelTrials(s);s.revision++;save(s);
     return ok();
   }
   return async request=>{

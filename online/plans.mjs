@@ -109,6 +109,14 @@ export function plan({race,level,games,samples,negative,rows,model,catalog,curre
     add('出牌與站位',action);
     if(level!=='easy'&&combined.include.length){
       add('單卡調整',{...prior,include:combined.include});
+    }
+    // Compare the same action plan with and without timing constraints,
+    // holding deck preferences fixed. Previously two deck variants could
+    // add the exact same card to an already tightly constrained deck.
+    if(level!=='easy'&&has(action)&&variants.length<4){
+      add('時機與連動',{...action,contextual:true});
+    }
+    if(level!=='easy'&&combined.include.length&&variants.length<4){
       // Try a card that fills a different role before adding already held staples.
       const role=combined.include.filter(n=>!catalog.cards[n].unit&&
         !['法力回收壺','山羊術','魔法反制'].includes(n));
@@ -124,5 +132,6 @@ export function plan({race,level,games,samples,negative,rows,model,catalog,curre
     }
   }
   if(variants.length<4&&reserve)add('防守與反制',reserve);
+  if(level!=='easy'&&variants.length<4&&reserve)add('防守時機',{...reserve,contextual:true});
   return {track,variants:variants.slice(0,4)};
 }

@@ -3233,9 +3233,24 @@ function aiLearningPolicy(p){
 function aiLearnedMatch(p,rule=aiLearningPolicy(p)){
   return rule?.matchups?.find(m=>m.race===getP(3-p).race);
 }
+function aiContextualLearning(rule){
+  return rule?.contextual===true&&(DUEL.aiDifficulty==='normal'||DUEL.aiDifficulty==='hard');
+}
 function aiChainFollow(p,name,rule=aiLearningPolicy(p)){
   const prior=DUEL?.studyPlayed?.[p]?.[DUEL.turn-1];
+  if(aiContextualLearning(rule)&&(DUEL.studyPlayed?.[p]?.[DUEL.turn]?.length||0)>=2)return false;
   return !!prior&&rule?.chains?.some(([a,b])=>b===name&&prior.includes(a));
+}
+function aiContextPairBonus(p,c,rule,vacated){
+  // 同回合搭配只比對上一次入場。穿插魔法不會中斷，相鄰兩次入場也不要求前張仍在場。
+  const last=DUEL.studyLastUnit?.[p];
+  if(last?.turn===DUEL.turn&&rule.pairs.some(([a,b])=>a===last.name&&b===c.name))return 9;
+  // 只有召喚階段選擇實際出牌時才預估佈陣的第二張。保留反制或受入場限制時不搶先出牌。
+  if(!vacated||DUEL.phIdx!==2||DUEL.stdSummonDone||DUEL.tacticDeployDone||
+    !rule.pairs.some(([a])=>a===c.name)||!aiHasEntrySpace(p,2,vacated))return 0;
+  return rule.pairs.some(([a,b])=>a===c.name&&getP(p).hand.some(x=>x.name===b&&
+    x.card_type==='單位卡'&&Number(x.tribute_cost||0)===0&&x.name!=='科學怪薑餅人'&&
+    !aiReservedBomber(p,x)&&handUnitCondition(p,x)))?4:0;
 }
 function aiLearnedAttackRisk(p,unit,target,lead,defender,rule=aiLearningPolicy(p)){
   if(!rule?.avoid?.length||lead>=3||isRanged(unit)||hasDestructionResistance(unit,getP(p),'戰鬥破壞'))return 0;
@@ -3245,11 +3260,20 @@ function aiLearnedAttackRisk(p,unit,target,lead,defender,rule=aiLearningPolicy(p
   return lead<0||defender?caution:Math.ceil(caution*.4);
 }
 function aiRecordAction(actor,kind,card,target){
-  if(DUEL&&!DUEL.gameResult&&card?.name&&['play','summon','spell'].includes(kind)&&aiLearningPolicy(actor)?.chains?.length){
-    const plays=(DUEL.studyPlayed??={})[actor]??={};
-    const turn=plays[DUEL.turn]??=[];
-    if(!turn.includes(card.name))turn.push(card.name);
-    delete plays[DUEL.turn-2];
+  if(DUEL&&!DUEL.gameResult&&card?.name&&['play','summon','spell'].includes(kind)){
+    const rule=aiLearningPolicy(actor),contextual=aiContextualLearning(rule);
+    if(contextual&&kind!=='spell'&&rule.pairs?.length)
+      (DUEL.studyLastUnit??={})[actor]={turn:DUEL.turn,name:card.name};
+    if(rule?.chains?.length&&(!contextual||card.name!=='小旅人')){
+      const plays=(DUEL.studyPlayed??={})[actor]??={};
+      const turn=plays[DUEL.turn]??=[];
+      // 與 turnChains 的樣本一致，前回合末兩張 → 本回合頭兩張，重複牌也佔位。
+      if(contextual){
+        turn.push(card.name);
+        if(turn.length>2)turn.shift();
+      }else if(!turn.includes(card.name))turn.push(card.name);
+      delete plays[DUEL.turn-2];
+    }
   }
   if(!DUEL||DUEL.gameResult||(!DUEL.shareStudy&&!window.XLW_ROOM_SERVER))return;
   const list=DUEL.studyActions??=[];
@@ -9676,11 +9700,12 @@ function aiMulliganIndices(p){
   const indices=aiBaselineMulligan(p),rule=aiLearningPolicy(p);
   if(!rule)return indices;
   const side=getP(p);
-  const early=indices.find(i=>rule.keep.includes(side.hand[i].name)&&side.hand[i].card_type==='單位卡'&&!handTributeCost(side,side.hand[i]));
+  const opener=c=>c.card_type==='單位卡'&&!handTributeCost(side,c)&&
+    !(aiContextualLearning(rule)&&aiReservedBomber(p,c));
+  const early=indices.find(i=>rule.keep.includes(side.hand[i].name)&&opener(side.hand[i]));
   // 缺防守選項的對局只保留一張既有的對應牌，仍須有可在前期出場的單位。
   const reserve=aiLearnedMatch(p,rule)?.reserve;
-  const hasOpener=reserve&&side.hand.some((c,i)=>c.card_type==='單位卡'&&c.name!==reserve&&
-    (i===early||!indices.includes(i))&&!handTributeCost(side,c));
+  const hasOpener=reserve&&side.hand.some((c,i)=>c.name!==reserve&&(i===early||!indices.includes(i))&&opener(c));
   const response=hasOpener?indices.find(i=>side.hand[i].name===reserve):undefined;
   return indices.filter(i=>i!==early&&i!==response);
 }
@@ -16686,7 +16711,10 @@ function aiAttackCandidates(onlySlot){
       lossChance*Math.max(0,(canRemove&&!lethal?Math.max(0,targetValue):0)+(exposed&&!poisoned?Math.max(0,risk):0)+10*(winReward-lossReward))+
       forecast.stopped*Math.max(0,(canRemove?targetValue:0)+10*winReward-6):0;
     const shared=committed.has(targetKey)?0:Math.min(replyLoss,committedLoss);
-    if(!trophy&&!op.earlyCondition)score-=aiLearnedAttackRisk(aiP,attacker,target,atk-def,reply>0||!!preview?.redirect);
+    // 若這次預判可安全取勝，歷史上相同卡名的敗例不再降低進攻意願。
+    const safeBattle=canWin&&!reply&&!preview?.redirect&&!poisoned;
+    if(!trophy&&!op.earlyCondition&&!(safeBattle&&aiContextualLearning(aiLearningPolicy(aiP))))
+      score-=aiLearnedAttackRisk(aiP,attacker,target,atk-def,reply>0||!!preview?.redirect);
     const redirect=preview?.redirect;
     const redirectLoss=redirect?Math.max(0,score+shared-redirect.value):0;
     const safeLead=!!intel&&canWin&&!trophy&&atk>=def+3&&reply===0&&!forecast.poison&&canRemove&&!redirectLoss;
@@ -17470,18 +17498,24 @@ function aiDeploymentBonus(p,c,tributes){
   }
   return bonus+Math.min(30,best*.55);
 }
-function aiPrintedValue(p,c){
+function aiPrintedValue(p,c,vacated){
   const other=getP(3-p).race;
   let score=6+10*(Number(c.star)||0)+aiPlan(p).power*(Number(c.attack)||0);
   const rule=aiLearningPolicy(p);
   if(rule){
+    const contextual=aiContextualLearning(rule);
     const scale=aiStarterProfile(p) ? .5 : 1;
+    const before=score;
     if(rule.play.includes(c.name)&&(!rule.opening||DUEL.turn<=2)){
       score+=(rule.opening?12:6)*scale;
     }
     if(aiLearnedMatch(p,rule)?.play.includes(c.name))score+=8*scale;
     if(aiChainFollow(p,c.name,rule))score+=10*scale;
-    if(rule.pairs.some(([a,b])=>a===c.name&&getP(p).hand.some(x=>x.name===b)||
+    if(contextual){
+      const pair=aiContextPairBonus(p,c,rule,vacated);
+      // 同一張牌同時入選常用、對局與連動時不重複加到超過兩顆星的價值。
+      score=before+Math.min(16,score-before+pair);
+    }else if(rule.pairs.some(([a,b])=>a===c.name&&getP(p).hand.some(x=>x.name===b)||
        b===c.name&&paUnits(p).some(([,u])=>u.card.name===a)))score+=9*scale;
   }
   if(c.effect?.includes('立即'))score+=5;
@@ -17517,7 +17551,7 @@ function aiSummon(isTactic,skipGraveGuard=false){
     if(c.name==='偽裝喵'&&!hasFreeSlot(aiP)&&DUEL.phIdx===2)needed=1;
     needed-=handSpiritTributeLimit(aiP,c,needed);
     const plan=aiTributePlan(aiP,c,materials,needed);
-    if(plan)candidates.push({i,c,tributes:plan.keys,score:aiPrintedValue(aiP,c)-plan.loss+aiDeploymentBonus(aiP,c,plan.keys)});
+    if(plan)candidates.push({i,c,tributes:plan.keys,score:aiPrintedValue(aiP,c,plan.keys)-plan.loss+aiDeploymentBonus(aiP,c,plan.keys)});
   }
   for(const option of skeletonPlays(aiP)){
     const tribute=option.tributes?.[0];
