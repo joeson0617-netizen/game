@@ -4715,6 +4715,10 @@ function chooseAiEffectTarget(choices,rule){
     const pick=choice&&legal.find(t=>t.player===rule.owner&&t.slot===choice);
     if(pick)return pick;
   }
+  if(rule.sourceCard?.name==='山羊術'&&!rule.sourceCard.fieldGoat&&(rule.chooser||rule.owner)===rule.owner&&(aiPlansAssault(rule.owner)||aiPlansGoatSpell(rule.owner,rule.sourceCard))&&!window.xlwRoomChoice){
+    const best=aiGoatTargets(rule.owner,rule.sourceCard,legal)[0];
+    if(best)return legal.find(t=>t.player===best.player&&t.slot===best.slot);
+  }
   if(rule.sourceCard?.name==='山羊術'&&aiPlansFlock(rule.owner)&&(rule.chooser||rule.owner)===rule.owner){
     if(rule.sourceCard.fieldGoat==='阿姨山羊'){
       // 阿姨山羊只能變我方單位。優先換掉低星素材，保留能反覆產生小旅人的主力。
@@ -4763,10 +4767,6 @@ function chooseAiEffectTarget(choices,rule){
   if(aiEasyMachine(rule.owner)&&(rule.chooser||rule.owner)===rule.owner&&rule.sourceCard?.name==='熱水'){
     const best=aiMachineHeatTarget(rule.owner,legal);
     if(best)return best;
-  }
-  if(rule.sourceCard?.name==='山羊術'&&!rule.sourceCard.fieldGoat&&(rule.chooser||rule.owner)===rule.owner&&aiPlansAssault(rule.owner)&&!window.xlwRoomChoice){
-    const best=aiGoatTargets(rule.owner,rule.sourceCard,legal)[0];
-    if(best)return legal.find(t=>t.player===best.player&&t.slot===best.slot);
   }
   if(aiAssaultSpell(rule.owner,rule.sourceCard)&&(rule.chooser||rule.owner)===rule.owner){
     const best=aiAssaultTargets(rule.owner,rule.sourceCard,legal)[0];
@@ -7802,11 +7802,7 @@ function xlw44RecoverFromGrave(ctx,type){
      st.wheel.some(w=>paIsUnitCard(w)&&shownUnitAttack(w)>=shownUnitAttack(c))))
      choices.unshift(...choices.splice(monkey,1));
  }
- if(AI_ENABLED[ctx.owner]&&ctx.card.name==='法力回收壺'){
-   if(aiPlansAssault(ctx.owner))choices.sort((a,b)=>aiRecoveryValue(ctx.owner,b.card)-aiRecoveryValue(ctx.owner,a.card));
-   const different=choices.findIndex(x=>x.card.name!==ctx.card.name);
-   if(different>=0)choice=different;
- }
+ if(AI_ENABLED[ctx.owner]&&ctx.card.name==='法力回收壺')choice=aiPotChoice(ctx.owner,choices);
  if(!AI_ENABLED[ctx.owner]){
   if(window.localBattleChoice||window.xlwRoomChoice){
     choice=chooseZoneCard(ctx.owner,choices.map(x=>x.card),()=>true,'選擇從墓地回收的'+type,true);
@@ -13541,6 +13537,32 @@ function aiSpellStakes(owner,card){
   if(isFieldCard(card))return 24+Math.max(0,aiFieldUtility(owner,card));
   return 9+8*(Number(card.mana_cost)||0);
 }
+// Only compare the actual recovery targets when the pot resolves. A forecast
+// of the opponent's spell stakes must not peek at replies or recursively plan.
+function aiPotChoice(p,choices){
+  const goat=choices.findIndex(x=>x.card.name==='山羊術');
+  if(!aiPlansAssault(p)){
+    if(goat>=0)return goat;
+    return Math.max(0,choices.findIndex(x=>x.card.name!=='法力回收壺'));
+  }
+  const best=aiBestEligibleIndex(choices,()=>true,x=>aiRecoveryValue(p,x.card));
+  if(goat<0||best===goat)return best;
+  // A live combo or a lead protected by Peace can outrank a spare Goat.
+  // Reconsider only if Goat can answer a threat or change the ending.
+  const q=3-p,enemy=getP(q),card=choices[goat].card;
+  if(!xlw43MagicTiming(card,p)||!canDeclareSpell(p,card))return best;
+  const legal=listLegalEffectTargets({owner:p,sourceCard:card,controller:'opponent'});
+  if(!legal.length)return best;
+  const intel=aiOpponentIntel(p);
+  if(intel&&aiGoatCounterRisk(p,intel,card))return best;
+  const lead=calcScore(p).total-calcScore(q).total;
+  if(choices[best].card.name==='和平巨人'&&lead>=8)return best;
+  if(DUEL.countdown||enemy.earlyCondition&&checkEarlyCond(q,enemy.earlyCondition)){
+    const targets=aiGoatTargets(p,card,legal);
+    if(targets.some(t=>t.breaksEarly||t.flipsLead||t.swing>=3))return goat;
+  }
+  return legal.some(({slot})=>aiGoatMainThreat(p,slot,enemy.slots[slot])>=32)?goat:best;
+}
 function aiRecoveryValue(p,card){
   const name=card.name;
   if(name==='法力回收壺')return 0;
@@ -15665,10 +15687,14 @@ function aiWantsField(p,card){
 }
 // Before a declaration only the local hard CPU may look at hidden replies.
 // Responses by units negate directly. A counter spell can be answered on the stack.
+function aiGoatFieldRisk(p){
+  const stamp=DUEL.turn+'|'+p;
+  return paUnits(3-p).some(([,u])=>!u.leavingByDestruction&&(u.card.name==='酒醉的魔法蘑菇'||
+    u.card.name==='木馬病毒'&&u.virusTurn!==stamp));
+}
 function aiGoatCounterRisk(p,intel,card){
   const q=3-p,stamp=DUEL.turn+'|'+p,side=getP(p);
-  if(intel.field.some(u=>!u.leavingByDestruction&&(u.card.name==='酒醉的魔法蘑菇'||
-    u.card.name==='木馬病毒'&&u.virusTurn!==stamp)))return true;
+  if(aiGoatFieldRisk(p))return true;
   if(!aiExpectsCounter(p,intel,card))return false;
   const w={player:p,card,priority:q,stack:[],originalTarget:{player:p,card,negated:false}};
   if(aiReliableBomber(q,w)||spiritMageOptions(q,w).length||
@@ -15680,24 +15706,46 @@ function aiGoatCounterRisk(p,intel,card){
   if(aiReliableBomber(p,reply))return false;
   return side.hand.filter(c=>xlw57CounterLegal(p,c.name,reply)&&canDeclareSpell(p,c,card)).length<counters.length;
 }
+function aiPlansGoatSpell(p,c){
+  return !!(c?.name==='山羊術'&&!c.fieldGoat&&!c.originalUnitCard&&AI_ENABLED[p]&&!window.XLW_ROOM_SERVER&&!window.xlwRoomChoice);
+}
+function aiGoatMainThreat(p,slot,u){
+  const q=3-p;
+  if(fieldTextCount(q,u,'魔王'))return 38;
+  if(slot[0]==='f'&&getP(p).slots[slot]&&opposedByStrategist(p,slot))return 32;
+  if(hasBattleText(q,u,'公平勇者')&&getP(p).slots['f'+slot[1]])return 16;
+  return 0;
+}
+function aiGoatAttackMap(p){
+  const enemy=getP(3-p);
+  return new Set(paUnits(p).flatMap(([from])=>legalAttackPositions(p,from)
+    .filter(to=>enemy.slots[to]).map(to=>from+to)));
+}
 // A resolved 山羊術 replaces the target, it does not simply destroy it. Estimate
 // the actual unit form (including a goat played as a spell), with no entry triggers.
 function aiGoatTargets(p,card,choices=null){
   const q=3-p,side=getP(p),enemy=getP(q),intel=aiOpponentIntel(p);
-  const defense=DUEL.phIdx===1,last=DUEL.countdown&&DUEL.stars?.[3];
+  const defense=DUEL.phIdx===1,urgent=!!(enemy.earlyCondition&&checkEarlyCond(q,enemy.earlyCondition));
+  const pressure=urgent||DUEL.countdown,finalChance=DUEL.countdown&&DUEL.stars?.[2]&&!DUEL.rewindAfterTurn;
+  let risk=false;
   if(!choices){
-    if(!aiPlansAssault(p)||DUEL.active!==p||!xlw43MagicTiming(card,p)||tacticSequenceBlocksMagic()||
-      !canDeclareSpell(p,card)||intel&&aiGoatCounterRisk(p,intel,card))return [];
-    // Deploy first to see whether the new attacker can solve this line for free.
-    if(!card.originalUnitCard&&DUEL.phIdx===2&&DUEL.stdSummonDone===false&&canStandardSummon(p))return [];
+    if(!(aiPlansAssault(p)||aiPlansGoatSpell(p,card))||DUEL.active!==p||!xlw43MagicTiming(card,p)||
+       tacticSequenceBlocksMagic()||!canDeclareSpell(p,card)||aiGoatFieldRisk(p))return [];
+    risk=!!intel&&aiGoatCounterRisk(p,intel,card);
+    if(risk&&!urgent&&!finalChance)return [];
+    // Deploy first unless delay risks missing a scoring window.
+    if(!pressure&&!card.originalUnitCard&&DUEL.phIdx===2&&DUEL.stdSummonDone===false&&canStandardSummon(p))return [];
   }
   const legal=choices||listLegalEffectTargets({owner:p,sourceCard:card});
   const goat=spellUnitForm(card);
   if(!goat||!legal.length)return [];
   const threat=intel?.ready.some(c=>paIsUnitCard(c)&&Number(c.star)>=5&&Number(c.tribute_cost)<=intel.field.length);
-  const urgent=enemy.earlyCondition&&checkEarlyCond(q,enemy.earlyCondition);
-  const minimum=(last?1:urgent?18:threat&&!DUEL.countdown?41:32)+(card.originalUnitCard?8:0);
-  const attacks=!defense&&!last&&DUEL.tacticSequence!=='finished'?aiAttackCandidates():[];
+  const minimum=(finalChance?1:urgent?10:pressure?20:threat?41:32)+(card.originalUnitCard?8:0);
+  const ours=calcScore(p).total,theirs=calcScore(q).total,lead=ours-theirs;
+  const wins=n=>n>0||n===0&&p!==(DUEL.firstPlayer||1);
+  const canAttack=!defense&&!pressure&&DUEL.tacticMode!=='arrange'&&DUEL.tacticSequence!=='finished';
+  const routes=canAttack?aiGoatAttackMap(p):null;
+  const attacks=canAttack&&aiPlansAssault(p)?aiAttackCandidates():[];
   const inbound=defense?incomingPairs(p):[];
   const committed=!defense&&DUEL.tacticMode?incomingPairs(q):[];
   const best=[];
@@ -15708,23 +15756,33 @@ function aiGoatTargets(p,card,choices=null){
     const pairs=inbound.filter(t=>(own?t.to:t.from)===slot);
     if(own&&!julie&&!pairs.length)continue;
     const before=pairs.reduce((sum,t)=>sum+aiDefenseOutcome(p,t.attacker,t.to),0);
-    const stars=aiUnitScore(player,u),power=aiUnitPower(u);
-    const plantLoss=own?0:aiPlantRemoval(p,slot,u);
+    const power=unitForbidsAttack(u,player)||isBlocking(u,original,slot)?0:aiUnitPower(u);
+    const disruption=own?0:aiGoatMainThreat(p,slot,u);
+    const plantLoss=own||pressure?0:aiPlantRemoval(p,slot,u,false);
     const resistance=hasDestructionResistance(u,board,'戰鬥破壞')||
       (defense?dualAxeReady(u):u.card.name==='雙斧野人');
     const poison=xlw46HasEffect(u,'劇毒');
     const safe=attacker=>!resistance&&(!poison||isRanged(attacker)||hasDestructionResistance(attacker,side,'戰鬥破壞'));
-    const free=!own&&(!urgent&&!last)&&(attacks.some(t=>t.targetKey===slot&&t.canWin&&t.score>0&&
+    const free=!own&&!pressure&&(attacks.some(t=>t.targetKey===slot&&t.canWin&&t.score>0&&
       !t.replyLoss&&safe(side.slots[t.key])&&(!DUEL.tacticMode||tacticAttackAllowed(p,t.key)))||
       committed.some(t=>t.to===slot&&safe(t.attacker)&&winsBattle(t.attacker,u,
         orcBattleAttack(t.attacker,u)+aiBattleFieldBias(p,t.from,slot,u),defendingStrength(u,q,slot))));
     const upgrade=!own&&intel?.extra.some(c=>c.effect?.includes('升級')&&c.effect.includes('「'+u.card.name+'」'));
     const valuable=resistance||poison||xlw46HasEffect(u,'貫穿')||u.card.fusionBase||upgrade;
     const form={card:goat,cardOwner:p,state:u.state,rangedSelection:u.rangedSelection};
-    let gain;
+    let gain,drop,swing,breaksEarly,flipsLead,opened=0;
     try{
       board.slots={...original,[slot]:form};
-      gain=(own?-1:1)*10*(stars-aiUnitScore(player,form))+plantLoss;
+      // Include both boards: losing a star aura or captive can outweigh the printed stars.
+      drop=theirs-calcScore(q).total;
+      swing=drop+calcScore(p).total-ours;
+      breaksEarly=urgent&&!checkEarlyCond(q,enemy.earlyCondition);
+      flipsLead=!wins(lead)&&wins(lead+swing);
+      gain=10*swing+plantLoss;
+      if(pressure){
+        if(flipsLead)gain+=80;
+        if(breaksEarly&&!wins(lead+swing))gain+=60;
+      }
       if(julie)gain+=own?55:-60;
       if(pairs.length){
         // Subtract the old exchange as well: a doomed attacker was already
@@ -15732,16 +15790,20 @@ function aiGoatTargets(p,card,choices=null){
         const after=incomingPairs(p).filter(t=>(own?t.to:t.from)===slot)
           .reduce((sum,t)=>sum+aiDefenseOutcome(p,t.attacker,t.to),0);
         gain+=after-before;
-        if(after<=before&&!last&&!urgent)gain=Math.min(0,gain);
-      }else if(!own&&!last){
-        gain+=Math.max(-8,4*(power-aiUnitPower(form)))+(valuable?12:0);
+        if(after<=before&&!pressure)gain=Math.min(0,gain);
+      }else if(!own&&!pressure){
+        if(routes)for(const route of aiGoatAttackMap(p))if(!routes.has(route))opened++;
+        gain+=disruption+14*Math.min(2,opened);
+        gain+=Math.max(-8,Math.min(16,4*(power-aiUnitPower(form))))+(valuable?12:0);
         if(upgrade)gain+=8;
         if(xlw46HasEffect(form,'劇毒'))gain-=18;
       }
-      if(urgent&&!checkEarlyCond(q,enemy.earlyCondition))gain+=60;
     }finally{board.slots=original;}
-    if(free||defense&&!pairs.length&&!urgent&&!julie)gain=Math.min(0,gain);
-    if(choices||gain>=minimum)best.push({player,slot,gain});
+    if(free&&!opened&&!disruption||defense&&!pairs.length&&!urgent&&!julie)gain=Math.min(0,gain);
+    if(urgent&&wins(lead)&&breaksEarly&&!pairs.length)gain=Math.min(0,gain);
+    // A known counter is worth challenging only if waiting would concede the game.
+    if(choices||gain>=minimum&&(!risk||!wins(lead)&&(breaksEarly||flipsLead)))
+      best.push({player,slot,gain,drop,swing,breaksEarly,flipsLead,lastResort:risk});
   }
   return best.sort((a,b)=>b.gain-a.gain);
 }
@@ -15929,10 +15991,18 @@ function aiExpectsCounter(p,intel,card){
     circleMageOptions(opp,w).length>0;
 }
 function aiMagicChoices(p,allowed){
-  const options=getP(p).hand.map((card,index)=>({card,index})).filter(o=>(!allowed||allowed.includes(o.card.name))&&canDeclareSpell(p,o.card)&&aiShouldCast(p,o.card));
+  const options=getP(p).hand.map((card,index)=>({card,index})).filter(o=>{
+    if(allowed&&!allowed.includes(o.card.name)||!canDeclareSpell(p,o.card))return false;
+    if(!aiPlansGoatSpell(p,o.card))return aiShouldCast(p,o.card);
+    const best=aiGoatTargets(p,o.card)[0];
+    if(!best)return false;
+    o.lastResort=best.lastResort;
+    o.decisive=(DUEL.countdown||getP(3-p).earlyCondition)&&(best.flipsLead||best.breaksEarly);
+    return true;
+  });
   const intel=options.length>1&&aiOpponentIntel(p);
   for(const o of options){
-    o.priority=isFieldCard(o.card)?5+aiFieldUtility(p,o.card):0;
+    o.priority=o.decisive?35:isFieldCard(o.card)?5+aiFieldUtility(p,o.card):0;
     if(aiVsOrcs(p)&&o.card.name==='和平巨人'&&aiOrcLead(p)>=8)o.priority=42;
     // Resolve friendly buffs before blocking our own ability to target.
     if(aiAssaultSpell(p,o.card)){
@@ -15962,7 +16032,8 @@ function aiMagicChoices(p,allowed){
       spell===name&&(!intel||intel.hand.some(c=>c.name===counter)&&aiExpectsCounter(p,intel,o.card))))
       o.caution=3*scale;
   }
-  return options.filter(o=>o.priority>=0).sort((a,b)=>(b.priority-(b.caution||0))-(a.priority-(a.caution||0)));
+  return options.filter(o=>o.priority>=0).sort((a,b)=>Number(!!a.lastResort)-Number(!!b.lastResort)||
+    (b.priority-(b.caution||0))-(a.priority-(a.caution||0)));
 }
 function aiCastAvailableMagic(p){
   window.XtcgEvidence?.defense(p);
@@ -16584,7 +16655,7 @@ function aiCommittedReplyLoss(p,intel){
 }
 // 尚未宣告時，按預計的敵方防守階段重算戰力（包含滑行落點、X 值、遠程與到期的加成）。
 // 只計算移除目標後連帶消失的星數。目標本身已由戰鬥或山羊術計價。
-function aiPlantRemoval(p,k,u){
+function aiPlantRemoval(p,k,u,countStars=true){
   if(!aiCompetitive(p)||!u)return 0;
   const q=3-p,side=getP(q),original=side.slots,name=u.card.name;
   if(original[k]!==u||name!=='地球超女孩'&&!u.card.sub_types?.includes('電廠'))return 0;
@@ -16600,7 +16671,7 @@ function aiPlantRemoval(p,k,u){
     const before=calcScore(q).total-aiUnitScore(q,u);
     try{
       side.slots={...original};delete side.slots[k];
-      value+=10*(before-calcScore(q).total);
+      if(countStars)value+=10*(before-calcScore(q).total);
       if(world&&powerStarTotal(q)<2)value+=10;
     }finally{side.slots=original;}
   }
@@ -18738,6 +18809,7 @@ const paBaseAiShouldCast = aiShouldCast;
 // 這些魔法的 AI 施放理由是墓地回手或入場，宣告中的魔法不能拿來棄。
 const aiGraveSpells=new Set(['招魂','法力回收壺','急診室','撿骨','復活術','光榮回歸','路邊的靴子']);
 aiShouldCast = function (p, card) {
+  if(aiPlansGoatSpell(p,card))return aiGoatTargets(p,card).length>0;
   if(aiEasyArt(p)&&card){
     if(card.name==='法術保護')return false; // 保留作反制，預組的大型雕像本身已有保護。
     if(card.name==='和平巨人')return xlw43MagicTiming(card,p)&&canDeclareSpell(p,card)&&
