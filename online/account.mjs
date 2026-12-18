@@ -1,4 +1,4 @@
-import catalog from './catalog.json' with {type:'json'};
+import catalog from './account-catalog.cjs';
 
 // This reserved name cannot be a public room code (8 upper-case letters/digits).
 export const accountObject='xtcg-player-accounts-v1';
