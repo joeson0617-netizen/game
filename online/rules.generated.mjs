@@ -7,7 +7,7 @@ export function rollOpeningRps(random=Math.random){
   }while(a===b);
   return {moves:[moves[a],moves[b]],winner:(a-b+3)%3===1?1:2,rounds};
 }
-export function runBattle(players,seed,commands,firstPlayer=1,legacyEndCommands=0,legacyEnvyCommands=0,legacyGraveCommands=0,legacyDeclarationCommands=0,legacyRulingCommands=0,legacyExtraChoiceCommands=0,legacyAttackResetCommands=0,legacySixDeclarationCommands=0,legacySixRulingCommands=0,legacyPrivateSearchCommands=0,legacyShowCommands=0,legacyRevealRulingCommands=0,legacyNorthSearchCommands=0,legacyWheelAttackCommands=0,legacyTributePlacementCommands=0,legacyAuditCommands=0,legacyDecisionCommands=0,legacyFlightCommands=0,legacyExileCommands=0,legacySneakCommands=0,legacyResolutionCommands=0,legacyTreasureCommands=0,legacySoulCommands=0,legacyFriendCommands=0,legacyWildCommands=0,legacyZoneReturnCommands=0,legacyCableCommands=0,legacyMoveCommands=0,legacyAxeCommands=0,legacyV76Commands=0,legacyDragonCommands=0,legacySniperCommands=0,legacyCatCommands=0,legacyDismantleCommands=0,legacyCircusCommands=0){
+export function runBattle(players,seed,commands,firstPlayer=1,legacyEndCommands=0,legacyEnvyCommands=0,legacyGraveCommands=0,legacyDeclarationCommands=0,legacyRulingCommands=0,legacyExtraChoiceCommands=0,legacyAttackResetCommands=0,legacySixDeclarationCommands=0,legacySixRulingCommands=0,legacyPrivateSearchCommands=0,legacyShowCommands=0,legacyRevealRulingCommands=0,legacyNorthSearchCommands=0,legacyWheelAttackCommands=0,legacyTributePlacementCommands=0,legacyAuditCommands=0,legacyDecisionCommands=0,legacyFlightCommands=0,legacyExileCommands=0,legacySneakCommands=0,legacyResolutionCommands=0,legacyTreasureCommands=0,legacySoulCommands=0,legacyFriendCommands=0,legacyWildCommands=0,legacyZoneReturnCommands=0,legacyCableCommands=0,legacyMoveCommands=0,legacyAxeCommands=0,legacyV76Commands=0,legacyDragonCommands=0,legacySniperCommands=0,legacyCatCommands=0,legacyDismantleCommands=0,legacyCircusCommands=0,legacyFairyScoreCommands=0){
 const {document,window,localStorage,Math,setTimeout,clearTimeout,alert,prompt,confirm,drain}=makeHost(seed);
 
 var MOBILE_IMAGES={};
@@ -355,6 +355,31 @@ function starLossAt(p,key,by=0,omitEnemy=false){
 function totalStarLoss(p,by=0){
   return paUnits(p).reduce((sum,[key,u])=>sum+starLossAt(p,key,by)+paGrants(u).reduce((n,g)=>n+(!by||g.owner===by?Math.max(0,-(g.star||0)):0),0),0);
 }
+// 莫拉娜按持有者統計雙方的減星。只讀減星來源，不從結算後星數反推，以免加星抵銷或多名女王互相遞迴。
+function moranaBonus(p,u){
+  const queens=conditionalPrintCount(p,u,'黑妖精女王 莫拉娜',true);
+  if(!queens)return 0;
+  const holder=u.cardOwner||p;
+  return queens*(totalStarLoss(1,holder)+totalStarLoss(2,holder));
+}
+function fairyScoreNotes(p){
+  const side=getP(p),notes=[];
+  for(const [key,u] of paUnits(p)){
+    const sena=fieldTextCount(p,u,'黑妖精貪婪者 絲娜');
+    const queens=conditionalPrintCount(p,u,'黑妖精女王 莫拉娜',true);
+    if(!sena&&!queens)continue;
+    const hand=side.hand.length,bonus=moranaBonus(p,u),loss=sena*hand;
+    const base=offFieldStat(u.card.star)||0,current=xlwEffectiveStar(u,p);
+    const other=current-base+loss-bonus;
+    const parts=[key.toUpperCase()+' '+fieldUnitName(u)+'　'+base+'★'];
+    if(sena)parts.push('− '+loss+'★（絲娜，手牌 '+hand+' 張'+(sena>1?' × '+sena:'')+'）');
+    if(queens)parts.push('＋ '+bonus+'★（莫拉娜，持有卡造成的減星'+(queens>1?' × '+queens:'')+'）');
+    if(other)parts.push((other>0?'＋ ':'− ')+Math.abs(other)+'★（其他效果）');
+    notes.push(parts.join(' ')+' ＝ '+current+'★');
+    for(const {card} of u.captives||[])notes.push(key.toUpperCase()+' 綁架「'+card.name+'」'+(offFieldStat(card.star)||0)+' 分（已計入綁架）');
+  }
+  return notes;
+}
 function effectiveUnitStats(unit,owner,starOnly=false){
   if(!unit?.card)return {attack:0,star:0};
   const card=unit.card;
@@ -389,6 +414,7 @@ function effectiveUnitStats(unit,owner,starOnly=false){
   if(challenge)attack+=challenge*paUnits(3-controller).filter(([k])=>k[0]==='f').length;
   reduction=starLossAt(controller,key);
   star-=reduction;
+  if(!window.replayingLegacyFairyScore?.())star+=moranaBonus(controller,unit);
   const opponentAffects=unitAuraAllowed(controller,key,3-controller);
   // 賢者已發動的加成跟隨敵方戰場，入場、換位、取得或失去抗性時即時重算。
   if(opponentAffects)attack+=side.sageGrants?.length||0;
@@ -2103,7 +2129,7 @@ function renderOnlineRoom(){
       identity.textContent=(i===v.seat?'我方':'對手')+' P'+(i+1)+' · '+s.race+(v.players[i]?.displayName?' · '+v.players[i].displayName:'');
       identity.title=identity.textContent;
       hud.appendChild(identity);
-      hud.insertAdjacentHTML('beforeend',battleScoreMarkup(s.reward,s.captiveScore??previousRoomCaptiveScore(s),s.score,s.publicMana));
+      hud.insertAdjacentHTML('beforeend',battleScoreMarkup(s.reward,s.captiveScore??previousRoomCaptiveScore(s),s.score,s.publicMana,s.scoreNotes));
       info.appendChild(hud);
       const zones=document.createElement('div');zones.className='room-zones';zones.setAttribute('aria-label',(i===v.seat?'我方':'對手')+'區域');
       zones.dataset.side=sideName;
@@ -2568,6 +2594,9 @@ const confirmedGameRulings={
   '鬥山羊':'結束階段時，正前方攻擊力較低的敵方單位若有敵方效果抗性或效果抗性，雙方都留場。正前方沒有單位、為阻擋單位或攻擊力不低於鬥山羊時，鬥山羊仍會自毀。',
   '魔法炸彈客':'牌庫頂的鈾238改為召喚時，魔法炸彈客本身仍除外，但反制失敗，敵方魔法繼續結算。鈾238同回合已用過替代效果時，正常除外並反制。',
   '鈾238':'牌庫頂的鈾238改為召喚時，魔法炸彈客本身仍除外，但反制失敗，敵方魔法繼續結算。鈾238同回合已用過替代效果時，正常除外並反制。若因入場限制或沒有空位而召喚失敗，鈾238進入墓地。',
+  '黑妖精女王 莫拉娜':'依卡圖以 −4★ 起算。你持有的卡使雙方場上單位合計減少幾星，女王就加幾星。加星已計入女王目前的星數。',
+  '黑妖精貪婪者 絲娜':'立即抽牌後依現有手牌張數扣星，每增減一張手牌就重算，星數可以低於零。被綁架時按原始 8★ 計分。',
+  '黑城堡回收機器人':'綁架絲娜時，機器人從自己的 3★ 扣除每張手牌 1★，不會抽兩張牌。絲娜的 8★ 另計為綁架分數。',
   '北小妹':'先取出選中的麻將單位卡給敵方檢視，重洗剩餘牌庫後再把該卡放回牌庫頂。這次尋找不算展示，不觸發展示相關效果。',
   '彩虹山羊':'只借用己方場上其他山羊的非立即卡面效果，不能借用敵方守墓神。借用小桃取得的複製被金牛座壓制時立即消失，金牛座離開也不恢復。',
   '蒸汽魔盜團 金屬帽':'依卡圖於「被破壞時」發動。自身裝備蒸汽心臟且兩種代替破壞都可用時，可選心臟、金屬帽或放棄，只結算選中的能力。',
@@ -2607,10 +2636,17 @@ function displayRuling(c){
 }
 // Show the same printed terms in both inspectors. Never use a card's name
 // to look up a different instance on the board (a second copy may be private).
+function displayCardEffect(card){
+  // 保留官網原文供比對，圖鑑與對戰說明依卡圖顯示。
+  const text=card.effect||'無效果';
+  if(card.name==='黑妖精女王 莫拉娜')return text.replace('+X 分','+X★');
+  if(card.name==='小小黑妖精 小咪')return text.replace('前牌戰線','前排戰線');
+  return text;
+}
 function inspectorMarkup(card){
   if(!card)return '';
   const ruling=displayRuling(card);
-  return xlw71Escape(card.effect||'無效果')+(globalThis.XtcgTerms?.render(card,{ruling})||'')+
+  return xlw71Escape(displayCardEffect(card))+(globalThis.XtcgTerms?.render(card,{ruling})||'')+
     (ruling?'<div class="term-ruling">【判例】'+nl()+xlw71Escape(ruling)+'</div>':'');
 }
 function showDetail(name,variant,trail=null){
@@ -2626,7 +2662,7 @@ function showDetail(name,variant,trail=null){
     '<div>'+xlw71Escape(deckCardStats(c))+'</div>'+
     (c.race==='中立魔法'?'<div class="box-txt" style="color:#fbbf24">使用時機：'+(XLW43_NEUTRAL_TIMINGS[c.name]||'未標示')+'</div>':'')+
     (usesUpdatedSummonPrint(c)&&v!==c.variants[0]?'<div class="box-txt" style="color:#ffce91">此異圖為舊版印刷，請依召喚階段版文字使用。</div>':'')+
-    '<div class="box-txt">'+xlw71Escape(c.effect||'無效果')+'</div>'+
+    '<div class="box-txt">'+xlw71Escape(displayCardEffect(c))+'</div>'+
     (globalThis.XtcgTerms?.render(c,{ruling:speech.rules})||'')+
     (speech.rules||!speech.lines.length?'<div class="box-txt card-ruling">'+xlw71Escape(speech.rules||'無判例')+'</div>':'')+xlw43ArtChooser(c)+
     (isCardAllowed(c,curDeck().race)?'<button onclick="addCard(\''+sn+'\');document.getElementById(\'modal\').style.display=\'none\'">+ 加入牌組</button>':'')+
@@ -14766,8 +14802,7 @@ function calcScore(p){
   Object.values(st.slots).forEach(function(u){
     var n=xlwEffectiveStar(u,p);
     if(!isNaN(n))us+=n;
-    const queens=conditionalPrintCount(p,u,'黑妖精女王 莫拉娜',true);
-    if(queens)us+=queens*(totalStarLoss(1,u.cardOwner||p)+totalStarLoss(2,u.cardOwner||p));
+    if(window.replayingLegacyFairyScore?.())us+=moranaBonus(p,u);
     for(const captive of u.captives||[])captiveScore+=offFieldStat(captive.card.star)||0;
   });
   if(st.fieldCard&&!isNaN(Number(st.fieldCard.star)))us+=Number(st.fieldCard.star);
@@ -15083,10 +15118,10 @@ function publicManaTotals(){
   for(const t of DUEL.trophies||[])add(t.card,t.owner);
   return totals;
 }
-function battleScoreMarkup(reward,captiveScore,total,publicMana){
+function battleScoreMarkup(reward,captiveScore,total,publicMana,notes=[]){
   const known=Number.isSafeInteger(publicMana)&&publicMana>=0;
   const metric=(type,cls,label,value)=>'<button type="button" class="'+cls+'" data-score-info="'+type+'" aria-haspopup="dialog" aria-controls="scoreInfo"><span>'+label+'</span> <b>'+value+'</b></button>';
-  return '<div class="battle-score">'+
+  return '<div class="battle-score"'+(notes.length?' data-score-notes="'+xlw71Escape(notes.join('\n'))+'"':'')+'>'+
     metric('mana','public-mana','法力值合計',known?publicMana:'—')+
     metric('reward','reward-score','獎勵',Number(reward||0))+
     (Number(captiveScore)>0?metric('captive','captive-score','綁架',Number(captiveScore)):'')+
@@ -15097,7 +15132,7 @@ function renderHud(p,publicMana){
   return '<div class="md-hud p'+p+'">'+
     '<div><b>P'+p+' · '+xlw71Escape(st.race)+'</b>'+
     '<span style="font-size:11px;color:#cbd5e1">('+xlw71Escape(st.name)+')</span></div>'+
-    battleScoreMarkup(st.reward,sc.captiveScore,sc.total,publicMana)+'</div>';
+    battleScoreMarkup(st.reward,sc.captiveScore,sc.total,publicMana,fairyScoreNotes(p))+'</div>';
 }
 
 var XLW77_SELECTED_HAND=null;
@@ -17548,7 +17583,53 @@ function aiTributePlan(p,card,materials,needed){
   }
   visit(0,needed,[],0,false);return best;
 }
+// 只模擬公開場面與己方手牌張數。打出會少一張，絲娜本體才會抽牌。
+function aiFairyEntryBonus(p,c,tributes){
+  const side=getP(p),slots=side.slots,hand=side.hand;
+  // 開局保留抽牌與鋪場的優先序。進入倒數或有人宣告提早結束後，才用當下手牌估算絲娜和機器人的淨分。
+  if(c.name!=='黑妖精女王 莫拉娜'&&!DUEL.countdown&&!side.earlyCondition&&!getP(3-p).earlyCondition)return 0;
+  try{
+    side.slots=Object.fromEntries(paUnits(p).filter(([key])=>!tributes.includes(key)));
+    const index=hand.indexOf(c);
+    side.hand=hand.filter((_,i)=>i!==(index<0?0:index));
+    if(c.name==='黑城堡回收機器人'){
+      const sources=side.grave.slice();
+      if(side.fieldCard?.name!=='快樂墓園')for(const k of tributes){
+        const u=slots[k];
+        if(u&&(u.cardOwner||p)===p&&!isSmallTraveler(u.card))sources.push(printedDuelCard(u.card));
+      }
+      const eligible=sources.filter(x=>paIsUnitCard(x)&&x.race==='妖精');
+      const key=LANES_LR.map(n=>'f'+n).find(k=>!side.slots[k]&&entryLaneAllowed(p,k));
+      if(!eligible.length||!key)return 0;
+      const u=side.slots[key]={card:c,state:'up'};
+      const reference=10*(calcScore(p).total-calcScore(3-p).total)+aiUnitPower(u);
+      return Math.max(...eligible.map(x=>aiFairyEchoValue(p,key,x)))-reference;
+    }
+    if(c.name==='黑妖精女王 莫拉娜')return 10*moranaBonus(p,{card:c});
+    const draws=Math.min(2,side.deck.length),loss=side.hand.length+draws;
+    const queens=paUnits(p).reduce((n,[,u])=>n+((u.cardOwner||p)===p?conditionalPrintCount(p,u,'黑妖精女王 莫拉娜',true):0),0);
+    const forest=side.fieldCard?.name==='布香林'&&loss>=2?4+2*Math.min(3,loss-2):0;
+    return 10*loss*(queens-1)+forest+draws*4;
+  }finally{side.slots=slots;side.hand=hand;}
+}
+// 對每個墓地候選只試算非立即效果。綁架星數和女王加成各算一次。
+function aiFairyEchoValue(p,key,card){
+  const side=getP(p),slots=side.slots,u=slots[key],echo=printedDuelCard(card);
+  const copy={...u,fairyEcho:echo,captives:[...(u.captives||[]),{card:echo,owner:card.foreignOwner||p,recycled:true}]};
+  try{
+    side.slots={...slots,[key]:copy};
+    const loss=forestBlessing(side,copy);
+    return 10*(calcScore(p).total-calcScore(3-p).total)+aiUnitPower(copy)+2*Math.max(0,Math.min(5,loss)-2);
+  }finally{side.slots=slots;}
+}
+function aiFairyRecovery(p,c){
+  const q=3-p;
+  if(c.name==='和平巨人'&&!getP(p).hand.some(x=>x.name===c.name)&&getP(q).noAttackTurn!==nextTurnNumber(q)&&
+    !(DUEL.countdown&&DUEL.stars?.[3])&&paUnits(q).some(([k])=>canAttackFrom(q,k,'up')&&legalAttackPositions(q,k).length))return 56;
+  return aiRecoveryValue(p,c);
+}
 function aiDeploymentBonus(p,c,tributes){
+  if(aiPlansAssault(p)&&(c.name==='黑妖精女王 莫拉娜'||c.name==='黑妖精貪婪者 絲娜'||c.name==='黑城堡回收機器人'))return aiFairyEntryBonus(p,c,tributes);
   // 「沉思的男人」佔用對方的格子，負星也算在對方。
   if(c.name==='沉思的男人'&&hasEnemyEntry(p,c)&&!entryLimitReached(3-p))return 44;
   if(aiHardRace(p,'特殊旅人')&&c.name==='起義旅人'){
@@ -18650,8 +18731,8 @@ function resolveSearchToHand(ctx,zones,eligible,message,{reveal=false,done=()=>{
   if(found.zone==='deck')recordDeckReveal(p);
   resolveShownCard(p,entry,ctx.card.name,receive);
 }
-function paSearchToHand(p, zones, eligible, message, { optional, shuffle = true, source = '' } = {}) {
-  const found = paChooseZone(p, zones, eligible, message, window.replayingLegacyPrivateSearch?.()?optional||zones.includes('deck'):optional);
+function paSearchToHand(p, zones, eligible, message, { optional, shuffle = true, source = '', priority = null } = {}) {
+  const found = paChooseZone(p, zones, eligible, message, window.replayingLegacyPrivateSearch?.()?optional||zones.includes('deck'):optional, priority);
   if (found) {
     if(found.zone==='grave'){
       if(!recoverGraveAt(p,found.index))return false;
@@ -21143,7 +21224,7 @@ paOwnPhase('妖精法務員', 'main_phase', ctx => {
     !paMay(ctx.owner, '橫放妖精法務員，回收墓地魔法卡？',paHas(ctx.owner,'grave',spell))) return;
   if(!restUnit(unit))return;
   unit.fairyLawTurn=stamp;
-  paSearchToHand(ctx.owner, ['grave'], spell, '回收魔法卡');
+  paSearchToHand(ctx.owner, ['grave'], spell, '回收魔法卡',{priority:c=>aiFairyRecovery(ctx.owner,c)});
 });
 paOwnPhase('圖書館管理精靈', 'main_phase', ctx => {
   const enemy = getP(ctx.opponent), unit=ctx.sourceUnit, stamp=DUEL.turn+'|'+DUEL.active;
@@ -22011,12 +22092,13 @@ function rejuvenateFairies(){
 paOnPlay('黑城堡回收機器人',ctx=>{
   const p=ctx.owner,side=getP(p),unit=side.slots[ctx.slot];
   if(!unit||unit!==ctx.sourceUnit||unit.fairyEcho)return;
-  const found=paChooseZone(p,['grave'],c=>paIsUnitCard(c)&&c.race==='妖精','從墓地綁架一名妖精，獲得非立即效果');
+  const found=paChooseZone(p,['grave'],c=>paIsUnitCard(c)&&c.race==='妖精','從墓地綁架一名妖精，獲得非立即效果',undefined,c=>aiFairyEchoValue(p,ctx.slot,c));
   if(!found)return;
   const i=side.grave.indexOf(found.card);
   if(i<0)return;
   unit.fairyEcho=printedDuelCard(side.grave.splice(i,1)[0]);
   (unit.captives??=[]).push({card:unit.fairyEcho,owner:found.card.foreignOwner||p,recycled:true});
+  if(!window.replayingLegacyFairyScore?.())recordPublicChoice(p,'黑城堡回收機器人綁架己方墓地的「'+unit.fairyEcho.name+'」，取得其非立即效果');
 });
 paRegister('妖精同胞情','destroyed',ctx=>{
   const p=ctx.owner,side=getP(p),i=side.hand.indexOf(ctx.card);
@@ -24498,6 +24580,7 @@ window.replayingLegacyMoves=()=>readingFlightHistory&&cursor<legacyMoveCommands;
 window.replayingLegacyMoveResult=()=>readingFlightHistory&&legacyMoveCommands>0&&cursor<=legacyMoveCommands;
 window.replayingLegacyRanged=window.replayingLegacyMoveResult;
 window.replayingLegacyCat=()=>readingFlightHistory&&legacyCatCommands>0&&cursor<=legacyCatCommands;
+window.replayingLegacyFairyScore=()=>readingFlightHistory&&legacyFairyScoreCommands>0&&cursor<=legacyFairyScoreCommands;
 window.replayingLegacyCircus=()=>readingFlightHistory&&legacyCircusCommands>0&&cursor<=legacyCircusCommands;
 window.replayingLegacyDismantle=()=>readingFlightHistory&&legacyDismantleCommands>0&&cursor<=legacyDismantleCommands;
 window.replayingLegacySniper=()=>readingFlightHistory&&legacySniperCommands>0&&cursor<=legacySniperCommands;
@@ -24862,7 +24945,7 @@ const finalSeatViews=[1,2].map(p=>({
   ...(getP(p).hand.some(alternateArt)?{handArt:getP(p).hand.map(alternateArt)}:{}),
   ...(getP(p).extra.some(alternateArt)?{extraArt:getP(p).extra.map(alternateArt)}:{}),
   sides:[1,2].map(q=>{
-    const side=getP(q),score=calcScore(q),fusionPairs=boardFusionPairs(q);
+    const side=getP(q),score=calcScore(q),fusionPairs=boardFusionPairs(q),scoreNotes=fairyScoreNotes(q);
     return {race:side.race,wheel:publicWheel(side.wheel).map(c=>({name:c.name,artId:alternateArt(c)})),
       ...(side.grave.some(c=>graveMaximum(c)>1)?{graveTotals:[graveUnitCount(side),graveUnitCount(side,true)]}:{}),
       ...(side.blackHoles?.length?{blackHoleLanes:side.blackHoles.map(h=>h.lane)}:{}),
@@ -24875,7 +24958,7 @@ const finalSeatViews=[1,2].map(p=>({
       grave:side.grave.map(c=>({name:c.name,count:graveMultiplicity(side,c),...(alternateArt(c)?{artId:alternateArt(c)}:{})})),exile:side.exile.map(c=>c.name),
       ...(side.exile.some(alternateArt)?{exileArt:side.exile.map(alternateArt)}:{}),
       ...(alternateArt(side.fieldCard)?{fieldArt:alternateArt(side.fieldCard)}:{}),
-      field:side.fieldCard?.name||null,score:score.total,...(score.captiveScore?{captiveScore:score.captiveScore}:{}),earlyCondition:side.earlyCondition||null,
+      field:side.fieldCard?.name||null,score:score.total,...(scoreNotes.length?{scoreNotes}:{}),...(score.captiveScore?{captiveScore:score.captiveScore}:{}),earlyCondition:side.earlyCondition||null,
       publicMana:manaTotals[q-1],reward:side.reward,energy:side.energy,slots:Object.fromEntries(Object.entries(side.slots).map(([k,u])=>
         [k,{fieldId:u.fieldId,name:fieldUnitName(u),state:u.state,attack:publicAttack(u),star:xlwEffectiveStar(u,q),
           ...(alternateArt(u.card)?{artId:alternateArt(u.card)}:{}),
