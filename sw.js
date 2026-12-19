@@ -1,8 +1,8 @@
-const CACHE = 'xtcg-20261219-updates-133';
+const CACHE = 'xtcg-20261219-updates-134';
 // Generated from the published card images, independent of the game build.
 const ART_CACHE = 'xtcg-art-b469a812837b7faf9c73db61';
 const PAGE = new URL('./', self.location.href).href;
-const EXTRAS = ['/manifest.webmanifest', '/icon-180.png', '/icon-192.png', '/icon-512.png'];
+const EXTRAS = ['/race-drills.js', '/manifest.webmanifest', '/icon-180.png', '/icon-192.png', '/icon-512.png'];
 // Revalidate the HTML when upgrading. Do not put a previous build from the
 // HTTP cache in the new offline shell or reload a match already in progress.
 const isGamePage = url => url.pathname === '/' || url.pathname === '/index.html';
@@ -39,7 +39,7 @@ async function serveMusic(request) {
 const isHTML = response => response.status === 200 && response.headers.get('content-type')?.startsWith('text/html');
 const isImage = response => response.status === 200 && response.headers.get('content-type')?.startsWith('image/');
 const isCardPath = path => /^\/images\/card_\d+\.(?:jpg|webp|png)$/.test(path);
-const isExtra = response => isImage(response) || (response.status === 200 && /^(application\/(manifest\+)?json)/.test(response.headers.get('content-type')));
+const isExtra = response => isImage(response) || (response.status===200 && response.headers.get('content-type')?.includes('javascript')) || (response.status === 200 && /^(application\/(manifest\+)?json)/.test(response.headers.get('content-type')));
 async function install() {
   // The only indispensable asset is the self-contained game page. A failed
   // upgrade leaves the previous worker and its working game page intact.
@@ -47,7 +47,7 @@ async function install() {
   const page = await fetch(PAGE, {cache:'no-cache'});
   if (!isHTML(page) || page.redirected) throw Error('Game page unavailable');
   await cache.put(PAGE, page);
-  await Promise.all(EXTRAS.map(async path => {
+  await Promise.all(EXTRAS.filter(path=>path!=='/race-drills.js').map(async path => {
     try {
       const response = await fetch(path, {signal:AbortSignal.timeout(4500)});
       if (isExtra(response)) await cache.put(path, response);

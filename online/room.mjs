@@ -43,7 +43,7 @@ function needsBattleViewRefresh(views){
     (view.choice&&!view.choice.boardDecision&&['選一條敵方星星戰線','選擇要破壞敵方單位的星星戰線','宣言禁止敵方下回合入場的戰線','放置紅星獎盃','選擇一條星星戰線','幻術調位','選擇推擠方向'].includes(view.choice.message))||
     (view.effectSourceName==='地震術'&&view.choice&&view.choice.quakePairs===undefined)||
     !Array.isArray(view.sides)||view.sides.length!==2||
-    view.sides.some(side=>!Number.isSafeInteger(side?.publicMana)||side.publicMana<0||
+    view.sides.some(side=>Object.values(side?.slots||{}).some(u=>u&&!Array.isArray(u.numbers))||!Number.isSafeInteger(side?.publicMana)||side.publicMana<0||
       !Number.isSafeInteger(side.wheelCount)||side.wheelCount<0||
       !Array.isArray(side.wheel)||side.wheel.length!==side.wheelCount||
       side.wheel.some(card=>!card||typeof card.name!=='string'||!card.name)));
