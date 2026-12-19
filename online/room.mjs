@@ -18,7 +18,7 @@ export function buildDeck(deck){
     const c=Object.hasOwn(catalog.cards,name)&&catalog.cards[name];
     requireRule(c&&!c.banned&&Number.isSafeInteger(n)&&n>0&&n<=c.limit,'卡牌或張數不合法');
     requireRule(deck.race===c.race||catalog.neutral.includes(c.race),'卡牌種族不符');
-    if(c.god&&!(c.extra&&c.godLimitExempt))gods+=n;
+    if(!c.extra&&c.god)gods+=n;
     if(!c.extra){cost+=c.cost*n;if(c.race===deck.race)own+=n;}
     const dest=c.extra?extra:main;
     for(let i=0;i<n;i++)dest.push(name);

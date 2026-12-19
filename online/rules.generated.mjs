@@ -850,10 +850,9 @@ function setMode(m){
   if(m==='duel')renderDuelSetup();
 }
 
-// 平子保留神族特殊類型。玩家確認放在額外區時不占神族名額。
-var EXTRA_GOD_EXEMPT='雙面幻影 雙子座 平子';
+// 神族身分保留給卡片效果，組牌名額只計主牌組。
 function countsTowardGodLimit(c){
-  return c.is_god_card&&!(c.is_extra_card&&c.name===EXTRA_GOD_EXEMPT);
+  return !c.is_extra_card&&c.is_god_card;
 }
 function getCardLimit(c){
   if(!c)return 0;
@@ -1098,12 +1097,7 @@ function generateRaceDeck(race){
   const spells=[...plans[15].values()].find(group=>group.length<=15&&15-group.length<=free.length);
   if(!spells)throw Error('目前卡池無法同時滿足魔法 15 點及主牌 20 張。');
   for(const card of [...tributes.slice(0,5),...spells,...free.slice(0,15-spells.length)])counts[card.name]=1;
-  let addedGod=false;
-  for(const card of pool.filter(c=>c.is_extra_card)){
-    if(countsTowardGodLimit(card)&&addedGod)continue;
-    counts[card.name]=countsTowardGodLimit(card)?1:getCardLimit(card);
-    if(countsTowardGodLimit(card))addedGod=true;
-  }
+  for(const card of pool)if(card.is_extra_card)counts[card.name]=getCardLimit(card);
   return {name:race+' 自動牌組',race,cards:counts};
 }
 function completeExtraZone(deck){
@@ -1113,23 +1107,19 @@ function completeExtraZone(deck){
   const extras=CARDS.filter(c=>c.is_extra_card&&isCardAllowed(c,race)&&getCardLimit(c)>0);
   // Changing the declaration alone keeps the saved list intact. Reconcile the
   // extra zone only when filling it, never removing cards from the main deck.
-  const god=CARDS.find(c=>!c.is_extra_card&&countsTowardGodLimit(c)&&counts[c.name]>0)||
-    extras.find(c=>countsTowardGodLimit(c)&&counts[c.name]>0)||
-    extras.find(c=>countsTowardGodLimit(c)&&c.race===race)||extras.find(countsTowardGodLimit);
-  const allowed=new Set(extras.filter(c=>!countsTowardGodLimit(c)||c===god));
+  const allowed=new Set(extras);
   for(const c of CARDS){
     if(!c.is_extra_card||!Object.hasOwn(counts,c.name)||allowed.has(c))continue;
     removed+=Number(counts[c.name])||0;
     delete counts[c.name];
   }
   for(const c of extras){
-    if(countsTowardGodLimit(c)&&c!==god)continue;
-    const before=Number(counts[c.name])||0,limit=countsTowardGodLimit(c)?1:getCardLimit(c);
+    const before=Number(counts[c.name])||0,limit=getCardLimit(c);
     counts[c.name]=limit;
     if(limit>before)added+=limit-before;
     else corrected+=before-limit;
   }
-  return {added,corrected,removed,god:god?.name};
+  return {added,corrected,removed};
 }
 function fillCurrentExtras(){
   const result=completeExtraZone(curDeck());
@@ -1140,8 +1130,7 @@ function fillCurrentExtras(){
   if(result.added||result.corrected||result.removed){if(!saveStore())return;}else renderDeckUI();
   message.textContent=(result.added?'已補入 '+result.added+' 張額外牌。':'額外區已滿。')+
     (result.removed?'已移除 '+result.removed+' 張不合規的額外牌。':'')+
-    (result.corrected?'已依卡圖上限減少 '+result.corrected+' 張。':'')+
-    (result.god?'神族為「'+result.god+'」。':'');
+    (result.corrected?'已依卡圖上限減少 '+result.corrected+' 張。':'');
 }
 function newDeck(){
   var n=askDeckName('新牌組名稱：','新牌組 '+(deckGroups().mine.length+1));
@@ -2708,7 +2697,7 @@ function renderDeckUI(){
     return '<button type="button" data-deck-zone="'+key+'" aria-controls="deck-'+key+'" aria-pressed="'+(zone===key)+'" onclick="selectDeckZone(this.dataset.deckZone)">'+title+'</button>';
   }
   document.getElementById('deckStats').innerHTML=
-    zoneButton('main','主牌組 '+mc+'/20')+zoneButton('extra','額外牌組 '+ec)+' 法力 <b>'+ms+'/15</b>｜神族 <b>'+gc+'/1</b>'+
+    zoneButton('main','主牌組 '+mc+'/20')+zoneButton('extra','額外牌組 '+ec)+' 法力 <b>'+ms+'/15</b>｜主牌神族 <b>'+gc+'/1</b>'+
     (w.length?'<div class="warn">'+w.join(nl())+'</div>':'<div class="ok">[合格] 符合星靈王基本組牌規則</div>');
 
   function tributeCount(c){
@@ -2871,7 +2860,7 @@ function validateOfficialDeck(deckOrId){
     if(c.mana_cost!==null && c.mana_cost!=='' && !isNaN(Number(c.mana_cost)))magicMana+=Number(c.mana_cost)*count;
   });
   if(mainCount!==20)errors.unshift(d.name+'：主牌組必須剛好 20 張，目前 '+mainCount+' 張');
-  if(godCount>1)errors.push('神族卡限 1 張');
+  if(godCount>1)errors.push('主牌組神族卡限 1 張');
   if(declaredCount<1)errors.push('牌組至少需要 1 張宣告種族「'+d.race+'」的卡牌');
   if(magicMana>15)errors.push('魔法卡法力值總和不可超過 15，目前 '+magicMana);
   return errors;
@@ -3328,7 +3317,7 @@ function aiArenaDeck(id){
   if(!Object.hasOwn(AI_ARENA,id))return null;
   const {name,race,tip,main}=AI_ARENA[id],cards={};
   for(const n of main.split('|'))cards[n]=(cards[n]||0)+1;
-  for(const c of CARDS)if(c.is_extra_card&&!countsTowardGodLimit(c)&&isCardAllowed(c,race)&&getCardLimit(c)>0)cards[c.name]=getCardLimit(c);
+  for(const c of CARDS)if(c.is_extra_card&&isCardAllowed(c,race)&&getCardLimit(c)>0)cards[c.name]=getCardLimit(c);
   return {name,race,cards,tip};
 }
 var aiArenaRound=0;
