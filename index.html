@@ -20393,7 +20393,7 @@ function aiFormationPlan(aiP,rankGuards=true){return battleRun((function*(){
         const block=(yield isBlocking(u,slots,k));
         const value={power:block?(yield Math.max(0,star)):attack,star,block,poison:(yield xlw46HasEffect(u,'劇毒'))};
         if(forecast){
-          value.defense=block?star:attack+2*(yield goatAbilityCount(aiP,u,'鐵獸人'))*2**(yield axeCount(u));
+          value.defense=block?star:(yield defenseAttack(u,aiP,attack));
           value.score=star+(yield battleIter(u.captives||[],"reduce",(sum,c)=>{return battleRun((function*(){return (sum+((yield offFieldStat(c.card.star))||0));}).call(this));},0));
         }
         (yield stats.set(u,value));
@@ -21539,6 +21539,8 @@ effectiveUnitStats = function (unit, owner, starOnly = false, trace = null) {ret
 
   if(DUEL.phIdx===1&&DUEL.active===p)attack+=2*(yield goatAbilityCount(p,unit,'禁衛軍獸人'));
   (yield note?.('禁衛軍獸人 · 防守階段'));
+  if(DUEL.phIdx===1&&DUEL.active===p)attack+=2*(yield goatAbilityCount(p,unit,'鐵獸人'));
+  (yield note?.('鐵獸人 · 防守階段'));
   const giants=(yield goatAbilityCount(p,unit,'旅巨人'));
   if(giants){
     // 「右側／左側」依控制者視角，且僅計同一排（與腹語人偶師的方向一致）。
@@ -25235,7 +25237,11 @@ function forceOrcMask(ctx){return battleRun((function*(ctx){
     if(u.state==='atk')(yield addLog(u.card.name+' 受到挑釁獸人的面具影響。'));
   }finally{side.effectDeclaresAttack=prior;}
 }).apply(this,arguments));}
-function defenseAttack(u,p){return battleRun((function*(u,p){return (yield xlwEffectiveAttack(u))+2*(yield goatAbilityCount(p,u,'鐵獸人'))*2**(yield axeCount(u));}).apply(this,arguments));}
+function defenseAttack(u,p,attack=xlwEffectiveAttack(u)){return battleRun((function*(){
+  // 預估下一個防守階段時才補算，實際防守階段已計入面板。
+  if(DUEL.phIdx===1&&DUEL.active===p)return attack;
+  return attack+2*(yield goatAbilityCount(p,u,'鐵獸人'))*2**(yield axeCount(u));
+}).apply(this,arguments));}
 paSpellOnUnit('懸賞令',{controller:'opponent'},(ctx,u)=>{return battleRun((function*(){return ((yield paAttach(ctx,u,{})));}).call(this));});
 function rhinoOptions(p){return battleRun((function*(p){
   if(!(yield canSelectMainAction(p))||DUEL.phIdx!==3||DUEL.tacticMode!=='attack'||(yield entryLimitReached(p)))return [];
@@ -34035,6 +34041,10 @@ document.addEventListener('DOMContentLoaded',()=>{
 document.addEventListener('DOMContentLoaded',()=>{
   // Add the newest entry first. The button, date groups and read marker all use this list.
   const releases=[
+    {version:136,date:'2026-12-20',title:"鐵獸人防守加攻",items:[
+      "鐵獸人在己方整個防守階段攻擊力加 2，殘局「平手才是勝機」開局即顯示 4 攻，戰鬥不重複加算。",
+      "打開首頁的更新記錄，標題會顯示目前遊戲版本，方便回報問題。"
+    ]},
     {version:135,date:'2026-12-20',title:"AI 學習中心分族驗證進度",items:[
       "管理員可按種族查看簡單、普通、困難的學習途徑、候選策略、初選及正式驗證進度和未採用原因。",
       "標示全勝也能學習，區分小樣本試驗、真人勝負對照及 AI 失利檢討。"
@@ -34307,6 +34317,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   const entry=document.getElementById('updatesOpen'),dialog=document.getElementById('updatesDialog');
   const list=document.getElementById('updatesList'),key='xtcg_updates_read',version='v'+releases[0].version;
   entry.querySelector('.release-number').textContent=version;
+  document.getElementById('updatesTitle').textContent='更新記錄 · '+version;
   try{
     if(localStorage.getItem(key)!==version)entry.dataset.unread='';
   }catch{}
@@ -34588,7 +34599,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 </style>
 <script>
 (()=>{
-  const build=/* LEARNING_BUILD */135;
+  const build=/* LEARNING_BUILD */136;
   const choice=document.getElementById('learnSolo'),status=document.getElementById('learnStatus');
   const key='xtcg-learning-opt-in-v1';
   const enabled=()=>{try{return localStorage.getItem(key)==='yes'}catch{return false}};
@@ -35947,7 +35958,7 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>xtcg-foil{scale:1.08}
 #starHome nav [data-resume]::after{grid-area:1/3/3/4;justify-self:start;margin-right:10px}
 #starHome [data-resume] small{display:block;grid-area:2/2;color:#a0f6ed;letter-spacing:normal;font:500 12px/1.55 system-ui}
 </style>
-<dialog id="checkpointDialog" data-build="135" aria-labelledby="checkpointTitle">
+<dialog id="checkpointDialog" data-build="136" aria-labelledby="checkpointTitle">
   <h2 id="checkpointTitle">繼續未完成的對戰</h2>
   <p id="checkpointInfo"></p>
   <small id="checkpointNote"></small>
@@ -36317,9 +36328,9 @@ document.addEventListener('DOMContentLoaded',()=>{
   function snapshot(b,lines){
     const d=b||DUEL,me=b?roomView.seat+1:1;
     const names=pile=>(pile||[]).map(c=>typeof c==='string'?c:c?.name).filter(n=>typeof n==='string');
-    const detail={format:'xtcg-public-1',build:135,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
+    const detail={format:'xtcg-public-1',build:136,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
       mode:b?'連線':d.adventure?'冒險':'單機',actions:lines.slice(-100),sides:[]};
-    const header=['v135 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
+    const header=['v136 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
     for(const p of [1,2]){
       const s=b?b.sides[p-1]:getP(p),field=b?s.field:s.fieldCard?.name;
       const side={race:s.race,score:b?s.score:calcScore(p).total,reward:s.reward,field:field||null,
@@ -36818,7 +36829,7 @@ document.addEventListener('DOMContentLoaded',()=>{
  defense({
    title:'平手才是勝機',race:'獸人',tags:['前後夾攻','平手逆轉','累計反制'],portrait:'天下第一獸人作弊大會',
    goal:'六名敵軍全滅，利用獸人平手優勢拿下十點獎勵。',
-   hint:'鐵獸人防守時有 4 攻。讓禁衛軍接下三場戰鬥，再算一次哪些戰線只差平手。注意你不愛地球的發動門檻。',
+   hint:'己方防守階段，F1、F4 的鐵獸人全程各加 2 攻，面板已計入，起始為 4 攻。讓禁衛軍接下三場戰鬥，再算一次哪些戰線只差平手。注意你不愛地球的發動門檻。',
    ours:{f1:sentry,f2:guard,f3:'觀光阿姨',f4:sentry,f5:judgeOrc},
    enemy:{f1:rock,f2:war,b2:war,f3:rock,f4:big,f5:walker},against:'特殊旅人',
    hand:['天下第一獸人作弊大會',weak,sleep,ward,ultimate,doll],response:[roar,'你不愛地球'],

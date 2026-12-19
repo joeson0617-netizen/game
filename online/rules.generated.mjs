@@ -18553,7 +18553,7 @@ function aiFormationPlan(aiP,rankGuards=true){
         const block=isBlocking(u,slots,k);
         const value={power:block?Math.max(0,star):attack,star,block,poison:xlw46HasEffect(u,'劇毒')};
         if(forecast){
-          value.defense=block?star:attack+2*goatAbilityCount(aiP,u,'鐵獸人')*2**axeCount(u);
+          value.defense=block?star:defenseAttack(u,aiP,attack);
           value.score=star+(u.captives||[]).reduce((sum,c)=>sum+(offFieldStat(c.card.star)||0),0);
         }
         stats.set(u,value);
@@ -19331,6 +19331,8 @@ effectiveUnitStats = function (unit, owner, starOnly = false, trace = null) {
 
   if(DUEL.phIdx===1&&DUEL.active===p)attack+=2*goatAbilityCount(p,unit,'禁衛軍獸人');
   note?.('禁衛軍獸人 · 防守階段');
+  if(DUEL.phIdx===1&&DUEL.active===p)attack+=2*goatAbilityCount(p,unit,'鐵獸人');
+  note?.('鐵獸人 · 防守階段');
   const giants=goatAbilityCount(p,unit,'旅巨人');
   if(giants){
     // 「右側／左側」依控制者視角，且僅計同一排（與腹語人偶師的方向一致）。
@@ -23048,7 +23050,11 @@ function forceOrcMask(ctx){
     if(u.state==='atk')addLog(u.card.name+' 受到挑釁獸人的面具影響。');
   }finally{side.effectDeclaresAttack=prior;}
 }
-function defenseAttack(u,p){return xlwEffectiveAttack(u)+2*goatAbilityCount(p,u,'鐵獸人')*2**axeCount(u);}
+function defenseAttack(u,p,attack=xlwEffectiveAttack(u)){
+  // 預估下一個防守階段時才補算，實際防守階段已計入面板。
+  if(DUEL.phIdx===1&&DUEL.active===p)return attack;
+  return attack+2*goatAbilityCount(p,u,'鐵獸人')*2**axeCount(u);
+}
 paSpellOnUnit('懸賞令',{controller:'opponent'},(ctx,u)=>paAttach(ctx,u,{}));
 function rhinoOptions(p){
   if(!canSelectMainAction(p)||DUEL.phIdx!==3||DUEL.tacticMode!=='attack'||entryLimitReached(p))return [];
