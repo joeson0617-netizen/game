@@ -42,6 +42,8 @@ function needsBattleViewRefresh(views){
     (view.choice&&typeof view.choice.message!=='string')||
     (view.choice&&!view.choice.boardDecision&&['選一條敵方星星戰線','選擇要破壞敵方單位的星星戰線','宣言禁止敵方下回合入場的戰線','放置紅星獎盃','選擇一條星星戰線','幻術調位','選擇推擠方向'].includes(view.choice.message))||
     (view.effectSourceName==='地震術'&&view.choice&&view.choice.quakePairs===undefined)||
+    (view.choice&&!view.choice.quakePairs&&!view.choice.boardDecision&&
+      /選擇進攻單位及新的進攻目標|改為進攻金幣小魔|選擇上靶單位|選擇進攻的喵喵賊|選擇進攻中的合體單位分開|選擇.*進攻位置/.test(view.choice.message))||
     !Array.isArray(view.sides)||view.sides.length!==2||
     view.sides.some(side=>Object.values(side?.slots||{}).some(u=>u&&!Array.isArray(u.numbers))||!Number.isSafeInteger(side?.publicMana)||side.publicMana<0||
       !Number.isSafeInteger(side.wheelCount)||side.wheelCount<0||
@@ -173,6 +175,10 @@ export function changeRoom(room,action,token,payload,protectResponses=false){
       requireRule(typeof payload.from==='string'&&/^[fb][1-5]$/.test(payload.from)&&
         (typeof payload.target==='string'&&payload.target.length<=40||payload.target===null),'無效的進攻位置');
       command.from=payload.from;command.target=payload.target;
+      if(command.type==='attack'&&payload.second!==undefined){
+        requireRule(typeof payload.second==='string'&&/^[fb][1-5]$/.test(payload.second),'無效的第二個進攻位置');
+        command.second=payload.second;
+      }
       if(command.type==='slide'){
         requireRule(typeof payload.to==='string'&&/^[fb][1-5]$/.test(payload.to),'無效的滑行位置');
         command.to=payload.to;
