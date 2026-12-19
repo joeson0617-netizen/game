@@ -1094,7 +1094,7 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>img{scale:1.08}
 <nav aria-label="遊戲主選單">
 <button data-battle-mode="room">線上對戰 · 與朋友玩</button>
 <button data-battle-mode="solo">單機對戰 AI</button>
-<button id="trainingOpen" type="button">練習與挑戰</button>
+<button id="trainingOpen" type="button">殘局挑戰</button>
 <button id="masteryOpen" type="button">種族精通</button>
 <button type="button" id="feedbackOpen" aria-haspopup="dialog"><svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-9l-6 4v-4H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"/><path d="M7 9h10M7 13h6"/></svg>問題回報</button>
 <button onclick="setMode('build')">牌組構成</button>
@@ -10165,15 +10165,11 @@ function startDuel(options){return battleRun((function*(options){
     }
   }
   if(rotating)aiArenaRound++;
-  if(training){
-    if(training.mode!=='daily')return (yield window.XtcgJourney.prepare(DUEL));
-    (yield setMode('duel'));
-  }else{
+  if(training)return (yield window.XtcgJourney.prepare(DUEL));
   (yield window.XtcgCheckpoint?.begin(DUEL));
   (yield window.XtcgMatchBook?.begin(DUEL));
   if(!AI_ENABLED[1]&&AI_ENABLED[2]&&!window.XLW_ROOM_SERVER)(yield window.XtcgLearning?.start(DUEL));
   (yield window.XtcgAiReport?.begin());
-  }
   const r=DUEL.opening;
   if(AI_ENABLED[r.winner]){
     const first=(yield Math.random())<.5?r.winner:3-r.winner;
@@ -33928,6 +33924,11 @@ document.addEventListener('DOMContentLoaded',()=>{
 document.addEventListener('DOMContentLoaded',()=>{
   // Add the newest entry first. The button, date groups and read marker all use this list.
   const releases=[
+    {version:132,date:'2026-12-19',title:"殘局挑戰新增八道反制題",items:[
+      "首頁可直接進入殘局挑戰。移除自由練習與每日挑戰，保留原有 14 題和通關進度。",
+      "新增 8 道反制題。對手會反制魔法、打斷立即效果、設下入場陷阱，還會用還魂和魔法炸彈客干擾出牌。",
+      "題目標示威脅類型。通關後可直接挑戰同組下一題，失敗也能查看未達成的目標。"
+    ]},
     {version:131,date:'2026-12-19',title:"自由練習雙方戰場與極限殘局",items:[
       "自由練習同時顯示對手（紅色）和我方（藍色）的 20 個格位，點格子直接選牌。手機可在戰場與雙方配置間快速切換。",
       "殘局挑戰新增 7 道極限題，考驗佈陣、分差、墓地回收及多線進攻。可查看各項達成狀態，提示預設收起。原有 7 題及通關紀錄保留在入門區。"
@@ -34461,7 +34462,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 </style>
 <script>
 (()=>{
-  const build=/* LEARNING_BUILD */131;
+  const build=/* LEARNING_BUILD */132;
   const choice=document.getElementById('learnSolo'),status=document.getElementById('learnStatus');
   const key='xtcg-learning-opt-in-v1';
   const enabled=()=>{try{return localStorage.getItem(key)==='yes'}catch{return false}};
@@ -35810,7 +35811,7 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>xtcg-foil{scale:1.08}
 #starHome nav [data-resume]::after{grid-area:1/3/3/4;justify-self:start;margin-right:10px}
 #starHome [data-resume] small{display:block;grid-area:2/2;color:#a0f6ed;letter-spacing:normal;font:500 12px/1.55 system-ui}
 </style>
-<dialog id="checkpointDialog" data-build="131" aria-labelledby="checkpointTitle">
+<dialog id="checkpointDialog" data-build="132" aria-labelledby="checkpointTitle">
   <h2 id="checkpointTitle">繼續未完成的對戰</h2>
   <p id="checkpointInfo"></p>
   <small id="checkpointNote"></small>
@@ -36180,9 +36181,9 @@ document.addEventListener('DOMContentLoaded',()=>{
   function snapshot(b,lines){
     const d=b||DUEL,me=b?roomView.seat+1:1;
     const names=pile=>(pile||[]).map(c=>typeof c==='string'?c:c?.name).filter(n=>typeof n==='string');
-    const detail={format:'xtcg-public-1',build:131,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
+    const detail={format:'xtcg-public-1',build:132,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
       mode:b?'連線':d.adventure?'冒險':'單機',actions:lines.slice(-100),sides:[]};
-    const header=['v131 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
+    const header=['v132 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
     for(const p of [1,2]){
       const s=b?b.sides[p-1]:getP(p),field=b?s.field:s.fieldCard?.name;
       const side={race:s.race,score:b?s.score:calcScore(p).total,reward:s.reward,field:field||null,
@@ -36341,14 +36342,6 @@ document.addEventListener('DOMContentLoaded',()=>{
 .jBoard img.atk{transform:rotate(-45deg) scale(.73)}
 .jCell b,.jCell small{position:absolute;left:0;font-size:11px;background:#020616dd;padding:0 3px;color:#ffe4ad}
 .jCell b{bottom:0;right:0;text-align:center}.jCell small{top:0}
-.jZone{display:flex;gap:5px;align-items:center;overflow-x:auto;padding-block:4px}
-.jZone button,.jZone b{flex:none}
-.jZone button img{height:54px;display:block}
-.journey .jZone button{padding:3px;position:relative}
-.jZone button span{position:absolute;right:0;top:0;background:#320b17e3;color:#ffdbdc}
-.jCards{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:7px}
-.jCards button{padding:4px;font-size:12px}
-.jCards img{width:100%;display:block;margin-bottom:4px}
 .journey progress{display:block;width:100%;accent-color:#66dccb;height:9px;margin:6px 0}
 .journey .jScore{color:#88e7da;font-weight:bold;margin-left:auto}
 #duelArea .jBar{display:flex;align-items:center;flex-wrap:wrap;justify-content:center;font-size:13px;gap:5px;color:#fcdfa2;line-height:1.35;background:#122035;border:1px solid #796648;border-radius:9px;padding:4px 7px}
@@ -36373,30 +36366,6 @@ document.addEventListener('DOMContentLoaded',()=>{
 
 #trainingHub{width:min(96vw,1000px);max-height:96dvh}
 #trainingHub .jBody{grid-template-columns:minmax(0,1fr)}
-.jConfig .jJump{display:none}
-.jStudio{display:grid;grid-template-columns:1.15fr 1fr;gap:12px;align-items:start}
-.jCourt,.jConfig{background:#081425;border-radius:12px;border:1px solid #374961;padding:10px}
-.jStudio .jBoard{gap:4px}
-.jStudio .jBoard button.jCell{width:100%;aspect-ratio:auto;height:clamp(59px,10.6dvh,114px);flex-direction:column;font-size:13px}
-.jStudio .jCell img{position:absolute;inset:0}
-.jStudio .jCell b{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
-.jStudio [data-team="1"] .jCell{background:#2b1926;border-color:#8d5260;color:#ffc4b6}
-.jStudio [data-team="0"] .jCell{background:#0e2540;border-color:#386993;color:#b2dbff}
-.jCourt h3,.jConfig h3{display:flex;justify-content:space-between;gap:5px;font-size:15px;align-items:center}
-.jCourt [data-team="1"] h3,.jConfig[data-edit="1"] h3{color:#ffa898}
-.jCourt [data-team="0"] h3,.jConfig[data-edit="0"] h3{color:#85d5ff}
-.jCourt h3 small{font-weight:400;color:#b9c7db}
-.jLanes{display:grid;grid-template-columns:repeat(5,1fr);text-align:center;background:linear-gradient(90deg,#261c36,#403048,#261c36);color:#ffdf83;border-block:1px solid #8d7352;font-size:13px;margin:6px 0}
-.jConfig{display:grid;gap:9px}
-.jConfig label,.jLaunch label{display:grid;gap:3px;color:#bdd0ea;font-size:13px}
-.jPair,.jLaunch{display:grid;grid-template-columns:2fr 1fr;gap:7px}
-.jConfig select,.jConfig input,.jLaunch select{width:100%}
-.jConfig .jZone{border-top:1px solid #243950;padding:5px 0}
-.jConfig .jZone button:first-child{width:100px;padding:6px;color:#9ae5df}
-.jConfig .jZone button img{height:46px}
-.jConfig .jZone span{border-radius:4px;padding:0 4px}
-.jLaunch{grid-template-columns:1fr 1fr 1fr;align-items:end;position:sticky;bottom:0;background:#101d31;padding:8px;z-index:2;box-shadow:0 -5px 15px #020711a8;border-radius:10px}
-.jLaunch button{height:40px}
 .jGoal{display:grid;gap:7px}
 .jGoal p{margin:0;padding:10px;border-radius:8px;background:#182c46}
 .jGoal .ok{color:#93f6ce;background:#103335}
@@ -36405,38 +36374,27 @@ document.addEventListener('DOMContentLoaded',()=>{
 #trainingHub .jTile small{line-height:1.6}
 #trainingHub .jTile strong{font-size:16px}
 #trainingHub .jTabs{gap:4px}
-@media(min-width:701px) and (max-height:850px){
-#trainingHub .jBody{gap:6px;padding:7px 12px}
-#trainingHub header{padding:5px 12px}
-.jConfig{gap:5px;padding:7px 10px}
-.jConfig .jZone{padding:2px 0}
-.jConfig .jZone button img{height:31px}
-.jConfig .jZone button:first-child{min-height:31px;padding:3px}
-.jConfig .jNote{margin:0}
-.jLaunch{padding:4px 8px}
-}
-@media(max-width:700px){
-.jStudio{grid-template-columns:1fr;gap:8px}
-.jConfig .jJump{display:block;color:#a7e3ff}
-#trainingHub{scroll-padding:60px 0 84px}
-.jConfig .jTabs{position:sticky;top:50px;z-index:1;background:#081425;padding-block:4px}
-.jCourt,.jConfig{padding:8px}
-.jStudio .jBoard button.jCell{height:clamp(43px,14vw,78px)}
-.jLaunch{gap:4px;padding:6px 3px}
-.jLaunch select,.jLaunch button{font-size:13px;padding:4px;height:38px}
-#trainingHub .jTabs button{padding-inline:3px}
-}
+
+#trainingHub .jTags{display:flex;gap:5px;flex-wrap:wrap;margin-top:7px}
+#trainingHub .jTags span{color:#95ebdf;background:#0c292f;padding:2px 7px;border-radius:5px;font-size:12px}
+#trainingHub .jTile{align-items:flex-start;border-color:#36526d}
+#trainingHub .jTile img{margin-top:3px}
+#trainingHub .jTile.solved{border-color:#4c9b91}
+#trainingHub .jTabs button{padding-inline:4px}
+#trainingHub .jTabs small{display:block;font-size:12px;margin-top:1px}
+#trainingHub .jTabs button[aria-pressed=true]{font-weight:700}
+#jGoals .jNote strong{color:#ffe5a7}
+@media(max-width:650px){#trainingHub .jGrid{grid-template-columns:1fr}}
 </style>
 <dialog class="journey" id="jGoals"><header><h2>本回合目標</h2><button data-dismiss>返回戰場</button></header><div class="jBody"></div></dialog>
-<dialog class="journey" id="trainingHub" aria-labelledby="trainingTitle"><header><h2 id="trainingTitle">練習與挑戰</h2><button data-dismiss>關閉</button></header><div class="jBody"></div></dialog>
-<dialog class="journey" id="jPicker"><header><h2>選擇卡牌</h2><button data-dismiss>返回</button></header><div class="jBody"></div></dialog>
+<dialog class="journey" id="trainingHub" aria-labelledby="trainingTitle"><header><h2 id="trainingTitle">殘局挑戰</h2><button data-dismiss>關閉</button></header><div class="jBody"></div></dialog>
 <dialog class="journey" id="masteryHub"><header><h2>種族精通</h2><button data-dismiss>關閉</button></header><div class="jBody"></div></dialog>
 <dialog class="journey" id="jReplay"><header><h2>戰場重播</h2><button data-dismiss>關閉</button></header><div class="jBody"></div></dialog>
 <dialog class="journey" id="jStats"><header><h2>戰績分析</h2><button data-dismiss>關閉</button></header><div class="jBody"></div></dialog>
 <script>
 (()=>{
  if(typeof HTMLDialogElement==='undefined'||!document.getElementById('trainingHub'))return;
- const id=s=>document.getElementById(s),hub=id('trainingHub'),picker=id('jPicker'),replay=id('jReplay');
+ const id=s=>document.getElementById(s),hub=id('trainingHub'),replay=id('jReplay');
  const stages=()=>XtcgAdventure.stages;
  const races=()=>[...new Set(stages().map(s=>s.race))];
  const byName=n=>CARDS.find(c=>c.name===n);
@@ -36447,8 +36405,7 @@ document.addEventListener('DOMContentLoaded',()=>{
    try{localStorage.setItem(storeKey(),JSON.stringify({...read(),[k]:v}));return true}
    catch{alert('無法儲存挑戰紀錄，請檢查裝置空間。');return false}
  }
- const day=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Taipei'}).format(new Date());
- const lanes=[5,4,3,2,1],levels={easy:'簡單',normal:'普通',hard:'困難'};
+ const levels={easy:'簡單',normal:'普通',hard:'困難'};
  function el(root,tag,cls='',text){
    const n=document.createElement(tag);if(cls)n.className=cls;
    if(text!=null)n.textContent=text;root.append(n);return n;
@@ -36474,120 +36431,16 @@ document.addEventListener('DOMContentLoaded',()=>{
  }
  for(const d of document.querySelectorAll('dialog.journey'))d.querySelector('[data-dismiss]').onclick=()=>d.close();
  const blank=race=>({race,slots:{},hand:[],grave:[],extra:[],deck:[],exile:[],field:[],reward:0});
- const zones={hand:'手牌',deck:'牌庫',grave:'墓地',extra:'額外區',exile:'除外區',field:'場地區'};
- function fresh(){return {sides:[blank('進化野人'),blank('獸人')],phase:2,level:'easy'}}
- let draft=null,seat=0,user=null;
- function panel(section){
-   if(user!==scope()){draft=fresh();user=scope();seat=0}
-   const body=show(hub),tabs=div(body,'jTabs jFlex');
-   for(const [k,name] of [['free','自由練習'],['puzzle','殘局挑戰'],['daily','每日挑戰']]){
-     const b=btn(tabs,name,()=>panel(k));b.setAttribute('aria-pressed',String(k===section));b.dataset.practice=k;
-   }
+ function panel(){
+   const body=show(hub);
    if(DUEL){
      const resume=div(body,'jBox');note(resume,'目前仍有對戰進行中。請先完成或結束對局，原有的對戰將保留。');
      btn(resume,'返回目前對戰',()=>{hub.close();setMode('duel')},'jGold');return;
    }
-   if(section==='free')editor(body);
-   if(section==='puzzle')puzzles(body);
-   if(section==='daily')daily(body);
-   note(body,'練習與挑戰不會覆蓋存檔，也不列入正式戰績、種族精通或 AI 學習。挑戰紀錄保存在本機。');
+   puzzles(body);
+   note(body,'通關進度只存在本機。殘局不覆蓋存檔，也不計入戰績、種族精通或 AI 學習。');
  }
- id('trainingOpen').onclick=()=>panel('free');
- function choose(s,key){
-   const body=show(picker),slot=/^[fb]\d$/.test(key),old=slot?s.slots[key]:null;
-   picker.querySelector('h2').textContent=(seat?'對手':'我方')+' · '+(slot?(key[0]==='f'?'前排':'後排')+key[1]:zones[key]);
-   const form=div(body,'jFlex');
-   if(old){
-     img(form,old.name).style.width='60px';
-     el(form,'b','',key.toUpperCase()+' '+old.name);
-     select(form,'狀態',{up:'直立',rest:'橫放'},old.state,value=>{old.state=value;done()});
-     btn(form,'移除單位',()=>{delete s.slots[key];done()});
-   }
-   function done(){picker.close();refreshStudio()}
-   const search=el(body,'input');search.type='search';search.placeholder='輸入卡名、卡號或效果';search.setAttribute('aria-label','練習卡牌搜尋');
-   const filters=div(body,'jFlex');
-   const race=select(filters,'種族篩選',Object.fromEntries(['全部',...races(),'中立'].map(r=>[r,r])),'全部',render);
-   const count=note(body,''),list=div(body,'jCards'),more=btn(body,'載入更多',()=>{limit+=36;render()});
-   let limit=36;
-   search.oninput=()=>{limit=36;render()};
-   function render(){
-     const q=search.value.trim().toLowerCase();
-     const hits=CARDS.filter(c=>{
-       if(!c.variants?.length||!['單位卡','魔法卡','場地卡'].includes(c.card_type)&&c.name!=='小旅人')return false;
-       if(slot&&c.card_type!=='單位卡'&&c.name!=='小旅人'||key==='field'&&!isFieldCard(c))return false;
-       if(key==='extra'&&!c.is_extra_card||['hand','deck'].includes(key)&&c.is_extra_card)return false;
-       if(race.value!=='全部'&&!(race.value==='中立'?c.race.startsWith('中立'):race.value===c.race))return false;
-       return !q||[c.name,c.effect,c.variants[0].raw_code].join(' ').toLowerCase().includes(q);
-     });
-     count.textContent=(slot?key.toUpperCase():zones[key])+' · '+hits.length+' 張 · 點卡片'+(slot||key==='field'?'放置':'加入');
-     list.replaceChildren();
-     for(const c of hits.slice(0,limit)){
-       const b=btn(list,'',()=>{
-         if(slot)s.slots[key]={name:c.name,state:'up'};
-         else if(key==='field')s.field=[c.name];
-         else s[key].push(c.name);
-         done();
-       });
-       b.dataset.trainCard=c.name;img(b,c.name);el(b,'span','',c.name);b.title=c.effect||c.name;
-     }
-     more.hidden=hits.length<=limit;
-   }
-   render();search.focus();
- }
- function editor(body){
-   const s=draft.sides[seat];
-   note(body,'點戰場空格放置單位，點卡片可換牌、橫放或移除。已在場的單位不觸發入場效果。');
-   const studio=div(body,'jStudio'),court=div(studio,'jCourt');
-   for(const i of [1,0]){
-     const side=draft.sides[i],team=div(court);team.dataset.team=i;
-     const title=el(team,'h3','',(i?'對手':'我方')+' · '+side.race);
-     el(title,'small','','手牌 '+side.hand.length+'　牌庫 '+side.deck.length+'　獎勵 '+side.reward);
-     const grid=div(team,'jBoard');
-     for(const row of i?['b','f']:['f','b'])for(const n of lanes){
-       const key=row+n,u=side.slots[key],where=(i?'對手':'我方')+(row==='f'?'前排':'後排')+n;
-       const cell=btn(grid,u?'':(row==='f'?'前':'後')+n+' ＋',()=>{seat=i;refreshStudio();choose(side,key)},'jCell');
-       cell.dataset.trainSlot=key;cell.setAttribute('aria-label',where+' '+(u?.name||'放置單位'));
-       if(u){img(cell,u.name,u.state);el(cell,'small','',key.toUpperCase());el(cell,'b','',u.name)}
-     }
-     if(i){const mid=div(court,'jLanes');for(const n of lanes)el(mid,'span','','★ '+n)}
-   }
-   const box=div(studio,'jConfig');box.dataset.edit=seat;
-   const tabs=div(box,'jTabs');
-   for(const [i,name] of ['編輯我方','編輯對手'].entries()){
-     const b=btn(tabs,name,()=>{seat=i;refreshStudio();if(matchMedia('(max-width:700px)').matches)hub.querySelector('.jConfig').scrollIntoView({block:'start'})});b.setAttribute('aria-pressed',String(i===seat));b.dataset.side=i;
-   }
-   btn(tabs,'↑ 戰場',()=>hub.scrollTop=0,'jJump');
-   const title=el(box,'h3','',(seat?'對手':'我方')+'配置');
-   btn(title,'清除此方',()=>{if(confirm('清除'+(seat?'對手':'我方')+'的全部區域與獎勵？')){draft.sides[seat]=blank(s.race);refreshStudio()}});
-   const bar=div(box,'jPair');
-   select(el(bar,'label','','宣告種族'),'練習種族',Object.fromEntries(races().map(r=>[r,r])),s.race,r=>{s.race=r;refreshStudio()});
-   const reward=el(el(bar,'label','','獎勵分數'),'input');reward.type='number';reward.min=0;reward.max=99;reward.value=s.reward;
-   reward.oninput=()=>{s.reward=Math.max(0,Math.min(99,Math.floor(Number(reward.value)||0)));court.querySelector('[data-team="'+seat+'"] small').textContent='手牌 '+s.hand.length+'　牌庫 '+s.deck.length+'　獎勵 '+s.reward};
-   reward.onchange=()=>reward.value=s.reward;
-   select(el(box,'label','','快速配置'),'載入預組',{'':'載入預組手牌、牌庫與額外區',...Object.fromEntries(stages().map(d=>[d.id,d.name]))},'',v=>{
-     const deck=stages().find(d=>d.id===v);if(!deck)return;
-     if((s.hand.length||s.deck.length||s.extra.length)&&!confirm('取代此方的手牌、牌庫和額外區？')){refreshStudio();return}
-     const cards=buildPState(deck);s.race=deck.race;
-     for(const k of ['hand','deck','extra'])s[k]=cards[k].map(c=>c.name);
-     refreshStudio();
-   });
-   note(box,'點 ＋ 加牌，點縮圖移除。牌庫從左邊先抽。');
-   const zonesBox=div(box);
-   for(const [k,title] of Object.entries(zones)){
-     const row=div(zonesBox,'jZone'),add=btn(row,title+' '+s[k].length+' ＋',()=>choose(s,k));add.dataset.trainZone=k;
-     if(!s[k].length)note(row,k==='deck'?'空牌庫 · 適用倒數規則':'尚未放牌');
-     s[k].forEach((name,i)=>{
-       const remove=btn(row,'',()=>{s[k].splice(i,1);refreshStudio()});
-       remove.setAttribute('aria-label','移除'+title+'第'+(i+1)+'張'+name);img(remove,name);el(remove,'span','','×');
-     });
-   }
-   note(body,'第 3 回合由我方先行動，可跨種族配置。對手使用你設定的牌。');
-   const footer=div(body,'jLaunch');
-   select(el(footer,'label','','起始階段'),'起始階段',{2:'召喚階段',3:'戰術階段'},draft.phase,v=>draft.phase=Number(v));
-   select(el(footer,'label','','對手難度'),'練習對手難度',levels,draft.level,v=>draft.level=v);
-   btn(footer,'開始練習',()=>launch({mode:'free',initial:structuredClone(draft)}),'jGold');
- }
- function refreshStudio(){const y=hub.scrollTop;panel('free');hub.scrollTop=y}
+ id('trainingOpen').onclick=panel;
  const problems=[
    ['前線增援','進化野人','用本回合的召喚機會，讓前排同時有兩個野人。','野人不需要祭品，選擇有黃色框的前排空位。',{f2:'野人'},['野人'],[],{f3:'野人'},s=>Object.entries(s.slots).filter(([k,u])=>k[0]==='f'&&u.card.name==='野人').length>=2],
    ['回收再出發','進化野人','讓墓地的學會戰術的野人回到戰場。','先用招魂取回單位，再從手牌打出。',{},['招魂'],['學會戰術的野人'],{f1:'野人'},s=>has(s,'學會戰術的野人')],
@@ -36647,10 +36500,111 @@ document.addEventListener('DOMContentLoaded',()=>{
    ['後排小英至少 10 攻、5 星',s=>countAt(s,girl,'b',10,5)===1],
    ['後排兩名葛登至少 5 攻，兩側前排各有妖精',s=>countAt(s,captain,'b',5)===2&&['f1','f5'].every(k=>U(s,k)?.card.race==='妖精')]],
    ['招魂','振奮藥水','盾牌妖精',elf,'號角妖精'],{...commonEnemy,b2:giant,b4:big},2);
- let expert=true;
+ // Keep published puzzle indices stable. Responses use the same cards, costs and priority as a duel.
+ const counterStart=problems.length,encounters=new Map();
+ function counterPuzzle({title,race,goal,hint,ours,hand,enemy,against='進化野人',response=[],grave=[],theirGrave=[],deck,portrait,tags,phase=2,tests}){
+   const index=problems.length;
+   encounters.set(index,{race:against,response,grave:theirGrave,deck,portrait,tags});
+   elite.push(tests);
+   problems.push([title,race,goal,hint,ours,hand,grave,enemy,(s,t)=>tests.every(([,test])=>test(s,t)),phase]);
+ }
+ const inZone=(cards,n)=>cards.some(c=>c.name===n);
+ const attacked=(s,k,min)=>U(s,k)?.state==='atk'&&xlwEffectiveAttack(U(s,k))>=min;
+ const complete=['完成進攻宣告',()=>DUEL.tacticMode==='attack'&&DUEL.tacticSequence==='finished'];
+ const arranged=['完成佈陣移動',()=>DUEL.tacticMode==='arrange'&&DUEL.tacticSequence==='finished'];
+ const emptyFront=side=>!Object.entries(side.slots).some(([k,u])=>k[0]==='f'&&u);
+ counterPuzzle({
+   title:'第一張的代價',race:'進化野人',tags:['除外反制','雙線進攻'],portrait:'魔法炸彈客',
+   goal:'突破炸彈客的封鎖，讓兩名野人帶著足夠的攻擊力出擊。',
+   hint:'被魔法炸彈客成功反制的牌會被除外。先想好少了哪一張牌，兩路仍有機會。',
+   ours:{f2:'野人',f4:'野人'},hand:['振奮藥水','山羊術','和平巨人','肌肉魔法'],phase:3,
+   enemy:{f2:big,b2:'野人',f4:'石巨人'},response:['魔法炸彈客'],
+   tests:[
+    ['敵方前 2 變為山羊術，後 2 的野人仍在',(_,t)=>is(t,'f2','山羊術')&&is(t,'b2','野人')],
+    ['我方前 2 具有貫穿，以至少 4 攻進攻',s=>attacked(s,'f2',4)&&xlw46HasEffect(U(s,'f2'),'貫穿')],
+    ['我方前 4 以至少 6 攻進攻',s=>attacked(s,'f4',6)],complete]
+ });
+ counterPuzzle({
+   title:'雷雲之下',race:'獸人',tags:['連鎖反制','分差'],portrait:'大雷擊',
+   goal:'頂住兩次反制，清空敵方前排並削弱後排巨人。',
+   hint:'變羊會縮小分差。先確認哪張牌只能在召喚階段使用。反制還能被反制，最後打出的先結算。',
+   ours:{f3:'石巨人'},hand:['山羊術','大雷擊','法術保護','終極無效化'],
+   enemy:{f1:'石巨人',f4:big,b3:giant},response:['魔法反制','終極無效化'],
+   tests:[
+    ['敵方前排全空，後 3 變為山羊術',(_,t)=>emptyFront(t)&&is(t,'b3','山羊術')],
+    ['我方石巨人仍在前 3，雙方分差已逆轉',s=>is(s,'f3','石巨人')&&calcScore(1).total>calcScore(2).total]]
+ });
+ counterPuzzle({
+   title:'第四點的陷阱',race:'特殊旅人',tags:['施法累計','雙線進攻'],portrait:'你不愛地球',phase:3,
+   goal:'避開累計法力值的反制，讓小旅人與旅巨人分路進攻。',
+   hint:'對手會在你本回合打出的魔法法力值合計達到 4 時出手。算的是使用時累計值，包含這次打出的牌。',
+   ours:{f2:tiny,f4:giant},hand:['山羊術','肌肉魔法','和平巨人','大大術','振奮藥水'],
+   enemy:{f2:big,b2:'野人',f4:giant},response:['你不愛地球'],
+   tests:[
+    ['前 2 小旅人具有貫穿，以至少 6 攻進攻',s=>is(s,'f2',tiny)&&attacked(s,'f2',6)&&xlw46HasEffect(U(s,'f2'),'貫穿')],
+    ['前 4 旅巨人以至少 10 攻進攻',s=>attacked(s,'f4',10)],
+    ['敵方前 2 變為山羊術',(_,t)=>is(t,'f2','山羊術')],complete]
+ });
+ counterPuzzle({
+   title:'風暴接線',race:'發電獸',tags:['入場狙擊','反制護航'],portrait:wind,
+   goal:'讓兩座脆弱電廠都留場，完成三路供電。',
+   hint:'敵人既能在入場時丟石頭，也能反制你的保護。看看有沒有其他魔法能先消耗一次反制。',
+   ours:{b2:water,b4:wind},hand:[wind,water,'法術保護','和平巨人','野人'],
+   enemy:{f1:'野人',f3:'野人',f5:'野人'},response:['飛來一顆石頭','魔法反制'],
+   tests:[
+    ['前 1 和前 5 都是至少 3 攻的水力發電獸',s=>['f1','f5'].every(k=>is(s,k,water)&&xlwEffectiveAttack(U(s,k))>=3)],
+    ['前 3 及後 3 各有一名風力發電獸',s=>is(s,'f3',wind)&&is(s,'b3',wind)],arranged]
+ });
+ counterPuzzle({
+   title:'夜巡的第二步',race:'喵喵賊',tags:['打斷立即','入場陷阱'],portrait:'公關姐姐喵',
+   goal:'在雙重伏擊中額外打出公關姐姐喵，拿到獎勵並同時進攻。',
+   hint:'不要讓第一個立即效果被打斷。第二個單位進場時仍有危險，留一張能在當下回應的牌。',
+   ours:{},hand:['喵女','公關姐姐喵','驚喜喵','法術保護','魔法炸彈客','振奮藥水','肌肉魔法'],
+   enemy:{f1:'野人',f5:'石巨人'},response:['打斷你一下','小陷阱'],
+   tests:[
+    ['我方獎勵至少 1，喵女與公關姐姐喵都留場',s=>s.reward>=1&&has(s,'喵女')&&has(s,'公關姐姐喵')],
+    ['第 1、5 戰線各有一名進攻者，攻擊力都高於對面的單位',(s,t)=>['f1','f5'].every(k=>attacked(s,k,xlwEffectiveAttack(U(t,k))+1))],complete]
+ });
+ counterPuzzle({
+   title:'鈾的替身',race:'進化野人',tags:['除外替代','清場時機'],portrait:'鈾238',
+   goal:'利用對手的牌庫頂，連同後來入場的鈾238一起清場。',
+   hint:'對手牌庫頂是鈾238。改為召喚時，炸彈客的除外條件並未完成。注意先後順序及雷擊的分差。',
+   ours:{f2:'野人',b1:'野人'},hand:['山羊術','大雷擊','小雷擊','招魂','野人'],grave:[shield,'野人'],
+   enemy:{f1:big,f4:big,b2:giant},against:'發電獸',response:['魔法炸彈客'],deck:['鈾238',wind,water,wind],
+   tests:[
+    ['敵方前排全空，鈾238 在敵方墓地',(_,t)=>emptyFront(t)&&inZone(t.grave,'鈾238')],
+    ['敵方後 2 變為山羊術',(_,t)=>is(t,'b2','山羊術')],
+    ['我方前 2 和前 4 都有至少 4 攻的野人',s=>['f2','f4'].every(k=>is(s,k,'野人')&&xlwEffectiveAttack(U(s,k))>=4)],arranged]
+ });
+
+ counterPuzzle({
+   title:'兩點亡魂',race:'妖精',tags:['還魂反制','墓地回收'],portrait:'亡靈法師',
+   goal:'破解亡靈法師的還魂，找回守衛並重組後排。',
+   hint:'先查看敵方墓地。亡靈法師每回合只能還魂反制一次，還魂數必須等於被反制魔法的法力值。',
+   ours:{f3:captain,b5:'號角妖精',f4:girl},hand:['招魂','和平巨人','山羊術','法術保護','風流妖精'],
+   grave:['盾牌妖精',elf],enemy:{f3:'亡靈法師',f5:'小骨灰'},against:'虛擬世界',theirGrave:['小骨灰'],
+   tests:[
+    ['敵方前 3 變為山羊術，小骨灰已離開敵方墓地',(_,t)=>is(t,'f3','山羊術')&&!inZone(t.grave,'小骨灰')],
+    ['前 3 的盾牌妖精守在小英前面，後 3 的小英至少 5 攻、5 星',s=>is(s,'f3','盾牌妖精')&&is(s,'b3',girl)&&xlwEffectiveAttack(U(s,'b3'))>=5&&xlwEffectiveStar(U(s,'b3'),1)>=5],arranged]
+ });
+ counterPuzzle({
+   title:'最後一道防線',race:'進化野人',tags:['三重封鎖','額外打出'],portrait:'寶寶野人',
+   goal:'穿過三重封鎖，讓寶寶野人帶出援軍，兩路同時突破。',
+   hint:'先清點能回應的手牌。炸彈客可以除外保護魔法。先讓它失去出手機會，再保護入場與額外打出。',
+   ours:{},hand:['寶寶野人','野人','學會戰術的野人','學會投擲的野人','和平巨人','法術保護','終極無效化','肌肉魔法','振奮藥水'],
+   enemy:{f2:'野人',b2:'石巨人',f4:giant},response:['打斷你一下','小陷阱','魔法炸彈客'],
+   tests:[
+    ['寶寶野人留場，另有兩名野人單位',s=>has(s,'寶寶野人')&&Object.values(s.slots).filter(u=>u?.card.sub_types?.includes('野人')).length===3],
+    ['前 2 的野人具有貫穿，以至少 4 攻進攻',s=>is(s,'f2','野人')&&attacked(s,'f2',4)&&xlw46HasEffect(U(s,'f2'),'貫穿')],
+    ['前 4 以至少 7 攻進攻',s=>attacked(s,'f4',7)],complete]
+ });
+
+ let tier="counter";
  function objectives(d){
    const t=d.training,tests=elite[t.index-trainingCount],p=problems[t.index];
    const body=show(id('jGoals'));el(body,'h3','',p[0]);note(body,'本回合內同時滿足所有條件，再按「檢查解答」。');
+   const info=encounters.get(t.index);
+   if(info)el(note(body,''),'strong','','對手威脅　'+info.tags.join('、'));
    const list=div(body,'jGoal');
    for(const [label,test] of tests||[[p[2],p[8]]]){
      const ok=test(d.p1,d.p2);el(list,'p',ok?'ok':'',(ok?'✓ ':'○ ')+label);
@@ -36659,48 +36613,50 @@ document.addEventListener('DOMContentLoaded',()=>{
  }
  function has(s,name){return Object.values(s.slots).some(u=>u?.card.name===name)}
  function problem(i){
-   const [,race,,,own,hand,grave,opponent]=problems[i],d=fresh();
-   d.phase=problems[i][9]||2;d.sides[0].race=race;
-   d.sides[0].hand=[...hand];d.sides[0].grave=[...grave];d.sides[1].race='進化野人';
+   const [,race,,,own,hand,grave,opponent]=problems[i],d={sides:[blank(race),blank('進化野人')]};
+   d.phase=problems[i][9]||2;
+   d.sides[0].hand=[...hand];d.sides[0].grave=[...grave];
    for(const [p,slots] of [own,opponent].entries()){
      const s=d.sides[p];s.deck=['野人','野人','野人','野人'];
      for(const [k,name] of Object.entries(slots))s.slots[k]={name,state:'up'};
    }
+   const encounter=encounters.get(i);
+   if(encounter){
+     const {response,race,grave,deck}=encounter;
+     Object.assign(d.sides[1],{race,hand:[...response],grave:[...grave],...(deck?{deck:[...deck]}:{})});
+   }
    return {mode:'puzzle',initial:d,index:i};
  }
  function puzzles(body){
-   const won=read().puzzles||[],tabs=div(body,'jTabs');
-   for(const mode of [true,false]){
-     const cleared=problems.filter((_,i)=>(i>=trainingCount)===mode&&won.includes(i)).length;
-     const b=btn(tabs,(mode?'極限':'入門')+' · '+cleared+' / '+(mode?elite.length:trainingCount),()=>{expert=mode;panel('puzzle')});
-     b.dataset.tier=mode?'expert':'basic';b.setAttribute('aria-pressed',String(mode===expert));
+   const saved=read().puzzles,won=new Set(Array.isArray(saved)?saved:[]),tabs=div(body,'jTabs');
+   const groups=[
+     ['counter','反制',counterStart,problems.length],
+     ['expert','極限',trainingCount,counterStart],
+     ['basic','入門',0,trainingCount]
+   ];
+   for(const [key,label,start,end] of groups){
+     const cleared=problems.slice(start,end).filter((_,i)=>won.has(start+i)).length;
+     const b=btn(tabs,label,()=>{tier=key;panel()});
+     b.dataset.tier=key;b.setAttribute('aria-pressed',String(key===tier));el(b,'small','',cleared+' / '+(end-start));
    }
-   note(body,'本回合內達成目標後按「檢查解答」。若未檢查，結束階段結算完會自動判定。可反覆挑戰。');
+   const [,,start,end]=groups.find(([k])=>k===tier);
+   if(tier==='counter')note(body,'對手會依照手牌與場上能力回應。留意下方的威脅提示，決定哪些牌值得保護。');
+   note(body,'本回合內達成所有目標，按「檢查解答」。回合結束也會自動判定。');
    const grid=div(body,'jGrid');
-   problems.forEach(([name,race,goal,hint,slots,hand,grave],i)=>{
-     if((i>=trainingCount)!==expert)return;
-     const card=btn(grid,'',()=>launch(problem(i)),'jTile');card.dataset.problem=i;
-     img(card,hand[0]||Object.values(slots)[0]||grave[0]);
-     const right=div(card);el(right,'strong','',(won.includes(i)?'✓ ':'')+(i+1-(expert?trainingCount:0))+' · '+name);el(right,'small','',race+'　'+goal);
-   });
- }
- function daily(body){
-   const date=day(),idx=Math.floor(Date.parse(date)/86400000),all=stages(),a=all[idx%all.length],b=all[(idx+1+Math.floor(idx/all.length)%(all.length-1))%all.length];
-   const done=read().days||[],card=div(body,'jBox');
-   el(card,'h3','',date+'　'+(done.includes(date)?'已完成 ✓':'今日對決'));
-   note(card,'每天台灣時間 00:00 換題。雙方使用指定預組，以正常勝利條件擊敗普通 AI。');
-   for(const [i,d] of [a,b].entries()){
-     const tile=div(card,'jTile jBox');
-     img(tile,Object.keys(d.cards)[0]);const t=div(tile);el(t,'strong','',(i?'對手':'我方')+' · '+d.race);el(t,'small','',d.name);
+   for(let i=start;i<end;i++){
+     const [name,race,goal,,slots,hand,grave]=problems[i],encounter=encounters.get(i);
+     const card=btn(grid,'',()=>launch(problem(i)),won.has(i)?'jTile solved':'jTile');card.dataset.problem=i;
+     img(card,encounter?.portrait||hand[0]||Object.values(slots)[0]||grave[0]);
+     const right=div(card);el(right,'strong','',(won.has(i)?'✓ ':'')+(i-start+1)+' · '+name);
+     el(right,'small','',goal);
+     const tags=div(right,'jTags');
+     for(const label of [race,...(encounter?.tags||[])])el(tags,'span','',label);
    }
-   note(card,'近 7 天完成 '+Array.from({length:7},(_,i)=>new Date((idx-i)*86400000).toISOString().slice(0,10)).filter(x=>done.includes(x)).length+' 天');
-   btn(card,done.includes(date)?'再次挑戰':'開始每日挑戰',()=>date===day()?launch({mode:'daily',date,player:a.id,opponent:b.id}):panel('daily'),'jGold');
  }
  function launch(t){
    if(DUEL)return;
-   const all=stages(),a=all.find(x=>x.id===t.player)||all[0],b=all.find(x=>x.id===t.opponent)||all[1];
-   hub.close();
-   startDuel({training:t,player:a,enemy:b,level:t.initial?.level||'normal'});
+   const [player,enemy]=stages();hub.close();
+   startDuel({training:t,player,enemy,level:'easy'});
  }
  function prepare(d){
    const initial=d.training.initial;
@@ -36735,29 +36691,33 @@ document.addEventListener('DOMContentLoaded',()=>{
  function finish(d){
    if(d.gameResult.winner!==1)return;
    const t=d.training;
-   if(t.mode==='puzzle'&&problems[t.index][8](d.p1,d.p2))write('puzzles',[...new Set([...(read().puzzles||[]),t.index])]);
-   if(t.mode==='daily')write('days',[...new Set([...(read().days||[]),t.date])].sort().slice(-90));
+   const done=read().puzzles;
+   if(t.mode==='puzzle'&&problems[t.index][8](d.p1,d.p2))write('puzzles',[...new Set([...(Array.isArray(done)?done:[]),t.index])]);
  }
- function leave(t){
-   id('modal').style.display='none';id('duelArea').replaceChildren();setMode('home');panel(t.mode);
+ function leave(){
+   id('modal').style.display='none';id('duelArea').replaceChildren();setMode('home');panel();
  }
  function trainingBar(){
    const d=DUEL,t=d?.training,arena=id('duelArea').querySelector('.md-arena');
    if(!t||!arena||arena.querySelector('.jBar'))return;
    const bar=div(arena,'jBar');arena.prepend(bar);bar.style.order='-10';
-   if(t.mode==='puzzle'){
-     const [name,,goal]=problems[t.index];
-     el(bar,'strong','',name+' · '+goal);
+   const [name,,goal]=problems[t.index];
+   el(bar,'strong','',name+' · '+goal);
+   btn(bar,'查看目標',()=>objectives(d));
+   if(!d.gameResult)btn(bar,'檢查解答',()=>judge(d),'jGold');
+   function playAgain(index){
+     if(DUEL!==d)return;
      if(!d.gameResult){
-       btn(bar,'查看目標',()=>objectives(d));btn(bar,'檢查解答',()=>judge(d),'jGold');
+       if(d.active!==1||PENDING||d.opening||d.entryPick||d._endPhaseOwner||!xlwBattleEffectsSettled())return alert('請先完成當前動作。');
+       if(!confirm('從本題的初始盤面重新開始？'))return;
      }
-   }else el(bar,'strong','',t.mode==='daily'?'每日挑戰 · '+t.date:'自由練習 · '+levels[d.aiDifficulty]);
-   btn(bar,'重新挑戰',()=>{
-     if(!d.gameResult&&(d.active!==1||PENDING||d.opening||!xlwBattleEffectsSettled()))return alert('請先完成當前動作。');
-     if(DUEL!==d||!d.gameResult&&!confirm('從這次的初始配置重新開始？'))return;
      window.clearBattleCards?.();DUEL=null;PENDING=null;EFFECT_TARGET_PICKER=null;
-     launch(structuredClone(t));
-   });
+     launch(problem(index));
+   }
+   btn(bar,'重新挑戰',()=>playAgain(t.index));
+   if(d.gameResult?.winner===1&&![trainingCount,counterStart,problems.length].includes(t.index+1)){
+     btn(bar,'下一題',()=>playAgain(t.index+1),'jGold');
+   }
  }
  const watch=new MutationObserver(trainingBar);watch.observe(id('duelArea'),{childList:true});
  function medal(stage,level){const m=read().medals||{};write('medals',{...m,[stage]:[...new Set([...(m[stage]||[]),level])]})}
@@ -36862,7 +36822,7 @@ document.addEventListener('DOMContentLoaded',()=>{
  }
  id('masteryOpen').onclick=()=>{
    const root=show(id('masteryHub')),m=mastery(XtcgMatchBook.recent());
-   note(root,'本機累計單機、冒險與連線戰績，首次統計會讀取現有紀錄。刪除對局不扣除成就。練習與挑戰不計入。');
+   note(root,'本機累計單機、冒險與連線戰績，首次統計會讀取現有紀錄。刪除對局不扣除成就。殘局挑戰不計入。');
    const grid=div(root,'jGrid');
    for(const race of races().sort((a,b)=>(m[b]?.wins||0)-(m[a]?.wins||0))){
      const r=m[race]||{uses:0,wins:0},box=div(grid,'jBox');

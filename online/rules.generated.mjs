@@ -8287,15 +8287,11 @@ function startDuel(options){
     }
   }
   if(rotating)aiArenaRound++;
-  if(training){
-    if(training.mode!=='daily')return window.XtcgJourney.prepare(DUEL);
-    setMode('duel');
-  }else{
+  if(training)return window.XtcgJourney.prepare(DUEL);
   window.XtcgCheckpoint?.begin(DUEL);
   window.XtcgMatchBook?.begin(DUEL);
   if(!AI_ENABLED[1]&&AI_ENABLED[2]&&!window.XLW_ROOM_SERVER)window.XtcgLearning?.start(DUEL);
   window.XtcgAiReport?.begin();
-  }
   const r=DUEL.opening;
   if(AI_ENABLED[r.winner]){
     const first=Math.random()<.5?r.winner:3-r.winner;

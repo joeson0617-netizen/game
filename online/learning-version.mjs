@@ -1,2 +1,2 @@
-export const BUILD=131;
-export const SIMULATOR="f9ec4b246bee0a30accd436bd43418337f1a7c56cb1bd91788836ce3a67a056b";
+export const BUILD=132;
+export const SIMULATOR="5ad94a9327aab2b5ffa46531d553c8eb1b2854eb7138b74ed15cfd73a45aaa54";
