@@ -297,8 +297,29 @@ export function createLearningInbox(sql,atomic){
     for(const job of jobs(s))delete s.seen[job.level+'|'+job.race];
     s.job=null;s.lanes={};
   }
+  // Keep one record per combination after it leaves the rolling 60-item list.
+  sql('CREATE TABLE IF NOT EXISTS latest_trials(slot TEXT PRIMARY KEY, body TEXT NOT NULL)');
+  function preview(label,rule,prior={}){
+    const notes=[];
+    const pretty=v=>Array.isArray(v)?v.join(' → '):v?.race||v;
+    for(const [key,name] of Object.entries({include:'組牌',keep:'留牌',play:'優先出牌',spells:'施法',counters:'反制',pairs:'搭配',chains:'跨回合',protect:'保護',avoid:'慎攻',caution:'反制風險',matchups:'種族對策'})){
+      const values=rule[key]||[],old=prior[key]||[];
+      if(JSON.stringify(values)===JSON.stringify(old))continue;
+      notes.push(name+' · '+(values.length?values.slice(0,3).map(pretty).join('、')+(values.length>3?' 等 '+values.length+' 項':''):'移除原設定'));
+    }
+    if((rule.attack||0)!==(prior.attack||0))notes.push('進攻調整 · '+(rule.attack||0)+'%');
+    if(!!rule.contextual!==!!prior.contextual)notes.push(rule.contextual?'依局勢調整時機':'取消時機限制');
+    if(!!rule.opening!==!!prior.opening)notes.push(rule.opening?'優先調整開局':'取消開局優先');
+    return {label,notes};
+  }
+  const jobOptions=j=>j.variants.map(v=>preview(v.key,v.candidate[j.level][j.race],j.base[j.level][j.race]));
+  const active=s=>jobs(s).map(j=>({level:j.level,race:j.race,track:j.track,options:jobOptions(j),
+    screenPairs:j.screenPairs,pairs:j.pairs,issued:j.issued,progress:j.progress}));
+  // Exclude heartbeat ticks from the stamp so a live refresh reads only counters.
+  const stamp=s=>[BUILD,s.revision,s.scans||0,s.deferred?.at||0,sql('SELECT max(seq) n FROM studies')[0].n||0].join('.');
   function progress(s){
     const network=model();
+    const archive=new Map(sql('SELECT slot,body FROM latest_trials').map(row=>[row.slot,JSON.parse(row.body)]));
     return evidence().map(r=>{
       const {race,games}=r,rows=recent(race),samples=rows.length,wins=rows.filter(t=>t.won).length,losses=samples-wins;
       const byRace=new Map(),pairs=new Map(),problems=new Map(),status={},paths={};
@@ -312,20 +333,26 @@ export function createLearningInbox(sql,atomic){
       }
       for(const level of levels){
         const key=level+'|'+race,last=s.history.find(h=>h.level===level&&h.race===race);
+        const held=jobs(s).find(j=>j.level===level&&j.race===race);
         const end=last?(last.skipped?'上次初選 · ':'上次驗證 · ')+last.reason:'尚無驗證紀錄';
         const neg=r.ai[level]?negative(race,level):[];
-        const track=paths[level]=games>=12&&Math.min(wins,losses)>=3?'human':
-          games<3&&neg.length<3?'waiting':plan({race,level,games,samples:rows,negative:neg,
-            rows:recentLessons(race,level),model:network,catalog,current:s.policy[level][race]}).track;
-        const missing=[games<12?'差 '+(12-games)+' 場':'',wins<3?'差 '+(3-wins)+' 勝':'',losses<3?'差 '+(3-losses)+' 場未勝':''].filter(Boolean);
+        const newData=latestFor(r,level)>(s.seen[key]||0);
+        const full=games>=12&&Math.min(wins,losses)>=3;
+        const proposal=held||games<3&&neg.length<3||full&&!newData?null:
+          plan({race,level,games,samples:rows,negative:neg,rows:recentLessons(race,level),
+            model:network,catalog,current:s.policy[level][race]});
+        const track=paths[level]=held?.track||proposal?.track||(full?'human':'waiting');
         let state='waiting',reason='等待新戰況。'+end;
         if(s.analysis112!==true){state='waiting';reason='正在整理歷史戰況，請重新整理。'}
         else if(s.paused){state='paused';reason='管理員已暫停驗證。'+end}
-        else if(jobs(s).some(j=>j.level===level&&j.race===race)){state='pending';reason='等待配對自我對戰結果。'+end}
-        else if(track==='waiting'){state='insufficient';reason=missing.join('、')+'。尚無可用的重複訊號'}
-        else if(latestFor(r,level)>(s.seen[key]||0)){state='ready';reason=(track==='pilot'?'少量打法初選。':track==='defense'?'防守檢討初選。':'待排程分析新資料。')+end}
+        else if(held){state='pending';reason='等待配對自我對戰結果。'+end}
+        else if(track==='waiting'){state='insufficient';reason=games<3?'再收集 '+(3-games)+' 場真人對局可檢查重複打法。':'尚無適用此難度的重複打法或防守調整。'}
+        else if(newData){state='ready';reason='等待排程。候選內容可能隨新戰況調整。'+end}
         else if(s.review?.[key]){state='unchanged';reason=s.review[key]+'。'+end}
-        status[level]={state,reason};
+        if(!newData&&state==='waiting'&&track!=='waiting')reason='本輪已結束，收到新戰況後再評估。'+end;
+        const options=newData&&proposal?proposal.variants.map(v=>preview(v.key,v.rule,s.policy[level][race])):[];
+        if(state==='ready'&&!options.length){state='unchanged';reason='目前沒有與現行策略不同的可用方案。'}
+        status[level]={state,reason,options,...(!last&&archive.has(key)?{previous:archive.get(key)}:{})};
         if(!r.ai[level])continue;
         for(const t of neg){
           for(const [kind,keys] of [['loss',t.losses],['counter',t.countered]]){
@@ -436,7 +463,7 @@ export function createLearningInbox(sql,atomic){
     for(const {race,level,key,latest,n} of tasks){
       const {track,variants}=plan({race,level,games:n,samples:recent(race),negative:negative(race,level),
         rows:recentLessons(race,level),model:network,catalog,current:s.policy[level][race]});
-      s.seen[key]=latest;s.review??={};
+      s.seen[key]=latest;s.review??={};s.scans=(s.scans||0)+1;
       if(!variants.length){
         s.review[key]='未找到可重複且適用於此難度的新打法';
         continue;
@@ -446,7 +473,7 @@ export function createLearningInbox(sql,atomic){
       const choices=variants.map(({key,rule})=>({key,candidate:{...base,[level]:{...base[level],[race]:rule}}}));
       let [seed,screenSeed]=crypto.getRandomValues(new Uint32Array(2));
       if(screenSeed===seed)screenSeed=(seed+1)>>>0;
-      const trial={id:crypto.randomUUID(),build:BUILD,revision:s.revision,level,race,base,track,
+      const trial={id:crypto.randomUUID(),reportProgress:true,issued:Date.now(),build:BUILD,revision:s.revision,level,race,base,track,
         variants:choices,candidate:choices[0].candidate,screenPairs,screenSeed,pairs:TRIAL_PAIRS,seed};
       if(lane)(s.lanes??={})[lane]=trial;
       else s.job=trial;
@@ -458,6 +485,12 @@ export function createLearningInbox(sql,atomic){
   function control(path,b){
     const s=state();
     if(path==='policy')return ok(current(s));
+    if(path==='watch'){
+      const tick={stamp:stamp(s),active:active(s)};
+      if(b.stamp===tick.stamp)return ok(tick);
+      return ok({...tick,...current(s),progress:progress(s),history:s.history,paused:s.paused,
+        canRollback:!!s.previous,training:summary(),deferred:s.deferred||null});
+    }
     if(path==='dashboard'){
       const before=b.before??Number.MAX_SAFE_INTEGER;
       if(!Number.isSafeInteger(before)||before<1)return fail('分頁位置無效');
@@ -466,7 +499,7 @@ export function createLearningInbox(sql,atomic){
       const total=sql('SELECT count(*) n FROM studies')[0].n;
       reindex(s);backfill(s);
       const pendingJobs=jobs(s).map(({race,level})=>({race,level}));
-      return ok({...current(s),...(b.before==null?{progress:progress(s),deferred:s.deferred||null,training:summary()}:{}),manualHistory:b.manualHistory===true,total,paused:s.paused,canRollback:!!s.previous,history:s.history,pendingJobs,pending:pendingJobs[0]||null,next,
+      return ok({...current(s),...(b.before==null?{progress:progress(s),deferred:s.deferred||null,training:summary(),stamp:stamp(s),active:active(s)}:{}),manualHistory:b.manualHistory===true,total,paused:s.paused,canRollback:!!s.previous,history:s.history,pendingJobs,pending:pendingJobs[0]||null,next,
         ...pageReviews(rows.slice(0,30))});
     }
     if(path==='trial'){
@@ -483,6 +516,17 @@ export function createLearningInbox(sql,atomic){
       // actual Worker revision and validate its token again on submission.
       return ok({job:job&&{...job,build:b.build},workerBuild:BUILD});
     }
+    if(path==='heartbeat'){
+      const job=jobs(s).find(j=>j.id===b.id);
+      if(!job||!compatibleRunner(b)||s.paused||job.revision!==b.revision)return conflict();
+      const {stage,done,variant}=b,formal=stage==='trial',old=job.progress;
+      if(!['screen','trial'].includes(stage)||!Number.isSafeInteger(done)||done<0||done>(formal?job.pairs:job.screenPairs)||
+        (formal?(!Number.isSafeInteger(variant)||variant<0||variant>=job.variants.length):variant!==undefined))
+        return fail('進度範圍無效');
+      if(old&&(old.stage==='trial'&&(!formal||variant!==old.variant)||old.stage===stage&&done<old.done))return conflict();
+      job.progress={stage,done,variant,at:Date.now()};
+      save(s);return ok();
+    }
     if(path==='submit'){
       const job=jobs(s).find(j=>j.id===b.id);
       if(!job||!compatibleRunner(b)||s.paused||job.revision!==b.revision||
@@ -494,9 +538,10 @@ export function createLearningInbox(sql,atomic){
       if(index!==b.variant||(skipped&&b.result!==null))return invalid();
       const decision=skipped?{passed:false,skipped:true,reason:'初選未觀察到組牌或操作變化，略過正式驗證'}:gate(b.result);
       if(!decision||(!skipped&&index<0&&b.result.errors!==TRIAL_PAIRS))return invalid();
+      const options=jobOptions(job);
       const metadata={track:job.track,variant:skipped?'全數略過':job.variants[index]?.key||'初選中斷',
         screen:b.screen.map(({pairs,baseWins,candidateWins,errors,changedDeck,changedActions,aliasOf,improvedRaces,regressedRaces,affectedRaces,better,worse},i)=>
-          ({label:job.variants[i].key,pairs,baseWins,candidateWins,errors,changedDeck,changedActions,aliasOf,improvedRaces,regressedRaces,affectedRaces,better,worse}))};
+          ({...options[i],pairs,baseWins,candidateWins,errors,changedDeck,changedActions,aliasOf,improvedRaces,regressedRaces,affectedRaces,better,worse}))};
       const key=job.level+'|'+job.race;
       if(decision.passed){
         s.previous=s.policy;
@@ -506,7 +551,11 @@ export function createLearningInbox(sql,atomic){
       else if(b.result.errors)delete s.seen[key];
       const outcome=skipped?{pairs:0,errors:0}:b.result;
       s.history.unshift({at:Date.now(),id:s.revision+1,build:BUILD,runnerBuild:b.build,level:job.level,race:job.race,...metadata,...outcome,...decision});
-      s.history.length=Math.min(s.history.length,60);
+      if(s.history.length>60){
+        const old=s.history[60];
+        sql('INSERT OR REPLACE INTO latest_trials VALUES(?,?)',old.level+'|'+old.race,JSON.stringify(old));
+        s.history.length=60;
+      }
       if(s.job===job)s.job=null;
       else delete s.lanes[job.level];
       s.revision++;save(s);return ok(decision);

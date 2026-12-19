@@ -5,7 +5,28 @@ import {TRIAL_PAIRS} from './strategy.mjs';
 import {changed,chooseVariant,validResult,validScreen} from './screen.mjs';
 
 const interrupted=errors=>({pairs:0,better:0,worse:0,same:0,baseWins:0,candidateWins:0,errors});
-async function compare(job,play,playVariants){
+// A progress outage must never turn a finished comparison into a failed one.
+// Coalesce updates while a request is in flight. No deck or match data is sent.
+function reporter(job,call){
+  let queued,writing;
+  async function flush(){
+    while(queued){
+      const next=queued;
+      queued=null;
+      try{await call(next,5000)}catch{console.warn('暫時無法回報驗證進度，繼續對戰')}
+    }
+    writing=null;
+  }
+  return {
+    mark(stage,done,variant){
+      if(!job.reportProgress||done%(stage==='screen'?16:64)!==0)return;
+      queued={action:'heartbeat',id:job.id,revision:job.revision,stage,done,variant};
+      writing??=flush();
+    },
+    async finish(){queued=null;await writing}
+  };
+}
+async function compare(job,play,playVariants,progress){
   const {variants,screenPairs,screenSeed,base,level,build,race,seed,pairs}=job;
   if(!Array.isArray(variants)||!variants.length||variants.length>4||
       !Number.isInteger(screenPairs)||screenPairs<1||screenPairs>2000)throw Error('驗證工作格式錯誤');
@@ -14,7 +35,8 @@ async function compare(job,play,playVariants){
   try{
     if(!Number.isSafeInteger(seed)||!Number.isSafeInteger(screenSeed)||(seed>>>0)===(screenSeed>>>0)||
       !variants.every(v=>v?.candidate&&typeof v.candidate==='object'))throw Error();
-    screen=await playVariants({...common,pairs:screenPairs,seed:screenSeed,measureChanges:true,measureCoverage:true},variants.map(v=>v.candidate));
+    progress.mark('screen',0);
+    screen=await playVariants({...common,pairs:screenPairs,seed:screenSeed,measureChanges:true,measureCoverage:true},variants.map(v=>v.candidate),done=>progress.mark('screen',done));
     if(!validScreen(screen,screenPairs,variants.length,{allowErrors:true,requireCoverage:true}))throw Error();
   }catch{
     // Never leave an acquired job waiting after a timeout or a worker crash.
@@ -25,7 +47,8 @@ async function compare(job,play,playVariants){
   let result;
   if(variant>=0){
     try{
-      result=await play({...common,pairs,seed,candidate:variants[variant].candidate});
+      progress.mark('trial',0,variant);
+      result=await play({...common,pairs,seed,candidate:variants[variant].candidate},done=>progress.mark('trial',done,variant));
     }catch{ /* Report a failed holdout so the Worker can release the job. */ }
   }
   if(!validResult(result,pairs))result=interrupted(pairs);
@@ -39,8 +62,8 @@ export async function train({origin,key,level,play=arena.simulate,playVariants=a
   if(endpoint.protocol!=='https:'&&!['127.0.0.1','localhost'].includes(endpoint.hostname))throw Error('請使用 HTTPS');
   if(!key?.trim())throw Error('尚未設定 LEARNING_RUNNER_KEY');
   if(simulatorId()!==SIMULATOR)throw Error('自我對戰檔案與建置時不一致，未領取驗證工作');
-  async function call(body){
-    const r=await request(endpoint,{method:'POST',redirect:'error',signal:AbortSignal.timeout(30000),
+  async function call(body,timeout=30000){
+    const r=await request(endpoint,{method:'POST',redirect:'error',signal:AbortSignal.timeout(timeout),
       headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify({build:BUILD,simulator:SIMULATOR,...body})});
     if(!r.ok)throw Error('驗證服務回應 '+r.status);
     const data=await r.json();if(!data.ok)throw Error('驗證服務回應格式錯誤');
@@ -58,7 +81,9 @@ export async function train({origin,key,level,play=arena.simulate,playVariants=a
     if(job.build!==BUILD||job.pairs!==TRIAL_PAIRS)throw Error('驗證版本不符');
     if(level&&(job.level!==level||visited.includes(job.race)))throw Error('驗證工作重複或難度不符');
     visited.push(job.race);
-    const output=await compare(job,play,playVariants);
+    const progress=reporter(job,call);
+    const output=await compare(job,play,playVariants,progress);
+    await progress.finish();
     const decision=await call({action:'submit',id:job.id,revision:job.revision,...output});
     for(const [i,row] of output.screen.entries()){
       const state=row.errors?'中斷':row.aliasOf>=0?'與方案 '+(row.aliasOf+1)+' 相同':!changed(row)?'無變化略過':i===output.variant?'入選':'未入選';

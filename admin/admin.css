@@ -412,3 +412,58 @@ h4{color:var(--gold);font-size:14px;font-weight:650;margin:22px 0 6px}
   .replayLine{gap:2px}
   .replayControls button{padding-inline:3px}
 }
+
+/* Admin learning progress */
+#studyProgress .learnHint{margin:14px 0 12px;border:1px solid #29545c;border-left:4px solid var(--teal);padding:12px 16px;border-radius:10px;background:linear-gradient(115deg,#13303e,#101d35)}
+.learnHint strong{font-size:17px;color:var(--teal)}
+.learnHint small,.lastTrial time{display:block;color:var(--muted);font-size:12px}
+#watchTime{margin-top:4px}
+.raceGrid{border:1px solid var(--line);border-radius:10px;background:var(--base);padding:0 12px;margin-bottom:12px}
+#learning :is(.candidateList,.raceGrid) summary{cursor:pointer;min-height:40px;padding:9px 0;color:var(--blue);font-weight:600}
+.raceGrid table{table-layout:fixed;width:100%;border-collapse:collapse;margin:0 0 10px}
+.raceGrid :is(th,td){font-size:14px;padding:4px;text-align:center;white-space:normal;overflow-wrap:anywhere}
+.raceGrid th{color:var(--gold)}
+.raceGrid thead th{background:#152239}
+.raceGrid button{display:block;width:100%;line-height:1.45;background:var(--panel);padding:6px 3px;font-weight:400}
+.raceGrid button:hover{border-color:var(--blue)}
+.raceGrid button :is(small,span){display:block;color:var(--muted);font-size:12px}
+.raceGrid button[data-progress=pending]{background:#123740;border-color:var(--teal)}
+.raceGrid button[data-progress=ready] b{color:var(--teal)}
+.selectedSummary strong{display:block}
+.studyCheck{position:relative;min-width:0;overflow-wrap:anywhere}
+.studyCheck:focus{outline:2px solid var(--blue);outline-offset:3px}
+#studyProgress .studyCheck>strong{font-size:17px}
+#studyProgress .studyCheck>div{display:block}
+#studyProgress .studyCheck>div+div:before{content:none}
+.routeLine{clear:both;margin-top:7px;color:var(--muted)}
+.routeLine b{color:var(--blue)}
+.studyCheck .liveTrial{padding:10px 12px;border-radius:9px;background:#102f3b;margin:10px 0}
+.liveTrial progress{display:block;width:100%;accent-color:var(--teal);height:10px;margin:6px 0}
+.liveTrial small[data-stale=true]{color:var(--gold)}
+#studyProgress .studyCheck p{margin:5px 0 9px;color:#c4d0e4}
+.studyCheck .candidateSummary{font-size:14px;color:var(--txt)}
+.candidateList{font-size:13px}
+.candidateList[open]{margin-bottom:10px}
+.candidateList b{display:block;color:var(--gold);margin-top:6px}
+.candidateList div{padding:2px 0}
+.studyCheck .lastTrial{margin-top:12px;border-top:1px solid var(--line);padding-top:12px}
+.lastTrial [data-result=hold]{color:var(--gold)}
+.lastTrial [data-result=pass]{color:var(--teal)}
+.lastTrial time{margin:2px 0 5px}
+.lastTrial button{margin-top:3px;width:100%}
+.humanCompare{margin:14px 0 18px;padding:14px;border-radius:12px;background:var(--base);border:1px solid var(--line)}
+.humanCompare .studyMeters>div{background:var(--panel)}
+.humanCompare h3{color:var(--gold);font-size:15px;margin:0 0 5px}
+#studyProgress .humanCompare p{margin:4px 0}
+@media(min-width:901px){.trialByLevel{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:600px){
+  .raceGrid{padding:0 5px}
+  .raceGrid :is(th,td){font-size:13px;padding:2px}
+  .raceGrid th:first-child{width:20%}
+  .raceGrid button{padding:7px 1px;font-size:12px}
+  .humanCompare{padding:9px}
+  .raceGrid button :is(small,span){font-size:11px}
+}
+
+#studyProgress .studyOverview{margin-bottom:12px}
+#studyProgress .humanCompare p{max-width:none}

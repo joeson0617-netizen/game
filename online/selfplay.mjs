@@ -239,7 +239,7 @@ function summarizeCoverage(out){
   out.affectedRaces=rows.filter(r=>r.affected>0).length;
 }
 if(!isMainThread&&workerData?.xtcgTrial){
-  const {job,start,stride,variants}=workerData,match=createArena(job);
+  const {job,start,stride,variants,observe}=workerData,match=createArena(job);
   const results=variants.map(()=>counters(job));
   function failure(out,i,e){
     if(!out.errors++)console.error('試驗中斷',i,String(e?.message).slice(0,120));
@@ -259,13 +259,15 @@ if(!isMainThread&&workerData?.xtcgTrial){
         tally(out,a,b);
       }catch(e){failure(out,i,e)}
     }
+    if(observe)parentPort.postMessage({step:1});
   }
   parentPort.postMessage(results);
 }
-export async function simulate(job){
-  return (await simulateVariants(job,[job.candidate]))[0];
+export async function simulate(job,progress){
+  return (await simulateVariants(job,[job.candidate],progress))[0];
 }
-export async function simulateVariants(job,variants){
+export async function simulateVariants(job,variants,progress){
+  let completed=0;
   assert.equal(job.build,BUILD);
   assert.ok(Number.isSafeInteger(job.pairs)&&job.pairs>0&&job.pairs<=2000);
   assert.ok(Array.isArray(variants)&&variants.length>0);
@@ -275,9 +277,12 @@ export async function simulateVariants(job,variants){
   const measureCoverage=measureChanges===true&&job.measureCoverage===true;
   const batch=await Promise.all(Array.from({length:stride},(_,start)=>new Promise((resolve,reject)=>{
     const w=new Worker(new URL(import.meta.url),{env:{},execArgv:[],workerData:{
-      xtcgTrial:true,job:{race,level,build,base,pairs,seed,diagnostics,measureChanges,measureCoverage},variants,start,stride}});
+      xtcgTrial:true,observe:!!progress,job:{race,level,build,base,pairs,seed,diagnostics,measureChanges,measureCoverage},variants,start,stride}});
     const timeout=setTimeout(()=>{w.terminate();reject(Error('超過驗證時間'))},25*60*1000);
-    w.once('message',resolve);w.once('error',reject);
+    w.on('message',row=>{
+      if(row.step===1)progress(++completed);
+      else resolve(row);
+    });w.once('error',reject);
     w.once('exit',n=>{clearTimeout(timeout);if(n)reject(Error('驗證程序異常結束'))});
   })));
   const results=variants.map(()=>counters(job));
