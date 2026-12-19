@@ -7,7 +7,7 @@ export function rollOpeningRps(random=Math.random){
   }while(a===b);
   return {moves:[moves[a],moves[b]],winner:(a-b+3)%3===1?1:2,rounds};
 }
-export function runBattle(players,seed,commands,firstPlayer=1,legacyEndCommands=0,legacyEnvyCommands=0,legacyGraveCommands=0,legacyDeclarationCommands=0,legacyRulingCommands=0,legacyExtraChoiceCommands=0,legacyAttackResetCommands=0,legacySixDeclarationCommands=0,legacySixRulingCommands=0,legacyPrivateSearchCommands=0,legacyShowCommands=0,legacyRevealRulingCommands=0,legacyNorthSearchCommands=0,legacyWheelAttackCommands=0,legacyTributePlacementCommands=0,legacyAuditCommands=0,legacyDecisionCommands=0,legacyFlightCommands=0,legacyExileCommands=0,legacySneakCommands=0,legacyResolutionCommands=0,legacyTreasureCommands=0,legacySoulCommands=0,legacyFriendCommands=0,legacyWildCommands=0,legacyZoneReturnCommands=0,legacyCableCommands=0,legacyMoveCommands=0,legacyAxeCommands=0,legacyV76Commands=0,legacyDragonCommands=0,legacySniperCommands=0,legacyCatCommands=0,legacyDismantleCommands=0){
+export function runBattle(players,seed,commands,firstPlayer=1,legacyEndCommands=0,legacyEnvyCommands=0,legacyGraveCommands=0,legacyDeclarationCommands=0,legacyRulingCommands=0,legacyExtraChoiceCommands=0,legacyAttackResetCommands=0,legacySixDeclarationCommands=0,legacySixRulingCommands=0,legacyPrivateSearchCommands=0,legacyShowCommands=0,legacyRevealRulingCommands=0,legacyNorthSearchCommands=0,legacyWheelAttackCommands=0,legacyTributePlacementCommands=0,legacyAuditCommands=0,legacyDecisionCommands=0,legacyFlightCommands=0,legacyExileCommands=0,legacySneakCommands=0,legacyResolutionCommands=0,legacyTreasureCommands=0,legacySoulCommands=0,legacyFriendCommands=0,legacyWildCommands=0,legacyZoneReturnCommands=0,legacyCableCommands=0,legacyMoveCommands=0,legacyAxeCommands=0,legacyV76Commands=0,legacyDragonCommands=0,legacySniperCommands=0,legacyCatCommands=0,legacyDismantleCommands=0,legacyCircusCommands=0){
 const {document,window,localStorage,Math,setTimeout,clearTimeout,alert,prompt,confirm,drain}=makeHost(seed);
 
 var MOBILE_IMAGES={};
@@ -4342,6 +4342,9 @@ function resolveEffectQueue(){
         if(item.event.timing==='revealed'&&!item.definition.silent&&!window.replayingLegacyShows?.()){
           // A revealed print alone is no proof that its effect has activated.
           item.context.announceReveal=true;
+        }else if(item.definition.deferCircus&&!window.replayingLegacyCircus?.()){
+          // 可選的輪轉效果先問控制者，不能讓動畫或嫉妒先於玩家決定。
+          item.context.pendingCircus=true;
         }else if(deferred){
           item.context.deferredExtraZone=item.zone;
         }else if(item.zone==='extra'&&!window.replayingLegacyExtraChoice?.()){
@@ -7404,18 +7407,32 @@ registerCardEffect('興奮噁心的觀眾',{timing:'wheel_open',
     (ctx.sourceUnit&&getP(ctx.owner).slots[ctx.slot]===ctx.sourceUnit&&
       wheelOpeningAttack(ctx.event)>=xlwEffectiveAttack(ctx.sourceUnit)),
   actions:[{type:'MODIFY_SCORE',amount:1}]});
-registerCardEffect('人偶招牌',{timing:'wheel_open',actions:[{type:'CUSTOM',run(ctx){
+// 「你開盤」取輪轉方。開盤的牌可能由對手持有，也可能是在對手回合輪轉。
+// 既有房間只在重播舊指令時保留當時已發出的選擇（含嫉妒的搜尋）。
+function ownWheelOpening(ctx){
+  return ctx.event.player===ctx.owner||window.replayingLegacyCircus?.();
+}
+function announceCircus(ctx){
+  if(!ctx.pendingCircus)return;
+  delete ctx.pendingCircus;
+  announceZoneEffect(ctx,'效果發動');
+}
+registerCardEffect('人偶招牌',{timing:'wheel_open',condition:ownWheelOpening,deferCircus:true,actions:[{type:'CUSTOM',run(ctx){
   const unit=getP(ctx.owner).slots[ctx.slot],opened=ctx.event.sourceCard,turn=DUEL._xlw66TurnSerial||0;
   if(ctx.owner!==ctx.event.player||unit?.card!==ctx.card||unit.wheelDrawTurn===turn||opened.card_type!=='單位卡')return;
   if(!(wheelOpeningAttack(ctx.event)>=xlwEffectiveAttack(unit)))return;
-  unit.wheelDrawTurn=turn;duelDraw(ctx.owner,1);
+  unit.wheelDrawTurn=turn;announceCircus(ctx);duelDraw(ctx.owner,1);
 }}]});
 for(const [name,zone] of [['鐵桶猴子','grave'],['馬戲團飛刀猴子','hand']]){
-  registerCardEffect(name,{timing:'wheel_open',actions:[{type:'CUSTOM',run(ctx){
+  registerCardEffect(name,{timing:'wheel_open',condition:ownWheelOpening,deferCircus:true,actions:[{type:'CUSTOM',run(ctx){
     const side=getP(ctx.owner),unit=side.slots[ctx.slot],opened=ctx.event.sourceCard,turn=DUEL._xlw66TurnSerial||0;
     if(ctx.owner!==ctx.event.player||unit?.card!==ctx.card||unit.wheelSummonTurn===turn||opened.card_type!=='單位卡'||!hasFreeSlot(ctx.owner))return;
-    const eligible=c=>circusUnit(c)&&Number(c.tribute_cost||0)===0&&shownUnitAttack(c)<=wheelOpeningAttack(ctx.event);
-    if(!side[zone].some(eligible)||(!AI_ENABLED[ctx.owner]&&!confirm('發動「'+name+'」的開盤召喚效果？')))return;
+    if(entryLimitReached(ctx.owner))return;
+    // 等開盤牌本身和前面戰線的加攻效果結算後才判定可召喚的對象。
+    const attack=wheelOpeningAttack(ctx.event);
+    const eligible=c=>circusUnit(c)&&paZeroTribute(c)&&allowsSummonSource(c,ctx.card)&&shownUnitAttack(c)<=attack;
+    if(!side[zone].some(eligible)||!paMay(ctx.owner,'發動「'+name+'」的開盤召喚效果？',true,ctx.card))return;
+    announceCircus(ctx);
     const best=(aiEasyCircusShow(ctx.owner)||aiHardRace(ctx.owner,'馬戲團'))&&side[zone].filter(eligible).sort((a,b)=>aiPrintedValue(ctx.owner,b)-aiPrintedValue(ctx.owner,a))[0];
     const index=chooseSearchCard(ctx.owner,side[zone],best?c=>c===best:eligible,'選擇要召喚的馬戲團單位');
     if(index>=0&&summonEffectUnit(ctx,false,false,side[zone],index))unit.wheelSummonTurn=turn;
@@ -7484,8 +7501,10 @@ registerCardEffect('火箭猴',{timing:'wheel_open',sourceOnly:true,actions:[{ty
   const targets=['f','b'].map(row=>[row+lane,side.slots[row+lane]]).filter(([,u])=>eligible(u));
   for(const [slot,u] of targets)if(side.slots[slot]===u)destroyUnit(ctx.opponent,slot,'火箭猴');
 }}]});
-registerCardEffect('表演小象',{timing:'battle_success',sourceOnly:true,actions:[{type:'CUSTOM',run(ctx){
-  if(getP(ctx.owner).wheel?.length&&(AI_ENABLED[ctx.owner]||confirm('表演小象戰鬥成功，是否輪轉兩次？')))spinWheel(ctx.owner,2);
+registerCardEffect('表演小象',{timing:'battle_success',sourceOnly:true,deferCircus:true,actions:[{type:'CUSTOM',run(ctx){
+  if(!getP(ctx.owner).wheel?.length||!paMay(ctx.owner,'表演小象戰鬥成功，是否輪轉兩次？',true,ctx.card))return;
+  announceCircus(ctx);
+  spinWheel(ctx.owner,2);
 }}]});
 registerCardEffect('馬戲團劇場',{timing:'main_phase',condition:ctx=>ctx.event.player===ctx.owner&&ctx.event.detail.stage==='start'&&
   getP(ctx.owner).wheel?.length>=3&&getP(ctx.owner).theaterSpinTurn!==(DUEL._xlw66TurnSerial||0),
@@ -12257,11 +12276,11 @@ function putCaptiveOnWheel(ctx){
   putOnWheel(getP(ctx.owner),[captive.card],captive.owner);
 }
 registerCardEffect('煩人小丑 艾諾伊',{timing:'immediate',sourceOnly:true,actions:[{type:'CUSTOM',run:putCaptiveOnWheel}]});
-registerCardEffect('鈴鐺幫壯壯小丑 庫德樂',{timing:'main_phase',condition:ctx=>ctx.event.player===ctx.owner&&ctx.event.detail.stage==='start',
+registerCardEffect('鈴鐺幫壯壯小丑 庫德樂',{timing:'main_phase',deferCircus:true,condition:ctx=>ctx.event.player===ctx.owner&&ctx.event.detail.stage==='start',
   actions:[{type:'CUSTOM',run(ctx){
     const u=getP(ctx.owner).slots[ctx.slot],serial=DUEL._xlw66TurnSerial||0;
     if(u?.card!==ctx.card||u.captiveWheelTurn===serial||!captiveOptions(ctx.owner).length)return;
-    u.captiveWheelTurn=serial;putCaptiveOnWheel(ctx);
+    u.captiveWheelTurn=serial;announceCircus(ctx);putCaptiveOnWheel(ctx);
   }}]});
 registerCardEffect('鈴鐺幫壯壯小丑 庫德樂',{timing:'wheel_open',sourceOnly:true,actions:[{type:'CUSTOM',run(ctx){
   const u=summonEffectUnit(ctx);if(!u)return;
@@ -12276,10 +12295,12 @@ registerCardEffect('鈴鐺幫壯壯小丑 庫德樂',{timing:'wheel_open',source
   const i=chooseZoneCard(ctx.owner,choices,()=>true,'選擇攻擊力不高於庫德樂的單位');
   if(i>=0)kidnapUnit(u,choices[i].player,choices[i].slot);
 }}]});
-registerCardEffect('鈴鐺幫老大 紅霸',{timing:'wheel_entry',condition:ctx=>ctx.event.player===ctx.owner&&ctx.event.detail.cardOwner===ctx.opponent,
+registerCardEffect('鈴鐺幫老大 紅霸',{timing:'wheel_entry',deferCircus:true,condition:ctx=>ctx.event.player===ctx.owner&&ctx.event.detail.cardOwner===ctx.opponent,
   actions:[{type:'CUSTOM',run(ctx){
     const u=getP(ctx.owner).slots[ctx.slot];
-    if(u?.card===ctx.card&&(u.captives?.length||0)<2&&(AI_ENABLED[ctx.owner]||confirm('輪轉並依開盤星數綁架？')))captureAfterSpin(ctx.owner,u,2,'star');
+    if(u?.card!==ctx.card||(u.captives?.length||0)>=2||!paMay(ctx.owner,'輪轉並依開盤星數綁架？',true,ctx.card))return;
+    announceCircus(ctx);
+    captureAfterSpin(ctx.owner,u,2,'star');
   }}]});
 function captureAfterSpin(p,u,limit,stat){
   if((u.captives?.length||0)>=limit)return;
@@ -18285,28 +18306,34 @@ paRegister('打鼓猴子','wheel_finished',ctx=>{
   if(unit?.card!==ctx.card||unit.drumTurn===stamp)return;
   const choices=ctx.event.detail.openedGrave.filter(c=>side.grave.includes(c));
   if(!choices.length||!paMay(ctx.owner,'用打鼓猴子將此次開盤進入己方墓地的一張卡上靶？'))return;
+  announceCircus(ctx);
   const card=choices[chooseZoneCard(ctx.owner,choices,()=>true,'選擇重新上靶的卡牌')];
   unit.drumTurn=stamp;putOnWheel(side,side.grave.splice(side.grave.lastIndexOf(card),1));
-},{condition:ctx=>ctx.event.player===ctx.owner});
-paOnPlay('鈴鐺幫飛刀小丑 凱勒',ctx=>{
-  if(getP(ctx.owner).wheel?.some(c=>c.wheelOwner===ctx.opponent)&&paMay(ctx.owner,'以凱勒輪轉兩次？'))spinWheel(ctx.owner,2);
-});
+},{deferCircus:true,condition:ctx=>ctx.event.player===ctx.owner});
+paOnSelf('鈴鐺幫飛刀小丑 凱勒','immediate',ctx=>{
+  if(!getP(ctx.owner).wheel?.some(c=>c.wheelOwner===ctx.opponent)||!paMay(ctx.owner,'以凱勒輪轉兩次？',true,ctx.card))return;
+  announceCircus(ctx);
+  spinWheel(ctx.owner,2);
+},{deferCircus:true});
 paRegister('鈴鐺幫飛刀小丑 凱勒','wheel_open',ctx=>{
   const {detail,sourceCard}=ctx.event;
   if(detail.moved||detail.cardOwner!==ctx.opponent)return;
+  announceCircus(ctx);
   exileRemovedCard(detail.cardOwner,sourceCard);
   detail.moved=true;gainReward(getP(ctx.owner),Number(sourceCard.star)||0);
-},{condition:ctx=>ctx.event.player===ctx.owner});
+},{deferCircus:true,condition:ctx=>ctx.event.player===ctx.owner});
 paRegister('押注的觀眾','wheel_open',ctx=>{
   const {sourceCard,detail}=ctx.event;
-  if(!detail.moved&&sourceCard?.card_type==='單位卡'&&paMay(ctx.owner,'使開盤單位卡本次攻擊力 +3？',true,sourceCard))
-    detail.attackBonus=(detail.attackBonus||0)+3;
-},{condition:ctx=>ctx.event.player===ctx.owner});
+  if(detail.moved||sourceCard?.card_type!=='單位卡'||!paMay(ctx.owner,'使開盤單位卡本次攻擊力 +3？',true,sourceCard))return;
+  announceCircus(ctx);
+  detail.attackBonus=(detail.attackBonus||0)+3;
+},{deferCircus:true,condition:ctx=>ctx.event.player===ctx.owner});
 paOnSelf('壯膽觀眾','wheel_open',ctx=>{
   const detail=ctx.event.detail;
-  if(!detail.moved&&paMay(ctx.owner,'使壯膽觀眾本次開盤攻擊力 +3？',true,ctx.card))
-    detail.attackBonus=(detail.attackBonus||0)+3;
-});
+  if(detail.moved||!paMay(ctx.owner,'使壯膽觀眾本次開盤攻擊力 +3？',true,ctx.card))return;
+  announceCircus(ctx);
+  detail.attackBonus=(detail.attackBonus||0)+3;
+},{deferCircus:true});
 paOnPlay('小丑氣球',ctx=>{
   const p=ctx.owner,side=getP(p);
   if(!paStillHere(ctx)||!isLegalEffectTarget(p,ctx.slot,{owner:p,sourceCard:ctx.card})||!paUnitToWheel(p,ctx.slot))return;
@@ -20998,11 +21025,12 @@ paAbility('馬戲團團長', { label: '墓地馬戲團單位上靶', canUse: p =
     if(found&&side.grave.includes(found.card))putOnWheel(side,side.grave.splice(side.grave.indexOf(found.card),1));
   } });
 paOnSelf('馬戲團團長', 'destroyed', ctx => {
-  if (!paHas(ctx.owner, 'deck', paCircusCard) || !paMay(ctx.owner, '馬戲團團長：從牌庫使 1 張馬戲團單位上靶？')) return;
+  if (!paHas(ctx.owner, 'deck', paCircusCard) || !paMay(ctx.owner, '馬戲團團長：從牌庫使 1 張馬戲團單位上靶？',true,ctx.card)) return;
+  announceCircus(ctx);
   const found = paTake(ctx.owner, ['deck'], paCircusCard, '上靶的單位');
   shufflePDeck(ctx.owner);
   if (found) putOnWheel(getP(ctx.owner), [found.card]);
-});
+},{deferCircus:true});
 
 /* ---------- 主要階段開始時 ---------- */
 paOwnPhase('旅店常客','main_phase',ctx=>paTravelers(ctx,ctx.owner,1));
@@ -21416,11 +21444,12 @@ paOwnPhase('惡作劇的小朋友', 'end_phase', ctx => {
   if (self < 0) return;
   const other = c => paCircusCard(c) && c !== ctx.card;
   if (!side.grave.some(other)) return;
+  announceCircus(ctx);
   const [card] = side.grave.splice(self, 1);
   const candidate=aiEasyCircusShow(ctx.owner)&&side.grave.filter(other).sort((a,b)=>aiShowWheelValue(b)-aiShowWheelValue(a))[0];
   const found = paTake(ctx.owner, ['grave'], candidate?c=>c===candidate:other, '一起上靶的馬戲團單位');
   putOnWheel(side, [card, found.card]);
-}, 'grave');
+}, 'grave',{deferCircus:true});
 paOwnPhase('卡卡小巨人', 'end_phase', ctx => {
   const side = getP(ctx.owner), index = side.grave.indexOf(ctx.card);
   if (index < 0 || paUnits(ctx.opponent).length <= paUnits(ctx.owner).length) return;
@@ -24469,6 +24498,7 @@ window.replayingLegacyMoves=()=>readingFlightHistory&&cursor<legacyMoveCommands;
 window.replayingLegacyMoveResult=()=>readingFlightHistory&&legacyMoveCommands>0&&cursor<=legacyMoveCommands;
 window.replayingLegacyRanged=window.replayingLegacyMoveResult;
 window.replayingLegacyCat=()=>readingFlightHistory&&legacyCatCommands>0&&cursor<=legacyCatCommands;
+window.replayingLegacyCircus=()=>readingFlightHistory&&legacyCircusCommands>0&&cursor<=legacyCircusCommands;
 window.replayingLegacyDismantle=()=>readingFlightHistory&&legacyDismantleCommands>0&&cursor<=legacyDismantleCommands;
 window.replayingLegacySniper=()=>readingFlightHistory&&legacySniperCommands>0&&cursor<=legacySniperCommands;
 window.replayingLegacyDragon=()=>readingFlightHistory&&legacyDragonCommands>0&&cursor<=legacyDragonCommands;
