@@ -8236,13 +8236,15 @@ function xlw45ExpireMods(endedPlayer){
 // ================== 共用卡牌效果引擎結束 ==================
 
 function startDuel(options){
+  const training=options?.training;
   const adventure=typeof options?.stageId==='string'&&options.stageId.length>0;
   if(adventure&&(DUEL||!options.player?.cards||!options.enemy?.cards))return;
-  if(!DUEL&&window.XtcgCheckpoint?.offer(adventure?'adventure':'solo'))return;
+  if(training&&DUEL)return;
+  if(!training&&!DUEL&&window.XtcgCheckpoint?.offer(adventure?'adventure':'solo'))return;
   EFFECT_TARGET_PICKER=null;
   EFFECT_ENGINE.queue=[];EFFECT_ENGINE.current=null;EFFECT_ENGINE.waiting=false;EFFECT_ENGINE.resolving=false;
   let player,enemy,rotating=false;
-  if(adventure){
+  if(adventure||training){
     // Use the exact two chosen starters, even when a race has multiple stages.
     player=copyStarterDeck(options.player);
     enemy=copyStarterDeck(options.enemy);
@@ -8261,7 +8263,7 @@ function startDuel(options){
   }
   var e1=validateOfficialDeck(player),e2=validateOfficialDeck(enemy);
   if(e1.length||e2.length){alert('牌組不符合官方組牌規則：\n\nP1：\n'+(e1.length?e1.join('\n'):'合格')+'\n\nP2：\n'+(e2.length?e2.join('\n'):'合格'));return;}
-  if(adventure){AI_ENABLED[1]=false;AI_ENABLED[2]=true;}
+  if(adventure||training){AI_ENABLED[1]=false;AI_ENABLED[2]=true;}
   DUEL={
     turn:1,active:1,phIdx:0,tacticMode:null,_xlw66TurnSerial:0,
     stdSummonDone:false,tacticDeployDone:false,
@@ -8269,25 +8271,31 @@ function startDuel(options){
     stars:[false,false,false,false,false],
     p1:{...buildPState(player),travelerArt:selectedTravelerArt()},
     p2:buildPState(enemy),
-    aiDifficulty:adventure?'easy':document.getElementById('aiDifficulty')?.value||'normal',
+    aiDifficulty:adventure||training?(['normal','hard'].includes(options.level)?options.level:'easy'):document.getElementById('aiDifficulty')?.value||'normal',
     ...(adventure?{adventure:{stageId:options.stageId}}:{}),
+    ...(training?{training}:{}),
     opening:rollOpeningRps(),logs:[]
   };
   PENDING=null;EFFECT_ENGINE.queue=[];EFFECT_ENGINE.history=[];EFFECT_ENGINE.resolving=false;DUEL._effectOnce={};INSP_CARD=DUEL.p1.hand[0]||CARDS[0];
   if(DUEL.aiDifficulty==='easy'){
     rememberStarterProfile(DUEL.p1,player);
     rememberStarterProfile(DUEL.p2,enemy);
-    if(!adventure&&!AI_ENABLED[1]&&enemy.presetId){
+    if(!training&&!adventure&&!AI_ENABLED[1]&&enemy.presetId){
       const starters=raceStarters(enemy.race);
       const index=starters.findIndex(d=>d.id===enemy.presetId);
       if(starters.length>1&&index>=0)nextEasyStarter.set(enemy.race,starters[(index+1)%starters.length].id);
     }
   }
   if(rotating)aiArenaRound++;
+  if(training){
+    if(training.mode!=='daily')return window.XtcgJourney.prepare(DUEL);
+    setMode('duel');
+  }else{
   window.XtcgCheckpoint?.begin(DUEL);
   window.XtcgMatchBook?.begin(DUEL);
   if(!AI_ENABLED[1]&&AI_ENABLED[2]&&!window.XLW_ROOM_SERVER)window.XtcgLearning?.start(DUEL);
   window.XtcgAiReport?.begin();
+  }
   const r=DUEL.opening;
   if(AI_ENABLED[r.winner]){
     const first=Math.random()<.5?r.winner:3-r.winner;
@@ -8321,8 +8329,9 @@ function chooseLocalOrder(first){
 function resetDuelSetup(){
   if(!DUEL?.gameResult&&!confirm('結束目前對局？'))return;
   window.XtcgCheckpoint?.clear(DUEL);
-  const adventure=DUEL?.adventure;
+  const adventure=DUEL?.adventure,training=DUEL?.training;
   window.clearBattleCards?.();DUEL=null;PENDING=null;EFFECT_TARGET_PICKER=null;
+  if(training)return window.XtcgJourney.leave(training);
   if(adventure){
     document.getElementById('modal').style.display='none';
     document.getElementById('duelArea').innerHTML='';
@@ -10323,6 +10332,7 @@ function finalizeGameScore(r,winningPlayer){
   window.XtcgMatchBook?.finish(DUEL,s1,s2);
   if(DUEL.shareStudy)window.XtcgLearning?.finish(DUEL,[s1,s2]);
   if(document.body?.dataset?.screen==='duel'){window.clearBattleCards?.();renderDuelBoard();}
+  if(DUEL?.training)window.XtcgJourney.finish(DUEL);
   if(DUEL?.adventure)globalThis.XtcgAdventure?.finish(DUEL);
 }
 
@@ -11419,6 +11429,7 @@ function nextTurnNumber(p){
   return DUEL.turn+Number(p===DUEL.active||p===(DUEL.firstPlayer||1));
 }
 function beginNextPlayerTurn(p){
+  if(p===1&&DUEL.training?.mode==='puzzle'&&window.XtcgJourney?.judge(DUEL,true))return;
   window.XtcgMatchBook?.turn(DUEL);
   window.XtcgAiReport?.endTurn(p);
   xlw45ExpireMods(p);

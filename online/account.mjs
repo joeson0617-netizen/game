@@ -69,14 +69,14 @@ function validReview(game){
   // Only what the match book can display. Do not accept full game saves, private
   // choices, custom deck names, player identities, room sessions or learning reports.
   const fields=['id','mode','at','won','reason','first','races','partial','rows'];
-  if(game?.mode==='adventure')fields.push('stage');
+  if(game?.mode==='adventure'){fields.push('stage');if(Object.hasOwn(game,'level'))fields.push('level');}
   else if(game?.mode==='solo')fields.push('level');
   else if(game?.mode!=='online')return false;
   if(!hasFields(game,fields)||!matchId(game.id)||
      !Number.isSafeInteger(game.at)||game.at<1||game.at>8640000000000000||
      !publicText(game.reason,100)||typeof game.first!=='boolean'||
      typeof game.won!=='boolean'||typeof game.partial!=='boolean'||
-     (game.mode==='solo'&&!['easy','normal','hard'].includes(game.level))||
+     (fields.includes('level')&&!['easy','normal','hard'].includes(game.level))||
      (game.mode==='adventure'&&!stages.has(game.stage))||
      !Array.isArray(game.races)||game.races.length!==2||!game.races.every(r=>catalog.races.includes(r))||
      !Array.isArray(game.rows)||!game.rows.length||game.rows.length>80)return false;

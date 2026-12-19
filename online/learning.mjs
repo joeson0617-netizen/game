@@ -71,7 +71,7 @@ export function cleanReport(r,paired,archived=false){
     !Array.isArray(r.events)||!r.events.length||r.events.length>1000||
     !Array.isArray(r.decks)||r.decks.length!==2)return null;
   if(paired?r.mode!=='online'||r.level!=='pvp':
-    !levels.includes(r.level)||!['adventure','solo'].includes(r.mode)||r.mode==='adventure'&&r.level!=='easy')return null;
+    !levels.includes(r.level)||!['adventure','solo'].includes(r.mode))return null;
   const decks=[];
   for(const d of r.decks){
     if(!exact(d,['race','cards'])||!d.cards||typeof d.cards!=='object'||Array.isArray(d.cards)||
