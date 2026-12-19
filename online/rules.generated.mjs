@@ -7802,6 +7802,11 @@ function xlw44RecoverFromGrave(ctx,type){
      st.wheel.some(w=>paIsUnitCard(w)&&shownUnitAttack(w)>=shownUnitAttack(c))))
      choices.unshift(...choices.splice(monkey,1));
  }
+ if(AI_ENABLED[ctx.owner]&&ctx.card.name==='招魂'){
+   const unit=aiFinalRecall(ctx.owner);
+   const i=unit?choices.findIndex(x=>x.card===unit.card):-1;
+   if(i>=0)choice=i;
+ }
  if(AI_ENABLED[ctx.owner]&&ctx.card.name==='法力回收壺')choice=aiPotChoice(ctx.owner,choices);
  if(!AI_ENABLED[ctx.owner]){
   if(window.localBattleChoice||window.xlwRoomChoice){
@@ -13539,8 +13544,29 @@ function aiSpellStakes(owner,card){
 }
 // Only compare the actual recovery targets when the pot resolves. A forecast
 // of the opponent's spell stakes must not peek at replies or recursively plan.
+// Compare the immediate score of a legal, tribute-free deployment against the
+// traveler that could otherwise take that slot. Never move cards while planning.
+function aiFinalRecall(p){
+  if(!DUEL.countdown||!DUEL.stars?.[2]||DUEL.rewindAfterTurn||DUEL.active!==p||hasGraveGuard(p)||
+    !(DUEL.phIdx===2&&!DUEL.stdSummonDone||DUEL.phIdx===3&&DUEL.tacticMode!=='attack'&&!DUEL.tacticDeployDone)||
+    !hasFreeSlot(p)||entryLimitReached(p))return null;
+  const side=getP(p),available=c=>paIsUnitCard(c)&&!handTributeCost(side,c)&&
+    !aiReservedBomber(p,c)&&!crossFieldUnit(c)&&!crossFieldCat(c)&&standardMaterials(p,c)!==null;
+  const current=Math.max(canUseTraveler(p)?1:0,...side.hand.filter(available).map(c=>Number(c.star)||0));
+  const card=side.grave.filter(c=>available(c)&&graveMultiplicity(side,c)===1&&Number(c.star)>current)
+    .sort((a,b)=>Number(b.star)-Number(a.star))[0];
+  return card?{card,gain:Number(card.star)-current}:null;
+}
 function aiPotChoice(p,choices){
   const goat=choices.findIndex(x=>x.card.name==='山羊術');
+  const recall=choices.findIndex(x=>x.card.name==='招魂');
+  if(goat>=0&&recall>=0&&xlw43MagicTiming(choices[recall].card,p)&&canDeclareSpell(p,choices[recall].card)){
+    const unit=aiFinalRecall(p);
+    if(unit&&!getP(p).hand.some(c=>c.name==='招魂')){
+      const best=aiGoatTargets(p,choices[goat].card)[0];
+      if(!best||!best.breaksEarly&&!best.flipsLead&&best.swing<unit.gain)return recall;
+    }
+  }
   if(!aiPlansAssault(p)){
     if(goat>=0)return goat;
     return Math.max(0,choices.findIndex(x=>x.card.name!=='法力回收壺'));
@@ -13551,7 +13577,7 @@ function aiPotChoice(p,choices){
   // Reconsider only if Goat can answer a threat or change the ending.
   const q=3-p,enemy=getP(q),card=choices[goat].card;
   if(!xlw43MagicTiming(card,p)||!canDeclareSpell(p,card))return best;
-  const legal=listLegalEffectTargets({owner:p,sourceCard:card,controller:'opponent'});
+  const legal=listLegalEffectTargets({owner:p,sourceCard:card});
   if(!legal.length)return best;
   const intel=aiOpponentIntel(p);
   if(intel&&aiGoatCounterRisk(p,intel,card))return best;
@@ -13561,7 +13587,7 @@ function aiPotChoice(p,choices){
     const targets=aiGoatTargets(p,card,legal);
     if(targets.some(t=>t.breaksEarly||t.flipsLead||t.swing>=3))return goat;
   }
-  return legal.some(({slot})=>aiGoatMainThreat(p,slot,enemy.slots[slot])>=32)?goat:best;
+  return legal.some(({player,slot})=>player===q&&aiGoatMainThreat(p,slot,enemy.slots[slot])>=32)?goat:best;
 }
 function aiRecoveryValue(p,card){
   const name=card.name;
@@ -15702,6 +15728,8 @@ function aiGoatCounterRisk(p,intel,card){
   const total=(side.spellValueTurn===stamp?side.spellValueUsed||0:0)+(Number(card.mana_cost)||0);
   const counters=intel.hand.filter(c=>xlw57CounterLegal(q,c.name,w,total));
   if(!counters.length)return false;
+  // A live mushroom negates the opponent's first spell, not a unit response.
+  if(counters.length===1&&paUnits(p).some(([,u])=>!u.leavingByDestruction&&u.card.name==='酒醉的魔法蘑菇'))return false;
   const reply={...w,priority:p,stack:[{player:q,card:counters[0]}]};
   if(aiReliableBomber(p,reply))return false;
   return side.hand.filter(c=>xlw57CounterLegal(p,c.name,reply)&&canDeclareSpell(p,c,card)).length<counters.length;
@@ -15754,7 +15782,9 @@ function aiGoatTargets(p,card,choices=null){
     const julie=u.card.name==='迷你羊鬥士 裘莉'&&u.state==='rest'&&(u.cardOwner||player)===player&&
       (own?side.extra:intel?.extra)?.some(c=>c.name==='狂怒羊鬥士 裘莉')&&hasFreeSlot(player)&&!entryLimitReached(player);
     const pairs=inbound.filter(t=>(own?t.to:t.from)===slot);
-    if(own&&!julie&&!pairs.length)continue;
+    // Negative stars on our side can be more costly than the opponent's best unit.
+    const relief=own&&pressure&&!card.originalUnitCard&&aiUnitScore(p,u)<0;
+    if(own&&!julie&&!pairs.length&&!relief)continue;
     const before=pairs.reduce((sum,t)=>sum+aiDefenseOutcome(p,t.attacker,t.to),0);
     const power=unitForbidsAttack(u,player)||isBlocking(u,original,slot)?0:aiUnitPower(u);
     const disruption=own?0:aiGoatMainThreat(p,slot,u);
@@ -15768,14 +15798,19 @@ function aiGoatTargets(p,card,choices=null){
       committed.some(t=>t.to===slot&&safe(t.attacker)&&winsBattle(t.attacker,u,
         orcBattleAttack(t.attacker,u)+aiBattleFieldBias(p,t.from,slot,u),defendingStrength(u,q,slot))));
     const upgrade=!own&&intel?.extra.some(c=>c.effect?.includes('升級')&&c.effect.includes('「'+u.card.name+'」'));
-    const valuable=resistance||poison||xlw46HasEffect(u,'貫穿')||u.card.fusionBase||upgrade;
+    // A battle win can replace the destroyed unit with another carbon unit.
+    // Transformation bypasses that trigger. Only the public grave is inspected.
+    const replacesOnLoss=!own&&['吸管接龍','巨大寶特瓶'].includes(u.card.name)&&
+      enemy.grave.some(c=>paIsUnitCard(c)&&c.sub_types?.includes('碳'));
+    const valuable=resistance||poison||xlw46HasEffect(u,'貫穿')||u.card.fusionBase||upgrade||replacesOnLoss;
     const form={card:goat,cardOwner:p,state:u.state,rangedSelection:u.rangedSelection};
     let gain,drop,swing,breaksEarly,flipsLead,opened=0;
     try{
       board.slots={...original,[slot]:form};
       // Include both boards: losing a star aura or captive can outweigh the printed stars.
       drop=theirs-calcScore(q).total;
-      swing=drop+calcScore(p).total-ours;
+      const academy=side.fieldCard?.name==='山羊學院'?1:0;
+      swing=drop+calcScore(p).total-ours+academy;
       breaksEarly=urgent&&!checkEarlyCond(q,enemy.earlyCondition);
       flipsLead=!wins(lead)&&wins(lead+swing);
       gain=10*swing+plantLoss;
@@ -15790,7 +15825,11 @@ function aiGoatTargets(p,card,choices=null){
         const after=incomingPairs(p).filter(t=>(own?t.to:t.from)===slot)
           .reduce((sum,t)=>sum+aiDefenseOutcome(p,t.attacker,t.to),0);
         gain+=after-before;
-        if(after<=before&&!pressure)gain=Math.min(0,gain);
+        // Do not spend removal on an attack that already fails. A main-phase
+        // cast can still target survivors after the entire battle resolves.
+        const alreadyBeaten=!own&&!resistance&&!isRanged(u)&&before>0&&pairs.every(t=>
+          !winsBattle(t.attacker,t.defender,orcBattleAttack(t.attacker,t.defender),defendingStrength(t.defender,p,t.to)));
+        if(after<=before&&!julie&&(!pressure||alreadyBeaten))gain=Math.min(0,gain);
       }else if(!own&&!pressure){
         if(routes)for(const route of aiGoatAttackMap(p))if(!routes.has(route))opened++;
         gain+=disruption+14*Math.min(2,opened);
@@ -15799,8 +15838,17 @@ function aiGoatTargets(p,card,choices=null){
         if(xlw46HasEffect(form,'劇毒'))gain-=18;
       }
     }finally{board.slots=original;}
-    if(free&&!opened&&!disruption||defense&&!pairs.length&&!urgent&&!julie)gain=Math.min(0,gain);
+    if(free&&!opened&&!disruption&&!replacesOnLoss||defense&&!pairs.length&&!urgent&&!julie)gain=Math.min(0,gain);
     if(urgent&&wins(lead)&&breaksEarly&&!pairs.length)gain=Math.min(0,gain);
+    // Keep an ordinary Goat for a stronger threat only if the delay itself is
+    // low risk. A 3–4 star attacker can still destroy a second unit or summon allies.
+    if(!pressure&&!defense&&!own&&!card.originalUnitCard&&aiPlansAssault(p)&&!opened&&
+       !disruption&&!valuable&&!plantLoss&&swing<=3&&side.deck.length>2&&
+       !side.hand.some(c=>c.name==='法力回收壺')&&paUnits(q).length<7){
+      const triggered=effectDefinitions(u.card).some(e=>['battle_success','destroyed','attack_declared'].includes(e.timing));
+      const contested=side.slots['f'+slot[1]]||side.slots['b'+slot[1]];
+      if(!triggered&&(!contested||intel))gain=Math.min(0,gain);
+    }
     // A known counter is worth challenging only if waiting would concede the game.
     if(choices||gain>=minimum&&(!risk||!wins(lead)&&(breaksEarly||flipsLead)))
       best.push({player,slot,gain,drop,swing,breaksEarly,flipsLead,lastResort:risk});
@@ -16001,6 +16049,10 @@ function aiMagicChoices(p,allowed){
     return true;
   });
   const intel=options.length>1&&aiOpponentIntel(p);
+  const goat=options.length>1&&options.find(o=>aiPlansGoatSpell(p,o.card));
+  const needsCover=goat&&DUEL.aiDifficulty==='normal'&&getP(3-p).hand.length>0&&
+    !getP(p).hand.some(c=>c.name==='法術保護'||c.name==='終極無效化'||
+      c.name==='魔法炸彈客'&&getP(p).deck.length);
   for(const o of options){
     o.priority=o.decisive?35:isFieldCard(o.card)?5+aiFieldUtility(p,o.card):0;
     if(aiVsOrcs(p)&&o.card.name==='和平巨人'&&aiOrcLead(p)>=8)o.priority=42;
@@ -16010,6 +16062,7 @@ function aiMagicChoices(p,allowed){
       continue;
     }
     if(aiPlansAssault(p)&&isAttackPotion(o.card))o.priority=5;
+    if(needsCover&&['招魂','振奮藥水'].includes(o.card.name)&&canDeclareSpell(p,goat.card,o.card))o.priority=38;
     if(usesAiDefenseTargets(p,o.card))o.priority=aiDefenseSpellTargets(p,o.card,'plan')[0]?.gain??-1;
     else if(aiPlansAssault(p)&&DUEL.phIdx===1&&o.card.name==='地震術'){
       o.priority=Math.max(0,...redirectChoices(p,o.card).map(t=>aiRedirectGain(p,t)));
@@ -16032,6 +16085,9 @@ function aiMagicChoices(p,allowed){
       spell===name&&(!intel||intel.hand.some(c=>c.name===counter)&&aiExpectsCounter(p,intel,o.card))))
       o.caution=3*scale;
   }
+  // Do not bait away the only spell declaration under 能源執法者 or 革命旅人.
+  if(goat?.decisive&&!goat.lastResort&&options.some(o=>o!==goat&&!canDeclareSpell(p,goat.card,o.card)))
+    goat.priority=Math.max(...options.map(o=>o.priority))+1;
   return options.filter(o=>o.priority>=0).sort((a,b)=>Number(!!a.lastResort)-Number(!!b.lastResort)||
     (b.priority-(b.caution||0))-(a.priority-(a.caution||0)));
 }

@@ -9670,6 +9670,11 @@ function xlw44RecoverFromGrave(ctx,type){return battleRun((function*(ctx,type){
      (yield battleIter(st.wheel,"some",w=>{return battleRun((function*(){return ((yield paIsUnitCard(w))&&(yield shownUnitAttack(w))>=(yield shownUnitAttack(c)));}).call(this));})));}).call(this));})))
      (yield choices.unshift(...(yield choices.splice(monkey,1))));
  }
+ if(AI_ENABLED[ctx.owner]&&ctx.card.name==='招魂'){
+   const unit=(yield aiFinalRecall(ctx.owner));
+   const i=unit?(yield battleIter(choices,"findIndex",x=>{return battleRun((function*(){return (x.card===unit.card);}).call(this));})):-1;
+   if(i>=0)choice=i;
+ }
  if(AI_ENABLED[ctx.owner]&&ctx.card.name==='法力回收壺')choice=(yield aiPotChoice(ctx.owner,choices));
  if(!AI_ENABLED[ctx.owner]){
   if(window.localBattleChoice||window.xlwRoomChoice){
@@ -15380,8 +15385,29 @@ function aiSpellStakes(owner,card){return battleRun((function*(owner,card){
 }).apply(this,arguments));}
 // Only compare the actual recovery targets when the pot resolves. A forecast
 // of the opponent's spell stakes must not peek at replies or recursively plan.
+// Compare the immediate score of a legal, tribute-free deployment against the
+// traveler that could otherwise take that slot. Never move cards while planning.
+function aiFinalRecall(p){return battleRun((function*(p){
+  if(!DUEL.countdown||!(yield DUEL.stars?.[2])||DUEL.rewindAfterTurn||DUEL.active!==p||(yield hasGraveGuard(p))||
+    !(DUEL.phIdx===2&&!DUEL.stdSummonDone||DUEL.phIdx===3&&DUEL.tacticMode!=='attack'&&!DUEL.tacticDeployDone)||
+    !(yield hasFreeSlot(p))||(yield entryLimitReached(p)))return null;
+  const side=(yield getP(p)),available=c=>{return battleRun((function*(){return ((yield paIsUnitCard(c))&&!(yield handTributeCost(side,c))&&
+    !(yield aiReservedBomber(p,c))&&!(yield crossFieldUnit(c))&&!(yield crossFieldCat(c))&&(yield standardMaterials(p,c))!==null);}).call(this));};
+  const current=(yield Math.max((yield canUseTraveler(p))?1:0,...(yield battleIter((yield battleIter(side.hand,"filter",available)),"map",c=>{return battleRun((function*(){return ((yield Number(c.star))||0);}).call(this));}))));
+  const card=(yield (yield battleIter(side.grave,"filter",c=>{return battleRun((function*(){return ((yield available(c))&&(yield graveMultiplicity(side,c))===1&&(yield Number(c.star))>current);}).call(this));}))
+    .sort((a,b)=>{return battleRun((function*(){return ((yield Number(b.star))-(yield Number(a.star)));}).call(this));}))[0];
+  return card?{card,gain:(yield Number(card.star))-current}:null;
+}).apply(this,arguments));}
 function aiPotChoice(p,choices){return battleRun((function*(p,choices){
   const goat=(yield battleIter(choices,"findIndex",x=>{return battleRun((function*(){return (x.card.name==='山羊術');}).call(this));}));
+  const recall=(yield battleIter(choices,"findIndex",x=>{return battleRun((function*(){return (x.card.name==='招魂');}).call(this));}));
+  if(goat>=0&&recall>=0&&(yield xlw43MagicTiming(choices[recall].card,p))&&(yield canDeclareSpell(p,choices[recall].card))){
+    const unit=(yield aiFinalRecall(p));
+    if(unit&&!(yield battleIter((yield getP(p)).hand,"some",c=>{return battleRun((function*(){return (c.name==='招魂');}).call(this));}))){
+      const best=(yield aiGoatTargets(p,choices[goat].card))[0];
+      if(!best||!best.breaksEarly&&!best.flipsLead&&best.swing<unit.gain)return recall;
+    }
+  }
   if(!(yield aiPlansAssault(p))){
     if(goat>=0)return goat;
     return (yield Math.max(0,(yield battleIter(choices,"findIndex",x=>{return battleRun((function*(){return (x.card.name!=='法力回收壺');}).call(this));}))));
@@ -15392,7 +15418,7 @@ function aiPotChoice(p,choices){return battleRun((function*(p,choices){
   // Reconsider only if Goat can answer a threat or change the ending.
   const q=3-p,enemy=(yield getP(q)),card=choices[goat].card;
   if(!(yield xlw43MagicTiming(card,p))||!(yield canDeclareSpell(p,card)))return best;
-  const legal=(yield listLegalEffectTargets({owner:p,sourceCard:card,controller:'opponent'}));
+  const legal=(yield listLegalEffectTargets({owner:p,sourceCard:card}));
   if(!legal.length)return best;
   const intel=(yield aiOpponentIntel(p));
   if(intel&&(yield aiGoatCounterRisk(p,intel,card)))return best;
@@ -15402,7 +15428,7 @@ function aiPotChoice(p,choices){return battleRun((function*(p,choices){
     const targets=(yield aiGoatTargets(p,card,legal));
     if((yield battleIter(targets,"some",t=>{return battleRun((function*(){return (t.breaksEarly||t.flipsLead||t.swing>=3);}).call(this));})))return goat;
   }
-  return (yield battleIter(legal,"some",({slot})=>{return battleRun((function*(){return ((yield aiGoatMainThreat(p,slot,enemy.slots[slot]))>=32);}).call(this));}))?goat:best;
+  return (yield battleIter(legal,"some",({player,slot})=>{return battleRun((function*(){return (player===q&&(yield aiGoatMainThreat(p,slot,enemy.slots[slot]))>=32);}).call(this));}))?goat:best;
 }).apply(this,arguments));}
 function aiRecoveryValue(p,card){return battleRun((function*(p,card){
   const name=card.name;
@@ -17537,6 +17563,8 @@ function aiGoatCounterRisk(p,intel,card){return battleRun((function*(p,intel,car
   const total=(side.spellValueTurn===stamp?side.spellValueUsed||0:0)+((yield Number(card.mana_cost))||0);
   const counters=(yield battleIter(intel.hand,"filter",c=>{return battleRun((function*(){return ((yield xlw57CounterLegal(q,c.name,w,total)));}).call(this));}));
   if(!counters.length)return false;
+  // A live mushroom negates the opponent's first spell, not a unit response.
+  if(counters.length===1&&(yield battleIter((yield paUnits(p)),"some",([,u])=>{return battleRun((function*(){return (!u.leavingByDestruction&&u.card.name==='酒醉的魔法蘑菇');}).call(this));})))return false;
   const reply={...w,priority:p,stack:[{player:q,card:counters[0]}]};
   if((yield aiReliableBomber(p,reply)))return false;
   return (yield battleIter(side.hand,"filter",c=>{return battleRun((function*(){return ((yield xlw57CounterLegal(p,c.name,reply))&&(yield canDeclareSpell(p,c,card)));}).call(this));})).length<counters.length;
@@ -17588,7 +17616,9 @@ function aiGoatTargets(p,card,choices=null){return battleRun((function*(){
     const julie=u.card.name==='迷你羊鬥士 裘莉'&&u.state==='rest'&&(u.cardOwner||player)===player&&
       (yield (own?side.extra:(yield intel?.extra))?.some(c=>{return battleRun((function*(){return (c.name==='狂怒羊鬥士 裘莉');}).call(this));}))&&(yield hasFreeSlot(player))&&!(yield entryLimitReached(player));
     const pairs=(yield battleIter(inbound,"filter",t=>{return battleRun((function*(){return ((own?t.to:t.from)===slot);}).call(this));}));
-    if(own&&!julie&&!pairs.length)continue;
+    // Negative stars on our side can be more costly than the opponent's best unit.
+    const relief=own&&pressure&&!card.originalUnitCard&&(yield aiUnitScore(p,u))<0;
+    if(own&&!julie&&!pairs.length&&!relief)continue;
     const before=(yield battleIter(pairs,"reduce",(sum,t)=>{return battleRun((function*(){return (sum+(yield aiDefenseOutcome(p,t.attacker,t.to)));}).call(this));},0));
     const power=(yield unitForbidsAttack(u,player))||(yield isBlocking(u,original,slot))?0:(yield aiUnitPower(u));
     const disruption=own?0:(yield aiGoatMainThreat(p,slot,u));
@@ -17602,14 +17632,19 @@ function aiGoatTargets(p,card,choices=null){return battleRun((function*(){
       (yield battleIter(committed,"some",t=>{return battleRun((function*(){return (t.to===slot&&(yield safe(t.attacker))&&(yield winsBattle(t.attacker,u,
         (yield orcBattleAttack(t.attacker,u))+(yield aiBattleFieldBias(p,t.from,slot,u)),(yield defendingStrength(u,q,slot)))));}).call(this));})));
     const upgrade=!own&&(yield intel?.extra.some(c=>{return battleRun((function*(){return ((yield c.effect?.includes('升級'))&&(yield c.effect.includes('「'+u.card.name+'」')));}).call(this));}));
-    const valuable=resistance||poison||(yield xlw46HasEffect(u,'貫穿'))||u.card.fusionBase||upgrade;
+    // A battle win can replace the destroyed unit with another carbon unit.
+    // Transformation bypasses that trigger. Only the public grave is inspected.
+    const replacesOnLoss=!own&&(yield ['吸管接龍','巨大寶特瓶'].includes(u.card.name))&&
+      (yield battleIter(enemy.grave,"some",c=>{return battleRun((function*(){return ((yield paIsUnitCard(c))&&(yield c.sub_types?.includes('碳')));}).call(this));}));
+    const valuable=resistance||poison||(yield xlw46HasEffect(u,'貫穿'))||u.card.fusionBase||upgrade||replacesOnLoss;
     const form={card:goat,cardOwner:p,state:u.state,rangedSelection:u.rangedSelection};
     let gain,drop,swing,breaksEarly,flipsLead,opened=0;
     try{
       board.slots={...original,[slot]:form};
       // Include both boards: losing a star aura or captive can outweigh the printed stars.
       drop=theirs-(yield calcScore(q)).total;
-      swing=drop+(yield calcScore(p)).total-ours;
+      const academy=(yield side.fieldCard?.name)==='山羊學院'?1:0;
+      swing=drop+(yield calcScore(p)).total-ours+academy;
       breaksEarly=urgent&&!(yield checkEarlyCond(q,enemy.earlyCondition));
       flipsLead=!(yield wins(lead))&&(yield wins(lead+swing));
       gain=10*swing+plantLoss;
@@ -17623,7 +17658,10 @@ function aiGoatTargets(p,card,choices=null){return battleRun((function*(){
         // going to lose its stars, even without casting this spell.
         const after=(yield battleIter((yield battleIter((yield incomingPairs(p)),"filter",t=>{return battleRun((function*(){return ((own?t.to:t.from)===slot);}).call(this));})),"reduce",(sum,t)=>{return battleRun((function*(){return (sum+(yield aiDefenseOutcome(p,t.attacker,t.to)));}).call(this));},0));
         gain+=after-before;
-        if(after<=before&&!pressure)gain=(yield Math.min(0,gain));
+        // Do not spend removal on an attack that already fails. A main-phase
+        // cast can still target survivors after the entire battle resolves.
+        const alreadyBeaten=!own&&!resistance&&!(yield isRanged(u))&&before>0&&(yield battleIter(pairs,"every",t=>{return battleRun((function*(){return (!(yield winsBattle(t.attacker,t.defender,(yield orcBattleAttack(t.attacker,t.defender)),(yield defendingStrength(t.defender,p,t.to)))));}).call(this));}));
+        if(after<=before&&!julie&&(!pressure||alreadyBeaten))gain=(yield Math.min(0,gain));
       }else if(!own&&!pressure){
         if(routes)for(const route of (yield aiGoatAttackMap(p)))if(!(yield routes.has(route)))opened++;
         gain+=disruption+14*(yield Math.min(2,opened));
@@ -17632,8 +17670,17 @@ function aiGoatTargets(p,card,choices=null){return battleRun((function*(){
         if((yield xlw46HasEffect(form,'劇毒')))gain-=18;
       }
     }finally{board.slots=original;}
-    if(free&&!opened&&!disruption||defense&&!pairs.length&&!urgent&&!julie)gain=(yield Math.min(0,gain));
+    if(free&&!opened&&!disruption&&!replacesOnLoss||defense&&!pairs.length&&!urgent&&!julie)gain=(yield Math.min(0,gain));
     if(urgent&&(yield wins(lead))&&breaksEarly&&!pairs.length)gain=(yield Math.min(0,gain));
+    // Keep an ordinary Goat for a stronger threat only if the delay itself is
+    // low risk. A 3–4 star attacker can still destroy a second unit or summon allies.
+    if(!pressure&&!defense&&!own&&!card.originalUnitCard&&(yield aiPlansAssault(p))&&!opened&&
+       !disruption&&!valuable&&!plantLoss&&swing<=3&&side.deck.length>2&&
+       !(yield battleIter(side.hand,"some",c=>{return battleRun((function*(){return (c.name==='法力回收壺');}).call(this));}))&&(yield paUnits(q)).length<7){
+      const triggered=(yield battleIter((yield effectDefinitions(u.card)),"some",e=>{return battleRun((function*(){return ((yield ['battle_success','destroyed','attack_declared'].includes(e.timing)));}).call(this));}));
+      const contested=side.slots['f'+slot[1]]||side.slots['b'+slot[1]];
+      if(!triggered&&(!contested||intel))gain=(yield Math.min(0,gain));
+    }
     // A known counter is worth challenging only if waiting would concede the game.
     if(choices||gain>=minimum&&(!risk||!(yield wins(lead))&&(breaksEarly||flipsLead)))
       (yield best.push({player,slot,gain,drop,swing,breaksEarly,flipsLead,lastResort:risk}));
@@ -17834,6 +17881,10 @@ function aiMagicChoices(p,allowed){return battleRun((function*(p,allowed){
     return true;
   }).call(this));}));
   const intel=options.length>1&&(yield aiOpponentIntel(p));
+  const goat=options.length>1&&(yield battleIter(options,"find",o=>{return battleRun((function*(){return ((yield aiPlansGoatSpell(p,o.card)));}).call(this));}));
+  const needsCover=goat&&DUEL.aiDifficulty==='normal'&&(yield getP(3-p)).hand.length>0&&
+    !(yield battleIter((yield getP(p)).hand,"some",c=>{return battleRun((function*(){return (c.name==='法術保護'||c.name==='終極無效化'||
+      c.name==='魔法炸彈客'&&(yield getP(p)).deck.length);}).call(this));}));
   for(const o of options){
     o.priority=o.decisive?35:(yield isFieldCard(o.card))?5+(yield aiFieldUtility(p,o.card)):0;
     if((yield aiVsOrcs(p))&&o.card.name==='和平巨人'&&(yield aiOrcLead(p))>=8)o.priority=42;
@@ -17843,6 +17894,7 @@ function aiMagicChoices(p,allowed){return battleRun((function*(p,allowed){
       continue;
     }
     if((yield aiPlansAssault(p))&&(yield isAttackPotion(o.card)))o.priority=5;
+    if(needsCover&&(yield ['招魂','振奮藥水'].includes(o.card.name))&&(yield canDeclareSpell(p,goat.card,o.card)))o.priority=38;
     if((yield usesAiDefenseTargets(p,o.card)))o.priority=(yield aiDefenseSpellTargets(p,o.card,'plan')[0]?.gain)??-1;
     else if((yield aiPlansAssault(p))&&DUEL.phIdx===1&&o.card.name==='地震術'){
       o.priority=(yield Math.max(0,...(yield battleIter((yield redirectChoices(p,o.card)),"map",t=>{return battleRun((function*(){return ((yield aiRedirectGain(p,t)));}).call(this));}))));
@@ -17864,6 +17916,9 @@ function aiMagicChoices(p,allowed){return battleRun((function*(p,allowed){
     if(options.length>1&&(yield getP(3-p)).hand.length&&(yield rule.caution?.some(([spell,counter])=>{return battleRun((function*(){return (spell===name&&(!intel||(yield battleIter(intel.hand,"some",c=>{return battleRun((function*(){return (c.name===counter);}).call(this));}))&&(yield aiExpectsCounter(p,intel,o.card))));}).call(this));})))
       o.caution=3*scale;
   }
+  // Do not bait away the only spell declaration under 能源執法者 or 革命旅人.
+  if((yield goat?.decisive)&&!goat.lastResort&&(yield battleIter(options,"some",o=>{return battleRun((function*(){return (o!==goat&&!(yield canDeclareSpell(p,goat.card,o.card)));}).call(this));})))
+    goat.priority=(yield Math.max(...(yield battleIter(options,"map",o=>{return battleRun((function*(){return (o.priority);}).call(this));}))))+1;
   return (yield (yield battleIter(options,"filter",o=>{return battleRun((function*(){return (o.priority>=0);}).call(this));})).sort((a,b)=>{return battleRun((function*(){return ((yield Number(!!a.lastResort))-(yield Number(!!b.lastResort))||
     (b.priority-(b.caution||0))-(a.priority-(a.caution||0)));}).call(this));}));
 }).apply(this,arguments));}
@@ -34109,6 +34164,11 @@ document.addEventListener('DOMContentLoaded',()=>{
 document.addEventListener('DOMContentLoaded',()=>{
   // Add the newest entry first. The button, date groups and read marker all use this list.
   const releases=[
+    {version:121,date:'2026-12-19',title:"AI 更會掌握變羊和補分的時機",items:[
+      "進入倒數或對手宣告提早結束時，AI 也會考慮把己方負星單位變成 1 星，並把山羊學院的獎勵算進比分。",
+      "最後還能召喚時，如果山羊術無法有效改變比分，AI 會考慮用法力回收壺取回招魂，再打出能補分的單位。",
+      "普通與困難 AI 會為關鍵目標保留山羊術。防守時也會減少把山羊術用在原本就會戰敗的進攻單位上。"
+    ]},
     {version:120,date:'2026-12-19',title:"AI 更懂得保留和使用山羊術",items:[
       "AI 會優先處理魔王等妨礙進攻的單位，減少把山羊術浪費在不能進攻的藥水 NPC 身上。",
       "對手宣告提早結束或進入倒數時，AI 會比較變羊後雙方的總分，優先阻止結算或逆轉比分。困難 AI 也會判斷對方能否反制。",
@@ -34588,7 +34648,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 </style>
 <script>
 (()=>{
-  const build=/* LEARNING_BUILD */120;
+  const build=/* LEARNING_BUILD */121;
   const choice=document.getElementById('learnSolo'),status=document.getElementById('learnStatus');
   const key='xtcg-learning-opt-in-v1';
   const enabled=()=>{try{return localStorage.getItem(key)==='yes'}catch{return false}};
@@ -35933,7 +35993,7 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>xtcg-foil{scale:1.08}
 #starHome nav [data-resume]::after{grid-area:1/3/3/4;justify-self:start;margin-right:10px}
 #starHome [data-resume] small{display:block;grid-area:2/2;color:#a0f6ed;letter-spacing:normal;font:500 12px/1.55 system-ui}
 </style>
-<dialog id="checkpointDialog" data-build="120" aria-labelledby="checkpointTitle">
+<dialog id="checkpointDialog" data-build="121" aria-labelledby="checkpointTitle">
   <h2 id="checkpointTitle">繼續未完成的對戰</h2>
   <p id="checkpointInfo"></p>
   <small id="checkpointNote"></small>
