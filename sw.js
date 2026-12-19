@@ -1,4 +1,4 @@
-const CACHE = 'xtcg-20261219-updates-135';
+const CACHE = 'xtcg-20261219-updates-136';
 // Generated from the published card images, independent of the game build.
 const ART_CACHE = 'xtcg-art-b469a812837b7faf9c73db61';
 const PAGE = new URL('./', self.location.href).href;
