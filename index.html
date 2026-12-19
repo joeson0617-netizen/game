@@ -30654,10 +30654,10 @@ body:has(dialog.choice-dock[open]) #duelArea :is(.md-cell[data-zone],.md-cell[da
       if(e)return {lines:e.lines,detail:e.detail};
     },
     restore(d,e){if(e)games.set(d,{lines:e.lines,detail:e.detail,note:''});},
-    // Preserve the original deck lists and only the actions preceding an adventure undo.
-    copyAdventure(from,to){
+    // Preserve the original deck lists and only the actions preceding a local undo.
+    copyUndo(from,to){
       const entry=games.get(from);
-      if(from.adventure&&entry)games.set(to,JSON.parse(JSON.stringify(entry)));
+      if(entry)games.set(to,JSON.parse(JSON.stringify(entry)));
     },
     // roomPublicEvent writes the detailed action once. Mirror just the
     // committed public choice into the short, length-limited summary.
@@ -34246,7 +34246,7 @@ globalThis.XtcgRaceLesson=(()=>{
   });
 })();
 
-// Only settled, player-controlled positions within the current adventure turn are reversible.
+// Only settled, player-controlled positions within the current local turn are reversible.
 document.addEventListener('DOMContentLoaded',()=>{
   if(typeof HTMLDialogElement==='undefined'||typeof MutationObserver==='undefined')return;
   const undo=document.getElementById('advUndo'),area=document.getElementById('duelArea');
@@ -34291,7 +34291,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     for(const side of [DUEL.p1,DUEL.p2]){
       if(aiStarterProfiles.has(side))aiStarterProfiles.set(seen.get(side),aiStarterProfiles.get(side));
     }
-    window.XtcgAiReport?.copyAdventure?.(DUEL,duel);
+    window.XtcgAiReport?.copyUndo?.(DUEL,duel);
     window.XtcgMatchBook?.copy(DUEL,duel);
     return {duel,engine,inspector};
   }
@@ -34312,7 +34312,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   const past=[];
   let owner=null,turn='',present=null,key='';
   function locked(d){
-    return d.active!==1||d.gameResult||d.finishingGame||d.adventure.recorded||
+    return d.active!==1||d.gameResult||d.finishingGame||d.adventure?.recorded||
       !xlwBattleEffectsSettled()||d._battleSequence||d.entryPick||d.enemyAim||d.fusionPhase||d._pendingEntries?.length||
       d._spinResponse||d._payingSummonCounter||d._endPhaseOwner||d._afterEndOwner||
       d.endPhaseSteps||d.rejuvenating||document.querySelector('dialog[open]')||
@@ -34320,8 +34320,9 @@ document.addEventListener('DOMContentLoaded',()=>{
   }
   function refresh(){
     const d=DUEL;
-    const playing=d?.adventure&&!d.gameResult&&!d.adventure.recorded&&d.p1.mullDone&&d.p2.mullDone&&
-      !AI_ENABLED[1]&&AI_ENABLED[2]&&!window.XLW_ROOM_SERVER;
+    const playing=d&&!d.gameResult&&!d.adventure?.recorded&&d.p1.mullDone&&d.p2.mullDone&&
+      !AI_ENABLED[1]&&AI_ENABLED[2]&&!window.XLW_ROOM_SERVER&&!window.xlwRoomChoice&&
+      !window.XLW_AUTOTEST?.running&&!window.XLW_BATCH?.running;
     const stamp=playing&&[d.turn,d._xlw66TurnSerial,d.active].join('/');
     if(!playing||d!==owner||stamp!==turn){
       owner=playing?d:null;turn=stamp;key='';past.length=0;present=null;
@@ -34355,7 +34356,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     window.clearBattleCards?.();
     window.XtcgCheckpoint?.replace(DUEL,frame.duel);
     owner=DUEL=frame.duel;
-    if(DUEL.shareStudy)DUEL.studyUndo=true;
+    DUEL.studyUndo=true;
     EFFECT_ENGINE=frame.engine;
     INSP_CARD=frame.inspector;
     PENDING=null;EFFECT_TARGET_PICKER=null;
@@ -34371,7 +34372,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   observer.observe(room,{attributes:true,attributeFilter:['open']});
   observer.observe(modal,{attributes:true,attributeFilter:['style']});
   // An optional choice can end without another board redraw.
-  document.addEventListener('close',()=>{if(DUEL?.adventure)refresh();},true);
+  document.addEventListener('close',()=>{if(DUEL)refresh();},true);
   refresh();
 });
 
@@ -34456,6 +34457,10 @@ document.addEventListener('DOMContentLoaded',()=>{
 document.addEventListener('DOMContentLoaded',()=>{
   // Add the newest entry first. The button, date groups and read marker all use this list.
   const releases=[
+    {version:128,date:'2026-12-19',title:"單機對戰也能回到上一步",items:[
+      "簡單、普通、困難單機對戰都能在我方回合按「上一步」，撤回進攻、佈陣或取消正在選擇的位置。",
+      "沿用冒險模式的限制，效果結算中、對手回合及對戰結束後不能撤回。使用過上一步的戰況不納入 AI 學習，連線對戰維持原樣。"
+    ]},
     {version:127,date:'2026-12-19',title:"主要階段開始時依序結算",items:[
       "主要階段開始時按區域和戰線依序處理。同一戰線先前排、再後排，等入場與反制結束才輪到下一個效果。",
       "前面效果剛召回的單位、送進墓地或加入手牌的卡，只要還沒輪到該格或該區域，就能依條件發動。已經結算過的位置不重複處理。",
@@ -34969,7 +34974,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 </style>
 <script>
 (()=>{
-  const build=/* LEARNING_BUILD */127;
+  const build=/* LEARNING_BUILD */128;
   const choice=document.getElementById('learnSolo'),status=document.getElementById('learnStatus');
   const key='xtcg-learning-opt-in-v1';
   const enabled=()=>{try{return localStorage.getItem(key)==='yes'}catch{return false}};
@@ -36314,7 +36319,7 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>xtcg-foil{scale:1.08}
 #starHome nav [data-resume]::after{grid-area:1/3/3/4;justify-self:start;margin-right:10px}
 #starHome [data-resume] small{display:block;grid-area:2/2;color:#a0f6ed;letter-spacing:normal;font:500 12px/1.55 system-ui}
 </style>
-<dialog id="checkpointDialog" data-build="127" aria-labelledby="checkpointTitle">
+<dialog id="checkpointDialog" data-build="128" aria-labelledby="checkpointTitle">
   <h2 id="checkpointTitle">繼續未完成的對戰</h2>
   <p id="checkpointInfo"></p>
   <small id="checkpointNote"></small>
