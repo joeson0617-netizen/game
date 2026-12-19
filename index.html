@@ -3462,7 +3462,8 @@ function effectSourceHeading(name,caption='效果選擇對象'){return battleRun
 function choiceContents(panel,message,labels,names,select,declaration='',sourceName='',shown=[],art=[],groups=[]){return battleRun((function*(){
   // A saved room can contain a pre-update card choice without a question.
   if(typeof message!=='string'||!(yield message.trim()))message='請選擇效果對象';
-  const caption=(yield ['確定','發動','繼續','看完'].includes(labels[0]))?'效果確認':'效果選擇對象';
+  const caption=sourceName==='旅途的經驗'&&(yield labels[0]?.startsWith('拿 '))?'選擇張數':
+    (yield ['確定','發動','繼續','看完'].includes(labels[0]))?'效果確認':'效果選擇對象';
   panel.className='card-choice';(yield panel.setAttribute('aria-label',sourceName?sourceName+' '+caption+'，'+message:message));
   const title=(yield document.createElement('h3'));title.textContent=message;
   const grid=(yield document.createElement('div'));grid.className='choice-grid';
@@ -8098,13 +8099,36 @@ registerCardEffect('傘喵',{timing:'sneak_success',sourceOnly:true,actions:[{ty
 registerCardEffect('旅途的經驗',{timing:'sneak_success',zone:'extra',
   condition:ctx=>{return battleRun((function*(){return (ctx.owner===ctx.event.player&&(yield ctx.event.sourceCard.name.includes('靴喵')));}).call(this));},
   actions:[{type:'CUSTOM',run(ctx){return battleRun((function*(ctx){
-    const side=(yield getP(ctx.owner));
-    for(let i=0;i<2;i++){
-      const index=(yield battleIter(side.extra,"findIndex",c=>{return battleRun((function*(){return (c.name===ctx.card.name);}).call(this));}));
-      if(index<0||!(yield confirmExtraEffect(ctx,'將一張旅途的經驗加入手牌？')))break;
+    const p=ctx.owner,side=(yield getP(p)),name=ctx.card.name;
+    const choose=window.xlwRoomChoice||window.localBattleChoice;
+    // 每次成功各有一個額外區時機。舊房間一張一答，重播時須沿用原有答案。
+    const legacy=!!(yield window.replayingLegacyBootSearch?.());
+    const limit=(yield Math.min(2,(yield battleIter(side.extra,"filter",c=>{return battleRun((function*(){return (c.name===name);}).call(this));})).length));
+    if(!limit||!(yield side.extra.includes(ctx.card)))return;
+    const number=ctx.event.detail.count||1;
+    const prompt=ctx.event.sourceCard.name+' · 本回合第 '+number+' 次偷襲成功';
+    const quantity=!legacy&&limit===2&&!AI_ENABLED[p]&&choose;
+    let take=limit;
+    if(quantity){
+      const i=(yield choose(p,prompt+'，要拿幾張旅途的經驗？',['拿 2 張','拿 1 張','不發動'],
+        [name,name,null],undefined,name,undefined,undefined,undefined,[ctx.card.artId,ctx.card.artId,null]));
+      if(i!==0&&i!==1)return;
+      take=2-i;
+      (yield announceExtraEffect(ctx));
+    }
+    let drawn=0;
+    for(let i=0;i<take;i++){
+      const index=(yield battleIter(side.extra,"findIndex",c=>{return battleRun((function*(){return (c.name===name);}).call(this));}));
+      const question=legacy?'將一張旅途的經驗加入手牌？':prompt+'，將一張旅途的經驗加入手牌？';
+      if(index<0||!quantity&&!(yield confirmExtraEffect(ctx,question)))break;
       const found=(yield side.extra.splice(index,1))[0];
       (yield side.hand.push(found));
-      if(!(yield window.replayingLegacySneak?.()))(yield inspectSearchResult(ctx.owner,found,'旅途的經驗'));
+      drawn++;
+      if(!(yield window.replayingLegacySneak?.()))(yield inspectSearchResult(p,found,name));
+    }
+    if(!legacy&&drawn){
+      (yield window.roomPublicEvent?.(p,prompt+'，取得旅途的經驗 ×'+drawn));
+      if(window.localBattleChoice)(yield renderDuelBoard());
     }
   }).apply(this,arguments));}}]});
 registerCardEffect('彩虹幻象喵',{timing:'sneak_success',zone:'hand',condition:ctx=>{return battleRun((function*(){return (ctx.owner===ctx.event.player);}).call(this));},
@@ -13573,7 +13597,11 @@ function recordSneakSuccess(seq,b,multiplier=1,returned,card=b.attacker.card){re
     const spell=(yield options.splice(choice,1))[0],index=(yield side.hand.indexOf(spell));
     if(index<0)return (yield nextSpell());
     (yield openMagicResponse(p,spell,index,resolved=>{return battleRun((function*(){
-      if(resolved&&spell.name==='偷襲匕首')remaining+=factor;
+      if(spell.name==='偷襲匕首'){
+        if(resolved)remaining+=factor;
+        if(!(yield window.replayingLegacyBootSearch?.()))(yield window.roomPublicEvent?.(p,
+          '偷襲匕首 · '+(resolved?'追加 '+factor+' 次偷襲成功，先結算本次效果':'未成功發動，沒有追加偷襲')));
+      }
       if(resolved&&spell.name==='雇傭兵'){
         return (yield showDeckTop(p,3,'雇傭兵',entries=>{return battleRun((function*(){
           const shown=(yield battleIter(entries,"filter",e=>{return battleRun((function*(){return (!e.moved);}).call(this));})),rest=[];
@@ -34325,6 +34353,10 @@ document.addEventListener('DOMContentLoaded',()=>{
 document.addEventListener('DOMContentLoaded',()=>{
   // Add the newest entry first. The button, date groups and read marker all use this list.
   const releases=[
+    {version:126,date:'2026-12-19',title:"靴喵偷襲後分次選擇旅途的經驗",items:[
+      "偷襲匕首成功發動後，先處理原本的偷襲，再處理追加的偷襲。靴喵每次成功都能從額外區選擇最多 2 張旅途的經驗，兩次共可拿 4 張。",
+      "選擇時會顯示本回合第幾次偷襲成功。行動紀錄會列出匕首是否追加成功，以及每次實際取得的張數。"
+    ]},
     {version:125,date:'2026-12-19',title:"結束階段按戰線結算",items:[
       "先處理回合玩家，再處理對手。場上從第 1 到第 5 戰線，同線先前排、再後排。移到後面戰線的同一單位不會重複發動。",
       "結束階段的單位效果標示發動位置。觀光阿姨無法召喚時會記錄原因，核能發電獸輪到時才列出可除外的卡。",
@@ -34828,7 +34860,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 </style>
 <script>
 (()=>{
-  const build=/* LEARNING_BUILD */125;
+  const build=/* LEARNING_BUILD */126;
   const choice=document.getElementById('learnSolo'),status=document.getElementById('learnStatus');
   const key='xtcg-learning-opt-in-v1';
   const enabled=()=>{try{return localStorage.getItem(key)==='yes'}catch{return false}};
@@ -36173,7 +36205,7 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>xtcg-foil{scale:1.08}
 #starHome nav [data-resume]::after{grid-area:1/3/3/4;justify-self:start;margin-right:10px}
 #starHome [data-resume] small{display:block;grid-area:2/2;color:#a0f6ed;letter-spacing:normal;font:500 12px/1.55 system-ui}
 </style>
-<dialog id="checkpointDialog" data-build="125" aria-labelledby="checkpointTitle">
+<dialog id="checkpointDialog" data-build="126" aria-labelledby="checkpointTitle">
   <h2 id="checkpointTitle">繼續未完成的對戰</h2>
   <p id="checkpointInfo"></p>
   <small id="checkpointNote"></small>

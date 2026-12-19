@@ -7,7 +7,7 @@ export function rollOpeningRps(random=Math.random){
   }while(a===b);
   return {moves:[moves[a],moves[b]],winner:(a-b+3)%3===1?1:2,rounds};
 }
-export function runBattle(players,seed,commands,firstPlayer=1,legacyEndCommands=0,legacyEnvyCommands=0,legacyGraveCommands=0,legacyDeclarationCommands=0,legacyRulingCommands=0,legacyExtraChoiceCommands=0,legacyAttackResetCommands=0,legacySixDeclarationCommands=0,legacySixRulingCommands=0,legacyPrivateSearchCommands=0,legacyShowCommands=0,legacyRevealRulingCommands=0,legacyNorthSearchCommands=0,legacyWheelAttackCommands=0,legacyTributePlacementCommands=0,legacyAuditCommands=0,legacyDecisionCommands=0,legacyFlightCommands=0,legacyExileCommands=0,legacySneakCommands=0,legacyResolutionCommands=0,legacyTreasureCommands=0,legacySoulCommands=0,legacyFriendCommands=0,legacyWildCommands=0,legacyZoneReturnCommands=0,legacyCableCommands=0,legacyMoveCommands=0,legacyAxeCommands=0,legacyV76Commands=0,legacyDragonCommands=0,legacySniperCommands=0,legacyCatCommands=0,legacyDismantleCommands=0,legacyCircusCommands=0,legacyFairyScoreCommands=0,legacyEndOrderCommands=0){
+export function runBattle(players,seed,commands,firstPlayer=1,legacyEndCommands=0,legacyEnvyCommands=0,legacyGraveCommands=0,legacyDeclarationCommands=0,legacyRulingCommands=0,legacyExtraChoiceCommands=0,legacyAttackResetCommands=0,legacySixDeclarationCommands=0,legacySixRulingCommands=0,legacyPrivateSearchCommands=0,legacyShowCommands=0,legacyRevealRulingCommands=0,legacyNorthSearchCommands=0,legacyWheelAttackCommands=0,legacyTributePlacementCommands=0,legacyAuditCommands=0,legacyDecisionCommands=0,legacyFlightCommands=0,legacyExileCommands=0,legacySneakCommands=0,legacyResolutionCommands=0,legacyTreasureCommands=0,legacySoulCommands=0,legacyFriendCommands=0,legacyWildCommands=0,legacyZoneReturnCommands=0,legacyCableCommands=0,legacyMoveCommands=0,legacyAxeCommands=0,legacyV76Commands=0,legacyDragonCommands=0,legacySniperCommands=0,legacyCatCommands=0,legacyDismantleCommands=0,legacyCircusCommands=0,legacyFairyScoreCommands=0,legacyEndOrderCommands=0,legacyBootSearchCommands=0){
 const {document,window,localStorage,Math,setTimeout,clearTimeout,alert,prompt,confirm,drain}=makeHost(seed);
 
 var MOBILE_IMAGES={};
@@ -1586,7 +1586,8 @@ function effectSourceHeading(name,caption='效果選擇對象'){
 function choiceContents(panel,message,labels,names,select,declaration='',sourceName='',shown=[],art=[],groups=[]){
   // A saved room can contain a pre-update card choice without a question.
   if(typeof message!=='string'||!message.trim())message='請選擇效果對象';
-  const caption=['確定','發動','繼續','看完'].includes(labels[0])?'效果確認':'效果選擇對象';
+  const caption=sourceName==='旅途的經驗'&&labels[0]?.startsWith('拿 ')?'選擇張數':
+    ['確定','發動','繼續','看完'].includes(labels[0])?'效果確認':'效果選擇對象';
   panel.className='card-choice';panel.setAttribute('aria-label',sourceName?sourceName+' '+caption+'，'+message:message);
   const title=document.createElement('h3');title.textContent=message;
   const grid=document.createElement('div');grid.className='choice-grid';
@@ -6228,13 +6229,36 @@ registerCardEffect('傘喵',{timing:'sneak_success',sourceOnly:true,actions:[{ty
 registerCardEffect('旅途的經驗',{timing:'sneak_success',zone:'extra',
   condition:ctx=>ctx.owner===ctx.event.player&&ctx.event.sourceCard.name.includes('靴喵'),
   actions:[{type:'CUSTOM',run(ctx){
-    const side=getP(ctx.owner);
-    for(let i=0;i<2;i++){
-      const index=side.extra.findIndex(c=>c.name===ctx.card.name);
-      if(index<0||!confirmExtraEffect(ctx,'將一張旅途的經驗加入手牌？'))break;
+    const p=ctx.owner,side=getP(p),name=ctx.card.name;
+    const choose=window.xlwRoomChoice||window.localBattleChoice;
+    // 每次成功各有一個額外區時機。舊房間一張一答，重播時須沿用原有答案。
+    const legacy=!!window.replayingLegacyBootSearch?.();
+    const limit=Math.min(2,side.extra.filter(c=>c.name===name).length);
+    if(!limit||!side.extra.includes(ctx.card))return;
+    const number=ctx.event.detail.count||1;
+    const prompt=ctx.event.sourceCard.name+' · 本回合第 '+number+' 次偷襲成功';
+    const quantity=!legacy&&limit===2&&!AI_ENABLED[p]&&choose;
+    let take=limit;
+    if(quantity){
+      const i=choose(p,prompt+'，要拿幾張旅途的經驗？',['拿 2 張','拿 1 張','不發動'],
+        [name,name,null],undefined,name,undefined,undefined,undefined,[ctx.card.artId,ctx.card.artId,null]);
+      if(i!==0&&i!==1)return;
+      take=2-i;
+      announceExtraEffect(ctx);
+    }
+    let drawn=0;
+    for(let i=0;i<take;i++){
+      const index=side.extra.findIndex(c=>c.name===name);
+      const question=legacy?'將一張旅途的經驗加入手牌？':prompt+'，將一張旅途的經驗加入手牌？';
+      if(index<0||!quantity&&!confirmExtraEffect(ctx,question))break;
       const found=side.extra.splice(index,1)[0];
       side.hand.push(found);
-      if(!window.replayingLegacySneak?.())inspectSearchResult(ctx.owner,found,'旅途的經驗');
+      drawn++;
+      if(!window.replayingLegacySneak?.())inspectSearchResult(p,found,name);
+    }
+    if(!legacy&&drawn){
+      window.roomPublicEvent?.(p,prompt+'，取得旅途的經驗 ×'+drawn);
+      if(window.localBattleChoice)renderDuelBoard();
     }
   }}]});
 registerCardEffect('彩虹幻象喵',{timing:'sneak_success',zone:'hand',condition:ctx=>ctx.owner===ctx.event.player,
@@ -11720,7 +11744,11 @@ function recordSneakSuccess(seq,b,multiplier=1,returned,card=b.attacker.card){
     const spell=options.splice(choice,1)[0],index=side.hand.indexOf(spell);
     if(index<0)return nextSpell();
     openMagicResponse(p,spell,index,resolved=>{
-      if(resolved&&spell.name==='偷襲匕首')remaining+=factor;
+      if(spell.name==='偷襲匕首'){
+        if(resolved)remaining+=factor;
+        if(!window.replayingLegacyBootSearch?.())window.roomPublicEvent?.(p,
+          '偷襲匕首 · '+(resolved?'追加 '+factor+' 次偷襲成功，先結算本次效果':'未成功發動，沒有追加偷襲'));
+      }
       if(resolved&&spell.name==='雇傭兵'){
         return showDeckTop(p,3,'雇傭兵',entries=>{
           const shown=entries.filter(e=>!e.moved),rest=[];
@@ -24640,6 +24668,7 @@ window.replayingLegacyMoves=()=>readingFlightHistory&&cursor<legacyMoveCommands;
 window.replayingLegacyMoveResult=()=>readingFlightHistory&&legacyMoveCommands>0&&cursor<=legacyMoveCommands;
 window.replayingLegacyRanged=window.replayingLegacyMoveResult;
 window.replayingLegacyCat=()=>readingFlightHistory&&legacyCatCommands>0&&cursor<=legacyCatCommands;
+window.replayingLegacyBootSearch=()=>readingFlightHistory&&legacyBootSearchCommands>0&&cursor<=legacyBootSearchCommands;
 window.replayingLegacyEndOrder=()=>readingFlightHistory&&legacyEndOrderCommands>0&&cursor<=legacyEndOrderCommands;
 window.replayingLegacyFairyScore=()=>readingFlightHistory&&legacyFairyScoreCommands>0&&cursor<=legacyFairyScoreCommands;
 window.replayingLegacyCircus=()=>readingFlightHistory&&legacyCircusCommands>0&&cursor<=legacyCircusCommands;
