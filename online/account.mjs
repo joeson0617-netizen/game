@@ -125,7 +125,7 @@ export async function accountRoute(request,dispatch){
     const data=await parse(request);
     if(data instanceof Response)return data;
     const fields={register:['username','proof','save'],login:['username','proof'],load:[],
-      save:['username','revision','save'],logout:['username'],history:['username']};
+      save:['username','revision','save'],logout:['username'],history:['username'],puzzles:['username','cleared']};
     const action=data?.action;
     const optional=action==='load'?['username']:action==='history'?['revision','add','remove']:[];
     if(typeof action!=='string'||!Object.hasOwn(fields,action)||
@@ -133,6 +133,8 @@ export async function accountRoute(request,dispatch){
     if('username' in data&&(typeof data.username!=='string'||!/^[a-z0-9_-]{3,24}$/.test(data.username)))
       return fail('帳號須為 3 至 24 個小寫英文字母、數字、底線或短橫線。');
     if(action==='save'&&(!Number.isSafeInteger(data.revision)||data.revision<1))return fail('請確認存檔版本。');
+    if(action==='puzzles'&&(!Array.isArray(data.cleared)||data.cleared.length>30||
+       !data.cleared.every(i=>Number.isInteger(i)&&i>=0&&i<30)))return fail('殘局通關資料有誤。');
     if(action==='history'){
       if('revision' in data&&(!Number.isSafeInteger(data.revision)||data.revision<0))return fail('請確認戰績版本。');
       if('add' in data){
@@ -189,6 +191,8 @@ export function createAccountInbox(sql,transaction){
   sql('CREATE TABLE IF NOT EXISTS players(username TEXT PRIMARY KEY, salt TEXT NOT NULL, verifier TEXT NOT NULL, payload TEXT NOT NULL, revision INTEGER NOT NULL, updated INTEGER NOT NULL)');
   // Separate revisions let an old client update decks without clobbering reviews,
   // and two offline clients append different matches without a save conflict.
+  // Puzzle IDs are append-only. Older builds saving decks or history cannot erase clears.
+  sql('CREATE TABLE IF NOT EXISTS puzzle_progress(username TEXT PRIMARY KEY, cleared TEXT NOT NULL)');
   sql('CREATE TABLE IF NOT EXISTS book_versions(username TEXT PRIMARY KEY, revision INTEGER NOT NULL)');
   sql('CREATE TABLE IF NOT EXISTS book_matches(username TEXT NOT NULL, id TEXT NOT NULL, played INTEGER, payload TEXT, PRIMARY KEY(username,id))');
   sql('CREATE INDEX IF NOT EXISTS book_recent ON book_matches(username,played DESC,id DESC) WHERE payload IS NOT NULL');
@@ -266,6 +270,13 @@ export function createAccountInbox(sql,transaction){
       const now=Date.now();
       const owner=sql('SELECT username FROM sessions WHERE digest=? AND expires>?',session,now)[0]?.username;
       if(!owner||(username!==undefined&&username!==owner))return expired();
+      if(action==='puzzles'){
+        const old=sql('SELECT cleared FROM puzzle_progress WHERE username=?',owner)[0]?.cleared;
+        const cleared=[...new Set([...JSON.parse(old||'[]'),...data.cleared])].sort((a,b)=>a-b);
+        const value=JSON.stringify(cleared);
+        if(cleared.length&&value!==old)sql('INSERT INTO puzzle_progress(username,cleared) VALUES(?,?) ON CONFLICT(username) DO UPDATE SET cleared=excluded.cleared',owner,value);
+        return send({ok:true,username:owner,cleared});
+      }
       if(action==='history')return history(owner,data);
       if(action==='logout'){
         sql('DELETE FROM sessions WHERE digest=?',session);

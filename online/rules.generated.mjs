@@ -10449,6 +10449,11 @@ function enterMainPhase(p,afterBattle=false){
     delete other.motherSneak;
     paExpire(m=>m.managerDefense===p);
     expireDefenseEffects(p);
+    if(p===1&&DUEL.training?.initial?.phase===1){
+      DUEL.training.defenseFinished=true;
+      window.XtcgJourney.judge(DUEL,true);
+      return;
+    }
     startMainPhase(p);
   }
   if(side.demonKingTurn===stamp){
