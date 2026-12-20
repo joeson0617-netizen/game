@@ -1135,7 +1135,7 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>img{scale:1.08}
 <button type="button" id="guidePractice" hidden>跟著操作新手教學</button>
 <button type="button" id="guideTerms" aria-haspopup="dialog">詞條速查</button>
 <details open><summary>第一次對戰</summary><ol>
-<li>第一次玩，可以先跟著「新手教學」練習。準備好後，選「單機對戰 AI」，挑自己的牌組、AI 種族和電腦難度。電腦會自行組牌。想自己組牌，可在「牌組構成」查看合法性。</li>
+<li>第一次玩，先跟著「新手教學」練習。結業後會進入「冒險模式」，可以試玩各族預組、跟著種族教學練習。想指定電腦種族和難度，可選「單機對戰 AI」。想自己組牌，可在「牌組構成」查看合法性。</li>
 <li>選「線上對戰 · 與朋友玩」，一人建立房間，另一人開啟邀請連結並確認加入，或輸入八碼房號。暫時離開可按「返回主頁」，之後用同一瀏覽器開啟線上房間會回到原座位。要結束對戰則按「認輸並結束對戰」。</li>
 <li>完成對戰後可在「個人戰績」查看最近 20 場的比分、公開行動及關鍵回合。紀錄只留在本機，和匿名回報分開。</li>
 <li>雙方準備好後顯示對手的宣告種族，並自動猜拳，平手重猜。勝者選先手或後手，再由先手先確認四張起始手牌的調度。</li>
@@ -31202,6 +31202,7 @@ body:has(dialog.choice-dock[open]) #duelArea :is(.md-cell[data-zone],.md-cell[da
 #firstLesson .ft-emblem{height:110px;width:110px;border:1px double #d6ad6d;border-radius:50%;margin:0 auto 15px;display:grid;place-items:center;font:74px/1 Georgia;color:#ffe6a4;box-shadow:0 0 30px #80dcfa30,inset 0 0 30px #80dcfa33}
 #firstLesson .ft-join{max-width:430px;margin:0 auto;display:grid;gap:10px;padding-top:16px}
 #firstLesson .ft-join button{min-height:50px}
+#firstLesson .ft-more{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}
 #firstLesson button.ft-target{border-color:#8af7ef;box-shadow:0 0 0 1px #79d0d188,0 0 18px #50bcb526;color:#b3fffa}
 #firstLesson [hidden]{display:none!important}
 @media(min-width:816px) and (max-height:820px){
@@ -31959,9 +31960,9 @@ document.addEventListener('DOMContentLoaded',()=>{
       quiz('怎麼守住你的分數？','你目前領先 1 分。這一線的劍士有 3 星，對面是 6 攻單位，雙方沒有其他效果。若想保住這 3 分，這回合哪個選擇較好？',
         ()=>vs('我方劍士','4 攻','對面單位','6 攻')+caption('這回合還沒選戰術，可以選擇佈陣。'),
         [['派劍士進攻','4 攻打不贏 6 攻。劍士一旦戰敗離場，會少 3 分。'],['選佈陣，保留劍士']],'保留高星單位也能幫你贏。評估戰鬥前先比攻擊力。'),
-      quiz('從主頁怎麼開始第一場？','想先和電腦練習，可以選自己的牌組、電腦種族與難度，電腦會自己組牌。下次回到主頁，要選哪個入口？',
+      quiz('從主頁怎麼體驗各族預組？','預組是已經配好的牌組。想先學一個種族的玩法，再用它挑戰簡單電腦，要選哪個入口？',
         ()=>ledger([['牌組構成','組牌、換牌'],['全卡牌圖鑑','查卡片效果'],['線上對戰 · 與朋友玩','和朋友對戰']]),
-        [['線上對戰 · 與朋友玩','這裡是和其他玩家連線的地方。'],['單機對戰 AI'],['牌組構成','這裡能調整牌組，和電腦對戰請選「單機對戰 AI」。']],'選「單機對戰 AI」就能和電腦玩。'),
+        [['線上對戰 · 與朋友玩','這裡是和其他玩家連線的地方。'],['冒險模式'],['牌組構成','這裡能調整牌組。想試玩各族預組，請選「冒險模式」。']],'選「冒險模式」，點開預組就能看種族教學。'),
       ...frontPractice
     ]}
   ];
@@ -32461,8 +32462,10 @@ document.addEventListener('DOMContentLoaded',()=>{
         '<h3 tabindex="-1">準備好迎接第一場對戰了！</h3><p>先看階段，確認能做的事，再決定要保留哪些單位。遇到陌生的牌，手機連點兩下、電腦按右鍵就能看大圖。</p>';
       const saved=!DUEL&&document.querySelector('#starHome [data-resume]');
       scene.innerHTML='<div class="ft-emblem" aria-hidden="true">✦</div><div class="ft-big">新手教學完成</div>'+
-        caption(DUEL?'你還有進行中的對戰，可以回到戰場。':saved?'你還有一場未完成的對戰，可以先查看存檔再決定是否繼續。':'試試實戰練習，或挑戰簡單電腦。對戰時可按「新手提示」。')+
-        '<div class="ft-join">'+btn('solo',DUEL?'回到原對局':saved?'查看未完成對局':'前往簡單電腦對戰','ft-go')+btn('lab-start','實戰練習與錯題複習','ft-lab-btn')+btn('build','前往牌組構成')+
+        caption(DUEL?'你還有進行中的對戰，可以回到戰場。':saved?'你還有一場未完成的對戰，可以先查看存檔再決定是否繼續。':'到冒險模式挑一副預組，跟著種族教學學會玩法。')+
+        '<div class="ft-join">'+(DUEL||saved?btn('solo',DUEL?'回到原對局':'查看未完成對局','ft-go'):btn('adventure','冒險模式 · 挑選預組','ft-go'))+
+        btn('lab-start','實戰練習與錯題複習','ft-lab-btn')+
+        '<div class="ft-more">'+(DUEL||saved?'':btn('solo','簡單電腦對戰'))+btn('build','牌組構成')+'</div>'+
         btn('again','從第一課重練','ft-quiet')+'</div>';
       feedback('隨時可以選課複習。');
     }else{
@@ -32488,9 +32491,13 @@ document.addEventListener('DOMContentLoaded',()=>{
       visit(lesson,index+1,s.answer[0]==='q'?'答對了！':'');
       return;
     }
+    const firstCompletion=completed.size<chapters.length;
     completed.add(lesson);
     if(completed.size===chapters.length){
-      finished=true;save();paint();return;
+      finished=true;save();
+      if(firstCompletion&&!DUEL&&!document.querySelector('#starHome [data-resume]'))goAdventure();
+      else paint();
+      return;
     }
     let n=(lesson+1)%chapters.length;
     while(completed.has(n))n=(n+1)%chapters.length;
@@ -32536,6 +32543,10 @@ document.addEventListener('DOMContentLoaded',()=>{
     if(root.classList.contains('ft-browse')){e.preventDefault();browse(false);menu.focus();}
     else if(practice.active()){e.preventDefault();practice.toggle();}
   });
+  function goAdventure(){
+    root.close();
+    XtcgAdventure.fromTutorial();
+  }
   function goPlay(){
     root.close();
     setMode('duel');
@@ -32603,6 +32614,7 @@ document.addEventListener('DOMContentLoaded',()=>{
         visit(review,chapters[review].steps.indexOf(frontPractice[0]));
       }
       if(key==='again'){completed.clear();for(const id of Object.keys(bookmarks))delete bookmarks[id];lead='pf1';visit(0);}
+      if(key==='adventure')goAdventure();
       if(key==='solo')goPlay();
       if(key==='build'){root.close();setMode('build');}
       return;
@@ -32812,6 +32824,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 #adventure .advFoot button:last-child{flex:1;max-width:420px}
 #adventure h2{font-size:clamp(22px,3vw,29px);line-height:1.35;letter-spacing:.02em;color:#fff5dc}
 #adventure h3{font-size:17px;color:var(--ag);margin:18px 0 9px}
+#adventure .advWelcome{color:var(--am);font-weight:700;margin-bottom:4px}
 #adventure .advSub,#advWarning{font-size:14px;color:#bdcce6;margin:7px 0 14px}
 #advWarning{color:#ffd2a6;padding:6px 16px;margin:0}
 #adventure .advRow{justify-content:space-between;flex-wrap:wrap}
@@ -33607,8 +33620,12 @@ globalThis.XtcgRaceLesson=(()=>{
       'advTile'+(!player&&done?' passed':'')+(player&&s.id===progress.deck?' picked':''));
   }
   const source='<p class="advSub">玩法參考<a href="https://xinglingwang.com/種族介紹/" rel="noopener noreferrer" target="_blank">官網種族介紹</a>。</p>';
-  function pick(){
-    display('pick','<h2>選擇你的預組</h2><p class="advSub">點選卡片，先看看這一族怎麼玩。每場都能換牌組，已通關的紀錄會保留。</p>'+
+  function pick(fromTutorial=false){
+    const intro=fromTutorial
+      ?'<div class="advWelcome">✓ 新手教學完成</div><h2>挑一副預組開始冒險</h2>'+
+        '<p class="advSub">'+races.length+' 個種族、'+stages.length+' 副預組。點開預組先試「種族教學」，再挑戰簡單電腦。每場都能換。</p>'
+      :'<h2>選擇你的預組</h2><p class="advSub">點選卡片，先看看這一族怎麼玩。每場都能換牌組，已通關的紀錄會保留。</p>';
+    display('pick',intro+
       '<div class="advGrid">'+stages.map(s=>tile(s,true)).join('')+'</div>'+source,
       (progress.deck?button('map','','返回選關'):'')+button('rewards','','查看異圖獎勵'),deckScroll);
   }
@@ -33754,7 +33771,7 @@ globalThis.XtcgRaceLesson=(()=>{
       '<p>'+esc(c.effect||'沒有額外能力。')+'</p><div class="advLesson">'+XtcgTerms.lookup(c).map(t=>termMarkup({...t,card:c.name})).join('')+'</div>',
       canEquip?button('shelfBack','','返回')+button('equip',v.card_id,'設為冒險用圖','advGold'):button('inspectBack','','返回牌表'));
   }
-  function open(){
+  function open({fromTutorial=false}={}){
     if(!DUEL&&window.XtcgCheckpoint?.offer('adventure'))return;
     if(DUEL?.adventure?.outcome)return result(byId.get(DUEL.adventure.stageId));
     if(DUEL){
@@ -33762,6 +33779,7 @@ globalThis.XtcgRaceLesson=(()=>{
         '<p>可以接著打，或先結束對戰再選關。中途退出不算通關。</p></div>',
         button('abandon','','結束並選關')+button('resume','','繼續對戰','advGold'));
     }
+    if(fromTutorial){deckScroll=0;return pick(true);}
     if(progress.deck)map();else pick();
   }
   let drills;
@@ -33832,7 +33850,7 @@ globalThis.XtcgRaceLesson=(()=>{
     if(!DUEL){progress.deck=state.deck;progress.art=state.art;}
     if(panel()?.open&&!DUEL)open();
   }
-  globalThis.XtcgAdventure=Object.freeze({stages,unlocked,finish,back,coach,reloadProgress});
+  globalThis.XtcgAdventure=Object.freeze({stages,unlocked,finish,back,coach,reloadProgress,fromTutorial:()=>open({fromTutorial:true})});
   document.addEventListener('DOMContentLoaded',()=>{
     if(typeof HTMLDialogElement==='undefined'||!panel())return;
     registerBattleMode('adventure','冒險模式',open);
@@ -34120,6 +34138,10 @@ document.addEventListener('DOMContentLoaded',()=>{
 document.addEventListener('DOMContentLoaded',()=>{
   // Add the newest entry first. The button, date groups and read marker all use this list.
   const releases=[
+    {version:140,date:'2026-12-20',title:"新手教學接軌冒險模式",items:[
+      "首次完成全部課程後，直接挑選各族預組。點開預組可以先跟著種族教學練習，再挑戰簡單電腦。",
+      "複習結業時可自行選擇是否進入冒險。若有未完成對局，會優先顯示續玩入口。"
+    ]},
     {version:139,date:'2026-12-20',title:"線上對戰開局顯示對手種族",items:[
       "雙方準備完成後，選擇先後手與調度手牌時都能看到對手的宣告種族。選牌組時仍互相保密。"
     ]},
@@ -34690,7 +34712,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 </style>
 <script>
 (()=>{
-  const build=/* LEARNING_BUILD */139;
+  const build=/* LEARNING_BUILD */140;
   const choice=document.getElementById('learnSolo'),status=document.getElementById('learnStatus');
   const key='xtcg-learning-opt-in-v1';
   const enabled=()=>{try{return localStorage.getItem(key)==='yes'}catch{return false}};
@@ -36104,7 +36126,7 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>xtcg-foil{scale:1.08}
 #starHome nav [data-resume]::after{grid-area:1/3/3/4;justify-self:start;margin-right:10px}
 #starHome [data-resume] small{display:block;grid-area:2/2;color:#a0f6ed;letter-spacing:normal;font:500 12px/1.55 system-ui}
 </style>
-<dialog id="checkpointDialog" data-build="139" aria-labelledby="checkpointTitle">
+<dialog id="checkpointDialog" data-build="140" aria-labelledby="checkpointTitle">
   <h2 id="checkpointTitle">繼續未完成的對戰</h2>
   <p id="checkpointInfo"></p>
   <small id="checkpointNote"></small>
@@ -36474,9 +36496,9 @@ document.addEventListener('DOMContentLoaded',()=>{
   function snapshot(b,lines){
     const d=b||DUEL,me=b?roomView.seat+1:1;
     const names=pile=>(pile||[]).map(c=>typeof c==='string'?c:c?.name).filter(n=>typeof n==='string');
-    const detail={format:'xtcg-public-1',build:139,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
+    const detail={format:'xtcg-public-1',build:140,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
       mode:b?'連線':d.adventure?'冒險':'單機',actions:lines.slice(-100),sides:[]};
-    const header=['v139 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
+    const header=['v140 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
     for(const p of [1,2]){
       const s=b?b.sides[p-1]:getP(p),field=b?s.field:s.fieldCard?.name;
       const side={race:s.race,score:b?s.score:calcScore(p).total,reward:s.reward,field:field||null,
