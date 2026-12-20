@@ -131,7 +131,7 @@ export async function accountRoute(request,dispatch){
     if(typeof action!=='string'||!Object.hasOwn(fields,action)||
        !hasFields(data,['action',...fields[action]],optional))return fail('帳號操作或欄位無效。');
     if('username' in data&&(typeof data.username!=='string'||!/^[a-z0-9_-]{3,24}$/.test(data.username)))
-      return fail('帳號須為 3 至 24 個小寫英文字母、數字、底線或短橫線。');
+      return fail('帳號請輸入 3 至 24 位小寫英文字母或數字，也可使用底線（_）和短橫線（-）。');
     if(action==='save'&&(!Number.isSafeInteger(data.revision)||data.revision<1))return fail('請確認存檔版本。');
     if(action==='puzzles'&&(!Array.isArray(data.cleared)||data.cleared.length>30||
        !data.cleared.every(i=>Number.isInteger(i)&&i>=0&&i<30)))return fail('殘局通關資料有誤。');

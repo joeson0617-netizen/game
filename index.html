@@ -34557,6 +34557,9 @@ document.addEventListener('DOMContentLoaded',()=>{
 document.addEventListener('DOMContentLoaded',()=>{
   // Add the newest entry first. The button, date groups and read marker all use this list.
   const releases=[
+    {version:148,date:'2026-12-21',title:"簡化帳號註冊",items:[
+      "帳號只用英文或數字就可以，不必加底線或短橫線。新密碼滿 6 個字元即可，舊帳號可照常登入。"
+    ]},
     {version:147,date:'2026-12-21',title:"AI 學習中心加入 YouTube 對戰研究",items:[
       "整理 7 段既有的對戰觀察，分開測試組牌、打法與兩者搭配。片段不計入真人勝率，候選策略通過自我對戰驗證後才採用。"
     ]},
@@ -35156,7 +35159,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 </style>
 <script>
 (()=>{
-  const build=/* LEARNING_BUILD */147;
+  const build=/* LEARNING_BUILD */148;
   const choice=document.getElementById('learnSolo'),status=document.getElementById('learnStatus');
   const key='xtcg-learning-opt-in-v1';
   const enabled=()=>{try{return localStorage.getItem(key)==='yes'}catch{return false}};
@@ -35343,11 +35346,11 @@ document.addEventListener('DOMContentLoaded',()=>{
       </div>
       <p id="accountIntro"></p>
       <form id="accountForm" method="dialog">
-        <label>帳號<input id="accountName" name="username" type="text" required minlength="3" maxlength="24" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="3–24 位英數、底線或短橫線"></label>
+        <label>帳號<input id="accountName" name="username" type="text" required minlength="3" maxlength="24" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="3–24 位英數，免加符號"></label>
         <label id="accountRegisterNicknameLabel" hidden>玩家暱稱（選填，線上對手可見）<input id="accountRegisterNickname" type="text" maxlength="24" autocomplete="nickname" placeholder="最多 24 字，可日後更改" spellcheck="false"></label>
         <label>密碼<input id="accountPassword" name="password" type="password" required maxlength="128" autocomplete="current-password" placeholder="請輸入密碼"></label>
         <label id="accountConfirmLabel" hidden>確認密碼<input id="accountConfirm" name="confirm" type="password" maxlength="128" autocomplete="new-password" placeholder="再輸入一次密碼"></label>
-        <small id="accountReminder" hidden>請使用 15 至 128 個字元，可用一整句話。請妥善保存密碼，目前沒有忘記密碼找回功能。</small>
+        <small id="accountReminder" hidden>密碼需 6 至 128 個字元，免加符號。建議使用較長的密碼並妥善保存，目前無法找回密碼。</small>
         <button class="primary" id="accountSubmit" type="submit">登入並載入雲端存檔</button>
       </form>
     </div>
@@ -35623,9 +35626,9 @@ document.addEventListener('DOMContentLoaded',()=>{
     perform(async()=>{
       const username=name.value.trim().toLowerCase(),secret=password.value;
       const displayName=registrationNickname.value.trim();
-      if(!/^[a-z0-9_-]{3,24}$/.test(username))throw Error('帳號請輸入 3 至 24 位英數、底線或短橫線。');
+      if(!/^[a-z0-9_-]{3,24}$/.test(username))throw Error('帳號請輸入 3 至 24 位英文字母或數字，也可使用底線（_）和短橫線（-）。');
       if(creating&&!profile.validNickname(displayName))throw Error(nicknameError);
-      if(creating&&(Array.from(secret).length<15||!secret.trim()))throw Error('密碼至少要有 15 個字元，可以使用容易記住的句子。');
+      if(creating&&(Array.from(secret).length<6||!secret.trim()))throw Error('密碼至少要有 6 個字元，且不能全是空白。');
       if(creating&&secret!==confirmPassword.value)throw Error('兩次輸入的密碼不一致。');
       if(creating&&badNames(STORE).length)throw Error(nameWarning);
       if(!/^https?:$/.test(location.protocol))throw Error('請從遊戲網站註冊或登入。離線版仍可使用訪客存檔。');
@@ -36575,7 +36578,7 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>xtcg-foil{scale:1.08}
 #starHome nav [data-resume]::after{grid-area:1/3/3/4;justify-self:start;margin-right:10px}
 #starHome [data-resume] small{display:block;grid-area:2/2;color:#a0f6ed;letter-spacing:normal;font:500 12px/1.55 system-ui}
 </style>
-<dialog id="checkpointDialog" data-build="147" aria-labelledby="checkpointTitle">
+<dialog id="checkpointDialog" data-build="148" aria-labelledby="checkpointTitle">
   <h2 id="checkpointTitle">繼續未完成的對戰</h2>
   <p id="checkpointInfo"></p>
   <small id="checkpointNote"></small>
@@ -36945,9 +36948,9 @@ document.addEventListener('DOMContentLoaded',()=>{
   function snapshot(b,lines){
     const d=b||DUEL,me=b?roomView.seat+1:1;
     const names=pile=>(pile||[]).map(c=>typeof c==='string'?c:c?.name).filter(n=>typeof n==='string');
-    const detail={format:'xtcg-public-1',build:147,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
+    const detail={format:'xtcg-public-1',build:148,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
       mode:b?'連線':d.adventure?'冒險':'單機',actions:lines.slice(-100),sides:[]};
-    const header=['v147 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
+    const header=['v148 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
     for(const p of [1,2]){
       const s=b?b.sides[p-1]:getP(p),field=b?s.field:s.fieldCard?.name;
       const side={race:s.race,score:b?s.score:calcScore(p).total,reward:s.reward,field:field||null,
