@@ -3519,6 +3519,7 @@ function aiArenaDeck(id){
   return {name,race,cards,tip};
 }
 var aiArenaRound=0;
+const nextAiLine=new Map();
 // Learning never sees the opponent. Freeze the active policy at the start of a game.
 function aiLearningPolicy(p){
   return DUEL&&AI_ENABLED[p]&&!window.XLW_ROOM_SERVER&&!window.xlwRoomChoice
@@ -3599,7 +3600,7 @@ function aiSetupOpponent(playerId,id,level=document.getElementById('aiDifficulty
   if(id===RANDOM_AI_RACE){
     if(!races.length)return null;
     id=races[Math.floor(Math.random()*races.length)];
-    starterId=nextEasyStarter.get(id);
+    if(level==='easy')starterId=nextEasyStarter.get(id);
   }
   if(races.includes(id)){
     if(level==='easy'&&starterId){
@@ -3607,7 +3608,9 @@ function aiSetupOpponent(playerId,id,level=document.getElementById('aiDifficulty
       return index<0?null:aiBuildRaceDeck(id,level,null,index);
     }
     const rival=level==='hard'?STORE.list[playerId]:level==='normal'?{race:STORE.list[playerId]?.race}:null;
-    return aiBuildRaceDeck(id,level,rival,aiArenaRound,window.XtcgLearning?.rule(level,id));
+    const classic=level!=='easy'&&starterId==='classic';
+    const round=level==='easy'||classic||AI_ENABLED[1]?aiArenaRound:nextAiLine.get(id)??0;
+    return aiBuildRaceDeck(id,level,rival,round,window.XtcgLearning?.rule(level,id),classic);
   }
   // Only the simulation drivers may supply an arbitrary deck ID.
   if(!AI_ENABLED[1])return null;
@@ -3647,8 +3650,21 @@ function renderDuelSetup(){
 function duelStarterChoice(race,level){
   const group=document.getElementById('aiStarterChoices');
   if(!group?.querySelector||AI_ENABLED[1])return '';
-  const starters=level==='easy'?raceStarters(race):[];
-  group.hidden=document.getElementById('aiStarterTitle').hidden=starters.length<2;
+  const title=document.getElementById('aiStarterTitle');
+  title.textContent=level==='easy'?'AI 預組':'AI 組牌';
+  if(level!=='easy'){
+    group.hidden=title.hidden=false;
+    if(group.dataset.race!=='strategy'){
+      group.dataset.race='strategy';
+      let multiple=false;
+      try{multiple=localStorage.getItem('xtcg-ai-lines')==='on';}catch{}
+      group.innerHTML='<label><input type="radio" name="aiStyle" value="classic"'+(multiple?'':' checked')+'>經典配牌</label>'+
+        '<label><input type="radio" name="aiStyle" value="lines"'+(multiple?' checked':'')+'>雙流派輪替</label>';
+    }
+    return group.querySelector('input:checked')?.value||'classic';
+  }
+  const starters=raceStarters(race);
+  group.hidden=title.hidden=starters.length<2;
   if(group.hidden)return '';
   if(group.dataset.race!==race){
     group.dataset.race=race;
@@ -3667,22 +3683,22 @@ function updateDuelSetupHint(){
   if(!a||!b)return;
   const level=document.getElementById('aiDifficulty').value,random=b.value===RANDOM_AI_RACE;
   const starter=duelStarterChoice(b.value,level);
+  const classic=starter==='classic';
   const opponent=random?null:aiSetupOpponent(a.value,b.value,level,starter);
   var e1=validateOfficialDeck(a.value),e2=random?[]:opponent?validateOfficialDeck(opponent):['沒有可用的合格牌組'];
   node.textContent=e1.length||e2.length?'目前選取的牌組無法開始對戰。\nP1：'+(e1.join('；')||'合格')+'\nP2：'+(e2.join('；')||'合格'):'';
   if(node.textContent)return;
+  const info=level==='hard'?'困難模式會依你的牌組配牌，並查看你的手牌、牌庫順序和所有區域來決定行動。':
+    classic?'普通 AI 自行組牌，只看公開資訊。':'普通 AI 依你的種族微調牌組，只看公開資訊。';
   if(random){
-    node.textContent='開始對戰時隨機抽選 AI 種族。'+(level==='easy'?'使用該族的完整預組。':
-      level==='hard'?'困難 AI 會依你的牌組配牌，並查看你的所有區域。':'電腦會依抽到的種族自行組牌。');
+    node.textContent='開始對戰時隨機抽選 AI 種族。'+(level==='easy'?'使用該族的完整預組。':info);
     return;
   }
   if(level==='easy'){
     const source=starter?'使用完整預組':opponent.presetName?'簡單電腦使用完整預組「'+opponent.presetName+'」':'簡單電腦以同族單位搭配預組中立牌';
     const count=CARDS.reduce((n,c)=>n+(c.is_extra_card?opponent.cards[c.name]||0:0),0);
     node.textContent=source+'，20 張主牌、'+count+' 張額外牌。';
-  }else node.textContent=level==='hard'?
-    '困難模式會依你的牌組配牌，並查看你的手牌、牌庫順序和所有區域來決定行動。':
-    '電腦會依所選種族自行組牌。';
+  }else node.textContent=(classic?'':opponent.name+'。')+info;
 }
 // Keep the race's engine together, then spend the flexible slots on answers.
 // Only the hard CPU gets a copy of the selected player's deck information.
@@ -3716,6 +3732,98 @@ const AI_HARD_CORES={
   碳碳族:'吹碳子|旅人卡丁車|下車鈴旅人|大樹|綠色消費人|一雙免洗筷|滅碳器|旅人噴碳車|吸管接龍|旅人公車|旅人電動車|旅人消防車',
   甜點王國:'抹茶蛋糕|草莓蛋糕|糖果旅人|馬卡|鬆餅博士|水晶糖|甜甜圈先生|糕點分切師|千層派|巨大薑餅人|甜點將軍|巨型糖果機',
   獸人:'挑釁獸人|菜刀哥|女獸人 卡煞|獸人血戰幫 嗜血獸人|破甲獸人|背刺獸人|扎克|符咒獸人|委託者 戴比|獸人弓箭手|獸人粉絲'
+};
+// The first line retains the existing race builds. The second is a curated
+// engine, not a 20-card list: only printed main-deck cards belong here.
+// Each line gives a name, opening units, follow-ups and attack preference.
+function aiLine(title,open,follow,pressure,core=''){
+  return {title,open:open.split('|'),follow:follow.split('|'),pressure,core:core.split('|').filter(Boolean)};
+}
+const AI_LINES={
+  植物園:[
+    aiLine('仙人掌反擊','水槍小童|樵夫','胖胖仙人掌|爆爆仙人掌',1.08),
+    aiLine('繁種開花','小農夫|花園阿姨','種子繁殖員|花公主|花皇',.86,
+      '播種小童|澆花少女|施肥者|花園阿姨|小農夫|種子繁殖員|水槍小童|花公主|花皇|花仙女|樵夫')],
+  勇者公會:[
+    aiLine('小魔與勇者','小魔隊長|小魔寶箱','魔族四天王 賢者|首席勇者',.97),
+    aiLine('寶箱守分','寶箱怪|小魔隊長','小魔護士|揹著牢籠的巨魔',.91,
+      '寶箱怪|小魔隊長|小魔寶箱|守護寶藏|小魔護士|揹著牢籠的巨魔|公平勇者|魔族四天王 賢者|藥水NPC|見習魔法師|絕望勇者')],
+  馬戲團:[
+    aiLine('團長開盤','壯膽觀眾|打鼓猴子','馬戲團團長|圈圈魔法師 小圓',1.03),
+    aiLine('觀眾上靶','興奮噁心的觀眾|上靶自願者','馬戲團飛刀猴子|節目主持人',.88,
+      '興奮噁心的觀眾|上靶自願者|直排輪布偶裝熊熊|馬戲團飛刀猴子|壯膽觀眾|打鼓猴子|喵草|馬戲團團長|節目主持人|圈圈魔法師 小圓|鐵籠巨熊')],
+  歡樂島:[
+    aiLine('夜市美食','綠繡眼|沒花鹿','好大雞排|龍虎派師姐',1.05),
+    aiLine('四風小四喜','北小妹|南大姊','東大哥|西小弟',.85,
+      '北小妹|南大姊|西小弟|東大哥|小四喜|詐胡牌|導遊姐姐|女王石|沒花鹿|龍虎派師姐|珍珠ㄋㄟ茶|尪仔標')],
+  虛擬世界:[
+    aiLine('醉拳蘑菇','醉拳小子|闆娘助手','虛擬大蘑菇王|女武神',1.1),
+    aiLine('亡靈醫院','小骨灰|亡靈病患兄弟','亡靈護士長|誤診的亡靈醫生',.89,
+      '小骨灰|中骨灰|亡靈病患兄弟|亡靈護士長|誤診的亡靈醫生|老骨灰|大骨灰|亡靈護士|復活的亡靈蘑菇|酒醉的魔法蘑菇|女武神|虛擬大蘑菇王')],
+  碳碳族:[
+    aiLine('噴碳車搶攻','吹碳子|旅人噴碳車','吸管接龍|旅人電動車',1.1),
+    aiLine('大樹轉乘','大樹|下車鈴旅人','旅人消防車|旅人捷運',.9,
+      '大樹|下車鈴旅人|旅人卡丁車|旅人噴碳車|吹碳子|一雙免洗筷|綠色消費人|旅人公車|旅人捷運|旅人消防車|節能補充員')],
+  發電獸:[
+    aiLine('風力重砲','風力發電獸|天然氣發電獸','重裝電砲獸',1.05),
+    aiLine('地熱獎勵','風力發電獸|碳排放收集獸','地熱發電獸|地球超壞蛋',1.08,
+      '風力發電獸|風力發電獸|碳排放收集獸|開開關關旅人|用愛發電獸|地球超壞蛋|水力發電獸|地熱發電獸|地熱發電獸|地熱發電獸|永續能源世界')],
+  妖怪村莊:[
+    aiLine('恐怖錄影帶','伽椰美子|恐怖錄影帶','貞美子|九尾妖狐',.92),
+    aiLine('獻祭移位','瓶子長長|牆壁妖怪','長脖子的女人|土蜘蛛',1.09,
+      '瓶子長長|牆壁妖怪|長脖子的女人|掃把精|燈籠小鬼|雨傘妖怪|獨眼小僧|智慧的般若|雪女|土蜘蛛|九尾妖狐|恐怖的井')],
+  山羊族:[
+    aiLine('魔法羊群','旅人騎羊|藍山羊','魔法山羊|羊頭惡魔 大巴',.94),
+    aiLine('牧犬倒數','旅人騎羊|紅山羊','牧山羊犬|雷霆山羊',1.12,
+      '紅山羊|牧山羊犬|黑山羊|旅人騎羊|鬥山羊|阿姨山羊|盜版山羊|盾牌山羊|太空羊妹妹|宇宙山羊 隕石羊|雷霆山羊|羊頭惡魔 大巴')],
+  蒸汽世界:[
+    aiLine('滑行砲擊','蒸汽火砲兵|蒸汽滑行兵','蒸汽坦克|蒸汽半械人',1.1),
+    aiLine('蒸汽船突圍','蒸汽盾牌兵|蒸汽魔盜團 通電寶','航海道具 蒸汽船|維修員 阿莫德',.97,
+      '蒸汽盾牌兵|蒸汽魔盜團 通電寶|蒸汽魔盜團 金屬帽|蒸汽滑行兵|蒸汽火砲兵|維修員 阿莫德|通電道具 電能方塊|航海道具 蒸汽船|蒸汽魔盜團 砲塔龜艦長|蒸汽半械人|蒸氣鑽頭兵')],
+  骷髏人:[
+    aiLine('擲骨爆破','擲骨者|炸骷','大骷|死亡節女士 黛絲',1.07),
+    aiLine('惡靈幫除外','骷髏頭|惡靈幫騎士','惡靈幫幫主 骷霸|惡靈幫女騎士 小月',.92,
+      '骷髏頭|惡靈幫騎士|惡靈幫女騎士 小月|墓園園長 阿古拉|骷髏拳擊手|擲骨者|炸骷|惡靈幫幫主 骷霸|死亡節女士 黛絲|大骷|除屍雞')],
+  機械軍團:[
+    aiLine('星兔戰線','星兔機甲號-X|戰鬥支援機器人','星兔狙擊號-R|人口安全局審查員',1.08),
+    aiLine('機械改造拆解','機械美杜莎|夾娃娃機','X-200|機械師 瑪琪',.97,
+      '機械美杜莎|機械女孩 蔓蒂|X-200|星兔機甲號-X|夾娃娃機|抗性機器人|戰鬥支援機器人|噪音機器人|機械師 瑪琪|磁場搗亂機|機械大豬|鋼鐵哥')],
+  甜點王國:[
+    aiLine('蛋糕分切','抹茶蛋糕|草莓蛋糕','糕點分切師|千層派',1.04),
+    aiLine('軟糖吞食','小熊軟糖|糖果人','大熊軟糖|巨型糖果機',.91,
+      '小熊軟糖|糖果人|幻影軟糖|水晶糖|甜甜圈先生|馬卡|跳跳糖|大熊軟糖|巨型糖果機|糖果女孩|甜點將軍')],
+  獸人:[
+    aiLine('嗜血快攻','菜刀哥|獸人粉絲','獸人血戰幫 嗜血獸人|女獸人 卡煞',1.12),
+    aiLine('武器回收','找不到飛斧的飛斧獸人|獸人武器商','角鬥士獸人 洛克塔|扎克',1.02,
+      '找不到飛斧的飛斧獸人|獸人武器商|角鬥士獸人 洛克塔|獸人粉絲|菜刀哥|女獸人 卡煞|扎克|符咒獸人|破甲獸人|獸人血戰幫 嗜血獸人|3星菜刀')],
+  喵喵賊:[
+    aiLine('雙線偷襲','喵女|次元突擊喵','黑幫首喵 凱特琳|虎老大',1.12),
+    aiLine('騎士追擊','騎士喵|喵女','驚喜喵|黑幫首喵 凱特琳',1.02,
+      '騎士喵|喵女|驚喜喵|瘟疫喵|公關姐姐喵|次元突擊喵|魔拳喵喵|虎老大|黑幫首喵 凱特琳|雙子喵|黑喵')],
+  特殊旅人:[
+    aiLine('旅人戰陣','旅店常客|機械旅人','戰爭旅人|金白藍旅人',1.1),
+    aiLine('旅人革命','旅店常客|機械旅人','革命旅人|革命繼承者',.86,
+      '旅店常客|機械旅人|派對旅人|中旅人|討拍旅人|有健身的小旅人|革命繼承者|革命旅人|起義旅人|戰爭旅人|太空旅人')],
+  進化野人:[
+    aiLine('雙斧突擊','寶寶野人|學會投擲的野人','雙斧野人|學會做長矛的野人',1.13),
+    aiLine('超級賽野人進化','超級賽野人|寶寶野人','超級賽野人II|學會工藝的野人',.96,
+      '超級賽野人|寶寶野人|學會魔法的野人|學會做盾牌的野人|野人兄弟幫 聲援野人|學會投擲的野人|學會造飛行器的野人|超級賽野人II|學會工藝的野人|雙斧野人|學會做長矛的野人')],
+  藝術品:[
+    aiLine('博物館守分','摩艾石巨像|尿尿小男童','博物館保全|兩位陌生人',.9),
+    aiLine('始皇帝佈陣','牆壁上的香蕉|魁儡操縱師','始皇帝|害羞的斑點南瓜',1.03,
+      '牆壁上的香蕉|魁儡操縱師|三腳鼎|守護的斷臂雕像|拿波崙|尿尿小男童|吶喊的人|始皇帝|害羞的斑點南瓜|沉思的男人|摩艾石巨像')],
+  妖精:[
+    aiLine('英雄戰線','妖精戰士長 葛登|妖精弓箭手','妖精英雄 凱薩倫|妖精女王 梅瑟琳',1.09),
+    aiLine('黑妖精減星','黑妖精女王護衛隊|黑妖精 邊緣者','黑妖精女王 莫拉娜|黑妖精貪婪者 絲娜',.92,
+      '黑妖精女王護衛隊|黑妖精 邊緣者|黑妖精煉魂師 絲塔|妖精戰士長 葛登|妖精預言家|風流妖精|妖精弓箭手|黑妖精女王 莫拉娜|黑妖精貪婪者 絲娜|黑城堡回收機器人|盾牌妖精')]
+};
+// Public race only. Prefer broadly usable answers to the likely strategy.
+// Orc and cat responses are handled separately by their existing packages.
+const AI_RACE_RESPONSES={
+  植物園:'打斷你一下',勇者公會:'破甲小兵',馬戲團:'打斷你一下',歡樂島:'打斷你一下',
+  虛擬世界:'封印騎士',碳碳族:'破甲小兵',發電獸:'天氣晴',妖怪村莊:'封印騎士',
+  山羊族:'打斷你一下',蒸汽世界:'破甲小兵',骷髏人:'封印騎士',機械軍團:'笨手笨腳的維修員',
+  甜點王國:'笨手笨腳的維修員',特殊旅人:'地震術',進化野人:'以小博大',藝術品:'打斷你一下',妖精:'以小博大'
 };
 const AI_SUPPORT_SLOT={
   特殊旅人:'讀書旅人',
@@ -3779,7 +3887,8 @@ function aiBalanceMagic(deck,byName,free,hard,offensive,scout,vsOrcs,vsCats,answ
   };
   // Only the hard scout receives the opponent's list. Do not sacrifice a
   // race combo or a chosen response for an extra high-cost counterspell.
-  const keep=new Set([learned,answer,'魔抗鐵拳']);
+  const line=AI_LINES[deck.race]?.[deck.aiLine];
+  const keep=new Set([learned,answer,'魔抗鐵拳',...(line?.open||[]),...(line?.follow||[])]);
   if(hard){keep.add('山羊術');keep.add('法力回收壺');}
   if(vsOrcs)for(const n of ['和平巨人','法力回收壺','山羊術','魔法反制','終極無效化'])keep.add(n);
   // A counter for the opponent's main phase cannot stop a sneak trigger in our defense phase.
@@ -3809,8 +3918,11 @@ function aiBalanceMagic(deck,byName,free,hard,offensive,scout,vsOrcs,vsCats,answ
   // vs machines). Keep the primary answer and free the secondary slot only
   // when no legal package would otherwise fit.
   const secondary=['封印騎士','笨手笨腳的維修員','破甲小兵'];
+  if(line?.core.length)secondary.push(...line.core.slice().reverse().filter(n=>byName.get(n)?.card_type==='單位卡'));
+  if(line&&deck.race==='山羊族')secondary.push('鬥山羊');
+  if(line&&deck.race==='喵喵賊')secondary.push('老喵');
   const flexible=[];
-  for(const n of [...reserves,...secondary]){
+  for(const n of new Set([...reserves,...secondary])){
     if(cards[n]!==1||keep.has(n))continue;
     if(!Number(byName.get(n).tribute_cost)){
       if(free<=7)continue;
@@ -3899,7 +4011,7 @@ function aiTestDeckChoice(original,other,rule,byName,firstAnswer){
   }
   return original;
 }
-function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=null){
+function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=null,classic=false){
   if(!playableRaces().includes(race))return null;
   if(level==='easy'){
     // Use an isolated copy of the complete printed starter, including its own extra cards.
@@ -3945,17 +4057,18 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=n
     hard&&race==='妖精'&&s.power>=2?AI_ARENA.aries:plans[round%plans.length];
   const vsOrcs=level!=='easy'&&playerDeck?.race==='獸人';
   const vsCats=level!=='easy'&&playerDeck?.race==='喵喵賊';
-  // 自組的第二種虛擬世界打法。保留蘑菇與女武神，加入可還魂的亡靈。
-  const hospital=race==='虛擬世界'&&level!=='easy'&&round%2===1;
-  const core=((hard||vsOrcs&&!['發電獸','骷髏人','馬戲團'].includes(race))&&AI_HARD_CORES[race]||pick?.main||AI_RACE_CORES[race]||'').split('|');
-  if(hospital)core.splice(0,core.length,...'小骨灰|中骨灰|亡靈病患兄弟|亡靈護士長|誤診的亡靈醫生|老骨灰|大骨灰|亡靈護士|復活的亡靈蘑菇|酒醉的魔法蘑菇|女武神|虛擬大蘑菇王'.split('|'));
-  if(race==='山羊族'&&level!=='easy'&&round%2===1){
-    for(const [i,name] of core.entries()){
-      if(name==='藍山羊')core[i]='牧山羊犬';
-      if(name==='魔法山羊')core[i]='雷霆山羊';
-    }
+  const variant=round%2,line=classic||level==='easy'?null:AI_LINES[race]?.[variant];
+  const hospital=race==='虛擬世界'&&level!=='easy'&&variant===1;
+  // The original hospital and sheepdog variants predate the two-line mode.
+  const legacyVariant=classic&&variant===1&&(hospital||race==='山羊族');
+  const strong=hard||classic&&vsOrcs&&!['發電獸','骷髏人','馬戲團'].includes(race);
+  const core=legacyVariant?AI_LINES[race][1].core.slice():line?.core.length?line.core:
+    (strong&&AI_HARD_CORES[race]||pick?.main||AI_RACE_CORES[race]||'').split('|');
+  if(line){
+    deck.aiLine=variant;
+    deck.name=race+' · '+line.title;
   }
-  if(pick&&level!=='easy'){
+  if(pick&&level!=='easy'&&!line?.core.length){
     const substitutions=AI_ARENA_UNITS[race];
     for(const [i,n] of core.entries()){
       const c=byName.get(substitutions?.[n]);
@@ -4041,6 +4154,9 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=n
     for(const n of counters)if(add(n)){firstAnswer=n;tailored++;break;}
     if(race==='發電獸'){add('永續能源世界');add('盾牌人偶');add('削弱藥水');add('發電球');add('節約用水');}
   }
+  // In hard mode a known threat takes priority over the race prediction.
+  const predicted=line&&AI_RACE_RESPONSES[playerDeck?.race];
+  if(!firstAnswer&&predicted&&(!hard||!playerDeck?.cards)&&add(predicted))firstAnswer=predicted;
   // A single flexible slot, after the race engine and first matchup answer.
   if(learningRule&&!learningRule.adaptive&&level!=='easy'&&main<19){
     const vs=learningRule.matchups?.find(m=>m.race===playerDeck?.race);
@@ -4069,7 +4185,7 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=n
   if(level!=='easy'){
     if(mana<15&&!aiBalanceMagic(deck,byName,free,hard,offensive,s,vsOrcs,vsCats,firstAnswer,learnedCard)){
       // A learned flex card is optional if it would prevent a legal 15-point package.
-      if(learnedCard)return aiBuildRaceDeck(race,level,playerDeck,round);
+      if(learnedCard)return aiBuildRaceDeck(race,level,playerDeck,round,null,classic);
       return null;
     }
     completeExtraZone(deck);
@@ -4093,6 +4209,7 @@ function buildPState(deckOrId){
   dk=dk.map(function(c){return xlw43DuelArt(c,d)});ex=ex.map(function(c){return xlw43DuelArt(c,d)});
   return{
     name:d.name,race:d.race,deck:dk,hand:dk.splice(0,4),extra:ex,
+    ...(d.aiLine!=null?{aiLine:d.aiLine}:{}),
     grave:[],exile:[],wheel:[],fieldCard:null,slots:{},
     reward:0,energy:0,mullDone:false
   };
@@ -8381,6 +8498,10 @@ function startDuel(options){
     }
   }
   if(rotating)aiArenaRound++;
+  if(rotating&&!AI_ENABLED[1]&&DUEL.aiDifficulty!=='easy'){
+    if(enemy.aiLine!=null)nextAiLine.set(enemy.race,1-enemy.aiLine);
+    try{localStorage.setItem('xtcg-ai-lines',enemy.aiLine!=null?'on':'off');}catch{}
+  }
   if(training)return window.XtcgJourney.prepare(DUEL);
   window.XtcgCheckpoint?.begin(DUEL);
   window.XtcgMatchBook?.begin(DUEL);
@@ -8629,8 +8750,40 @@ const AI_PLANS={
   strike:{attack:1.8,risk:.4,power:2,exposure:5,cover:1}
 };
 const AI_RACE_PLAN={"植物園":"rush","勇者公會":"press","馬戲團":"rush","歡樂島":"rush","虛擬世界":"strike","碳碳族":"rush","發電獸":"strike","妖怪村莊":"strike","山羊族":"strike","蒸汽世界":"strike","骷髏人":"press","機械軍團":"rush","甜點王國":"press","獸人":"strike","喵喵賊":"strike","特殊旅人":"rush","進化野人":"rush","藝術品":"rush","妖精":"press"};
+function aiActiveLine(p){
+  if(!aiPlansAssault(p)||window.xlwRoomChoice||DUEL.adventure||DUEL.training)return null;
+  const side=getP(p);
+  return AI_LINES[side.race]?.[side.aiLine];
+}
+function aiLineBonus(p,c,opening){
+  const line=aiActiveLine(p);
+  if(!line||c.card_type!=='單位卡')return 0;
+  const side=getP(p);
+  if(opening){
+    if(side.aiLine===1&&c.name==='機械美杜莎'&&side.hand.some(x=>x.name==='X-200'))return 35;
+    return line.open.includes(c.name)&&!handTributeCost(side,c)?12:0;
+  }
+  const allies=paUnits(p);
+  // Evaluate interactions only on this CPU's own hand and the public board.
+  const holding=n=>side.hand.some(x=>x.name===n);
+  if(side.aiLine===1){
+    if(c.name==='寶箱怪'&&holding('守護寶藏'))return 42;
+    if(c.name==='機械美杜莎'&&holding('X-200'))return 38;
+    if(c.name==='北小妹'&&holding('南大姊'))return 32;
+    if(c.name==='西小弟'&&!side.grave.some(x=>x.race==='歡樂島'&&paIsUnitCard(x)))return -12;
+    if(c.name==='地熱發電獸')return 18+16*aiPowerMatches(p,c.name);
+    if(c.name==='牧山羊犬'&&!side.grave.length)return -24;
+    if(c.name==='革命繼承者'&&!side.playedRevolution)return -12;
+    if(c.name==='種子繁殖員'&&!allies.some(([,u])=>u.card.sub_types?.includes('種子')))return -18;
+  }
+  if(!allies.length)return line.open.includes(c.name)?12:0;
+  if(!line.follow.includes(c.name))return 0;
+  return allies.some(([,u])=>line.open.includes(u.card.name))?16:6;
+}
 function aiPlan(p){
-  const base=DUEL?.aiDifficulty==='hard'?AI_PLANS[AI_RACE_PLAN[getP(p).race]]||AI_PLANS.base:AI_PLANS.base;
+  const prior=DUEL?.aiDifficulty==='hard'?AI_PLANS[AI_RACE_PLAN[getP(p).race]]||AI_PLANS.base:AI_PLANS.base;
+  const line=aiActiveLine(p);
+  const base=line?{...prior,attack:prior.attack*line.pressure,risk:prior.risk/line.pressure}:prior;
   const learned=aiLearningPolicy(p),match=aiLearnedMatch(p,learned);
   const cap=DUEL?.aiDifficulty==='easy'?3:DUEL?.aiDifficulty==='normal'?6:10;
   const weight=match?Math.max(-cap,Math.min(cap,match.attack+(learned.attack||0)*.5)):learned?.attack;
@@ -10228,8 +10381,47 @@ function aiHandValue(p,c){
   const cost=handTributeCost(side,c),shortfall=Math.max(0,cost-paUnits(p).length);
   return 6+2*(Number(c.star)||0)+(1+(aiPlan(p).power-1.2)/3)*(Number(c.attack)||0)-3*shortfall-2*(copies-1);
 }
+// Only a hard, self-built CPU knows the draw order. Exchanged cards wait
+// outside the deck until all replacements are drawn. Score at most 16 hands.
+function aiLineMulligan(p,baseline,rule){
+  // Keep matchup-specific answers against other races. In a mirror,
+  // prioritize establishing the shared race engine first.
+  if(!aiCompetitive(p)||!aiActiveLine(p)||getP(p).race!==getP(3-p).race)return baseline;
+  const side=getP(p),hand=side.hand;
+  if(hand.length!==4||!side.deck.length)return baseline;
+  const response=aiLearnedMatch(p,rule)?.reserve;
+  const protectedKeep=hand.map((c,i)=>!baseline.includes(i)&&
+    (c.name===response||rule?.keep?.includes(c.name)));
+  const intel=aiOpponentIntel(p);
+  const pool=hand.concat(side.deck.slice(0,4)).map(c=>{
+    const opener=c.card_type==='單位卡'&&!handTributeCost(side,c)&&c.name!=='魔法炸彈客';
+    const support=['魔法炸彈客','盾牌人偶','山羊術','魔法反制','削弱藥水','法術保護'].includes(c.name);
+    const priority=aiOpeningBonus(p,c,intel)+aiLineBonus(p,c,true);
+    const score=(opener?9+2*(offFieldStat(c.star)||0)+Math.min(6,offFieldStat(c.attack)||0):support?15:isMagicCard(c)?6:3)+
+      Math.min(22,priority)+(aiBoardEngines.has(c.name)?15:0);
+    return {name:c.name,score,opener,support};
+  });
+  function value(out){
+    const cards=pool.slice(0,4).filter((_,i)=>!out.includes(i)).concat(pool.slice(4,4+out.length));
+    const units=cards.filter(c=>c.opener).length;
+    return cards.reduce((sum,c)=>sum+c.score,0)+[0,50,72,74,70][units]+
+      (cards.some(c=>c.support)?14:0)+new Set(cards.map(c=>c.name)).size*4;
+  }
+  let best=baseline,score=value(best)+2;
+  for(let mask=0;mask<16;mask++){
+    const out=[0,1,2,3].filter(i=>mask&(1<<i));
+    if(out.length>side.deck.length||out.some(i=>protectedKeep[i]))continue;
+    const v=value(out);
+    if(v>score){best=out;score=v;}
+  }
+  return best;
+}
 function aiMulliganIndices(p){
-  const indices=aiBaselineMulligan(p),rule=aiLearningPolicy(p);
+  const rule=aiLearningPolicy(p);
+  return aiLineMulligan(p,aiPolicyMulligan(p,rule),rule);
+}
+function aiPolicyMulligan(p,rule){
+  const indices=aiBaselineMulligan(p);
   if(!rule)return indices;
   const side=getP(p);
   const opener=c=>c.card_type==='單位卡'&&!handTributeCost(side,c)&&
@@ -10295,7 +10487,7 @@ function aiBaselineMulligan(p){
   if(aiEasyPower(p))return aiPowerMulligan(p);
   if(aiChiefDeck(p))return aiChiefMulligan(p);
   const side=getP(p),keep=new Set(),intel=aiOpponentIntel(p);
-  const ranked=side.hand.map((card,i)=>({card,i,value:aiHandValue(p,card)+aiOpeningBonus(p,card,intel)})).sort((a,b)=>b.value-a.value);
+  const ranked=side.hand.map((card,i)=>({card,i,value:aiHandValue(p,card)+aiOpeningBonus(p,card,intel)+aiLineBonus(p,card,true)})).sort((a,b)=>b.value-a.value);
   const units=ranked.filter(x=>x.card.card_type==='單位卡'&&handTributeCost(side,x.card)===0&&
     !(aiPlansAssault(p)&&aiReservedBomber(p,x.card)));
   for(const x of units.slice(0,2))keep.add(x.i);
@@ -17914,6 +18106,11 @@ function aiTributePlan(p,card,materials,needed){
       if((!orcs||aiHardRace(p,'特殊旅人'))&&card.name==='金白藍旅人'&&key[0]==='f')loss+=12*travelerWeight(u,p,p);
       if(!orcs&&!DUEL.countdown&&aiTravelerSupply(u.card.name)&&canUseTraveler(p))loss+=28;
     }
+    if(side.aiLine===1&&aiActiveLine(p)){
+      if(side.race==='歡樂島'&&isMahjongUnit(u.card)&&side.hand.some(c=>c.name==='小四喜'))loss+=45;
+      if(u.card.name==='地熱發電獸')loss+=40;
+      if(u.card.name==='瓶子長長')loss-=12;
+    }
     if(aiPlansIsland(p)&&['觀光阿姨','導遊姐姐','尪仔標','珍珠ㄋㄟ茶'].includes(u.card.name))loss+=26;
     if(aiHospitalStrategy(p)){
       if(['觀光阿姨','亡靈護士長'].includes(u.card.name))loss+=35;
@@ -18295,7 +18492,7 @@ function aiSummon(isTactic,skipGraveGuard=false){
     if(c.name==='偽裝喵'&&!hasFreeSlot(aiP)&&DUEL.phIdx===2)needed=1;
     needed-=handSpiritTributeLimit(aiP,c,needed);
     const plan=aiTributePlan(aiP,c,materials,needed);
-    if(plan)candidates.push({i,c,tributes:plan.keys,score:aiPrintedValue(aiP,c,plan.keys)-plan.loss+aiDeploymentBonus(aiP,c,plan.keys)});
+    if(plan)candidates.push({i,c,tributes:plan.keys,score:aiPrintedValue(aiP,c,plan.keys)-plan.loss+aiDeploymentBonus(aiP,c,plan.keys)+aiLineBonus(aiP,c,false)});
   }
   for(const option of skeletonPlays(aiP)){
     const tribute=option.tributes?.[0];
