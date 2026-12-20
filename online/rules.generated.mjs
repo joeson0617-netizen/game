@@ -3753,9 +3753,9 @@ const AI_LINES={
     aiLine('觀眾上靶','興奮噁心的觀眾|上靶自願者','馬戲團飛刀猴子|節目主持人',.88,
       '興奮噁心的觀眾|上靶自願者|直排輪布偶裝熊熊|馬戲團飛刀猴子|壯膽觀眾|打鼓猴子|喵草|馬戲團團長|節目主持人|圈圈魔法師 小圓|鐵籠巨熊')],
   歡樂島:[
-    aiLine('夜市美食','綠繡眼|沒花鹿','好大雞排|龍虎派師姐',1.05),
+    aiLine('夜市美食','綠繡眼|沒花鹿','好大雞排|龍虎派師姐',1.05,AI_HARD_CORES.歡樂島),
     aiLine('四風小四喜','北小妹|南大姊','東大哥|西小弟',.85,
-      '北小妹|南大姊|西小弟|東大哥|小四喜|詐胡牌|導遊姐姐|女王石|沒花鹿|龍虎派師姐|珍珠ㄋㄟ茶|尪仔標')],
+      '北小妹|南大姊|西小弟|東大哥|小四喜|詐胡牌|導遊姐姐|女王石|沒花鹿|綠繡眼|旺來酥|高價櫻花鮭魚')],
   虛擬世界:[
     aiLine('醉拳蘑菇','醉拳小子|闆娘助手','虛擬大蘑菇王|女武神',1.1),
     aiLine('亡靈醫院','小骨灰|亡靈病患兄弟','亡靈護士長|誤診的亡靈醫生',.89,
@@ -3785,9 +3785,10 @@ const AI_LINES={
     aiLine('惡靈幫除外','骷髏頭|惡靈幫騎士','惡靈幫幫主 骷霸|惡靈幫女騎士 小月',.92,
       '骷髏頭|惡靈幫騎士|惡靈幫女騎士 小月|墓園園長 阿古拉|骷髏拳擊手|擲骨者|炸骷|惡靈幫幫主 骷霸|死亡節女士 黛絲|大骷|除屍雞')],
   機械軍團:[
-    aiLine('星兔戰線','星兔機甲號-X|戰鬥支援機器人','星兔狙擊號-R|人口安全局審查員',1.08),
+    aiLine('星兔戰線','星兔機甲號-X|戰鬥支援機器人','星兔狙擊號-R|人口安全局審查員',1.08,
+      '星兔狙擊號-R|星兔機甲號-X|戰鬥支援機器人|抗性機器人|噪音機器人|保險箱|旅人車車|磁場搗亂機|機械師 瑪琪|夾娃娃機|人口安全局審查員'),
     aiLine('機械改造拆解','機械美杜莎|夾娃娃機','X-200|機械師 瑪琪',.97,
-      '機械美杜莎|機械女孩 蔓蒂|X-200|星兔機甲號-X|夾娃娃機|抗性機器人|戰鬥支援機器人|噪音機器人|機械師 瑪琪|磁場搗亂機|機械大豬|鋼鐵哥')],
+      '機械美杜莎|機械女孩 蔓蒂|X-200|旅人車車|夾娃娃機|抗性機器人|禁忌改裝師|噪音機器人|機械師 瑪琪|磁場搗亂機|機械大豬|鋼鐵哥')],
   甜點王國:[
     aiLine('蛋糕分切','抹茶蛋糕|草莓蛋糕','糕點分切師|千層派',1.04),
     aiLine('軟糖吞食','小熊軟糖|糖果人','大熊軟糖|巨型糖果機',.91,
@@ -3825,6 +3826,15 @@ const AI_RACE_RESPONSES={
   山羊族:'打斷你一下',蒸汽世界:'破甲小兵',骷髏人:'封印騎士',機械軍團:'笨手笨腳的維修員',
   甜點王國:'笨手笨腳的維修員',特殊旅人:'地震術',進化野人:'以小博大',藝術品:'打斷你一下',妖精:'以小博大'
 };
+// 同一套星兔補場配置在困難對局反而失分。保留原有困難核心與決策。
+function aiMachineCover(line,hard){
+  return line===AI_LINES.機械軍團[1]||!hard&&line===AI_LINES.機械軍團[0];
+}
+function aiLineCore(line,hard){
+  // 普通拆解用保險箱擋住戰線，困難保留旅人車車補場。
+  if(!hard&&line===AI_LINES.機械軍團[1])return line.core.map(n=>n==='旅人車車'?'保險箱':n);
+  return hard&&line===AI_LINES.機械軍團[0]?null:line?.core;
+}
 const AI_SUPPORT_SLOT={
   特殊旅人:'讀書旅人',
   機械軍團:'噪音機器人',
@@ -3889,6 +3899,21 @@ function aiBalanceMagic(deck,byName,free,hard,offensive,scout,vsOrcs,vsCats,answ
   // race combo or a chosen response for an extra high-cost counterspell.
   const line=AI_LINES[deck.race]?.[deck.aiLine];
   const keep=new Set([learned,answer,'魔抗鐵拳',...(line?.open||[]),...(line?.follow||[])]);
+  if(aiMachineCover(line,hard)){
+    keep.add('觀光阿姨');
+    if(deck.aiLine===0){
+      keep.add('保險箱');
+      keep.add('旅人車車');
+    }
+  }
+  if(line===AI_LINES.機械軍團[1]){
+    for(const n of ['禁忌改裝師','抗性機器人','鋼鐵哥'])keep.add(n);
+  }
+  if(line&&deck.race==='歡樂島'){
+    keep.add('綠繡眼');
+    keep.add('旺來酥');
+    if(deck.aiLine===1)keep.add('詐胡牌');
+  }
   if(hard){keep.add('山羊術');keep.add('法力回收壺');}
   if(vsOrcs)for(const n of ['和平巨人','法力回收壺','山羊術','魔法反制','終極無效化'])keep.add(n);
   // A counter for the opponent's main phase cannot stop a sneak trigger in our defense phase.
@@ -3918,7 +3943,8 @@ function aiBalanceMagic(deck,byName,free,hard,offensive,scout,vsOrcs,vsCats,answ
   // vs machines). Keep the primary answer and free the secondary slot only
   // when no legal package would otherwise fit.
   const secondary=['封印騎士','笨手笨腳的維修員','破甲小兵'];
-  if(line?.core.length)secondary.push(...line.core.slice().reverse().filter(n=>byName.get(n)?.card_type==='單位卡'));
+  const core=aiLineCore(line,hard);
+  if(core?.length)secondary.push(...core.slice().reverse().filter(n=>byName.get(n)?.card_type==='單位卡'));
   if(line&&deck.race==='山羊族')secondary.push('鬥山羊');
   if(line&&deck.race==='喵喵賊')secondary.push('老喵');
   const flexible=[];
@@ -3971,10 +3997,11 @@ function aiBalanceMagic(deck,byName,free,hard,offensive,scout,vsOrcs,vsCats,answ
 }
 // Try one replacement against the completed list. A card already in the
 // deck cannot use up the experiment, and an illegal choice has no effect.
-function aiTestDeckChoice(original,other,rule,byName,firstAnswer){
+function aiTestDeckChoice(original,other,rule,byName,firstAnswer,hard){
   const vs=rule.matchups?.find(m=>m.race===other);
   const pool=[...new Set([...(vs?.answers||[]),...(rule.include||[])])];
   const protectedNames=new Set([firstAnswer,'魔法炸彈客','山羊術','法力回收壺','魔抗鐵拳','法術保護','盾牌人偶',...pool]);
+  if(aiMachineCover(AI_LINES[original.race]?.[original.aiLine],hard))protectedNames.add('觀光阿姨');
   if(['喵喵賊','獸人'].includes(other)){
     for(const n of ['終極無效化','魔法反制','和平巨人','睡眠反擊拳','地震術','削弱藥水'])protectedNames.add(n);
   }
@@ -4062,13 +4089,14 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=n
   // The original hospital and sheepdog variants predate the two-line mode.
   const legacyVariant=classic&&variant===1&&(hospital||race==='山羊族');
   const strong=hard||classic&&vsOrcs&&!['發電獸','骷髏人','馬戲團'].includes(race);
-  const core=legacyVariant?AI_LINES[race][1].core.slice():line?.core.length?line.core:
+  const lineCore=aiLineCore(line,hard);
+  const core=legacyVariant?AI_LINES[race][1].core.slice():lineCore?.length?lineCore:
     (strong&&AI_HARD_CORES[race]||pick?.main||AI_RACE_CORES[race]||'').split('|');
   if(line){
     deck.aiLine=variant;
     deck.name=race+' · '+line.title;
   }
-  if(pick&&level!=='easy'&&!line?.core.length){
+  if(pick&&level!=='easy'&&!lineCore?.length){
     const substitutions=AI_ARENA_UNITS[race];
     for(const [i,n] of core.entries()){
       const c=byName.get(substitutions?.[n]);
@@ -4191,7 +4219,7 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=n
     completeExtraZone(deck);
   }
   if(validateOfficialDeck(deck).length)return null;
-  return learningRule?.adaptive&&level!=='easy'?aiTestDeckChoice(deck,playerDeck?.race,learningRule,byName,firstAnswer):deck;
+  return learningRule?.adaptive&&level!=='easy'?aiTestDeckChoice(deck,playerDeck?.race,learningRule,byName,firstAnswer,hard):deck;
 }
 function buildPState(deckOrId){
   var d=(deckOrId&&typeof deckOrId==='object'?deckOrId:STORE.list[deckOrId])||curDeck(),dk=[],ex=[];
@@ -6180,8 +6208,10 @@ for(const [name,zone,eligible,destination,optional] of [
         side.hand.push(side.extra.splice(i,1)[0]);
       return;
     }
-    const index=chooseZoneCard(ctx.owner,side[zone],eligible,
-      destination==='deck'?'選擇放在牌庫頂的卡':'選擇加入手牌的卡',optional&&!AI_ENABLED[ctx.owner]);
+    const index=name==='西小弟'&&aiWindLine(ctx.owner)?
+      aiWindSearch(ctx.owner,side[zone],eligible):
+      chooseZoneCard(ctx.owner,side[zone],eligible,
+        destination==='deck'?'選擇放在牌庫頂的卡':'選擇加入手牌的卡',optional&&!AI_ENABLED[ctx.owner]);
     if(index<0)return;
     if(zone==='extra')announceExtraSource(ctx);
     if(zone==='grave'&&destination==='hand'){
@@ -6483,7 +6513,9 @@ for(const [name,eligible,destination] of [
 ]){
   registerCardEffect(name,{timing:'immediate',sourceOnly:true,actions:[{type:'CUSTOM',run(ctx){
     const side=getP(ctx.owner);
-    const index=name==='除屍雞'&&aiHardRace(ctx.owner,'骷髏人')?
+    const index=name==='北小妹'&&aiWindLine(ctx.owner)?
+      aiWindSearch(ctx.owner,side.deck,eligible):
+      name==='除屍雞'&&aiHardRace(ctx.owner,'骷髏人')?
       aiBestEligibleIndex(side.deck,eligible,c=>aiSkullMilling(ctx.owner,c)):
       chooseSearchCard(ctx.owner,side.deck,eligible,'選擇要從牌庫尋找的卡牌');
     const card=index<0?null:side.deck.splice(index,1)[0];
@@ -8686,7 +8718,8 @@ for(const [name,tiles] of [['小四喜',windTileNames],['大三元',dragonTileNa
 }
 registerCardEffect('東大哥',{timing:'main_phase',condition:ctx=>ctx.owner===ctx.event.player&&ctx.event.detail.stage==='start',
   actions:[{type:'CUSTOM',run(ctx){
-    const side=getP(ctx.owner),i=chooseZoneCard(ctx.owner,side.hand,()=>true,'選擇放回牌庫頂的手牌',true);
+    const side=getP(ctx.owner),i=aiWindLine(ctx.owner)?aiWindReturn(ctx.owner):
+      chooseZoneCard(ctx.owner,side.hand,()=>true,'選擇放回牌庫頂的手牌',true);
     if(i>=0)side.deck.unshift(side.hand.splice(i,1)[0]);
   }}]});
 registerCardEffect('南大姊',{timing:'immediate',sourceOnly:true,actions:[{type:'CUSTOM',run(ctx){
@@ -8755,21 +8788,50 @@ function aiActiveLine(p){
   const side=getP(p);
   return AI_LINES[side.race]?.[side.aiLine];
 }
+function aiWindLine(p){
+  return aiActiveLine(p)===AI_LINES.歡樂島[1];
+}
+// Only inspect cards the search effect offers. Choose by missing names, never by draw order.
+function aiWindSearch(p,cards,eligible){
+  const side=getP(p),held=new Set(side.hand.map(c=>c.name));
+  const field=new Set(paUnits(p).map(([,u])=>fieldUnitName(u)));
+  return aiBestEligibleIndex(cards,eligible,c=>{
+    if(field.has(c.name)||held.has(c.name))return 0;
+    if(c.name==='詐胡牌')return 50;
+    if(c.name==='南大姊'&&field.has('北小妹'))return 45;
+    if(windTileNames.includes(c.name))return 40-handTributeCost(side,c);
+    return aiIslandReveal(p,c);
+  });
+}
+function aiWindReturn(p){
+  const side=getP(p);
+  if(!paUnits(p).some(([,u])=>u.card.name==='導遊姐姐'))return -1;
+  const value=c=>aiIslandReveal(p,c);
+  const i=aiBestEligibleIndex(side.hand,c=>value(c)>0,value);
+  if(i<0||aiCompetitive(p)&&side.deck.length&&value(side.deck[0])>=value(side.hand[i]))return -1;
+  return i;
+}
 function aiLineBonus(p,c,opening){
   const line=aiActiveLine(p);
   if(!line||c.card_type!=='單位卡')return 0;
   const side=getP(p);
   if(opening){
+    if(c.name==='觀光阿姨'&&aiMachineCover(line,aiCompetitive(p)))return 32;
     if(side.aiLine===1&&c.name==='機械美杜莎'&&side.hand.some(x=>x.name==='X-200'))return 35;
     return line.open.includes(c.name)&&!handTributeCost(side,c)?12:0;
   }
   const allies=paUnits(p);
   // Evaluate interactions only on this CPU's own hand and the public board.
   const holding=n=>side.hand.some(x=>x.name===n);
+  if(side.race==='機械軍團'&&c.name==='觀光阿姨'&&!DUEL.countdown&&!aiCompetitive(p))return 52;
   if(side.aiLine===1){
     if(c.name==='寶箱怪'&&holding('守護寶藏'))return 42;
     if(c.name==='機械美杜莎'&&holding('X-200'))return 38;
     if(c.name==='北小妹'&&holding('南大姊'))return 32;
+    if(side.race==='歡樂島'&&isMahjongUnit(c)&&holding('小四喜')){
+      const tiles=allies.filter(([,u])=>isMahjongUnit(u.card)).length;
+      if(tiles>=2)return tiles>=3?65:26;
+    }
     if(c.name==='西小弟'&&!side.grave.some(x=>x.race==='歡樂島'&&paIsUnitCard(x)))return -12;
     if(c.name==='地熱發電獸')return 18+16*aiPowerMatches(p,c.name);
     if(c.name==='牧山羊犬'&&!side.grave.length)return -24;
@@ -8780,10 +8842,10 @@ function aiLineBonus(p,c,opening){
   if(!line.follow.includes(c.name))return 0;
   return allies.some(([,u])=>line.open.includes(u.card.name))?16:6;
 }
-function aiPlan(p){
+function aiPlan(p,guardLead=false){
   const prior=DUEL?.aiDifficulty==='hard'?AI_PLANS[AI_RACE_PLAN[getP(p).race]]||AI_PLANS.base:AI_PLANS.base;
   const line=aiActiveLine(p);
-  const base=line?{...prior,attack:prior.attack*line.pressure,risk:prior.risk/line.pressure}:prior;
+  const base=line?{...prior,attack:guardLead?1:prior.attack*line.pressure,risk:prior.risk/line.pressure}:prior;
   const learned=aiLearningPolicy(p),match=aiLearnedMatch(p,learned);
   const cap=DUEL?.aiDifficulty==='easy'?3:DUEL?.aiDifficulty==='normal'?6:10;
   const weight=match?Math.max(-cap,Math.min(cap,match.attack+(learned.attack||0)*.5)):learned?.attack;
@@ -9209,8 +9271,9 @@ function aiIslandReveal(p,c,tea=false){
     filter:(_c,u,q,k)=>xlwEffectiveAttack(u)<=shownUnitAttack(c)&&!hasDestructionResistance(u,getP(q),src.name)&&!protectedByBanana(q,k)})
     .map(t=>aiFieldValue(t.player,getP(t.player).slots[t.slot])).sort((a,b)=>b-a);
   const score=tea&&c.race==='歡樂島'&&paIsUnitCard(c)?(hit(tea)[0]||0):0;
+  if(c.name==='高價櫻花鮭魚'&&(aiHardRace(p,'歡樂島')||aiActiveLine(p)&&getP(p).race==='歡樂島')&&
+     hasFreeSlot(p)&&!entryLimitReached(p))return score+55;
   if(aiHardRace(p,'歡樂島')&&hasFreeSlot(p)&&!entryLimitReached(p)){
-    if(c.name==='高價櫻花鮭魚')return score+55;
     if(c.name==='刈包'){
       const grave=getP(p).grave;
       const eligible=grave.filter(x=>x.race==='歡樂島'&&paIsUnitCard(x)&&offFieldStat(x.star)<=3&&
@@ -10184,15 +10247,39 @@ function aiPlansFusion(p){
   return aiEasyMachine(p)||aiPlansAssault(p)&&getP(p).race==='機械軍團';
 }
 function aiWaitForMedusa(p){
-  if(!aiHardRace(p,'機械軍團')||DUEL.phIdx!==2||DUEL.stdSummonDone||entryLimitReached(p))return false;
+  if(!(aiHardRace(p,'機械軍團')||aiActiveLine(p)===AI_LINES.機械軍團[1])||
+     DUEL.phIdx!==2||DUEL.stdSummonDone||entryLimitReached(p))return false;
   const medusa=getP(p).hand.find(c=>c.name==='機械美杜莎');
   return !!medusa&&!!standardMaterials(p,medusa)&&paUnits(p).some(([,u])=>u.card.name==='X-200'&&!u.card.fusionBase)&&
     paUnits(3-p).some(([k,u])=>!fieldCardTypes(3-p,k).includes('機械')&&!hasDestructionResistance(u,getP(3-p),'X-200 合體效果'));
 }
-function aiMachinePair(p,options){
+// 兩套機械軍團的中後期站位評估由第四回合開始。
+function aiMachineMidgame(p){
+  return DUEL?.turn>=4&&getP(p).race==='機械軍團'&&!!aiActiveLine(p);
+}
+function aiRetrofitLine(p){
+  return aiActiveLine(p)===AI_LINES.機械軍團[1];
+}
+// 分開時若缺格就會有素材進墓。保留原合體，等到能用 X-200 破壞合法目標再動。
+function aiRetrofitTarget(p,card,targets=retrofitTargets(p,card)){
+  if(!hasFreeSlot(p))return null;
+  return targets.find(({key,unit})=>{
+    if(!aiHasX200(unit)||unit.state==='atk'||unit.captives?.length||unit.xlw46Enchantments?.length||
+       !entryLaneAllowed(p,key)||unit.card.fusionMaterials.length!==1)return false;
+    const sourceCard=machineParts(unit).find(c=>c.name==='X-200');
+    return listLegalEffectTargets({owner:p,sourceCard,controller:'opponent',filter:paMachine}).some(t=>
+      !hasDestructionResistance(getP(t.player).slots[t.slot],getP(t.player),'X-200 合體效果')&&!protectedByBanana(t.player,t.slot));
+  });
+}
+function aiMachinePair(p,options,refitting=false){
   const side=getP(p),enemy=getP(3-p),slots=side.slots;
   // Only spend a unit when a real fusion payoff outweighs keeping both bodies.
   const advanced=aiPlansAssault(p);
+  const cover=aiMachineCover(aiActiveLine(p),aiCompetitive(p));
+  const retrofit=aiRetrofitLine(p);
+  const prepare=retrofit&&side.hand.some(c=>c.name==='禁忌改裝師')&&
+    paUnits(p).filter(([,u])=>u.card.fusionBase).length<2;
+  const countLead=cover?paUnits(p).length-paUnits(3-p).length:0;
   const support=paUnits(p).some(([,u])=>u.card.name==='機械師 瑪琪');
   let best=null;
   for(const option of options){
@@ -10200,6 +10287,9 @@ function aiMachinePair(p,options){
     if(dest||(extra&&!advanced)||!entryLaneAllowed(p,to))continue;
     const parts=[slots[from],slots[to]];
     if(!parts.every(u=>u&&!u.card.fusionBase&&u.state!=='atk'))continue;
+    // 旅人車車在素材離場前召喚，合體後才會空出的格子不算。
+    const replenish=cover&&parts.some(u=>u.card.name==='旅人車車')&&
+      canUseTraveler(p)&&aiHasEntrySpace(p,1);
     const x=parts.find(u=>u.card.name==='X-200');
     const targets=x?listLegalEffectTargets({owner:p,sourceCard:x.card,controller:'opponent',filter:c=>c.sub_types?.includes('機械')})
       .filter(t=>!hasDestructionResistance(enemy.slots[t.slot],enemy,'X-200 合體效果')):[];
@@ -10208,15 +10298,24 @@ function aiMachinePair(p,options){
     const threat=defense?xlwEffectiveAttack(defense,3-p):0;
     for(const top of [0,1]){
       const a=parts[top].card,b=parts[1-top].card;
-      if(forbidsAttack(a))continue;
+      if(forbidsAttack(a)||cover&&b.name==='保險箱')continue;
       const base=Number(a.attack)||0,power=base+(Number(b.attack)||0);
       const win=defense&&Number.isFinite(threat)&&!xlw46HasEffect(defense,'劇毒')&&base<threat&&power>=threat&&
         DUEL.phIdx===2&&side.noAttackTurn!==DUEL.turn&&!(DUEL.turn===1&&DUEL.firstPlayer===p)&&!(DUEL.countdown&&DUEL.stars?.[3]);
-      const stat=win&&Number(b.star)<=Number(defense.card.star)&&!targets.length?0:1;
+      const battleProof=cover&&a.name==='保險箱';
+      // 抗性機器人留在上方，露出鋼鐵哥的阻擋。最後一次結算前改露星數。
+      const shield=retrofit&&a.name==='抗性機器人'&&b.name==='鋼鐵哥';
+      const stat=!shield&&!battleProof&&win&&Number(b.star)<=Number(defense.card.star)&&!targets.length?0:1;
       let value=-9+(support?20:0)+(targets.length?50:0);
       // Conserve both bodies unless the attack gain turns a valuable battle around.
       if(stat===0)value+=(aiUnitScore(3-p,defense)>=4?18:7)-3*Number(b.star);
       if(a.name==='抗性機器人')value+=4;
+      if(retrofit){
+        if(shield)value+=60;
+        else if(b.name==='抗性機器人'||b.name==='鋼鐵哥')value-=32;
+        if(prepare&&stat&&(!x||targets.length))value+=19;
+        if(x&&!targets.length&&side.hand.some(c=>c.name==='機械美杜莎'||c.name==='機械大豬'))value-=36;
+      }
       if(a.name==='機械美杜莎')value+=3;
       if(a.name==='噪音機器人')value+=3;
       if(b.name==='機械美杜莎'||b.name==='抗性機器人')value-=18;
@@ -10233,6 +10332,23 @@ function aiMachinePair(p,options){
         if(paUnits(p).some(([,u])=>u.card.name==='機械女孩 蔓蒂'))value+=11;
         if(isPart('星兔機甲號-X'))value+=10*Math.min(extra?(aiHardRace(p,'機械軍團')?4:3):1,paUnits(3-p).filter(([,u])=>u.state==='up').length);
         if(a.name==='星兔狙擊號-R'||a.name==='星兔女士號-W')value+=6;
+        if(cover){
+          // A small tempo gain isn't worth exposing a whole lane's stars or
+          // losing a four-unit declaration. Allow real removal and winning trades.
+          const rabbit=isPart('星兔機甲號-X')&&isPart('星兔狙擊號-R');
+          if(battleProof)value+=24;
+          if(replenish)value+=22;
+          if(rabbit&&a.name==='星兔狙擊號-R')value+=14;
+          if(!targets.length&&stat){
+            const remaining=countLead-1-(extra?1:0)+(replenish?1:0);
+            if(!DUEL.countdown&&countLead>=4&&remaining<4)value-=40;
+            const covered=to[0]==='b'&&slots['f'+to[1]]&&from!=='f'+to[1]&&extra!=='f'+to[1];
+            if(!battleProof&&!covered&&defense&&defense.state==='up'&&threat>=base&&!isPart('星兔機甲號-X'))
+              value-=4*(offFieldStat(a.star)+offFieldStat(b.star));
+            if(!rabbit&&isPart('星兔機甲號-X')&&side.hand.some(c=>c.name==='星兔狙擊號-R')&&
+               !DUEL.stdSummonDone&&DUEL.phIdx===2&&!entryLimitReached(p))value-=18;
+          }
+        }
         if(extra){
           const passenger=slots[extra];
           if(!passenger||passenger.captives?.length||passenger.card.fusionBase||passenger.state==='atk')continue;
@@ -10244,7 +10360,10 @@ function aiMachinePair(p,options){
           if(a.name==='星兔狙擊號-R'&&defense&&enemy.hand.length)value+=12;
         }
       }
-      if(value>0&&(!best||value>best.value))best={value,option,top,stat};
+      if((value>0||refitting)&&(!best||value>best.value)){
+        const block=shield&&(aiCompetitive(p)?!(DUEL.countdown&&DUEL.stars?.[3]):!DUEL.countdown&&to[0]==='f');
+        best={value,option,top,stat:block?0:stat};
+      }
     }
   }
   return best;
@@ -13363,8 +13482,10 @@ function runMachineFusionPhase(p,entrants=null,settings={}){
       }
     }
     if(settings.single&&phase.names.size)options=[];
-    const planFusion=!prior&&!entrants&&!settings.single&&!settings.handCard&&!settings.mandatory&&aiPlansFusion(p);
-    const machinePick=planFusion?aiMachinePair(p,options):null;
+    // 改裝師只用本次分開的兩個單位重新合體，不動其他戰線。
+    if(settings.retrofit)options=options.filter(o=>!o.dest&&!o.extra&&entrants.has(side.slots[o.to]));
+    const planFusion=settings.retrofit||(!prior&&!entrants&&!settings.single&&!settings.handCard&&!settings.mandatory&&aiPlansFusion(p));
+    const machinePick=planFusion?aiMachinePair(p,options,settings.retrofit):null;
     if(planFusion)options=machinePick?[machinePick.option]:[];
     // Keep one authoritative pair index for replays. The client shows the legal parts in stages.
     const fusion=!AI_ENABLED[p]&&!settings.handCard?options.map(({from,to,dest,extra})=>({from,to,dest,extra})):null;
@@ -16737,6 +16858,16 @@ function aiMagicChoices(p,allowed){
   // Do not bait away the only spell declaration under 能源執法者 or 革命旅人.
   if(goat?.decisive&&!goat.lastResort&&options.some(o=>o!==goat&&!canDeclareSpell(p,goat.card,o.card)))
     goat.priority=Math.max(...options.map(o=>o.priority))+1;
+  // 四風到齊時，只有能接著宣告小四喜的法術才適合先試探反制。
+  const wind=options.length>1&&aiWindLine(p)&&options.find(o=>o.card.name==='小四喜');
+  if(wind&&!goat?.decisive){
+    const risk=intel?aiExpectsCounter(p,intel,wind.card):getP(3-p).hand.length>0;
+    wind.priority=40;
+    if(risk)for(const o of options){
+      if(o!==wind&&o.priority>=0&&!o.lastResort&&canDeclareSpell(p,wind.card,o.card)&&
+         (!intel||aiExpectsCounter(p,intel,o.card)))o.priority+=41;
+    }
+  }
   return options.filter(o=>o.priority>=0).sort((a,b)=>Number(!!a.lastResort)-Number(!!b.lastResort)||
     (b.priority-(b.caution||0))-(a.priority-(a.caution||0)));
 }
@@ -17757,7 +17888,9 @@ function aiChooseTactic(){
   const preserveLead=ahead&&canDeploy&&(units>=3||calcScore(p).total+stars>=20);
   const aggressive=aiPlansAssault(p)&&aiAssaultRaces.has(st.race)&&!DUEL.countdown&&!preserveLead&&attack.first.canWin;
   const assaultWeight=aiFormationRaces.has(st.race)?1.12:normal?1.22:1.32;
-  const pressure=aiPlan(p).attack*(hard?1:normal?1.14:1.25)*(aggressive?assaultWeight:1);
+  // 領先時停用搶攻倍率，按能保住的戰線和額外打出的星數衡量佈陣。
+  const pressure=aiMachineMidgame(p)&&ahead?aiPlan(p,true).attack:
+    aiPlan(p).attack*(hard?1:normal?1.14:1.25)*(aggressive?assaultWeight:1);
   const urgency=urgent?1.35:!ahead?1.1:1;
   return attack.score*pressure*urgency>arrange?'attack':'arrange';
 }
@@ -18139,8 +18272,13 @@ function aiTributePlan(p,card,materials,needed){
       if(u.card.name==='魔法種子'&&side.hand.some(x=>x.name==='施肥者'))loss+=20;
       if(u.card.name==='花苞子'&&card.name==='花仙女')loss+=14;
     }
-    if(aiEasyMachine(p)||aiHardRace(p,'機械軍團')){
-      if(aiHardRace(p,'機械軍團')&&['機械師 瑪琪','機械女孩 蔓蒂'].includes(u.card.name))loss+=24;
+    const machineLine=aiMachineCover(aiActiveLine(p),aiCompetitive(p));
+    if(aiEasyMachine(p)||aiHardRace(p,'機械軍團')||machineLine){
+      if((aiHardRace(p,'機械軍團')||machineLine)&&['機械師 瑪琪','機械女孩 蔓蒂'].includes(u.card.name))loss+=24;
+      if(machineLine&&u.card.name==='保險箱')loss+=32;
+      if(aiRetrofitLine(p)&&['抗性機器人','禁忌改裝師','鋼鐵哥'].includes(u.card.name))loss+=30;
+      if(machineLine&&!aiCompetitive(p)&&!DUEL.countdown&&u.card.name==='觀光阿姨')loss+=36;
+      if(machineLine&&card.name==='星兔狙擊號-R'&&u.card.name==='星兔機甲號-X')loss+=35;
       if(['機械美杜莎','抗性機器人'].includes(u.card.name)||u.card.fusionBase)loss+=18;
       if(['重組小兵','莉茲'].includes(u.card.name))loss-=6;
     }
@@ -18294,6 +18432,17 @@ function aiDeploymentBonus(p,c,tributes){
   let bonus=0;
   const intel=aiOpponentIntel(p);
   if(side.race==='喵喵賊'&&!window.xlwRoomChoice)bonus+=aiCatComboBonus(p,c,tributes);
+  // 兩次獻祭後還在場的合體單位，每個能再為瑪琪加兩星。困難已有獨立估值。
+  if(aiRetrofitLine(p)){
+    if(!intel&&c.name==='機械師 瑪琪'){
+      const remaining=paUnits(p).filter(([k,u])=>u.card.fusionBase&&!tributes.includes(k)).length;
+      bonus+=20*remaining;
+      // 前期先累積合體數。進入倒數或敵方已宣告提早結束時不再等。
+      if(remaining<2&&DUEL.turn<=5&&!DUEL.countdown&&!enemy.earlyCondition)bonus-=55;
+    }
+    const partner=c.name==='鋼鐵哥'?'抗性機器人':c.name==='抗性機器人'?'鋼鐵哥':null;
+    if(partner&&paUnits(p).some(([k,u])=>!tributes.includes(k)&&u.card.name===partner&&!u.card.fusionBase))bonus+=25;
+  }
   if(aiPlansHospital(p)&&isSpirit(c)){
     bonus+=aiHospitalBonus(p,c,tributes);
     if(c.name==='亡靈護士長'&&aiHasEntrySpace(p,2,tributes)&&aiHospitalReserve(p,[5]))bonus+=48;
@@ -18594,12 +18743,13 @@ function aiIncomingLaneThreats(p){
   }
   return threats;
 }
-// 只在困難單機預估。手牌與抽牌每次決策讀一次，實際目標要在每個試排的盤面重算。
+// 機械軍團中後期也用公開戰線推演。只有困難單機會推估對方手牌與抽牌。
 function aiFormationForecast(p,intel=aiOpponentIntel(p)){
-  if(!intel)return null;
+  if(!intel&&!aiMachineMidgame(p))return null;
   const q=3-p,op=getP(q);
   if(!Object.keys(op.slots).length)return {threats:[]};
-  const next=aiNextOffense(p,intel),threats=[];
+  const next=intel?aiNextOffense(p,intel):{stop:op.noAttackTurn===nextTurnNumber(q)};
+  const threats=[];
   for(const [key,u] of paUnits(q)){
     const declared=u.state==='atk';
     if(!declared&&(next.stop||u.state!=='up'))continue;
@@ -18653,7 +18803,7 @@ function aiArrangeStrikeValue(p,key,u){
 }
 function aiDefensePositionScore(slots,threats,stats,plan,rankGuards,forecast){
   var score=0;
-  const p=DUEL.active,reachable=forecast&&new Set();
+  const p=DUEL.active,reachable=forecast?new Set():null;
   const risk=forecast&&aiFormationRisk(p,forecast,null,stats,reachable);
   if(risk){
     for(const cost of risk.values())score-=cost;
@@ -18688,6 +18838,16 @@ function aiDefensePositionScore(slots,threats,stats,plan,rankGuards,forecast){
       }
     }
     if(aiEasyMachine(DUEL.active)&&front&&rear&&['機械師 瑪琪','人口安全局審查員','機械美杜莎'].includes(rear.card.name))score+=14;
+    if(front&&rear&&aiMachineMidgame(p)){
+      // 同一戰線用阻擋、保險箱或低星單位保護後排。遠程能指定或貫穿能擊破的後排不加分。
+      const f=stats.get(front),r=stats.get(rear);
+      if(!r.block&&!reachable?.has('b'+lane)&&!risk?.has('b'+lane)){
+        const guard=f.block||hasDestructionResistance(front,getP(p),'戰鬥破壞');
+        const protectedStars=guard?r.star:r.star-f.star;
+        score+=Math.max(0,protectedStars)*5;
+      }
+    }else if(front&&rear&&aiMachineCover(aiActiveLine(p),aiCompetitive(p))&&!reachable?.has('b'+lane)&&
+       (rear.card.fusionBase||['觀光阿姨','機械師 瑪琪','機械女孩 蔓蒂'].includes(rear.card.name)))score+=14;
     if(aiEasySteam(DUEL.active)&&rear){
       if(front?.card.name==='蒸汽機器人')score+=12;
       if(rear.card.name==='蒸汽火砲兵')score+=6;
@@ -18745,7 +18905,7 @@ function aiFormationPlan(aiP,rankGuards=true){
   var st=getP(aiP),keys=[];
   const plan=aiPlan(aiP);
   LANES_LR.forEach(function(n){keys.push('f'+n,'b'+n);});
-  const forecast=rankGuards&&aiFormationForecast(aiP);
+  const forecast=(rankGuards||aiMachineMidgame(aiP))&&aiFormationForecast(aiP);
   const threats=forecast?null:aiIncomingLaneThreats(aiP);
   const original=st.slots,baseStats=new Map();
   const positional=Object.values(original).some(u=>u.card.name==='羞羞草')||
@@ -21195,10 +21355,12 @@ function retrofitTargets(p,card){
 }
 paAbility('禁忌改裝師',{label:'分開合體單位並可再合體',
   canUse:(p,u)=>!DUEL.fusionPhase&&retrofitTargets(p,u.card).length>0,
+  ai:(p,u)=>!aiRetrofitLine(p)||!!aiRetrofitTarget(p,u.card),
   run:ctx=>{
     const p=ctx.owner,targets=retrofitTargets(p,ctx.card),entrants=new Set();
-    const target=targets[chooseZoneCard(p,targets,()=>true,'選擇要分開的合體單位')];
-    if(target&&splitFusion(p,target.key,p,false,entrants)&&entrants.size)runMachineFusionPhase(p,entrants);
+    const retrofit=aiRetrofitLine(p);
+    const target=retrofit?aiRetrofitTarget(p,ctx.card,targets):targets[chooseZoneCard(p,targets,()=>true,'選擇要分開的合體單位')];
+    if(target&&splitFusion(p,target.key,p,false,entrants)&&entrants.size)runMachineFusionPhase(p,entrants,{retrofit});
   }});
 paAbility('蒸汽魔盜團 補給員',{label:'耗能 2，減少蒸汽世界單位祭品',
   canUse:p=>DUEL.phIdx===2&&paCanPay(p,2),
@@ -24004,9 +24166,9 @@ paOnPlay('好大雞排',ctx=>{
   // 3A. Either nonempty zone can be chosen even with a single card.
   const rank=c=>aiIslandReveal(p,c);
   const score=cards=>cards.reduce((n,c)=>n+rank(c),0);
-  const island=aiHardRace(p,'歡樂島');
+  const hard=aiHardRace(p,'歡樂島'),island=hard||aiActiveLine(p)&&side.race==='歡樂島';
   const best=island?side.hand.slice().sort((a,b)=>rank(b)-rank(a)).slice(0,2):[];
-  const known=island?score(best)>0&&score(best)>=score(side.deck.slice(0,2)):
+  const known=island?score(best)>0&&(!hard||score(best)>=score(side.deck.slice(0,2))):
     aiCompetitive(p)&&hasFreeSlot(p)&&!entryLimitReached(p)&&side.hand.some(summon);
   if(!known&&side.deck.length&&(!side.hand.length||paMay(p,'展示牌庫頂？取消則展示手牌。'))){
     showDeckTop(p,2,'好大雞排');return;
