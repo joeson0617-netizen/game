@@ -1289,7 +1289,7 @@ body[data-screen="duel"]:has(#duelArea .md-arena[data-playing]) #gameHeader #due
 <div class="settings-other">
 <section style="padding:12px;border:1px solid #586583;border-radius:10px;background:#0c162b">
 <label style="display:flex;gap:8px;align-items:center;color:#ffdf98"><input type="checkbox" id="learnSolo" style="width:20px;height:20px;flex:none">協助 AI 學習 · 自動分享單機與冒險戰況</label>
-<p style="font-size:14px;line-height:1.6;margin:7px 0">自願開啟，僅限此瀏覽器。從下場起，完賽後自動傳送雙方種族、牌組張數與卡名、逐回合出牌與戰鬥、難度和勝負分數，AI 每回合防守及反制選項的次數統計，以及最多三個 AI 進攻回合的公開盤面與選擇試算，供管理員分析及訓練。省略暱稱、牌組名稱、牌序和房號。保留最近 2,000 場。取消勾選可停止後續分享。連線對戰每場另行詢問。</p>
+<p style="font-size:14px;line-height:1.6;margin:7px 0">自願開啟，僅限此瀏覽器。從下場起，完賽後自動傳送雙方種族、牌組張數與卡名、逐回合出牌與戰鬥、難度、AI 組牌流派和勝負分數，AI 每回合防守及反制選項的次數統計，以及最多三個 AI 進攻回合的公開盤面與選擇試算，供管理員分析及訓練。省略暱稱、牌組名稱、牌序和房號。保留最近 2,000 場。取消勾選可停止後續分享。連線對戰每場另行詢問。</p>
 <small id="learnStatus" role="status"></small></section>
 <p><label>戰鬥音效音量 <input id="battleVolume" type="range" min="0" max="100" value="35"></label></p>
 <p><label>卡牌顯示大小 <select id="cardScale" onchange="setCardScale(this.value)"><option value="compact">小</option><option value="normal">標準</option><option value="large">大</option></select></label></p>
@@ -30887,7 +30887,7 @@ body:has(dialog.choice-dock[open]) #duelArea :is(.md-cell[data-zone],.md-cell[da
   </div>
   <section id="aiReportQuickSection" hidden>
     <h3>協助 AI 學習</h3>
-    <small>分享匿名牌組、行動、勝負、AI 防守與反制次數及最多三個 AI 進攻回合的公開盤面與試算，不含暱稱或牌序。</small>
+    <small>分享匿名牌組、AI 組牌流派、行動、勝負、AI 防守與反制次數及最多三個 AI 進攻回合的公開盤面與試算，不含暱稱或牌序。</small>
     <p id="aiReportQuickStatus" role="status" aria-live="polite"></p>
     <button type="button" id="aiReportQuick" aria-describedby="aiReportQuickStatus">只分享匿名戰況</button>
   </section>
@@ -30895,12 +30895,12 @@ body:has(dialog.choice-dock[open]) #duelArea :is(.md-cell[data-zone],.md-cell[da
     <h3>回報給管理員</h3>
     <p>摘要與建議只給管理員查看，請勿填寫個資。</p>
     <section id="aiReportAttachment" hidden>
-      <label><input type="checkbox" id="aiReportAttach">附上雙方起始牌組與逐回合行動</label>
+      <label><input type="checkbox" id="aiReportAttach">附上雙方起始牌組、AI 組牌流派與逐回合行動</label>
       <small>包含主牌、額外牌的卡名與張數及公開行動。取消勾選只送文字。</small>
       <details id="aiReportDetails"><summary id="aiReportPreviewTitle"></summary><pre id="aiReportPreview"></pre></details>
       <div id="aiReportStudy" hidden>
         <label id="aiReportLearnChoice"><input type="checkbox" id="aiReportLearn" aria-describedby="aiReportLearnHint">同時分享給 AI 學習</label>
-        <small>學習資料含匿名牌組、行動、勝負、AI 防守與反制次數及最多三個 AI 進攻回合的公開盤面與試算。</small>
+        <small>學習資料含匿名牌組、AI 組牌流派、行動、勝負、AI 防守與反制次數及最多三個 AI 進攻回合的公開盤面與試算。</small>
         <small id="aiReportLearnHint" aria-live="polite"></small>
         <label id="aiReportReviewChoice" hidden><input type="checkbox" id="aiReportReview">先由管理員確認再納入</label>
       </div>
@@ -31132,7 +31132,7 @@ body:has(dialog.choice-dock[open]) #duelArea :is(.md-cell[data-zone],.md-cell[da
       return {race:s.race,main:tally(main),extra:tally(s.extra)};
     }
     const player=deck(DUEL.p1),opponent=deck(DUEL.p2);
-    if(player&&opponent)report().detail={version:1,mode:DUEL.adventure?'冒險':'單機',difficulty:level(),player,ai:opponent,turns:[]};
+    if(player&&opponent)report().detail={version:1,mode:DUEL.adventure?'冒險':'單機',difficulty:level(),...window.XtcgLearning?.style(DUEL),player,ai:opponent,turns:[]};
   }
   function trace(actor,message,phase){
     const detail=games.get(DUEL)?.detail;
@@ -31235,7 +31235,7 @@ body:has(dialog.choice-dock[open]) #duelArea :is(.md-cell[data-zone],.md-cell[da
     quick.hidden=!available||learn.checked;
     quick.disabled=quick.hidden||!!active.pending;
     quick.textContent=s?.state?'重試匿名分享':'只分享匿名戰況';
-    const privacy='只分享本場的雙方牌組、回合行動、難度與勝負分數，不含摘要和備註。';
+    const privacy='只分享本場的雙方牌組、回合行動、難度、AI 組牌流派與勝負分數，不含摘要和備註。';
     ai('QuickStatus').textContent=s?.shared?'✓ 已分享匿名戰況，本場只計算一次。':
       s?.held||s?.sending?s.state:
       DUEL.studyUndo?'本場曾使用上一步，可回報但不納入 AI 學習。':
@@ -34514,6 +34514,9 @@ document.addEventListener('DOMContentLoaded',()=>{
 document.addEventListener('DOMContentLoaded',()=>{
   // Add the newest entry first. The button, date groups and read marker all use this list.
   const releases=[
+    {version:144,date:'2026-12-21',title:"AI 學習中心加入雙流派分析",items:[
+      "分享單機普通或困難戰況時，一併記錄 AI 實際使用的配牌流派。學習中心可比較經典配牌和兩套輪替流派的表現，並依流派篩選重演。"
+    ]},
     {version:143,date:'2026-12-20',title:"全卡牌圖鑑開放異圖預覽",items:[
       "未解鎖的異圖也能在圖鑑中點選放大，並可用卡號、版本或稀有度搜尋。通過冒險關卡解鎖後才能更換牌組卡圖。"
     ]},
@@ -35101,7 +35104,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 </style>
 <script>
 (()=>{
-  const build=/* LEARNING_BUILD */143;
+  const build=/* LEARNING_BUILD */144;
   const choice=document.getElementById('learnSolo'),status=document.getElementById('learnStatus');
   const key='xtcg-learning-opt-in-v1';
   const enabled=()=>{try{return localStorage.getItem(key)==='yes'}catch{return false}};
@@ -35134,6 +35137,11 @@ document.addEventListener('DOMContentLoaded',()=>{
     }
     return {race:side.race,cards};
   }
+  // Read the actual opponent, never the next rotation or the current menu.
+  function style(d){
+    if(d.adventure||d.training||!['normal','hard'].includes(d.aiDifficulty))return {};
+    return {aiLine:d.p2.aiLine??-1};
+  }
   function start(d){
     const live=rule(d.aiDifficulty,d.p2.race);
     if(live)d.learned={2:live};
@@ -35142,7 +35150,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     const decks=[deck(d.p1),deck(d.p2)];
     // Retain the anonymous record in this match only. Opting in at the result
     // screen must work even if automatic sharing was off at the opening draw.
-    if(decks.every(Boolean))d.shareStudy={decks,automatic:enabled()};
+    if(decks.every(Boolean))d.shareStudy={decks,...style(d),automatic:enabled()};
   }
   async function finish(d,scores){
     const s=d.shareStudy;
@@ -35156,7 +35164,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     // Both routes submit the same final scores and normalized timeline, even
     // when the editable feedback summary has changed or a receipt was lost.
     s.report={build,mode:d.adventure?'adventure':'solo',level:d.aiDifficulty,
-      scores:[...scores],first:d.firstPlayer,winner:d.gameResult.winner,decks:s.decks,events};
+      ...(s.aiLine!=null?{aiLine:s.aiLine}:{}),scores:[...scores],first:d.firstPlayer,winner:d.gameResult.winner,decks:s.decks,events};
     const replays=window.XtcgReplay?.finish(d);
     if(replays?.length)s.report.replays=replays;
     const decisions=window.XtcgEvidence?.finish(d);
@@ -35190,7 +35198,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     s.sending=false;
     note(s.shared?'已分享匿名戰況':'未確認匿名戰況送達，可在「匿名回報」重試');
   }
-  window.XtcgLearning=Object.freeze({start,finish,share,rule,refresh});
+  window.XtcgLearning=Object.freeze({start,finish,share,rule,refresh,style});
   refresh();
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
 })();
@@ -36515,7 +36523,7 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>xtcg-foil{scale:1.08}
 #starHome nav [data-resume]::after{grid-area:1/3/3/4;justify-self:start;margin-right:10px}
 #starHome [data-resume] small{display:block;grid-area:2/2;color:#a0f6ed;letter-spacing:normal;font:500 12px/1.55 system-ui}
 </style>
-<dialog id="checkpointDialog" data-build="143" aria-labelledby="checkpointTitle">
+<dialog id="checkpointDialog" data-build="144" aria-labelledby="checkpointTitle">
   <h2 id="checkpointTitle">繼續未完成的對戰</h2>
   <p id="checkpointInfo"></p>
   <small id="checkpointNote"></small>
@@ -36885,9 +36893,9 @@ document.addEventListener('DOMContentLoaded',()=>{
   function snapshot(b,lines){
     const d=b||DUEL,me=b?roomView.seat+1:1;
     const names=pile=>(pile||[]).map(c=>typeof c==='string'?c:c?.name).filter(n=>typeof n==='string');
-    const detail={format:'xtcg-public-1',build:143,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
+    const detail={format:'xtcg-public-1',build:144,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
       mode:b?'連線':d.adventure?'冒險':'單機',actions:lines.slice(-100),sides:[]};
-    const header=['v143 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
+    const header=['v144 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
     for(const p of [1,2]){
       const s=b?b.sides[p-1]:getP(p),field=b?s.field:s.fieldCard?.name;
       const side={race:s.race,score:b?s.score:calcScore(p).total,reward:s.reward,field:field||null,

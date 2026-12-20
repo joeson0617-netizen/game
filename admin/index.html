@@ -82,10 +82,16 @@
           <label>資料來源<select id="studySource"><option value="">全部來源</option><option value="anonymous">匿名學習</option><option value="legacy">舊版手動學習</option><option value="review">手動回報分析</option></select></label>
           <label>遊戲版本<select id="studyBuild"></select></label>
           <label>對戰難度<select id="studyLevel"><option value="">全部對局</option><option value="easy">簡單（含冒險）</option><option value="normal">普通</option><option value="hard">困難</option><option value="pvp">雙人連線</option></select></label>
+          <label>AI 組牌<select id="studyStyle">
+            <option value="">全部對局</option><option value="lines">雙流派輪替（兩套）</option>
+            <option value="0">輪替 · 第一流派</option><option value="1">輪替 · 第二流派</option>
+            <option value="-1">經典配牌</option><option value="unknown">未記錄流派</option>
+          </select></label>
           <label>操作方種族<select id="studyRace"></select></label>
           <label>操作方<select id="studySeat"><option value="human">真人玩家</option><option value="cpu">電腦對手</option></select></label>
         </div>
         <div id="studyStats" aria-live="polite"></div>
+        <section id="studyLines" aria-label="AI 組牌表現"></section>
         <h2 id="studyReplayTitle">關鍵回合重演</h2>
         <div id="studyReplay"></div>
         <div id="studyTables"></div>

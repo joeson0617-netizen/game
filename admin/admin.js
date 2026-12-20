@@ -420,8 +420,8 @@ function closeStudy(){
   importingHistory=historyChanged=false;
   $('learning').hidden=$('studyLoaded').hidden=true;
   $('studyImportBox').hidden=$('studyReceipt').hidden=true;
-  for(const id of ['studyProgress','studyReplay','studyStats','studyTables','studyPolicy','studyHistory','studyState','studyMessage','studyRace','studyBuild','studyReceipt','studyEligible'])$(id).replaceChildren();
-  for(const id of ['studySource','studyLevel','studySeat'])$(id).selectedIndex=0;
+  for(const id of ['studyProgress','studyReplay','studyStats','studyLines','studyTables','studyPolicy','studyHistory','studyState','studyMessage','studyRace','studyBuild','studyReceipt','studyEligible'])$(id).replaceChildren();
+  for(const id of ['studySource','studyLevel','studySeat','studyStyle'])$(id).selectedIndex=0;
   $('learnTab').textContent='AI 學習中心';
 }
 $('learnTab').onclick=()=>{
@@ -1341,7 +1341,7 @@ function renderReplays(matches){
   // 先列能比較 AI 選項的對局。只改顯示順序，不更動已授權的匯出內容。
   const rows=matches.filter(r=>r.replays?.length).concat(matches.filter(r=>!r.replays?.length));
   const match=studySelect('replayMatch','選擇戰況',rows.map((r,i)=>[i,(i+1)+' · '+(r.replays?.length?'有盤面 · ':'')+
-    'v'+r.build+' · '+difficulties[r.level]+' · '+r.decks[0].race+' 對 '+r.decks[1].race]),header);
+    'v'+r.build+' · '+difficulties[r.level]+' · '+r.decks[0].race+' 對 '+r.decks[1].race+styleSuffix(r)]),header);
   const turn=studySelect('replayTurn','選擇回合',[],header);
   const coach=elStudy('section');
   coach.id='studyCoach';coach.tabIndex=-1;coach.setAttribute('aria-label','逐場學習分析');
@@ -1354,7 +1354,7 @@ function renderReplays(matches){
     const critical=new Set(r.events.filter(e=>['attackLoss','counterHit'].includes(e.kind)).map(e=>e.turn));
     turn.replaceChildren(...turns.map(t=>new Option('第 '+t+' 回合'+(scenes.some(s=>s.turn===t)?' · AI 進攻選項':critical.has(t)?' · 失利紀錄':''),t)));
     turn.value=scenes[0]?.turn??[...critical].at(-1)??turns.at(-1);
-    brief.textContent='P'+r.first+' 先手 · P'+r.winner+' 獲勝 · 總分 '+r.scores.join(' 比 ')+
+    brief.textContent='P'+r.first+' 先手 · P'+r.winner+' 獲勝 · 總分 '+r.scores.join(' 比 ')+styleSuffix(r)+
       (r.source==='review'?' · 僅供檢閱':'')+(scenes.length?'':' · 本場僅有行動紀錄，無盤面與替代選項。');
     function draw(event){
       stopReplay();
@@ -1387,16 +1387,62 @@ function renderReplays(matches){
   }
   match.onchange=load;load();
 }
+// The AI always occupies P2 in solo reports, regardless of the selected perspective.
+function studyStyle(r){
+  if(r.mode!=='solo'||!['normal','hard'].includes(r.level))return '';
+  return [-1,0,1].includes(r.aiLine)?String(r.aiLine):'unknown';
+}
+function styleTitle(r){
+  const key=studyStyle(r);
+  if(!key)return '';
+  if(key==='unknown')return '未記錄流派';
+  if(key==='-1')return '經典配牌';
+  const title=studyData.lineNames?.[r.decks[1].race]?.[r.aiLine];
+  return (key==='0'?'第一流派':'第二流派')+(title?' · '+title:'');
+}
+function styleSuffix(r){
+  const title=styleTitle(r);
+  return title?' · '+title:'';
+}
+function renderLines(matches){
+  const root=$('studyLines'),groups=new Map();
+  let unknown=0;
+  root.replaceChildren();
+  for(const r of matches){
+    const style=studyStyle(r);
+    if(!style)continue;
+    if(style==='unknown'){unknown++;continue}
+    const race=r.decks[1].race,key=[race,r.level,style].join('|');
+    if(!groups.has(key))groups.set(key,{race,level:r.level,line:r.aiLine,title:styleTitle(r),
+      games:0,wins:0,margin:0,first:0,firstWins:0});
+    const g=groups.get(key),win=Number(r.winner===2);
+    g.games++;g.wins+=win;g.margin+=r.scores[1]-r.scores[0];
+    if(r.first===2){g.first++;g.firstWins+=win}
+  }
+  const rows=[...groups.values()].sort((a,b)=>a.race.localeCompare(b.race,'zh-Hant')||
+    studyLevels.indexOf(a.level)-studyLevels.indexOf(b.level)||a.line-b.line);
+  root.append(elStudy('h2','AI 組牌表現 · 雙流派輪替與經典配牌'),
+    elStudy('p','只計單機普通與困難，固定從 AI 角度統計。平均分差為 AI 得分減玩家得分。先、後手欄顯示勝場／場次。'),
+    studyTable(['AI 種族','難度','配牌流派','場次','AI 勝場','AI 勝率','平均分差','AI 先手','AI 後手'],
+      rows.map(g=>[g.race,difficulties[g.level],g.title,g.games,g.wins,ratio(g.wins,g.games),
+        (g.margin/g.games).toFixed(1),g.first?g.firstWins+'／'+g.first:'—',
+        g.games>g.first?(g.wins-g.firstWins)+'／'+(g.games-g.first):'—']),
+      '目前篩選條件下沒有已記錄配牌的對局。'),
+    elStudy('p','從 v144 開始記錄。'+(unknown?'本次有 '+unknown+' 場未記錄流派，未列入比較。':'')+
+      '樣本量與對手組成會影響勝率。此表不代表自我對戰驗證結果。'));
+}
 function renderStudy(){
   const races=new Map(),cards=new Map(),combos=new Map(),decks=new Map(),loss=new Map(),matchups=new Map();
   const selectedMatches=[];
   const cpu=$('studySeat').value==='cpu',level=$('studyLevel').value,race=$('studyRace').value;
   let sides=0,victories=0,matches=0;
+  const style=$('studyStyle').value;
   const build=$('studyBuild').value,source=$('studySource').value;
   for(const r of studyData.reports.concat(studyData.manual)){
     if(build&&String(r.build)!==build)continue;
     if(source&&source!==(r.source==='legacy'||r.source==='review'?r.source:'anonymous'))continue;
     if(level&&r.level!==level)continue;
+    if(style&&(style==='lines'?!['0','1'].includes(studyStyle(r)):studyStyle(r)!==style))continue;
     let counted=false;
     for(const i of [0,1]){
       const d=r.decks[i],enemy=r.decks[1-i];
@@ -1430,6 +1476,7 @@ function renderStudy(){
     const box=elStudy('div',title);box.append(elStudy('b',val));stats.append(box);
   }
   const tables=$('studyTables');tables.replaceChildren();
+  renderLines(selectedMatches);
   renderReplays(selectedMatches);
   function group(title,map,limit=20){
     tables.append(elStudy('h2',title),studyTable(['名稱','樣本','勝場','勝率'],top(map).slice(0,limit).map(x=>[x.name,x.n,x.w,ratio(x.w,x.n)])));
@@ -1444,7 +1491,7 @@ function renderStudy(){
     studyTable(['進攻方 → 防守方','落敗次數'],top(loss).slice(0,12).map(x=>[x.name,x.n])));
   group('常見牌組（含額外牌）',decks,8);
 }
-for(const id of ['studyLevel','studyRace','studySeat','studySource','studyBuild'])$(id).onchange=renderStudy;
+for(const id of ['studyLevel','studyRace','studySeat','studySource','studyBuild','studyStyle'])$(id).onchange=renderStudy;
 $('studyImport').onclick=()=>{
   if(!studyData?.eligible||studyRequest)return;
   if(confirm('要補入 '+studyData.eligible+' 份 v99 以前供改善 AI 操作的戰況嗎？只會加入符合條件的匿名資料。重複戰況會自動略過。'))loadStudy('importHistory');

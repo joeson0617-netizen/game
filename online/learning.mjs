@@ -4,7 +4,7 @@ import {chooseVariant,validScreen} from './screen.mjs';
 import {newModel,trainingRows,trainMatch} from './study-model.mjs';
 import catalog from './catalog.json' with {type:'json'};
 import {buildDeck} from './room.mjs';
-import {BUILD,SIMULATOR} from './learning-version.mjs';
+import {BUILD,SIMULATOR,LINE_NAMES} from './learning-version.mjs';
 import {features,levels,gate,TRIAL_PAIRS,setbacks} from './strategy.mjs';
 
 const send=(body,status=200)=>Response.json(body,{status,headers:{'cache-control':'private, no-store'}});
@@ -64,7 +64,9 @@ function validReplay(t,events){
 // text, opening hands, shuffle order, IP, user IDs, or per-match time in storage.
 export function cleanReport(r,paired,archived=false){
   const extended=r&&Object.hasOwn(r,'replays'),choices=r&&Object.hasOwn(r,'decisions');
-  if(!exact(r,['build','mode','level','scores','first','winner','decks','events',...(extended?['replays']:[]),...(choices?['decisions']:[])])||
+  const styled=r&&Object.hasOwn(r,'aiLine');
+  if(styled&&(r.build<144||r.mode!=='solo'||!['normal','hard'].includes(r.level)||![-1,0,1].includes(r.aiLine)))return null;
+  if(!exact(r,['build','mode','level',...(styled?['aiLine']:[]),'scores','first','winner','decks','events',...(extended?['replays']:[]),...(choices?['decisions']:[])])||
     !(archived?Number.isSafeInteger(r.build)&&r.build>=81&&r.build<=BUILD:r.build===BUILD)||
     !seat(r.first)||!seat(r.winner)||!Array.isArray(r.scores)||r.scores.length!==2||
     !r.scores.every(s=>Number.isInteger(s)&&Math.abs(s)<10000)||
@@ -90,6 +92,7 @@ export function cleanReport(r,paired,archived=false){
     events.push({turn:last,actor:e.actor,kind:e.kind,card:e.card,target:e.target});
   }
   const clean={build:r.build,mode:r.mode,level:r.level,first:r.first,winner:r.winner,scores:r.scores,decks,events};
+  if(styled)clean.aiLine=r.aiLine;
   if(extended){
     if(paired||r.build<112||!Array.isArray(r.replays)||r.replays.length<1||r.replays.length>3||
        !r.replays.every((t,i)=>validReplay(t,events)&&(!i||t.turn>r.replays[i-1].turn)))return null;
@@ -140,7 +143,7 @@ export function historyReport(record,created){
         add(m[3]==='進攻'?'attackWin':'attackLoss',m[1],m[2]);
     }
   }
-  const report=cleanReport({build,events,scores,level:({簡單:'easy',普通:'normal',困難:'hard'})[b.difficulty],
+  const report=cleanReport({build,events,scores,...(Object.hasOwn(b,'aiLine')?{aiLine:b.aiLine}:{}),level:({簡單:'easy',普通:'normal',困難:'hard'})[b.difficulty],
     first:b.firstPlayer,winner:b.winner,mode:b.mode==='冒險'?'adventure':'solo',
     decks:[b.player,b.ai].map(d=>({race:d.race,cards:Object.fromEntries([...d.main,...d.extra].map(c=>[c.name,c.count]))}))},false,true);
   if(!report||!matchesBattle(b,report)||!report.events.some(e=>e.actor===1&&e.kind==='play'))return null;
@@ -152,7 +155,7 @@ export function historyReport(record,created){
 function matchesBattle(battle,r){
   if(!r||!battle||r.mode!==(battle.mode==='冒險'?'adventure':'solo')||
     r.level!==({簡單:'easy',普通:'normal',困難:'hard'})[battle.difficulty]||
-    r.first!==battle.firstPlayer||r.winner!==battle.winner)return false;
+    r.aiLine!==battle.aiLine||r.first!==battle.firstPlayer||r.winner!==battle.winner)return false;
   return [battle.player,battle.ai].every((side,i)=>{
     const d=r.decks[i],all=side.main.concat(side.extra);
     return d.race===side.race&&all.length===Object.keys(d.cards).length&&
@@ -404,7 +407,8 @@ export function createLearningInbox(sql,atomic){
     const report=cleanReport(raw,paired,manual);
     if(!report)return fail('請檢查遊戲版本、牌組與戰況格式');
     if(legacy&&report.build>=99)return fail('不適用舊版補入');
-    const {replays,decisions,...identity}=report;
+    // Optional analysis labels must not create a second copy of the same match.
+    const {replays,decisions,aiLine,...identity}=report;
     const body=JSON.stringify(report),hash=await fingerprint(JSON.stringify(identity));
     return atomic(()=>{
       if(sql('SELECT 1 FROM studies WHERE hash=?',hash).length)return ok(manual?{duplicate:true}:undefined);
@@ -499,7 +503,7 @@ export function createLearningInbox(sql,atomic){
       const total=sql('SELECT count(*) n FROM studies')[0].n;
       reindex(s);backfill(s);
       const pendingJobs=jobs(s).map(({race,level})=>({race,level}));
-      return ok({...current(s),...(b.before==null?{progress:progress(s),deferred:s.deferred||null,training:summary(),stamp:stamp(s),active:active(s)}:{}),manualHistory:b.manualHistory===true,total,paused:s.paused,canRollback:!!s.previous,history:s.history,pendingJobs,pending:pendingJobs[0]||null,next,
+      return ok({...current(s),...(b.before==null?{lineNames:LINE_NAMES,progress:progress(s),deferred:s.deferred||null,training:summary(),stamp:stamp(s),active:active(s)}:{}),manualHistory:b.manualHistory===true,total,paused:s.paused,canRollback:!!s.previous,history:s.history,pendingJobs,pending:pendingJobs[0]||null,next,
         ...pageReviews(rows.slice(0,30))});
     }
     if(path==='trial'){
