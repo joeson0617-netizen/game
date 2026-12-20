@@ -265,11 +265,14 @@ export function viewRoom(room,token){
     ...(Number.isInteger(current.publicEventCount)?{publicEventCount:current.publicEventCount+1}:{}),publicHistory:[
     ...(current.publicHistory||[]).slice(-99),{turn:current.turn,player:3-room.concession.winner,text:'認輸並結束對戰'}
   ]}:current;
+  // Both decks are locked before either seat can see the opponent's declared race.
+  const showRace=room.phase==='chooseOrder'||room.phase==='mulligan';
   const s=room.study;
   const learning=s&&s.build===BUILD&&battle?.result&&!room.concession?
     s.sent?'sent':s.committed?'retry':s.votes[seat]?'waiting':'ask':null;
   return {seat,phase:room.phase,...(learning?{learning}:{}),...(room.opening?{opening:room.opening}:{}),firstPlayer:room.firstPlayer||1,...(battle?{battle,revision:room.commands.length}:{}),players:room.players.map((p,i)=>({
     ready:p.ready,mullDone:p.mullDone,...(p.displayName?{displayName:p.displayName}:{}),handCount:battle?battle.sides[i].handCount:p.hand?.length||0,
+    ...(showRace&&i!==seat?{race:p.race}:{}),
     ...(i===seat?{hand:battle?battle.hand:p.hand?.map(cardName)||[]}:{}),
     ...(i===seat&&!battle&&p.hand?.some(name=>p.artChoices?.[name])?{handArt:p.hand.map(name=>p.artChoices[name]||null)}:{}),
   }))};

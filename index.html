@@ -1138,7 +1138,7 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>img{scale:1.08}
 <li>第一次玩，可以先跟著「新手教學」練習。準備好後，選「單機對戰 AI」，挑自己的牌組、AI 種族和電腦難度。電腦會自行組牌。想自己組牌，可在「牌組構成」查看合法性。</li>
 <li>選「線上對戰 · 與朋友玩」，一人建立房間，另一人開啟邀請連結並確認加入，或輸入八碼房號。暫時離開可按「返回主頁」，之後用同一瀏覽器開啟線上房間會回到原座位。要結束對戰則按「認輸並結束對戰」。</li>
 <li>完成對戰後可在「個人戰績」查看最近 20 場的比分、公開行動及關鍵回合。紀錄只留在本機，和匿名回報分開。</li>
-<li>雙方準備好後自動猜拳，平手重猜。勝者選先手或後手，再由先手先確認四張起始手牌的調度。</li>
+<li>雙方準備好後顯示對手的宣告種族，並自動猜拳，平手重猜。勝者選先手或後手，再由先手先確認四張起始手牌的調度。</li>
 <li>輪到你召喚時，點手牌單位或森林的小旅人，再點黃色框框入場。手機連點同一張卡牌或附加魔法兩下可查看詳情，電腦可按右鍵查看。</li>
 <li>免祭品、可直接入場的手牌可以往上拖到亮框。佈陣時可把單位拖到己方亮框移動或換位，進攻時拖到敵方紅框指定目標。放在其他位置或按 Esc 就會取消。需要先選祭品、選擇特殊入場方式或由對手指定目標時，請點選卡牌依提示操作。</li>
 </ol></details>
@@ -1316,6 +1316,7 @@ body[data-screen="duel"]:has(#duelArea .md-arena[data-playing]) #gameHeader #due
 #roomControls>.room-session-bar{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;background:#13233a;border-bottom:1px solid #768faa}
 #roomControls[aria-busy="true"]::before{content:"正在送出操作…";position:fixed;top:max(8px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);pointer-events:none;z-index:22;text-align:center;background:#1b3047;color:#fff2bf;padding:4px 10px;border-radius:4px}
 #roomDialog{margin:auto;background:#131e35;color:#f1f4fc;border:1px solid #bb9e67;border-radius:12px;padding:clamp(8px,2vw,20px);width:min(96vw,660px);box-sizing:border-box;max-height:96dvh;overflow:auto}
+#roomControls .room-opponent-race{display:inline-block;color:#ffdf9e;background:#392c21;border:1px solid #87663a;border-radius:6px;padding:2px 8px;margin-right:8px}
 .room-hidden-hand{display:flex;align-items:center;gap:12px;margin:6px 0 10px;color:#d3d8eb;font-size:13px}
 .room-backs{display:flex;min-width:0;overflow:hidden;padding:2px}
 .room-backs i{flex:none;width:19px;height:27px;margin-right:-6px;border:1px solid #a99c82;border-radius:3px;background:radial-gradient(ellipse,#bed6ee 3%,#33416b 7%,#141c36 33%,#66749a 36%,#1d274a 40%);pointer-events:none}
@@ -3957,6 +3958,13 @@ function renderOnlineRoom(){return battleRun((function*(){
   if(v.opening&&(v.phase==='chooseOrder'||v.phase==='mulligan')){
     const r=v.opening,won=v.seat+1===r.winner,summary=(yield document.createElement('p'));
     summary.textContent=v.phase==='mulligan'?(v.firstPlayer===v.seat+1?'我方先手':'對手先手'):won?'請選擇先手或後手':'等待對手選擇先手或後手';
+    const race=(yield v.players[1-v.seat]?.race);
+    if(race){
+      const label=(yield document.createElement('strong'));
+      label.className='room-opponent-race';
+      label.textContent='對手種族：'+race;
+      (yield summary.prepend(label));
+    }
     (yield controls.insertAdjacentHTML('beforeend',(yield openingHandsMarkup(r,v.seat+1))));
     (yield controls.appendChild(summary));
     if(won&&v.phase==='chooseOrder')for(const [order,label] of [['first','選擇先手'],['second','選擇後手']]){
@@ -34112,6 +34120,9 @@ document.addEventListener('DOMContentLoaded',()=>{
 document.addEventListener('DOMContentLoaded',()=>{
   // Add the newest entry first. The button, date groups and read marker all use this list.
   const releases=[
+    {version:139,date:'2026-12-20',title:"線上對戰開局顯示對手種族",items:[
+      "雙方準備完成後，選擇先後手與調度手牌時都能看到對手的宣告種族。選牌組時仍互相保密。"
+    ]},
     {version:138,date:'2026-12-20',title:"手機組牌與 AI 賽後教練",items:[
       "手機直向組牌可展開或收合牌組，底部保留牌名、張數、法力與合格狀態。",
       "單機賽後點選回合，查看戰線建議與當時戰場。原局結束畫面可重試最近 12 個保留的我方回合，練習不存檔、不計戰績或 AI 學習。",
@@ -34679,7 +34690,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 </style>
 <script>
 (()=>{
-  const build=/* LEARNING_BUILD */138;
+  const build=/* LEARNING_BUILD */139;
   const choice=document.getElementById('learnSolo'),status=document.getElementById('learnStatus');
   const key='xtcg-learning-opt-in-v1';
   const enabled=()=>{try{return localStorage.getItem(key)==='yes'}catch{return false}};
@@ -36093,7 +36104,7 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>xtcg-foil{scale:1.08}
 #starHome nav [data-resume]::after{grid-area:1/3/3/4;justify-self:start;margin-right:10px}
 #starHome [data-resume] small{display:block;grid-area:2/2;color:#a0f6ed;letter-spacing:normal;font:500 12px/1.55 system-ui}
 </style>
-<dialog id="checkpointDialog" data-build="138" aria-labelledby="checkpointTitle">
+<dialog id="checkpointDialog" data-build="139" aria-labelledby="checkpointTitle">
   <h2 id="checkpointTitle">繼續未完成的對戰</h2>
   <p id="checkpointInfo"></p>
   <small id="checkpointNote"></small>
@@ -36463,9 +36474,9 @@ document.addEventListener('DOMContentLoaded',()=>{
   function snapshot(b,lines){
     const d=b||DUEL,me=b?roomView.seat+1:1;
     const names=pile=>(pile||[]).map(c=>typeof c==='string'?c:c?.name).filter(n=>typeof n==='string');
-    const detail={format:'xtcg-public-1',build:138,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
+    const detail={format:'xtcg-public-1',build:139,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
       mode:b?'連線':d.adventure?'冒險':'單機',actions:lines.slice(-100),sides:[]};
-    const header=['v138 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
+    const header=['v139 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
     for(const p of [1,2]){
       const s=b?b.sides[p-1]:getP(p),field=b?s.field:s.fieldCard?.name;
       const side={race:s.race,score:b?s.score:calcScore(p).total,reward:s.reward,field:field||null,

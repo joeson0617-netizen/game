@@ -2050,6 +2050,13 @@ function renderOnlineRoom(){
   if(v.opening&&(v.phase==='chooseOrder'||v.phase==='mulligan')){
     const r=v.opening,won=v.seat+1===r.winner,summary=document.createElement('p');
     summary.textContent=v.phase==='mulligan'?(v.firstPlayer===v.seat+1?'我方先手':'對手先手'):won?'請選擇先手或後手':'等待對手選擇先手或後手';
+    const race=v.players[1-v.seat]?.race;
+    if(race){
+      const label=document.createElement('strong');
+      label.className='room-opponent-race';
+      label.textContent='對手種族：'+race;
+      summary.prepend(label);
+    }
     controls.insertAdjacentHTML('beforeend',openingHandsMarkup(r,v.seat+1));
     controls.appendChild(summary);
     if(won&&v.phase==='chooseOrder')for(const [order,label] of [['first','選擇先手'],['second','選擇後手']]){
