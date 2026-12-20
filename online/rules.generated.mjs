@@ -83,15 +83,29 @@ function xlw43ChooseArt(name,cardId){
   curDeck().artChoices[name]=String(cardId);
   saveStore();showDetail(name,null,globalThis.XtcgCatalogLinks?.history());
 }
-function xlw43ArtChooser(c){
+// The catalog may preview any print. Decks and battles still use mobileImg and xlwArtAllowed.
+function inArtCatalog(){
+  return document.body?.dataset?.screen==='catalog';
+}
+function catalogImage(v){
+  return (inArtCatalog()&&MOBILE_IMAGES[v.local_image])||mobileImg(v.local_image);
+}
+function xlw43ArtChooser(c,shown){
   if(!c.variants||c.variants.length<2)return '';
-  if(!xlwArtAllowed(c)){
+  const locked=!xlwArtAllowed(c);
+  let notice='';
+  if(locked){
     const target=NEUTRAL_RACES.includes(c.race)?'全部關卡':'「'+xlw71Escape(c.race)+'」的所有關卡';
-    return '<div class="box-txt adventure-art-locked"><b>異圖尚未解鎖</b><br>在冒險模式打贏'+target+'，即可選擇其他 '+(c.variants.length-1)+' 張卡圖。</div>';
+    notice='<div class="box-txt adventure-art-locked"><b>異圖尚未解鎖</b><br>在冒險模式打贏'+target+'，即可更換卡圖。</div>';
+    if(!inArtCatalog())return notice;
   }
-  return '<div style="width:100%;margin-top:8px"><b>選擇此牌組使用的卡圖</b><div style="display:flex;gap:8px;overflow-x:auto;padding:8px 0">'+
-    c.variants.map(function(v){var selected=xlw43Variant(c)===v;
-      return '<button type="button" style="flex:0 0 98px;padding:4px;border:2px solid '+(selected?'#fbbf24':'#475569')+'" onclick="xlw43ChooseArt('+'&#39;'+escAttr(c.name)+'&#39;,&#39;'+escAttr(String(v.card_id))+'&#39;'+')"><img style="width:100%;height:112px;object-fit:contain" src="'+mobileImg(v.local_image)+'"><small>'+v.rarity+(selected?' ✓':'')+'</small></button>';
+  const current=locked?shown:xlw43Variant(c);
+  return notice+'<div style="width:100%;margin-top:8px"><b>'+(locked?'點選卡圖預覽（不會更換牌組卡圖）':'選擇此牌組使用的卡圖')+'</b><div style="display:flex;gap:8px;overflow-x:auto;padding:8px 0">'+
+    c.variants.map(function(v,i){
+      const selected=current===v;
+      const action=locked?'data-art-preview="'+i+'" aria-pressed="'+selected+'"':
+        'onclick="xlw43ChooseArt(&#39;'+escAttr(c.name)+'&#39;,&#39;'+escAttr(String(v.card_id))+'&#39;)"';
+      return '<button type="button" style="flex:0 0 98px;padding:4px;border:2px solid '+(selected?'#fbbf24':'#475569')+'" '+action+'><img style="width:100%;height:112px;object-fit:contain" alt="'+xlw71Escape(v.raw_code||c.name)+'" src="'+catalogImage(v)+'"><small>'+xlw71Escape(v.rarity||'普卡')+(locked?(i?' · 未解鎖':' · 初版'):(selected?' ✓':''))+'</small></button>';
     }).join('')+'</div></div>';
 }
 // These cosmetic prints are separate accessories in the official catalog. Keep the token's
@@ -1347,7 +1361,7 @@ const catalogCollator=new Intl.Collator('zh-Hant',{numeric:true});
 function catalogVariant(card,query){
   const preferred=xlw43Variant(card);
   if(globalThis.XtcgSearch)return globalThis.XtcgSearch.variant(card,query,preferred);
-  if(!query||!xlwArtAllowed(card))return preferred;
+  if(!query||(!inArtCatalog()&&!xlwArtAllowed(card)))return preferred;
   const code=v=>String(v.raw_code||'').toLowerCase();
   if(code(preferred)===query)return preferred;
   const variants=card.variants||[];
@@ -1405,7 +1419,7 @@ function renderCards(){
 
     const drag=document.body.dataset.screen==='build'&&ip&&lim>0?' draggable="true" data-deck-card="'+xlw71Escape(c.name)+'"':'';
     return '<div class="card'+(al?'':' other-race')+'"'+drag+'>'+bg+
-      '<img loading="lazy" decoding="async" alt="'+xlw71Escape(c.name)+'" src="'+mobileImg(v.local_image)+'" onclick="showCatalogDetail(\''+sn+'\')">'+
+      '<img loading="lazy" decoding="async" alt="'+xlw71Escape(c.name)+'" src="'+catalogImage(v)+'" onclick="showCatalogDetail(\''+sn+'\')">'+
       '<div class="info"><div class="name">'+c.name+'</div><div class="meta">'+xlw71Escape(v.raw_code||c.base_code)+' · '+c.race+'</div><div class="meta">'+st+'</div>'+
       '<div class="btns"><button class="sec" onclick="showCatalogDetail(\''+sn+'\')">詳情</button>'+
       (ip?'<button class="'+(al?'':'sec')+'" onclick="addCard(\''+sn+'\')">'+(al?'+加入':'跨種族')+'</button>':'')+
@@ -2788,10 +2802,10 @@ function inspectorMarkup(card){
 function showDetail(name,variant,trail=null){
   var c=CARDS.find(function(x){return x.name===name});
   if(!c)return;
-  var v=variant&&xlwVisibleVariants(c).find(p=>String(p.card_id)===String(variant.card_id))||xlw43Variant(c),sn=escAttr(c.name),lim=getCardLimit(c);
+  var v=variant&&(inArtCatalog()?c.variants:xlwVisibleVariants(c)).find(p=>String(p.card_id)===String(variant.card_id))||xlw43Variant(c),sn=escAttr(c.name),lim=getCardLimit(c);
   const speech=globalThis.XtcgCatalogLinks?.dialogue(c,v)||{rules:displayRuling(c),lines:[]};
   document.getElementById('modalBody').innerHTML=
-    '<img src="'+mobileImg(v.local_image)+'" style="width:230px;border-radius:8px">'+
+    '<img src="'+catalogImage(v)+'" style="width:230px;border-radius:8px">'+
     '<div style="flex:1;min-width:240px;display:flex;flex-direction:column;gap:8px;font-size:13px">'+
     '<h2 style="color:#38bdf8">'+xlw71Escape(c.name)+' ('+xlw71Escape(v.raw_code||c.base_code)+')</h2>'+
     '<div>種族：<b>'+c.race+'</b>｜類別：<b>'+catalogKind(c)+'</b>｜上限：'+(lim||'不入牌組')+'</div>'+
@@ -2800,9 +2814,12 @@ function showDetail(name,variant,trail=null){
     (usesUpdatedSummonPrint(c)&&v!==c.variants[0]?'<div class="box-txt" style="color:#ffce91">此異圖為舊版印刷，請依召喚階段版文字使用。</div>':'')+
     '<div class="box-txt">'+xlw71Escape(displayCardEffect(c))+'</div>'+
     (globalThis.XtcgTerms?.render(c,{ruling:speech.rules})||'')+
-    (speech.rules||!speech.lines.length?'<div class="box-txt card-ruling">'+xlw71Escape(speech.rules||'無判例')+'</div>':'')+xlw43ArtChooser(c)+
+    (speech.rules||!speech.lines.length?'<div class="box-txt card-ruling">'+xlw71Escape(speech.rules||'無判例')+'</div>':'')+xlw43ArtChooser(c,v)+
     (isCardAllowed(c,curDeck().race)?'<button onclick="addCard(\''+sn+'\');document.getElementById(\'modal\').style.display=\'none\'">+ 加入牌組</button>':'')+
     '</div>';
+  for(const button of document.querySelectorAll('#modalBody [data-art-preview]')){
+    button.onclick=()=>showDetail(name,c.variants[Number(button.dataset.artPreview)],trail);
+  }
   globalThis.XtcgCatalogLinks?.mount(c,v,trail,speech);
   document.getElementById('modal').style.display='flex';
   document.getElementById('modalBody').scrollTop=0;

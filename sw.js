@@ -1,4 +1,4 @@
-const CACHE = 'xtcg-20261220-updates-147';
+const CACHE = 'xtcg-20261220-updates-148';
 // Generated from the published card images, independent of the game build.
 const ART_CACHE = 'xtcg-art-b469a812837b7faf9c73db61';
 const PAGE = new URL('./', self.location.href).href;
@@ -38,7 +38,7 @@ async function serveMusic(request) {
 }
 const isHTML = response => response.status === 200 && response.headers.get('content-type')?.startsWith('text/html');
 const isImage = response => response.status === 200 && response.headers.get('content-type')?.startsWith('image/');
-const isCardPath = path => /^\/images\/card_\d+\.(?:jpg|webp|png)$/.test(path);
+const isCardPath = path => /^\/images\/(?:card|official)_\d+\.(?:jpg|webp|png)$/.test(path);
 const isExtra = response => isImage(response) || (response.status===200 && response.headers.get('content-type')?.includes('javascript')) || (response.status === 200 && /^(application\/(manifest\+)?json)/.test(response.headers.get('content-type')));
 async function install() {
   // The only indispensable asset is the self-contained game page. A failed
