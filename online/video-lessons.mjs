@@ -1,0 +1,41 @@
+// Source: time-coded observations in compare-attack.mjs. A pair of races
+// identifies the matchup, not seats, winner, or the owner of any visible card.
+// Only "observed" describes the footage. Everything else is a test hypothesis.
+// Increment revision when changing the experiment. No player reports are made.
+export const videoLessons=[
+  {id:'-_AauQi1a-g',at:423,revision:1,race:'勇者公會',opponent:'獸人',
+    observed:'約 6:49 後排直立，7:03 第三線後排斜放，前排仍直立。',
+    idea:'用公平勇者限制前排受攻，保護後排的見習弓箭手。另試替罪小魔轉移對方進攻。',
+    deck:['見習弓箭手','替罪小魔'],
+    tactics:{keep:['公平勇者'],play:['公平勇者','見習弓箭手'],protect:['見習弓箭手']}},
+  {id:'EJ8XF0d_umA',at:838,revision:1,race:'喵喵賊',opponent:'勇者公會',
+    observed:'右側兩條戰線同時斜放，約 14:13 仍有一條斜放。',
+    idea:'優先留喵女展開第二個偷襲單位，測試傘喵接續進攻或用偷襲匕首增加成功次數。',
+    deck:['傘喵','偷襲匕首'],
+    tactics:{keep:['喵女'],play:['喵女'],pairs:[['喵女','傘喵'],['喵女','次元突擊喵']]}},
+  {id:'OJ-LLkaUorg',at:782,revision:1,race:'特殊旅人',opponent:'甜點王國',
+    observed:'同一盤面有前排、後排和空線，過程穿插魔法。',
+    idea:'留機械旅人立即補場，保護旅店常客持續召喚。試用旅人法棍強化小旅人並補牌。',
+    deck:['旅人法棍'],
+    tactics:{keep:['機械旅人'],play:['機械旅人','旅店常客'],protect:['旅店常客'],spells:['旅人法棍']}},
+  {id:'AoOlvc_cP-E',at:107,revision:1,race:'進化野人',opponent:'妖怪村莊',
+    observed:'畫面出現慶典得分提示。',
+    idea:'保留寶寶野人展開戰線，搭配學會投擲的野人遠程出擊，試用野人慶典把進攻勝利轉為獎勵。',
+    deck:['野人慶典'],
+    tactics:{keep:['寶寶野人'],play:['寶寶野人','學會投擲的野人'],spells:['野人慶典']}},
+  {id:'a575Aa9x5ck',at:150,revision:1,race:'馬戲團',opponent:'馬戲團',
+    observed:'馬戲團內戰中有上靶互動。',
+    idea:'先下自爆猴子再接上靶自願者，測試有低星目標時的解場機會。打鼓猴子可回收開盤後進墓的卡。',
+    deck:['自爆猴子','上靶自願者'],
+    tactics:{keep:['打鼓猴子'],play:['打鼓猴子','自爆猴子'],pairs:[['自爆猴子','上靶自願者']]}},
+  {id:'YdapWBLIU3g',at:215,revision:1,race:'蒸汽世界',opponent:'甜點王國',
+    observed:'對局中出現充能操作。',
+    idea:'用水管工人入場充能，另測蒸汽滑行兵進攻充能，保護後排的蒸汽火砲兵。',
+    deck:['水管工人','蒸汽衝刺兵'],
+    tactics:{keep:['蒸汽滑行兵'],play:['水管工人','蒸汽滑行兵'],protect:['蒸汽火砲兵']}},
+  {id:'nQznl992bJ4',at:74,revision:1,race:'藝術品',opponent:'獸人',
+    observed:'畫面可見單線斜放。',
+    idea:'先用拿波崙削弱正面敵軍，再提高摩艾石巨像的出牌優先度。另測守護的斷臂雕像轉正與換位。',
+    deck:['守護的斷臂雕像','博物館保全'],
+    tactics:{keep:['摩艾石巨像'],play:['拿波崙','摩艾石巨像'],protect:['拿波崙']}}
+];

@@ -420,7 +420,7 @@ function closeStudy(){
   importingHistory=historyChanged=false;
   $('learning').hidden=$('studyLoaded').hidden=true;
   $('studyImportBox').hidden=$('studyReceipt').hidden=true;
-  for(const id of ['studyProgress','studyReplay','studyStats','studyLines','studyTables','studyPolicy','studyHistory','studyState','studyMessage','studyRace','studyBuild','studyReceipt','studyEligible'])$(id).replaceChildren();
+  for(const id of ['studyProgress','studyVideos','studyReplay','studyStats','studyLines','studyTables','studyPolicy','studyHistory','studyState','studyMessage','studyRace','studyBuild','studyReceipt','studyEligible'])$(id).replaceChildren();
   for(const id of ['studySource','studyLevel','studySeat','studyStyle'])$(id).selectedIndex=0;
   $('learnTab').textContent='AI 學習中心';
 }
@@ -690,6 +690,7 @@ const validationPaths={
   human:['真人勝負對照','同族至少 12 場，最近的樣本中至少 3 份勝、3 份未勝。用來比較打法出現率。'],
   pilot:['小樣本試驗','全勝也能學習。至少 3 場，其中兩場不同勝局有此難度可用的相同打法。有未勝樣本時，該打法須在勝局更常出現。'],
   defense:['AI 失利檢討','同一種族及難度至少有 3 場 AI 對真人的紀錄，並找到可調整的防守或反制方式。'],
+  video:['影片研究','從有時間碼的對戰觀察提出組牌與打法假設，以電腦配對對戰驗證。'],
   waiting:['繼續收集','目前缺少可比較的戰況或反覆出現的線索。']
 };
 function pathLabel(track){return validationPaths[track]?.[0]||''}
@@ -865,6 +866,7 @@ function progressPaths(list,select){
     for(const [key,[title,help]] of Object.entries(validationPaths)){
       const group=studyBox('pathGroup'),chips=studyBox('pathRaces');
       const matches=list.filter(r=>r.paths[level]===key);
+      if(key==='video'&&!matches.length)continue;
       group.dataset.track=key;
       group.append(elStudy('strong',title+' · '+matches.length+' 族'),elStudy('small',help));
       for(const entry of matches){
@@ -1026,7 +1028,48 @@ function raceGrid(data,list,select,detail){
   }
   matrix.append(table);return matrix;
 }
+function renderVideoStudies(data){
+  const root=$('studyVideos'),lessons=data.videos||[],previous=$('studyVideoChoice')?.value;
+  root.replaceChildren();
+  if(!lessons.length){root.append(elStudy('p','目前沒有可檢視的影片研究。'));return}
+  const header=studyBox('videoHeader'),panel=studyBox('videoStudy');
+  const select=studySelect('studyVideoChoice','研究種族與對手',lessons.map((v,i)=>[String(i),v.race+' 對 '+v.opponent]),header);
+  if(previous&&lessons[previous])select.value=previous;
+  header.append(elStudy('p',lessons.length+' 段既有觀察，未取得完整牌表。下列卡名來自遊戲內的測試方案，片段不計入真人勝率。'));
+  root.append(header,panel);
+  panel.setAttribute('aria-live','polite');
+  function show(){
+    const v=lessons[select.value],source=studyBox('coachEvidence'),plan=studyBox('coachEvidence');
+    const time=Math.floor(v.at/60)+':'+String(v.at%60).padStart(2,'0');
+    const link=elStudy('a','在 YouTube 查看 '+time+' ↗');
+    link.href='https://www.youtube.com/watch?v='+encodeURIComponent(v.id)+'&t='+v.at+'s';
+    link.target='_blank';link.rel='noopener noreferrer';
+    source.append(elStudy('strong','片段觀察'),elStudy('p',v.observed),link,
+      elStudy('small','測試流派 · '+(data.lineNames?.[v.race]||[]).join('、')));
+    plan.append(elStudy('strong',v.race+' · 策略假設'),elStudy('p',v.idea));
+    for(const [k,label] of Object.entries({include:'組牌候選',keep:'起手保留',play:'優先出牌',protect:'保護後排',pairs:'出牌順序',spells:'優先施法'})){
+      const cards=k==='include'?v.deck:v.tactics[k];
+      if(!cards?.length)continue;
+      const row=studyBox('coachCards');
+      row.append(elStudy('span',label),...cards.map(c=>elStudy('b',Array.isArray(c)?c.join(' → '):c)));
+      plan.append(row);
+    }
+    const results=studyBox('videoResults');
+    for(const [level,r] of Object.entries(v.status)){
+      const state={waiting:data.paused?'驗證已暫停':'等待排程',pending:'驗證中',unchanged:'與現有策略相同',
+        skipped:'初選無變化',passed:'當次通過',rejected:'未採用'}[r.state];
+      const line=studyBox('videoLevel');
+      line.append(elStudy('strong',difficulties[level]+' · '+state));
+      if(r.id)line.append(elStudy('small','v'+r.build+' 第 '+r.id+' 次 · '+r.variant+' · '+r.reason));
+      results.append(line);
+    }
+    panel.replaceChildren(source,plan,results);
+  }
+  select.onchange=show;show();
+  root.append(elStudy('p','普通與困難各自比較打法、組牌和兩者搭配。每案初選 76 組，入選後另測 512 組。當次通過後仍可能被替換或還原，現況請看「採用策略」。'));
+}
 function renderProgress(data){
+  renderVideoStudies(data);
   const root=$('studyProgress'),previous=$('progressRace')?.value,previousLevel=$('progressRace')?.dataset.level;
   const openGrid=root.querySelector('.raceGrid')?.open;
   root.replaceChildren();

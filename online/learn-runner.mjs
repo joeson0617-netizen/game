@@ -56,7 +56,7 @@ async function compare(job,play,playVariants,progress){
 }
 
 // No training samples leave the database. Workers receive only aggregate weights.
-export async function train({origin,key,level,play=arena.simulate,playVariants=arena.simulateVariants,request=fetch}){
+export async function train({origin,key,level,videos=false,play=arena.simulate,playVariants=arena.simulateVariants,request=fetch}){
   if(level!==undefined&&!['easy','normal','hard'].includes(level))throw Error('驗證難度不符');
   const endpoint=new URL('/api/learning',origin);
   if(endpoint.protocol!=='https:'&&!['127.0.0.1','localhost'].includes(endpoint.hostname))throw Error('請使用 HTTPS');
@@ -75,7 +75,7 @@ export async function train({origin,key,level,play=arena.simulate,playVariants=a
   let validated=0;
   const visited=[];
   for(let n=0;n<(level?19:12)&&validated<(level?19:3);n++){
-    const {job,deferred,workerBuild}=await call({action:'trial',...(level&&{level,exclude:visited})});
+    const {job,deferred,workerBuild}=await call({action:'trial',...(videos&&{videos:true}),...(level&&{level,exclude:visited})});
     if(deferred){console.log('房間服務 v'+workerBuild+' 使用不同的對戰程式，待更新排程後再驗證。');return decisions}
     if(!job)break;
     if(job.build!==BUILD||job.pairs!==TRIAL_PAIRS)throw Error('驗證版本不符');
@@ -103,4 +103,4 @@ export async function train({origin,key,level,play=arena.simulate,playVariants=a
   if(!decisions.length)console.log('暫停中或目前無新候選策略。');
   return decisions;
 }
-if(import.meta.main)await train({origin:process.env.XTCG_ORIGIN||'https://xtcg.pages.dev',level:process.env.XTCG_LEVEL||undefined,key:process.env.LEARNING_RUNNER_KEY});
+if(import.meta.main)await train({videos:true,origin:process.env.XTCG_ORIGIN||'https://xtcg.pages.dev',level:process.env.XTCG_LEVEL||undefined,key:process.env.LEARNING_RUNNER_KEY});

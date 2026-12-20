@@ -135,3 +135,27 @@ export function plan({race,level,games,samples,negative,rows,model,catalog,curre
   if(level!=='easy'&&variants.length<4&&reserve)add('防守時機',{...reserve,contextual:true});
   return {track,variants:variants.slice(0,4)};
 }
+
+// Video observations are prompts for a controlled experiment, never votes
+// for a card or a match result. Preserve the incumbent outside the tested keys.
+export function videoPlan(lesson,level,catalog,current){
+  if(!['normal','hard'].includes(level))return [];
+  const prior={...blank(),...current};
+  const use=availability(lesson.race,level,catalog);
+  const variants=[],seen=new Set([JSON.stringify(prior)]);
+  function add(key,patch){
+    const rule={...prior};
+    for(const [k,values] of Object.entries(patch)){
+      const eligible=values.filter(v=>use(k,v));
+      rule[k]=uniq([...eligible,...prior[k]],bounds[k]);
+    }
+    const sig=JSON.stringify(rule);
+    if(seen.has(sig))return;
+    seen.add(sig);
+    variants.push({key,rule:{...rule,adaptive:true}});
+  }
+  add('打法',lesson.tactics);
+  add('組牌',{include:lesson.deck});
+  add('組牌與打法',{include:lesson.deck,...lesson.tactics});
+  return variants;
+}

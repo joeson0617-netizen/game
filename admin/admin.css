@@ -470,3 +470,18 @@ h4{color:var(--gold);font-size:14px;font-weight:650;margin:22px 0 6px}
 
 #studyProgress .studyOverview{margin-bottom:12px}
 #studyProgress .humanCompare p{max-width:none}
+
+.videoHeader,.videoStudy,.videoResults{display:grid;gap:12px;align-items:start;grid-template-columns:minmax(0,2fr) minmax(0,3fr)}
+.videoHeader{align-items:center;margin:12px 0}
+.videoHeader select{display:block;width:100%;margin-top:5px}
+.videoStudy{align-items:stretch}
+.videoStudy .coachEvidence{min-width:0;margin:0;overflow-wrap:anywhere}
+.videoStudy .coachEvidence>strong{color:var(--gold)}
+.videoStudy a{display:inline-block;color:var(--blue);padding:9px 0}
+.videoStudy small{display:block;color:var(--muted);margin-top:6px}
+.videoStudy .coachCards{margin-top:7px}
+.videoResults{grid-column:1/-1;grid-template-columns:repeat(2,minmax(0,1fr))}
+.videoLevel{border-left:3px solid var(--teal);padding:4px 12px}
+@media(max-width:650px){
+  .videoHeader,.videoStudy,.videoResults{grid-template-columns:minmax(0,1fr)}
+}
