@@ -69,6 +69,12 @@ window.addEventListener('pagehide',()=>lock());
 window.addEventListener('pageshow',ev=>{if(ev.persisted)lock();});
 $('signOut').onclick=()=>{lock();$('key').focus();};
 
+// Some mobile browsers serialize Origin as "null" on non-GET requests
+// with no-referrer. Allow only the site origin for these same-site API calls.
+const adminTransport={
+  mode:'same-origin',credentials:'omit',redirect:'error',cache:'no-store',
+  referrer:location.origin+'/',referrerPolicy:'strict-origin'
+};
 async function request(params,controller,patch){
   const url=new URL('/api/feedback',location.origin);
   for(const [key,value] of Object.entries(params))if(value)url.searchParams.set(key,value);
@@ -78,7 +84,7 @@ async function request(params,controller,patch){
   try{
     const response=await fetch(url,{method:patch?'PATCH':'GET',headers,
       body:patch?JSON.stringify(patch):undefined,signal:controller.signal,
-      credentials:'omit',redirect:'error',cache:'no-store',mode:'same-origin',referrerPolicy:'no-referrer'});
+      ...adminTransport});
     const result=await response.json().catch(()=>null);
     if(!response.ok){
       let message=result?.error||'回報服務暫時無法使用，請稍後重試。';
@@ -433,10 +439,13 @@ async function studyApi(body,controller){
   const timer=setTimeout(()=>controller.abort('timeout'),30000);
   try{
     const res=await fetch('/api/learning',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
-      body:JSON.stringify(body),signal:controller.signal,cache:'no-store',mode:'same-origin',redirect:'error',credentials:'omit',referrerPolicy:'no-referrer'});
+      body:JSON.stringify(body),signal:controller.signal,...adminTransport});
     const result=await res.json().catch(()=>null);
     if((body.action==='watch'?watchRequest:studyRequest)!==controller)throw Error();
     if(res.status===401){lock('請重新登入。');throw Error()}
+    if(res.status===403&&result?.error==='請從遊戲網站操作'){
+      throw Error('瀏覽器未提供相符的網站來源。請用 Safari 或 Chrome 直接開啟 '+location.origin+'/admin/，重新登入');
+    }
     if(!res.ok||!result?.ok)throw Error(result?.error||'無法讀取學習資料');
     return result;
   }catch(e){
@@ -622,8 +631,14 @@ async function loadStudy(action){
     studyOptions('studyBuild','全部版本',[...new Set([data.build,...combined.map(r=>r.build)])].sort((a,b)=>b-a),n=>'v'+n);
     renderStudy();$('studyLoaded').hidden=false;
     if(data.stamp)startWatch(data);
-  }catch(e){if(studyRequest===ctl)text('studyMessage',e.message+'，請重新整理。')}
-  finally{
+  }catch(e){
+    if(studyRequest===ctl){
+      text('studyMessage',e.message+'。');
+      const retry=elStudy('button','重新讀取學習中心');
+      retry.onclick=()=>loadStudy();
+      $('studyMessage').append(' ',retry);
+    }
+  }finally{
     if(ctl===studyRequest){
       studyRequest=null;
       importingHistory=false;updateControls();
