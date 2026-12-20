@@ -34041,6 +34041,9 @@ document.addEventListener('DOMContentLoaded',()=>{
 document.addEventListener('DOMContentLoaded',()=>{
   // Add the newest entry first. The button, date groups and read marker all use this list.
   const releases=[
+    {version:137,date:'2026-12-20',title:"更新記錄朗讀提示",items:[
+      "使用螢幕閱讀器瀏覽更新記錄時，第一筆會讀出「最新版本」、版號和標題。"
+    ]},
     {version:136,date:'2026-12-20',title:"鐵獸人防守加攻",items:[
       "鐵獸人在己方整個防守階段攻擊力加 2，殘局「平手才是勝機」開局即顯示 4 攻，戰鬥不重複加算。",
       "打開首頁的更新記錄，標題會顯示目前遊戲版本，方便回報問題。"
@@ -34338,6 +34341,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     const row=add('details',list),summary=add('summary',row);
     add('span',summary,'v'+item.version,'release-number');
     add('span',summary,item.title);
+    if(item===releases[0])summary.setAttribute('aria-label','最新版本 v'+item.version+' '+item.title);
     const ul=add('ul',row);
     for(const line of item.items)add('li',ul,line);
   }
@@ -34599,7 +34603,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 </style>
 <script>
 (()=>{
-  const build=/* LEARNING_BUILD */136;
+  const build=/* LEARNING_BUILD */137;
   const choice=document.getElementById('learnSolo'),status=document.getElementById('learnStatus');
   const key='xtcg-learning-opt-in-v1';
   const enabled=()=>{try{return localStorage.getItem(key)==='yes'}catch{return false}};
@@ -35958,7 +35962,7 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>xtcg-foil{scale:1.08}
 #starHome nav [data-resume]::after{grid-area:1/3/3/4;justify-self:start;margin-right:10px}
 #starHome [data-resume] small{display:block;grid-area:2/2;color:#a0f6ed;letter-spacing:normal;font:500 12px/1.55 system-ui}
 </style>
-<dialog id="checkpointDialog" data-build="136" aria-labelledby="checkpointTitle">
+<dialog id="checkpointDialog" data-build="137" aria-labelledby="checkpointTitle">
   <h2 id="checkpointTitle">繼續未完成的對戰</h2>
   <p id="checkpointInfo"></p>
   <small id="checkpointNote"></small>
@@ -36328,9 +36332,9 @@ document.addEventListener('DOMContentLoaded',()=>{
   function snapshot(b,lines){
     const d=b||DUEL,me=b?roomView.seat+1:1;
     const names=pile=>(pile||[]).map(c=>typeof c==='string'?c:c?.name).filter(n=>typeof n==='string');
-    const detail={format:'xtcg-public-1',build:136,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
+    const detail={format:'xtcg-public-1',build:137,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
       mode:b?'連線':d.adventure?'冒險':'單機',actions:lines.slice(-100),sides:[]};
-    const header=['v136 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
+    const header=['v137 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
     for(const p of [1,2]){
       const s=b?b.sides[p-1]:getP(p),field=b?s.field:s.fieldCard?.name;
       const side={race:s.race,score:b?s.score:calcScore(p).total,reward:s.reward,field:field||null,
