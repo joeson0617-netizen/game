@@ -6185,8 +6185,7 @@ function effectDefinitions(card){return battleRun((function*(card){
   var key=(yield effectCardKey(card)),byName=EFFECT_REGISTRY[card.name]||[];
   return key===card.name?byName:(yield (EFFECT_REGISTRY[key]||[]).concat(byName));
 }).apply(this,arguments));}
-function effectSnapshot(p,key,card){return battleRun((function*(p,key,card){
-  const source=key&&(yield getP(p)?.slots?.[key]);
+function effectSnapshot(p,key,card,source=key&&getP(p)?.slots?.[key]){return battleRun((function*(){
   return { player:p, owner:p, opponent:p===1?2:1, slot:key||null, card:card||null,
     effectOwner:source&&source.card===card?source.cardOwner||p:p,sourceUnit:(yield source?.card)===card?source:null,
     turn:DUEL.turn, phase:DUEL.phIdx, duel:DUEL };
@@ -6365,7 +6364,7 @@ function emitCardEvent(timing, data){return battleRun((function*(timing,data){
   }else if(wheelEvent&&event.sourceCard)
     (yield candidates.push({p:event.player,key:null,card:event.sourceCard,zone:'race',index:seq++}));
   else if(event.sourceCard&&!data.sourceUnderField&&!(yield battleIter(candidates,"some",function(x){return battleRun((function*(x){return x.card===event.sourceCard&&x.p===event.player&&(!event.sourceSlot||x.key===event.sourceSlot);}).apply(this,arguments));})))
-    (yield candidates.push({p:event.player,key:event.sourceSlot,card:event.sourceCard,zone:'battlefield',index:seq++}));
+    (yield candidates.push({p:event.player,key:event.sourceSlot,card:event.sourceCard,zone:'battlefield',movingUnit:data.movingUnit,index:seq++}));
   const firstToResolve=event.orderedEnd||event.orderedMain?event.player:DUEL.active;
   (yield candidates.sort(function(a,b){return battleRun((function*(a,b){return (yield compareEffectCandidate(a,b,firstToResolve));}).apply(this,arguments));}));
   if(timing==='sneak_success'){
@@ -6391,7 +6390,8 @@ function emitCardEvent(timing, data){return battleRun((function*(timing,data){
         else (yield definitions.unshift(doom));
       }
     }
-    const echo=x.zone==='battlefield'?(yield getP(x.p).slots[x.key]?.fairyEcho):data.fairyEcho;
+    const fieldUnit=x.zone==='battlefield'?(x.movingUnit||(yield getP(x.p)).slots[x.key]):null;
+    const echo=x.zone==='battlefield'?(yield fieldUnit?.fairyEcho):data.fairyEcho;
     if(echo&&timing!=='immediate')(yield definitions.push(...(yield battleIter((yield effectDefinitions(echo)),"filter",d=>{return battleRun((function*(){return (d.timing===timing);}).call(this));}))));
     if(timing==='sacrifice'&&x.zone==='battlefield'&&x.p===event.player&&x.key===event.sourceSlot){
       for(const e of (yield getP(x.p).slots[x.key]?.xlw46Enchantments)||[])if(e.name==='事故物件')
@@ -6416,7 +6416,7 @@ function emitCardEvent(timing, data){return battleRun((function*(timing,data){
       }
     }
     if(x.zone==='battlefield'&&x.key&&timing!=='immediate'&&timing!=='magic'){
-      const source=(yield getP(x.p)).slots[x.key];
+      const source=fieldUnit;
       const saved=timing==='sneak_success'&&x.card===event.sourceCard&&x.p===event.player&&x.key===event.sourceSlot&&data.sneakCopies;
       for(const ability of saved||((yield source?.card)===x.card?(yield borrowedGoats(x.p,source)):[])){
         for(const def of (yield effectDefinitions(ability)))if(!def.zone||def.zone==='battlefield')(yield definitions.push(def));
@@ -6473,7 +6473,7 @@ function emitCardEvent(timing, data){return battleRun((function*(timing,data){
       if(wheelEvent&&!def.sourceOnly&&x.zone==='race')return;
       if(def.sourceOnly && (x.card!==event.sourceCard||x.p!==event.player||
         (event.sourceSlot&&x.key!==event.sourceSlot)))return;
-      var ctx=(yield effectSnapshot(x.p,x.key,x.card));
+      var ctx=(yield effectSnapshot(x.p,x.key,x.card,x.movingUnit));
       ctx.event=event;ctx.owner=x.p;ctx.controller=x.p;
       if((event.orderedEnd||event.orderedMain)&&x.zone==='battlefield')ctx.endSlot=x.key;
       if(x.delayed)ctx.delayed=x.delayed;
@@ -6602,7 +6602,7 @@ function emitCardEvent(timing, data){return battleRun((function*(timing,data){
       definition:{silent:true,oncePerEvent:false,actions:[{type:'CUSTOM',run}]}};
   }).apply(this,arguments));}
   if(stagedFusion){
-    // 合體素材仍在場上。等素材效果、選位及入場回應結束，才讀取墓地，最後才疊牌。
+    // 等素材效果、選位及入場回應結束，才讀取墓地，最後才疊牌。
     (yield battleIter(candidates,"forEach",collectCandidate));
     const history={id:event.id,timing,queued};
     function graveStep(){return battleRun((function*(){
@@ -12213,9 +12213,9 @@ function aiMachinePair(p,options,refitting=false){return battleRun((function*(){
     if(dest||(extra&&!advanced)||!(yield entryLaneAllowed(p,to)))continue;
     const parts=[slots[from],slots[to]];
     if(!(yield battleIter(parts,"every",u=>{return battleRun((function*(){return (u&&!u.card.fusionBase&&u.state!=='atk');}).call(this));})))continue;
-    // 旅人車車在素材離場前召喚，合體後才會空出的格子不算。
+    // 合體發動者已移走，原格可供小旅人入場。
     const replenish=cover&&(yield battleIter(parts,"some",u=>{return battleRun((function*(){return (u.card.name==='旅人車車');}).call(this));}))&&
-      (yield canUseTraveler(p))&&(yield aiHasEntrySpace(p,1));
+      (yield canUseTraveler(p))&&(yield aiHasEntrySpace(p,1,[from]));
     const x=(yield battleIter(parts,"find",u=>{return battleRun((function*(){return (u.card.name==='X-200');}).call(this));}));
     const targets=x?(yield battleIter((yield listLegalEffectTargets({owner:p,sourceCard:x.card,controller:'opponent',filter:c=>{return battleRun((function*(){return ((yield c.sub_types?.includes('機械')));}).call(this));}})),"filter",t=>{return battleRun((function*(){return (!(yield hasDestructionResistance(enemy.slots[t.slot],enemy,'X-200 合體效果')));}).call(this));})):[];
     if(x&&!targets.length&&(yield aiWaitForMedusa(p)))continue;
@@ -15426,18 +15426,26 @@ function runMachineFusionPhase(p,entrants=null,settings={}){return battleRun((fu
 
     for(const c of [...(yield machineParts(source)),...(yield machineParts(target))])(yield phase.names.add(c.name));
     const participants=[{unit:source,slot:from,name:source.card.name,controller:p},{unit:target,slot:to,name:target.card.name,controller:dest}];
+    // 舊房間須按當時的選項重播。新合體確認後，發動者移至目的地參與合體，原格立即空出。
+    const ordered=!!from&&!(yield window.replayingLegacyFusionOrder?.());
+    const movingUnit=ordered&&!(yield window.replayingLegacyFusionPosition?.())?source:null;
+    if(movingUnit){
+      delete slots[from];
+      // 合體時效果的順序對話框可能早於第一個選位畫面。
+      if(window.localBattleChoice)(yield renderDuelBoard());
+    }
     const afterFusion=[];
     const triggers=(yield battleIter(participants,"filter",t=>{return battleRun((function*(){return ((yield battleIter((yield effectDefinitions(t.unit.card)),"some",d=>{return battleRun((function*(){return (d.timing==='fusion_participant');}).call(this));})));}).call(this));}));
     function resolveParticipant(done){return battleRun((function*(done){
       if(triggers.length){
         const n=triggers.length===1||dest!==p?0:(yield chooseZoneCard(p,triggers,()=>{return battleRun((function*(){return (true);}).call(this));},'選擇先結算的合體時效果',false,true));
         const t=(yield triggers.splice(n,1))[0];
-        (yield emitCardEvent('fusion_participant',{player:t.controller,card:t.unit.card,slot:t.slot,detail:{participants,to,afterFusion,mecha:!!extra},after:()=>{return battleRun((function*(){return ((yield resolveParticipant(done)));}).call(this));}}));return;
+        (yield emitCardEvent('fusion_participant',{player:t.controller,card:t.unit.card,slot:t.slot,movingUnit:t.unit===movingUnit?movingUnit:null,detail:{participants,to,afterFusion,mecha:!!extra},after:()=>{return battleRun((function*(){return ((yield resolveParticipant(done)));}).call(this));}}));return;
       }
       (yield done());
     }).apply(this,arguments));}
     function mergeParticipants(){return battleRun((function*(){
-      if((settings.handCard||slots[from]===source)&&destination[to]===target&&(!extra||slots[extra]===captive)){
+      if((settings.handCard||movingUnit||slots[from]===source)&&destination[to]===target&&(!extra||slots[extra]===captive)){
         const idx=AI_ENABLED[p]?((yield machinePick?.top)??(yield aiFusionTop(source,target))):
           (yield chooseZoneCard(p,participants,()=>{return battleRun((function*(){return (true);}).call(this));},'選擇上方單位',false,true));
         const top=participants[idx].unit,bottom=participants[1-idx].unit;
@@ -15447,7 +15455,7 @@ function runMachineFusionPhase(p,entrants=null,settings={}){return battleRun((fu
         const part={card:exposed,owner:bottom.cardOwner||participants[1-idx].controller,stat:statIndex?'star':'attack'};
         const materials=[...top.card.fusionMaterials||[],part,...bottom.card.fusionMaterials||[]];
         for(const {unit,controller} of participants)for(const e of unit.xlw46Enchantments||[])(yield sendBoardCardToGrave(controller,e.owner,e.card,'attachment'));
-        if(from)delete slots[from];
+        if(from&&!movingUnit)delete slots[from];
         delete destination[to];
         const enter=()=>{return battleRun((function*(){
           const fused=(yield makeFusionCard(top.card.fusionBase||top.card,materials));
@@ -15479,11 +15487,18 @@ function runMachineFusionPhase(p,entrants=null,settings={}){return battleRun((fu
         (yield releaseCaptives(p,source,()=>{return battleRun((function*(){return ((yield releaseCaptives(dest,target,enter)));}).call(this));}));
         return;
       }else if(settings.handCard)(yield side.hand.push(settings.handCard));
+      else if(movingUnit){
+        // 目標在結算中離開時，不覆蓋已入場的單位。
+        if(!slots[from])slots[from]=source;
+        else{
+          for(const e of source.xlw46Enchantments||[])(yield sendBoardCardToGrave(p,e.owner,e.card,'attachment'));
+          (yield sendFieldUnitToGrave(p,source));
+          return (yield releaseCaptives(p,source,nextPair));
+        }
+      }
       (yield nextPair());
     }).apply(this,arguments));}
-    // 已記錄的房間指令必須保留當時的提問順序，包含尚在等待選位的合體。
-    const ordered=!!from&&!(yield window.replayingLegacyFusionOrder?.());
-    (yield emitCardEvent('machine_fusion',{player:p,card:source.card,slot:from,detail:{participants,to,mecha:!!extra,ordered},
+    (yield emitCardEvent('machine_fusion',{player:p,card:source.card,slot:from,movingUnit,detail:{participants,to,mecha:!!extra,ordered},
       beforeFusionGrave:ordered?resolveParticipant:null,
       after:ordered?mergeParticipants:()=>{return battleRun((function*(){return ((yield resolveParticipant(mergeParticipants)));}).call(this));}}));
   }).apply(this,arguments));}
@@ -26799,7 +26814,7 @@ paOnSelf('星兔機甲號-X','fusion_participant',ctx=>{return battleRun((functi
   (yield paPickMany(ctx,rule,ctx.event.detail.mecha?4:1,u=>{return battleRun((function*(){return ((yield restUnit(u)));}).call(this));}));
 }).call(this));});
 paRegister('盜版機神科學家','machine_fusion',ctx=>{return battleRun((function*(){
-  const side=(yield getP(ctx.owner)),unit=side.slots[ctx.slot],stamp=DUEL.turn+'|'+DUEL.active;
+  const side=(yield getP(ctx.owner)),unit=ctx.sourceUnit,stamp=DUEL.turn+'|'+DUEL.active;
   if(!unit||unit.scientistStamp===stamp||!(yield hasFreeSlot(ctx.owner)))return;
   const i=(yield battleIter(side.extra,"findIndex",c=>{return battleRun((function*(){return (c.name==='盜版遺骸');}).call(this));}));
   if(i<0||!(yield paMay(ctx.owner,'召喚一張盜版遺骸？',true,side.extra[i])))return;
@@ -34542,6 +34557,9 @@ document.addEventListener('DOMContentLoaded',()=>{
 document.addEventListener('DOMContentLoaded',()=>{
   // Add the newest entry first. The button, date groups and read marker all use this list.
   const releases=[
+    {version:146,date:'2026-12-21',title:"修正機械合體時的入場位置",items:[
+      "星兔浪人號-S 移去與旅人車車合體時，小旅人可以選擇浪人原本的位置。小旅人入場後才處理墓地的廢棄的齒輪屑屑。"
+    ]},
     {version:145,date:'2026-12-21',title:"修正機械合體的召喚順序",items:[
       "旅人車車合體時，先讓小旅人入場，再決定是否從墓地召喚廢棄的齒輪屑屑或廢棄的零件。若小旅人占用最後一格，墓地單位會留在墓地。"
     ]},
@@ -35135,7 +35153,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 </style>
 <script>
 (()=>{
-  const build=/* LEARNING_BUILD */145;
+  const build=/* LEARNING_BUILD */146;
   const choice=document.getElementById('learnSolo'),status=document.getElementById('learnStatus');
   const key='xtcg-learning-opt-in-v1';
   const enabled=()=>{try{return localStorage.getItem(key)==='yes'}catch{return false}};
@@ -36554,7 +36572,7 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>xtcg-foil{scale:1.08}
 #starHome nav [data-resume]::after{grid-area:1/3/3/4;justify-self:start;margin-right:10px}
 #starHome [data-resume] small{display:block;grid-area:2/2;color:#a0f6ed;letter-spacing:normal;font:500 12px/1.55 system-ui}
 </style>
-<dialog id="checkpointDialog" data-build="145" aria-labelledby="checkpointTitle">
+<dialog id="checkpointDialog" data-build="146" aria-labelledby="checkpointTitle">
   <h2 id="checkpointTitle">繼續未完成的對戰</h2>
   <p id="checkpointInfo"></p>
   <small id="checkpointNote"></small>
@@ -36924,9 +36942,9 @@ document.addEventListener('DOMContentLoaded',()=>{
   function snapshot(b,lines){
     const d=b||DUEL,me=b?roomView.seat+1:1;
     const names=pile=>(pile||[]).map(c=>typeof c==='string'?c:c?.name).filter(n=>typeof n==='string');
-    const detail={format:'xtcg-public-1',build:145,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
+    const detail={format:'xtcg-public-1',build:146,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
       mode:b?'連線':d.adventure?'冒險':'單機',actions:lines.slice(-100),sides:[]};
-    const header=['v145 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
+    const header=['v146 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
     for(const p of [1,2]){
       const s=b?b.sides[p-1]:getP(p),field=b?s.field:s.fieldCard?.name;
       const side={race:s.race,score:b?s.score:calcScore(p).total,reward:s.reward,field:field||null,
