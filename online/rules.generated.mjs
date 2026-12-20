@@ -2857,6 +2857,12 @@ function renderDeckUI(){
 
   var w=validateOfficialDeck(STORE.cur).map(message=>'• '+xlw71Escape(message));
 
+  const summary=document.getElementById('phoneDeckToggle');
+  if(summary?.querySelector){
+    summary.querySelector('strong').textContent=curDeck().name;
+    summary.querySelector('small').textContent='主牌 '+mc+'/20 · 額外 '+ec+' · 法力 '+ms+'/15 · '+(w.length?'待調整':'合格');
+    summary.toggleAttribute?.('data-invalid',!!w.length);
+  }
   const list=document.getElementById('deckList'),zone=list.dataset.zone||'main';
   function zoneButton(key,title){
     return '<button type="button" data-deck-zone="'+key+'" aria-controls="deck-'+key+'" aria-pressed="'+(zone===key)+'" onclick="selectDeckZone(this.dataset.deckZone)">'+title+'</button>';
