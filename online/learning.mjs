@@ -1,7 +1,7 @@
 import {coach} from './coach.mjs';
 import {videoLessons} from './video-lessons.mjs';
 import {plan,videoPlan,screenPairs} from './plans.mjs';
-import {chooseVariant,validScreen} from './screen.mjs';
+import {chooseVariant,validScreen,fixture} from './screen.mjs';
 import {newModel,trainingRows,trainMatch} from './study-model.mjs';
 import catalog from './catalog.json' with {type:'json'};
 import {buildDeck} from './room.mjs';
@@ -192,6 +192,34 @@ const fingerprint=async text=>Array.from(new Uint8Array(await crypto.subtle.dige
 // against a separately shared automatic report from the same release.
 const matchKey=r=>JSON.stringify([r.build,r.mode,r.level,r.first,r.winner,r.scores,r.decks,
   r.events.filter(e=>['play','summon','spell'].includes(e.kind)).map(e=>[e.turn,e.actor,e.kind,e.card])]);
+const linePair=()=>[{wins:0,games:0},{wins:0,games:0}];
+// Smoothing keeps an early 100% record from getting zero estimated variance.
+// This is a conservative selection heuristic, not a claim of significance.
+function preferredLine(pair){
+  if(pair.some(x=>x.games<12))return null;
+  const [a,b]=pair.map(x=>(x.wins+1)/(x.games+2));
+  const noise=Math.sqrt(a*(1-a)/(pair[0].games+2)+b*(1-b)/(pair[1].games+2));
+  return Math.abs(a-b)>=Math.max(.1,1.96*noise)?Number(b>a):null;
+}
+function trialLines(job,wins,outcome){
+  if(job.level==='easy'||!outcome||outcome.errors||!exact(wins,catalog.races))return null;
+  const rows=Object.fromEntries(catalog.races.map(other=>[other,linePair()]));
+  for(let i=0;i<job.pairs;i++){
+    const {other,ownRound}=fixture(job.seed,i,catalog.races);
+    rows[other][ownRound].games++;
+  }
+  let total=0;
+  for(const [other,pair] of Object.entries(rows)){
+    if(!exact(wins[other],['0','1']))return null;
+    for(const [i,x] of pair.entries()){
+      const n=wins[other][i];
+      if(!Number.isSafeInteger(n)||n<0||n>x.games)return null;
+      x.wins=n;total+=n;
+    }
+  }
+  return total===outcome.baseWins?rows:null;
+}
+
 export function createLearningInbox(sql,atomic){
   sql('CREATE TABLE IF NOT EXISTS studies(seq INTEGER PRIMARY KEY AUTOINCREMENT,hash TEXT UNIQUE,build INTEGER,body TEXT)');
   sql('CREATE TABLE IF NOT EXISTS observations(seq INTEGER, race TEXT, sample TEXT)');
@@ -206,6 +234,37 @@ export function createLearningInbox(sql,atomic){
   sql('CREATE TABLE IF NOT EXISTS lessons(seq INTEGER,seat INTEGER,race TEXT,level TEXT,body TEXT,PRIMARY KEY(seq,seat))');
   sql('CREATE INDEX IF NOT EXISTS lessons_lookup ON lessons(race,level,seq)');
   sql('CREATE TABLE IF NOT EXISTS network(id INTEGER PRIMARY KEY, model TEXT NOT NULL)');
+  sql('CREATE TABLE IF NOT EXISTS arena_lines(level TEXT,race TEXT,other TEXT,stats TEXT,pick INTEGER,PRIMARY KEY(level,race,other))');
+  function recordLines({level,race},rows){
+    const prior=new Map(sql('SELECT other,stats FROM arena_lines WHERE level=? AND race=?',level,race).map(x=>[x.other,JSON.parse(x.stats)]));
+    for(const [other,pair] of Object.entries(rows)){
+      const old=prior.get(other)||linePair();
+      for(const [i,x] of pair.entries()){
+        x.games+=old[i].games;x.wins+=old[i].wins;
+      }
+      sql('INSERT OR REPLACE INTO arena_lines VALUES(?,?,?,?,?)',level,race,other,JSON.stringify(pair),preferredLine(pair));
+    }
+  }
+  function lineStats(s){
+    const rows=new Map();
+    function get(level,race,other){
+      const key=[level,race,other].join('|');
+      if(!rows.has(key))rows.set(key,{level,race,other,arena:linePair(),shared:linePair(),pick:null});
+      return rows.get(key);
+    }
+    for(const x of sql('SELECT * FROM arena_lines')){
+      const row=get(x.level,x.race,x.other);
+      row.arena=JSON.parse(x.stats);row.pick=s.paused?null:x.pick;
+    }
+    for(const x of sql(`SELECT json_extract(body,'$.level') level,json_extract(body,'$.decks[1].race') race,
+        json_extract(body,'$.decks[0].race') other,json_extract(body,'$.aiLine') variant,
+        count(*) games,sum(json_extract(body,'$.winner')=2) wins
+      FROM studies WHERE build>=144 AND json_extract(body,'$.aiLine') IN (0,1)
+      GROUP BY level,race,other,variant`)){
+      get(x.level,x.race,x.other).shared[x.variant]={games:x.games,wins:x.wins};
+    }
+    return {races:catalog.races,names:LINE_NAMES,rows:[...rows.values()]};
+  }
   const model=()=>JSON.parse(sql('SELECT model FROM network WHERE id=1')[0]?.model||'null')||newModel();
   function teach(seq,report,network){
     const review=coach(report,catalog);
@@ -421,7 +480,10 @@ export function createLearningInbox(sql,atomic){
     return s;
   };
   const save=s=>sql('INSERT OR REPLACE INTO learner(id,body) VALUES(1,?)',JSON.stringify(s));
-  const current=s=>({build:BUILD,revision:s.revision,policy:s.policy});
+  const current=s=>{
+    const picks=s.paused?[]:sql('SELECT level,race,other,pick FROM arena_lines WHERE pick IS NOT NULL');
+    return {build:BUILD,revision:s.revision,policy:s.policy,...(picks.length?{linePicks:picks}:{})};
+  };
   const conflict=()=>fail('版本或驗證工作已變更，請重新整理',409);
   async function ingest(raw,paired,manual=false,legacy=false){
     const report=cleanReport(raw,paired,manual);
@@ -480,7 +542,9 @@ export function createLearningInbox(sql,atomic){
     // most recent completed difficulty continues to move the rotation.
     const pick=prior.length?(levels.indexOf(prior[0].level)+1)%levels.length:0;
     const retry=t=>!s.seen[t.key]&&unmeasured(s.history.find(x=>x.race===t.race&&x.level===t.level));
-    tasks.sort((a,b)=>Number(!!retry(b))-Number(!!retry(a))||Number(!!s.seen[a.key])-Number(!!s.seen[b.key])||
+    // Prioritize the two weak cohorts once per build, then resume rotation.
+    const priority=t=>t.level!=='easy'&&['機械軍團','歡樂島'].includes(t.race)&&!byLevel(t);
+    tasks.sort((a,b)=>Number(priority(b))-Number(priority(a))||Number(!!retry(b))-Number(!!retry(a))||Number(!!s.seen[a.key])-Number(!!s.seen[b.key])||
       last(a)-last(b)||a.done-b.done||b.n-a.n||byLevel(a)-byLevel(b)||
       (a.i+levels.length-pick)%levels.length-(b.i+levels.length-pick)%levels.length||b.ai-a.ai);
     if(videos){
@@ -534,7 +598,7 @@ export function createLearningInbox(sql,atomic){
     if(path==='watch'){
       const tick={stamp:stamp(s),active:active(s)};
       if(b.stamp===tick.stamp)return ok(tick);
-      return ok({...tick,...current(s),progress:progress(s),videos:videoStudies(s),history:s.history,paused:s.paused,
+      return ok({...tick,...current(s),lineStats:lineStats(s),progress:progress(s),videos:videoStudies(s),history:s.history,paused:s.paused,
         canRollback:!!s.previous,training:summary(),deferred:s.deferred||null});
     }
     if(path==='dashboard'){
@@ -545,7 +609,7 @@ export function createLearningInbox(sql,atomic){
       const total=sql('SELECT count(*) n FROM studies')[0].n;
       reindex(s);backfill(s);
       const pendingJobs=jobs(s).map(({race,level})=>({race,level}));
-      return ok({...current(s),...(b.before==null?{lineNames:LINE_NAMES,progress:progress(s),videos:videoStudies(s),deferred:s.deferred||null,training:summary(),stamp:stamp(s),active:active(s)}:{}),manualHistory:b.manualHistory===true,total,paused:s.paused,canRollback:!!s.previous,history:s.history,pendingJobs,pending:pendingJobs[0]||null,next,
+      return ok({...current(s),...(b.before==null?{lineNames:LINE_NAMES,lineStats:lineStats(s),progress:progress(s),videos:videoStudies(s),deferred:s.deferred||null,training:summary(),stamp:stamp(s),active:active(s)}:{}),manualHistory:b.manualHistory===true,total,paused:s.paused,canRollback:!!s.previous,history:s.history,pendingJobs,pending:pendingJobs[0]||null,next,
         ...pageReviews(rows.slice(0,30))});
     }
     if(path==='trial'){
@@ -584,6 +648,11 @@ export function createLearningInbox(sql,atomic){
       if(index!==b.variant||(skipped&&b.result!==null))return invalid();
       const decision=skipped?{passed:false,skipped:true,reason:'初選未觀察到組牌或操作變化，略過正式驗證'}:gate(b.result);
       if(!decision||(!skipped&&index<0&&b.result.errors!==TRIAL_PAIRS))return invalid();
+      if(b.lineWins!==undefined){
+        const rows=trialLines(job,b.lineWins,b.result);
+        if(!rows)return invalid();
+        recordLines(job,rows);
+      }
       const options=jobOptions(job);
       const metadata={track:job.track,variant:skipped?'全數略過':job.variants[index]?.key||'初選中斷',
         screen:b.screen.map(({pairs,baseWins,candidateWins,errors,changedDeck,changedActions,aliasOf,improvedRaces,regressedRaces,affectedRaces,better,worse},i)=>

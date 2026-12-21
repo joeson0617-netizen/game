@@ -420,7 +420,7 @@ function closeStudy(){
   importingHistory=historyChanged=false;
   $('learning').hidden=$('studyLoaded').hidden=true;
   $('studyImportBox').hidden=$('studyReceipt').hidden=true;
-  for(const id of ['studyProgress','studyVideos','studyReplay','studyStats','studyLines','studyTables','studyPolicy','studyHistory','studyState','studyMessage','studyRace','studyBuild','studyReceipt','studyEligible'])$(id).replaceChildren();
+  for(const id of ['studyProgress','studyMatchups','studyVideos','studyReplay','studyStats','studyLines','studyTables','studyPolicy','studyHistory','studyState','studyMessage','studyRace','studyBuild','studyReceipt','studyEligible'])$(id).replaceChildren();
   for(const id of ['studySource','studyLevel','studySeat','studyStyle'])$(id).selectedIndex=0;
   $('learnTab').textContent='AI 學習中心';
 }
@@ -528,6 +528,9 @@ function startWatch(data){
       const trial=data.history[$('trialSelect')?.selectedIndex]?.id;
       Object.assign(data,patch);
       if(fullUpdate){
+        // A full refresh omits linePicks when the last preference disappears.
+        // Heartbeats omit the field too, but must keep the current preferences.
+        data.linePicks=patch.linePicks??[];
         data.pendingJobs=data.active;
         renderStudyStatus(data);renderStudyPolicy(data);
         const index=data.history.findIndex(h=>h.id===trial);
@@ -558,7 +561,57 @@ function startWatch(data){
   }
   updated();schedule();
 }
+function renderLineStats({lineStats:stats,paused}){
+  const root=$('studyMatchups');
+  if(!stats){root.textContent='等待流派統計資料。';return}
+  const filters=elStudy('div'),table=elStudy('div'),note=elStudy('p');
+  filters.className='lineFilters';table.className='lineTable';
+  table.tabIndex=0;table.setAttribute('aria-label','各對手種族勝率');
+  function select(id,title,options){
+    const label=elStudy('label',title),input=elStudy('select');
+    input.id=id;
+    for(const [value,text] of options)input.add(new Option(text,value));
+    const last=$(id)?.value;
+    if(options.some(([k])=>k===last))input.value=last;
+    input.onchange=draw;
+    label.append(input);filters.append(label);
+    return input;
+  }
+  const races=[...new Set(['機械軍團','歡樂島',...stats.races])];
+  const race=select('lineRace','AI 種族',races.map(r=>[r,r]));
+  const level=select('lineLevel','難度',[['normal','普通'],['hard','困難']]);
+  const source=select('lineSource','戰況來源',[['arena','正式自我對戰'],['shared','玩家分享']]);
+  const choice=select('lineOther','對手種族',[['','全部種族'],...races.map(r=>[r,r])]);
+  function draw(){
+    const arena=source.value==='arena';
+    note.textContent=arena?(paused?'驗證暫停中，雙流派維持輪替。':'兩套各滿 12 場，且校正後勝率差至少 10 個百分點並超過抽樣波動，才會優先選用。每 5 場仍試一次另一套。')+
+      ' 僅計正式驗證中現行策略的對局。':'只計保留中的雙流派分享對局，勝率以 AI 為準。分享資料供對照，不直接改變選擇。';
+    const grid=elStudy('table'),head=grid.createTHead().insertRow(),body=grid.createTBody();
+    for(const title of ['對手',...stats.names[race.value]])head.append(elStudy('th',title));
+    for(const other of choice.value?[choice.value]:races){
+      const row=stats.rows.find(r=>r.level===level.value&&r.race===race.value&&r.other===other);
+      const tr=body.insertRow(),name=elStudy('th',other);
+      tr.append(name);
+      if(arena&&row?.pick==null)name.append(elStudy('small','輪替'));
+      for(const i of [0,1]){
+        const x=row?.[source.value][i],cell=tr.insertCell();
+        if(!x?.games){cell.textContent='尚無對局';continue}
+        cell.textContent=(100*x.wins/x.games).toFixed(1)+'%';
+        cell.append(elStudy('small',x.wins+' 勝 / '+x.games+' 場'));
+        if(arena&&row.pick===i){
+          cell.dataset.priority='';
+          cell.append(elStudy('small','優先選用'));
+        }
+      }
+    }
+    table.replaceChildren(grid);
+  }
+  const top=root.querySelector('.lineTable')?.scrollTop||0;
+  draw();root.replaceChildren(filters,note,table);
+  table.scrollTop=top;
+}
 function renderStudyStatus(data){
+    renderLineStats(data);
     const jobs=data.pendingJobs??(data.pending?[data.pending]:[]);
     const status=data.paused?'驗證已暫停':jobs.length?(data.active?'驗證工作 · ':'待驗證 · ')+jobs.map(job=>difficulties[job.level]+' '+job.race).join('、'):'開放驗證';
     text('studyState','v'+data.build+' · 策略版次 '+data.revision+' · '+status);
@@ -569,7 +622,7 @@ function renderStudyPolicy(data){
     const policies=Object.entries(data.policy).flatMap(([level,map])=>Object.entries(map).map(([race,r])=>[
       difficulties[level],race,r.attack+'%',r.keep.join('、'),r.play.join('、'),r.pairs.map(p=>p.join(' → ')).join('、'),r.protect.join('、'),r.include.join('、'),
       (r.spells||[]).join('、'),(r.counters||[]).map(p=>p.join(' → ')).join('、')]));
-    $('studyDisable').disabled=!policies.length;
+    $('studyDisable').disabled=!policies.length&&!data.linePicks?.length;
     $('studyExport').disabled=!data.reports.length;
     $('studyPolicy').replaceChildren(studyTable(['難度','種族','進攻調整','留牌','優先出牌','順序','保護','組牌候選','施法','敵方魔法 → 反制'],policies,'尚未有通過驗證的策略，目前使用遊戲內建設定。'));
     renderPolicyDetails(data.policy);

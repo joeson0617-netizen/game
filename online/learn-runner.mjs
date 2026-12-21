@@ -44,15 +44,18 @@ async function compare(job,play,playVariants,progress){
   }
   const variant=chooseVariant(screen,screenPairs);
   if(variant<0&&screen.every(row=>!row.errors))return {screen,variant,result:null};
-  let result;
+  let result,lineWins;
   if(variant>=0){
     try{
       progress.mark('trial',0,variant);
-      result=await play({...common,pairs,seed,candidate:variants[variant].candidate},done=>progress.mark('trial',done,variant));
+      result=await play({...common,pairs,seed,measureLines:level!=='easy',candidate:variants[variant].candidate},done=>progress.mark('trial',done,variant));
+      if(result?.lineWins){
+        ({lineWins,...result}=result);
+      }
     }catch{ /* Report a failed holdout so the Worker can release the job. */ }
   }
   if(!validResult(result,pairs))result=interrupted(pairs);
-  return {screen,variant,result};
+  return {screen,variant,result,...(!result.errors&&lineWins?{lineWins}:{})};
 }
 
 // No training samples leave the database. Workers receive only aggregate weights.

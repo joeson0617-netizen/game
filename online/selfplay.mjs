@@ -6,16 +6,7 @@ import {availableParallelism} from 'node:os';
 import assert from 'node:assert/strict';
 import {BUILD} from './learning-version.mjs';
 
-// Every two comparisons cover both starting orders. Cycle every race before
-// repeating one. Over eight visits per race each seat sees all four combinations
-// of starter (or AI construction) variants, including mirror matches.
-function fixture(seed,i,races){
-  const round=Math.floor(i/2),visit=Math.floor(round/races.length),slot=round%races.length;
-  const seat=1+((slot^visit^seed)&1);
-  return {seat,first:i%2?3-seat:seat,other:races[(seed+slot)%races.length],
-    ownRound:(visit^(visit>>1)^(slot>>1)^(seed>>1))&1,
-    enemyRound:((visit>>1)^(visit>>2)^(slot>>2)^(seed>>2))&1};
-}
+import {fixture} from './screen.mjs';
 
 // The game shuffles in object-key order. Adding one learned flex card earlier
 // than another would otherwise permute many unchanged cards under the same
@@ -173,7 +164,7 @@ function createArena(job){
     const margin=g.calcScore(seat).total-g.calcScore(3-seat).total;
     assert.ok(Number.isFinite(margin));
     const win=d.gameResult.winner===seat?1:0;
-    if(!track)return {win};
+    if(!track)return {win,setup};
     return {win,margin,setup,trace:JSON.stringify(trace),deck:composition(own)};
   };
 }
@@ -247,6 +238,13 @@ if(!isMainThread&&workerData?.xtcgTrial){
   for(let i=start;i<job.pairs;i+=stride){
     let a;
     try{a=match(i,job.base)}catch(e){for(const out of results)failure(out,i,e);continue}
+    // Each incumbent game is shared across variants. Count it once, even if
+    // several candidates used the same opening and random stream.
+    if(job.measureLines){
+      const {other,ownRound}=a.setup;
+      const wins=((results[0].lineWins??={})[other]??={0:0,1:0});
+      wins[ownRound]+=a.win;
+    }
     const earlier=job.measureCoverage?[]:null;
     for(const [index,policy] of variants.entries()){
       const out=results[index];
@@ -273,11 +271,11 @@ export async function simulateVariants(job,variants,progress){
   assert.ok(Array.isArray(variants)&&variants.length>0);
   const stride=Math.min(4,availableParallelism(),Math.ceil(job.pairs/32),job.threads||4);
   assert.ok(Number.isSafeInteger(stride)&&stride>0);
-  const {race,level,build,base,pairs,seed,diagnostics,measureChanges}=job;
+  const {race,level,build,base,pairs,seed,diagnostics,measureLines,measureChanges}=job;
   const measureCoverage=measureChanges===true&&job.measureCoverage===true;
   const batch=await Promise.all(Array.from({length:stride},(_,start)=>new Promise((resolve,reject)=>{
     const w=new Worker(new URL(import.meta.url),{env:{},execArgv:[],workerData:{
-      xtcgTrial:true,observe:!!progress,job:{race,level,build,base,pairs,seed,diagnostics,measureChanges,measureCoverage},variants,start,stride}});
+      xtcgTrial:true,observe:!!progress,job:{race,level,build,base,pairs,seed,diagnostics,measureLines,measureChanges,measureCoverage},variants,start,stride}});
     const timeout=setTimeout(()=>{w.terminate();reject(Error('超過驗證時間'))},25*60*1000);
     w.on('message',row=>{
       if(row.step===1)progress(++completed);

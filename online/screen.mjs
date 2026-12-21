@@ -68,3 +68,14 @@ export function chooseVariant(results,pairs){
   }
   return index;
 }
+
+// Every two comparisons cover both starting orders. Cycle every race before
+// repeating one. Over eight visits per race each seat sees all four combinations
+// of starter (or AI construction) variants, including mirror matches.
+export function fixture(seed,i,races){
+  const round=Math.floor(i/2),visit=Math.floor(round/races.length),slot=round%races.length;
+  const seat=1+((slot^visit^seed)&1);
+  return {seat,first:i%2?3-seat:seat,other:races[(seed+slot)%races.length],
+    ownRound:(visit^(visit>>1)^(slot>>1)^(seed>>1))&1,
+    enemyRound:((visit>>1)^(visit>>2)^(slot>>2)^(seed>>2))&1};
+}

@@ -195,8 +195,23 @@ h4{color:var(--gold);font-size:14px;font-weight:650;margin:22px 0 6px}
 #studyFilters select{width:100%;min-width:0}
 #studyLines .studyScroll td:first-child{min-width:6em}
 #studyLines .studyScroll td:nth-child(3){color:var(--teal)}
-#studyFilters label{color:var(--muted)}
-#studyFilters select{display:block;margin-top:5px;color:var(--txt)}
+#studyFilters label,.lineFilters label{color:var(--muted)}
+#studyFilters select,.lineFilters select{display:block;margin-top:5px;color:var(--txt)}
+.lineFilters{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:10px;max-width:440px}
+.lineFilters label,.lineFilters select{min-width:0;width:100%}
+.lineFilters select{font-size:16px}
+.lineTable{max-height:min(65vh,540px);overflow:auto;border-radius:12px;border:1px solid var(--line);background:var(--panel)}
+.lineTable table{width:100%;table-layout:fixed;border-spacing:0;text-align:center;font-variant-numeric:tabular-nums}
+.lineTable :is(th,td){padding:8px 4px;overflow-wrap:anywhere}
+.lineTable thead th{position:sticky;top:0;background:#1a2b48;color:#c0d5ef}
+.lineTable tbody tr+tr>*{border-top:1px solid var(--line)}
+.lineTable small{display:block;font-weight:400;font-size:13px;color:var(--muted)}
+.lineTable td[data-priority]{background:#11353d;color:var(--teal)}
+.lineTable td[data-priority] small{color:var(--teal)}
+@media(max-width:380px){
+  .lineTable :is(th,td){font-size:13px;padding-inline:2px}
+  .lineTable small{font-size:12px}
+}
 #studyImportBox{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding:14px 16px;margin:12px 0;background:#122339;border:1px solid #2d5862;border-radius:12px}
 #studyImportBox strong,#learning #studyReceipt{color:var(--teal)}
 #studyImportBox p{margin:3px 0 0}
