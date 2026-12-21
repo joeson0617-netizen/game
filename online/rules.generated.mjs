@@ -8541,7 +8541,9 @@ registerCardEffect('天氣晴',{timing:'magic',actions:[{type:'CUSTOM',run:funct
 }}]});
 registerCardEffect('力場保護',{timing:'magic',actions:[{type:'CUSTOM',run:function(ctx){
  var player=getP(ctx.owner),field=player.fieldCard;
- if(field&&(AI_ENABLED[ctx.owner]?!fieldResistsDestruction(player):confirm('確定：保護「'+field.name+'」。取消：抽一張牌。'))){
+ if(field&&(AI_ENABLED[ctx.owner]?!fieldResistsDestruction(player):
+    window.xlwRoomChoice?window.xlwRoomChoice(ctx.owner,'力場保護・選擇效果',['保護「'+field.name+'」','抽一張牌'])===0:
+    confirm('確定：保護「'+field.name+'」。取消：抽一張牌。'))){
    player.protectedField=field;ctx.event.onBattlefield=true;(player.fieldProtection??=[]).push(ctx.card);
    addLog('力場保護：'+field.name+' 獲得破壞抗性。');return true;
  }
@@ -25113,7 +25115,9 @@ paOnSelf('暗黑磁鐵哥','fusion_participant',ctx=>{
     (_u,p,k)=>resolveEffectMove(q,k,to,ctx.owner,ctx.card));
 });
 paSpellOnUnit('黑網病毒',{controller:'any',filter:paType('虛擬')},(ctx,unit,p)=>{
-  const increase=AI_ENABLED[ctx.owner]?p===ctx.owner:confirm('增加原始攻擊力？取消則減少相同數值。');
+  const increase=AI_ENABLED[ctx.owner]?p===ctx.owner:
+    window.xlwRoomChoice?window.xlwRoomChoice(ctx.owner,'黑網病毒・選擇效果',['增加攻擊力','減少攻擊力'])===0:
+    confirm('增加原始攻擊力？取消則減少相同數值。');
   paAttach(ctx,unit,{sign:increase?1:-1});
 });
 paSpellOnUnit('熱水', { controller: 'self', filter: paMachine }, (ctx, _unit, p, key) => {

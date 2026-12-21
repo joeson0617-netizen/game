@@ -10414,7 +10414,9 @@ registerCardEffect('天氣晴',{timing:'magic',actions:[{type:'CUSTOM',run:funct
 }).apply(this,arguments));}}]});
 registerCardEffect('力場保護',{timing:'magic',actions:[{type:'CUSTOM',run:function(ctx){return battleRun((function*(ctx){
  var player=(yield getP(ctx.owner)),field=player.fieldCard;
- if(field&&(AI_ENABLED[ctx.owner]?!(yield fieldResistsDestruction(player)):(yield confirm('確定：保護「'+field.name+'」。取消：抽一張牌。')))){
+ if(field&&(AI_ENABLED[ctx.owner]?!(yield fieldResistsDestruction(player)):
+    window.xlwRoomChoice?(yield window.xlwRoomChoice(ctx.owner,'力場保護・選擇效果',['保護「'+field.name+'」','抽一張牌']))===0:
+    (yield confirm('確定：保護「'+field.name+'」。取消：抽一張牌。')))){
    player.protectedField=field;ctx.event.onBattlefield=true;(yield (player.fieldProtection??=[]).push(ctx.card));
    (yield addLog('力場保護：'+field.name+' 獲得破壞抗性。'));return true;
  }
@@ -27284,7 +27286,9 @@ paOnSelf('暗黑磁鐵哥','fusion_participant',ctx=>{return battleRun((function
     (_u,p,k)=>{return battleRun((function*(){return ((yield resolveEffectMove(q,k,to,ctx.owner,ctx.card)));}).call(this));}));
 }).call(this));});
 paSpellOnUnit('黑網病毒',{controller:'any',filter:paType('虛擬')},(ctx,unit,p)=>{return battleRun((function*(){
-  const increase=AI_ENABLED[ctx.owner]?p===ctx.owner:(yield confirm('增加原始攻擊力？取消則減少相同數值。'));
+  const increase=AI_ENABLED[ctx.owner]?p===ctx.owner:
+    window.xlwRoomChoice?(yield window.xlwRoomChoice(ctx.owner,'黑網病毒・選擇效果',['增加攻擊力','減少攻擊力']))===0:
+    (yield confirm('增加原始攻擊力？取消則減少相同數值。'));
   (yield paAttach(ctx,unit,{sign:increase?1:-1}));
 }).call(this));});
 paSpellOnUnit('熱水', { controller: 'self', filter: paMachine }, (ctx, _unit, p, key) =>{return battleRun((function*(){
@@ -28888,10 +28892,17 @@ document.addEventListener('DOMContentLoaded',()=>{
       // index after a room update, another choice, or a resumed game.
       const use=document.createElement('button');
       use.type='button';use.className='tap-use gold';use.textContent=card.card_type==='單位卡'?'打出':'使用';
-      const game=online?roomView:DUEL;
+      // Polling replaces roomView even when the same hand is still on screen.
+      const game=online?roomSession:DUEL,revision=online?roomView.revision:null;
       use.onclick=()=>{
+        if(quick!==box||(online&&roomBusy))return;
         dismissQuick();
-        if(node.isConnected&&game===(online?roomView:DUEL)&&!node.inert)node.onclick();
+        if(!node.isConnected||node.inert||!node.hasAttribute('data-cast'))return;
+        if(online){
+          if(game!==roomSession||roomView?.revision!==revision||roomView.battle?.result||
+             roomView.battle?.hand[target.handIndex]!==node.dataset.roomCard)return;
+        }else if(game!==DUEL)return;
+        node.onclick();
       };
       box.append(use);
     }else if(hand&&node.classList.contains('xlw77-selected')){
@@ -35044,6 +35055,10 @@ document.addEventListener('DOMContentLoaded',()=>{
 document.addEventListener('DOMContentLoaded',()=>{
   // Add the newest entry first. The button, date groups and read marker all use this list.
   const releases=[
+    {version:154,date:'2026-12-22',title:"連線對戰魔法卡使用修正",items:[
+      "修正查看手牌時，房間自動更新後按「使用」沒反應的問題，包含山羊術、交通事故等魔法卡。",
+      "連線時，力場保護可選擇保護場地或抽牌，黑網病毒可選擇增加或減少攻擊力。"
+    ]},
     {version:153,date:'2026-12-21',title:"普通 AI・機械軍團守線與山羊族收尾",items:[
       "機械軍團的經典配牌調整合體組合，優先用鋼鐵哥搭配抗性機器人，並保留補場與提早結束的機會。",
       "山羊族會利用飛天山羊佈陣後進攻，評估獻祭成本再啟動倒數。盾牌山羊優先留到最後一次出牌機會，必要時提前阻止對手提早結束。"
@@ -35672,7 +35687,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 </style>
 <script>
 (()=>{
-  const build=/* LEARNING_BUILD */153;
+  const build=/* LEARNING_BUILD */154;
   const choice=document.getElementById('learnSolo'),status=document.getElementById('learnStatus');
   const key='xtcg-learning-opt-in-v1';
   const enabled=()=>{try{return localStorage.getItem(key)==='yes'}catch{return false}};
@@ -37100,7 +37115,7 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>xtcg-foil{scale:1.08}
 #starHome nav [data-resume]::after{grid-area:1/3/3/4;justify-self:start;margin-right:10px}
 #starHome [data-resume] small{display:block;grid-area:2/2;color:#a0f6ed;letter-spacing:normal;font:500 12px/1.55 system-ui}
 </style>
-<dialog id="checkpointDialog" data-build="153" aria-labelledby="checkpointTitle">
+<dialog id="checkpointDialog" data-build="154" aria-labelledby="checkpointTitle">
   <h2 id="checkpointTitle">繼續未完成的對戰</h2>
   <p id="checkpointInfo"></p>
   <small id="checkpointNote"></small>
@@ -37549,9 +37564,9 @@ document.addEventListener('DOMContentLoaded',()=>{
   function snapshot(b,lines){
     const d=b||DUEL,me=b?roomView.seat+1:1;
     const names=pile=>(pile||[]).map(c=>typeof c==='string'?c:c?.name).filter(n=>typeof n==='string');
-    const detail={format:'xtcg-public-1',build:153,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
+    const detail={format:'xtcg-public-1',build:154,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
       mode:b?'連線':d.adventure?'冒險':'單機',actions:lines.slice(-100),sides:[]};
-    const header=['v153 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
+    const header=['v154 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
     for(const p of [1,2]){
       const s=b?b.sides[p-1]:getP(p),field=b?s.field:s.fieldCard?.name;
       const side={race:s.race,score:b?s.score:calcScore(p).total,reward:s.reward,field:field||null,
