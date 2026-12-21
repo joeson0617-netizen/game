@@ -3892,7 +3892,15 @@ const AI_RACE_RESPONSES={
 function aiMachineCover(line,hard){
   return line===AI_LINES.機械軍團[1]||!hard&&line===AI_LINES.機械軍團[0];
 }
+// 普通機械的經典組保留合體拆解與補場，減少需要獻祭的星兔。
+const AI_NORMAL_MACHINE='星兔機甲號-X|戰鬥支援機器人|抗性機器人|鋼鐵哥|保險箱|旅人車車|機械美杜莎|X-200|噪音機器人|機械師 瑪琪|夾娃娃機|機械大豬';
+const AI_NORMAL_GOATS=[
+  '紅山羊|藍山羊|黑山羊|旅人騎羊|鬥山羊|阿姨山羊|盜版山羊|盾牌山羊|飛天山羊|魔法銅像|魔法山羊|羊頭惡魔 大巴',
+  '紅山羊|牧山羊犬|黑山羊|旅人騎羊|飛天山羊|魔法銅像|喵山羊|盾牌山羊|幽靈山羊|魔法山羊|雷霆山羊|金山羊'
+];
 function aiLineCore(line,hard){
+  const goat=AI_LINES.山羊族.indexOf(line);
+  if(!hard&&goat>=0)return AI_NORMAL_GOATS[goat].split('|');
   // 普通拆解用保險箱擋住戰線，困難保留旅人車車補場。
   if(!hard&&line===AI_LINES.機械軍團[1])return line.core.map(n=>n==='旅人車車'?'保險箱':n);
   return hard&&line===AI_LINES.機械軍團[0]?null:line?.core;
@@ -3961,6 +3969,8 @@ function aiBalanceMagic(deck,byName,free,hard,offensive,scout,vsOrcs,vsCats,answ
   // race combo or a chosen response for an extra high-cost counterspell.
   const line=AI_LINES[deck.race]?.[deck.aiLine];
   const keep=new Set([learned,answer,'魔抗鐵拳',...(line?.open||[]),...(line?.follow||[])]);
+  if(!hard&&deck.race==='山羊族')keep.add('觀光阿姨');
+  if(!hard&&!line&&deck.race==='機械軍團'){keep.add('觀光阿姨');keep.add('鋼鐵哥');}
   if(aiMachineCover(line,hard)){
     keep.add('觀光阿姨');
     if(deck.aiLine===0){
@@ -4005,6 +4015,7 @@ function aiBalanceMagic(deck,byName,free,hard,offensive,scout,vsOrcs,vsCats,answ
   // vs machines). Keep the primary answer and free the secondary slot only
   // when no legal package would otherwise fit.
   const secondary=['封印騎士','笨手笨腳的維修員','破甲小兵'];
+  if(!hard&&!line&&deck.race==='機械軍團')secondary.push('機械大豬');
   const core=aiLineCore(line,hard);
   if(core?.length)secondary.push(...core.slice().reverse().filter(n=>byName.get(n)?.card_type==='單位卡'));
   if(line&&deck.race==='山羊族')secondary.push('鬥山羊');
@@ -4063,7 +4074,8 @@ function aiTestDeckChoice(original,other,rule,byName,firstAnswer,hard){
   const vs=rule.matchups?.find(m=>m.race===other);
   const pool=[...new Set([...(vs?.answers||[]),...(rule.include||[])])];
   const protectedNames=new Set([firstAnswer,'魔法炸彈客','山羊術','法力回收壺','魔抗鐵拳','法術保護','盾牌人偶',...pool]);
-  if(aiMachineCover(AI_LINES[original.race]?.[original.aiLine],hard))protectedNames.add('觀光阿姨');
+  if(aiMachineCover(AI_LINES[original.race]?.[original.aiLine],hard)||
+     !hard&&(original.race==='山羊族'||original.race==='機械軍團'&&original.aiLine==null))protectedNames.add('觀光阿姨');
   if(['喵喵賊','獸人'].includes(other)){
     for(const n of ['終極無效化','魔法反制','和平巨人','睡眠反擊拳','地震術','削弱藥水'])protectedNames.add(n);
   }
@@ -4163,7 +4175,10 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=n
   const legacyVariant=classic&&variant===1&&(hospital||race==='山羊族');
   const strong=hard||classic&&vsOrcs&&!['發電獸','骷髏人','馬戲團'].includes(race);
   const lineCore=aiLineCore(line,hard);
-  const core=legacyVariant?AI_LINES[race][1].core.slice():lineCore?.length?lineCore:
+  const normalClassic=classic&&level==='normal';
+  const core=normalClassic&&race==='機械軍團'?AI_NORMAL_MACHINE.split('|'):
+    normalClassic&&race==='山羊族'?AI_NORMAL_GOATS[variant].split('|'):
+    legacyVariant?AI_LINES[race][1].core.slice():lineCore?.length?lineCore:
     (strong&&AI_HARD_CORES[race]||pick?.main||AI_RACE_CORES[race]||'').split('|');
   if(line){
     deck.aiLine=variant;
@@ -9452,6 +9467,13 @@ function aiEasyGarden(p){return aiStarterProfile(p)==='official_seed_20';}
 function aiEasyCarbon(p){return aiStarterProfile(p)==='official_seed_19';}
 function aiEasyArt(p){return aiStarterProfile(p)==='official_seed_3';}
 function aiEasySweets(p){return aiStarterProfile(p)==='official_seed_12';}
+function aiNormalRace(p,race){
+  return DUEL?.aiDifficulty==='normal'&&aiPlansAssault(p)&&!window.xlwRoomChoice&&
+    !DUEL.adventure&&!DUEL.training&&getP(p).race===race;
+}
+function aiNormalClassicMachine(p){
+  return aiNormalRace(p,'機械軍團')&&!aiActiveLine(p);
+}
 function aiHardRace(p,race){
   return aiCompetitive(p)&&!window.XLW_ROOM_SERVER&&!window.xlwRoomChoice&&getP(p).race===race;
 }
@@ -10168,8 +10190,27 @@ function aiFlockCountdown(p,tributes){
   // 倒數前只用低星素材。手上的負星羊和巨人能在剩餘回合改變分差。
   const cost=tributes.reduce((n,k)=>n+aiUnitScore(p,s.slots[k]),0);
   if(cost>4||tributes.some(k=>s.slots[k].card.name==='旅人騎羊'&&legalAttackPositions(p,k).length))return false;
+  if(aiNormalRace(p,'山羊族')){
+    // 不為了倒數放棄四單位差。羊術只能對可指定的場上單位補分。
+    if(checkEarlyCond(p,'unit'))return false;
+    const swing=Math.max(0,...s.hand.map(c=>{
+      if(!['盾牌山羊','盜版山羊','山羊術'].includes(c.name))return 0;
+      const spell=c.name==='山羊術'?c:goatUnitSpell(c);
+      const pick=aiFlockTarget(p,spell);
+      if(!pick)return 0;
+      return aiUnitScore(3-p,other.slots[pick.target.slot])-offFieldStat(spellUnitForm(spell).star);
+    }));
+    return calcScore(p).total-cost+swing>=calcScore(3-p).total;
+  }
   const swing=s.hand.reduce((n,c)=>n+({'盾牌山羊':6,'盜版山羊':4,'流浪巨人':5,'山羊術':3}[c.name]||0),0);
   return calcScore(p).total-cost+swing>=calcScore(3-p).total;
+}
+// 每位玩家的結束階段都翻一張。剩兩張時，這已是我方最後一次主要階段，
+// 但對方仍可能有一回合能獻祭。若回溯羊將重置倒數，繼續留牌。
+function aiShieldGoatWindow(p){
+  const declared=getP(3-p).earlyCondition;
+  if(declared&&checkEarlyCond(3-p,declared))return true;
+  return DUEL.countdown&&(DUEL.stars[3]||DUEL.stars[2]&&!DUEL.rewindAfterTurn);
 }
 function aiFlockPlay(p,options){
   const planned=aiPlansFlock(p);
@@ -10181,6 +10222,7 @@ function aiFlockPlay(p,options){
   }
   let best=null;
   for(const o of options){
+    if(o.name==='盾牌山羊'&&aiNormalRace(p,'山羊族')&&!aiShieldGoatWindow(p))continue;
     if(!xlw43MagicTiming(o.spell,p))continue;
     if(planned&&aiCompetitive(p)&&!aiGoatTargets(p,o.spell).length)continue;
     const target=aiFlockTarget(p,o.spell);
@@ -10392,10 +10434,10 @@ function aiMachinePair(p,options,refitting=false){
   // Only spend a unit when a real fusion payoff outweighs keeping both bodies.
   const advanced=aiPlansAssault(p);
   const cover=aiMachineCover(aiActiveLine(p),aiCompetitive(p));
-  const retrofit=aiRetrofitLine(p);
+  const retrofit=aiRetrofitLine(p),classic=aiNormalClassicMachine(p);
   const prepare=retrofit&&side.hand.some(c=>c.name==='禁忌改裝師')&&
     paUnits(p).filter(([,u])=>u.card.fusionBase).length<2;
-  const countLead=cover?paUnits(p).length-paUnits(3-p).length:0;
+  const countLead=cover||classic?paUnits(p).length-paUnits(3-p).length:0;
   const support=paUnits(p).some(([,u])=>u.card.name==='機械師 瑪琪');
   let best=null;
   for(const option of options){
@@ -10404,31 +10446,34 @@ function aiMachinePair(p,options,refitting=false){
     const parts=[slots[from],slots[to]];
     if(!parts.every(u=>u&&!u.card.fusionBase&&u.state!=='atk'))continue;
     // 合體發動者已移走，原格可供小旅人入場。
-    const replenish=cover&&parts.some(u=>u.card.name==='旅人車車')&&
+    const replenish=(cover||classic)&&parts.some(u=>u.card.name==='旅人車車')&&
       canUseTraveler(p)&&aiHasEntrySpace(p,1,[from]);
     const x=parts.find(u=>u.card.name==='X-200');
     const targets=x?listLegalEffectTargets({owner:p,sourceCard:x.card,controller:'opponent',filter:c=>c.sub_types?.includes('機械')})
       .filter(t=>!hasDestructionResistance(enemy.slots[t.slot],enemy,'X-200 合體效果')):[];
     if(x&&!targets.length&&aiWaitForMedusa(p))continue;
+    // 補回小旅人或能拆掉對手單位時，才值得冒失去提早結束資格的風險。
+    const remaining=countLead-1-(extra?1:0)+(replenish?1:0);
+    if(classic&&!DUEL.countdown&&countLead>=4&&remaining<4&&!targets.length)continue;
     const defense=enemy.slots['f'+to[1]]||enemy.slots['b'+to[1]];
     const threat=defense?xlwEffectiveAttack(defense,3-p):0;
     for(const top of [0,1]){
       const a=parts[top].card,b=parts[1-top].card;
-      if(forbidsAttack(a)||cover&&b.name==='保險箱')continue;
+      if(forbidsAttack(a)||(cover||classic)&&b.name==='保險箱')continue;
       const base=Number(a.attack)||0,power=base+(Number(b.attack)||0);
       const win=defense&&Number.isFinite(threat)&&!xlw46HasEffect(defense,'劇毒')&&base<threat&&power>=threat&&
         DUEL.phIdx===2&&side.noAttackTurn!==DUEL.turn&&!(DUEL.turn===1&&DUEL.firstPlayer===p)&&!(DUEL.countdown&&DUEL.stars?.[3]);
       const battleProof=cover&&a.name==='保險箱';
       // 抗性機器人留在上方，露出鋼鐵哥的阻擋。最後一次結算前改露星數。
-      const shield=retrofit&&a.name==='抗性機器人'&&b.name==='鋼鐵哥';
+      const shield=(retrofit||classic)&&a.name==='抗性機器人'&&b.name==='鋼鐵哥';
       const stat=!shield&&!battleProof&&win&&Number(b.star)<=Number(defense.card.star)&&!targets.length?0:1;
       let value=-9+(support?20:0)+(targets.length?50:0);
       // Conserve both bodies unless the attack gain turns a valuable battle around.
       if(stat===0)value+=(aiUnitScore(3-p,defense)>=4?18:7)-3*Number(b.star);
       if(a.name==='抗性機器人')value+=4;
+      if(shield)value+=60;
       if(retrofit){
-        if(shield)value+=60;
-        else if(b.name==='抗性機器人'||b.name==='鋼鐵哥')value-=32;
+        if(!shield&&(b.name==='抗性機器人'||b.name==='鋼鐵哥'))value-=32;
         if(prepare&&stat&&(!x||targets.length))value+=19;
         if(x&&!targets.length&&side.hand.some(c=>c.name==='機械美杜莎'||c.name==='機械大豬'))value-=36;
       }
@@ -10456,7 +10501,6 @@ function aiMachinePair(p,options,refitting=false){
           if(replenish)value+=22;
           if(rabbit&&a.name==='星兔狙擊號-R')value+=14;
           if(!targets.length&&stat){
-            const remaining=countLead-1-(extra?1:0)+(replenish?1:0);
             if(!DUEL.countdown&&countLead>=4&&remaining<4)value-=40;
             const covered=to[0]==='b'&&slots['f'+to[1]]&&from!=='f'+to[1]&&extra!=='f'+to[1];
             if(!battleProof&&!covered&&defense&&defense.state==='up'&&threat>=base&&!isPart('星兔機甲號-X'))
@@ -10560,6 +10604,15 @@ function aiMachineSpend(p,card){
 }
 
 function aiOpeningBonus(p,c,intel){
+  if(aiNormalClassicMachine(p)){
+    if(c.name==='觀光阿姨')return 32;
+    if(c.name==='夾娃娃機')return 20;
+  }
+  if(aiNormalRace(p,'山羊族')){
+    if(c.name==='觀光阿姨')return 32;
+    if(c.name==='飛天山羊'||c.name==='喵山羊')return 16;
+    if(c.name==='金山羊'||c.name==='雷霆山羊')return -32;
+  }
   if(aiPlansFlock(p)){
     if(c.name==='旅人騎羊')return 35;
     if(c.name==='阿姨山羊')return 16;
@@ -10604,6 +10657,8 @@ function aiOpeningBonus(p,c,intel){
 }
 function aiHandValue(p,c){
   const side=getP(p),copies=side.hand.filter(x=>x.name===c.name).length;
+  // 盾牌山羊當成負五星法術留到收尾，不按負星單位優先棄掉。
+  if(c.name==='盾牌山羊'&&aiNormalRace(p,'山羊族')&&DUEL.phIdx!==0)return 20;
   if(aiReservedBomber(p,c))return 19;
   if(aiCompetitive(p)){
     if(c.name==='山羊術')return 19;
@@ -11482,6 +11537,9 @@ function canPlaceBlackHole(p){
 function canCastSunGoat(p){
   return canSelectMainAction(p)&&DUEL.phIdx===2&&!DUEL.stdSummonDone&&getP(p).hand.some(c=>c.name==='宇宙山羊 太羊');
 }
+function goatUnitSpell(card){
+  return {...card,originalUnitCard:card,name:'山羊術',card_type:'魔法卡',magic_types:['永久'],mana_cost:null};
+}
 function goatSpellOptions(p,throughLeader=false){
   if(!canSelectMainAction(p))return [];
   if(Object.values(getP(3-p).slots||{}).some(u=>u?.card.name==='山羊勇者 魔羯座'))return [];
@@ -11493,7 +11551,7 @@ function goatSpellOptions(p,throughLeader=false){
     const cost=handTributeCost(side,card);
     if(throughLeader&&(cost||!card.sub_types?.includes('山羊')))return;
     if(cost>1||cost&&DUEL.phIdx===3&&side.tributeArrangeTurn!==DUEL.turn)return;
-    const spell={...card,originalUnitCard:card,name:'山羊術',card_type:'魔法卡',magic_types:['永久'],mana_cost:null};
+    const spell=goatUnitSpell(card);
     if(!canDeclareSpell(p,spell))return;
     const targets=listLegalEffectTargets({owner:p,sourceCard:spell});
     if(!targets.length)return;
@@ -18172,6 +18230,9 @@ function aiChooseTactic(){
     const wins=new Set(options.filter(o=>o.canWin&&o.score>=20).map(o=>o.targetKey));
     if(wins.size<2&&attack.score<Math.min(56,12+stars*10))return 'arrange';
   }
+  if(aiNormalRace(p,'山羊族')&&canDeploy&&
+     st.slots[attack.first.key]?.card.name==='飛天山羊'&&
+     !options.some(o=>o.key!==attack.first.key&&o.canWin&&o.score>0))return 'arrange';
   if(aiEasyMachine(p)&&canDeploy&&attack.score<85){
     // Build material for a fusion unless several lanes offer profitable attacks.
     const targets=new Set(options.filter(t=>t.canWin&&t.score>=22).map(t=>t.targetKey));
@@ -18607,6 +18668,9 @@ function aiTributePlan(p,card,materials,needed){
       if(u.card.name==='花苞子'&&card.name==='花仙女')loss+=14;
     }
     const machineLine=aiMachineCover(aiActiveLine(p),aiCompetitive(p));
+    if(!machineLine&&u.card.name==='觀光阿姨'&&!DUEL.countdown&&
+       (aiNormalRace(p,'山羊族')||aiNormalClassicMachine(p)))loss+=36;
+    if(aiNormalRace(p,'山羊族')&&u.card.name==='旅人騎羊'&&legalAttackPositions(p,key).length)loss+=25;
     if(aiEasyMachine(p)||aiHardRace(p,'機械軍團')||machineLine){
       if((aiHardRace(p,'機械軍團')||machineLine)&&['機械師 瑪琪','機械女孩 蔓蒂'].includes(u.card.name))loss+=24;
       if(machineLine&&u.card.name==='保險箱')loss+=32;
@@ -18710,6 +18774,20 @@ function aiFairyRecovery(p,c){
   return aiRecoveryValue(p,c);
 }
 function aiDeploymentBonus(p,c,tributes){
+  if(c.name==='觀光阿姨'&&!DUEL.countdown&&(aiNormalRace(p,'山羊族')||
+     aiNormalClassicMachine(p))&&canUseTraveler(p)&&aiHasEntrySpace(p,2,tributes))return 52;
+  if(aiNormalRace(p,'山羊族')){
+    if(c.name==='魔法山羊'&&getP(p).grave.some(x=>x.name.includes('山羊術')))return 26;
+    if(c.name==='牧山羊犬'&&aiHasEntrySpace(p,2,tributes)&&aiSheepdogIndex(p,c)>=0)return 32;
+  }
+  if(aiNormalClassicMachine(p)){
+    if(c.name==='夾娃娃機'&&aiHasEntrySpace(p,2,tributes))return 25;
+    if(c.name==='機械美杜莎'&&getP(p).hand.some(card=>card.name==='X-200'))return 35;
+    if(c.name==='機械師 瑪琪'){
+      const count=paUnits(p).filter(([k,u])=>!tributes.includes(k)&&u.card.fusionBase).length;
+      return 20*count-(count===0&&!DUEL.countdown?40:0);
+    }
+  }
   if(aiPlansAssault(p)&&(c.name==='黑妖精女王 莫拉娜'||c.name==='黑妖精貪婪者 絲娜'||c.name==='黑城堡回收機器人'))return aiFairyEntryBonus(p,c,tributes);
   // 「沉思的男人」佔用對方的格子，負星也算在對方。
   if(c.name==='沉思的男人'&&hasEnemyEntry(p,c)&&!entryLimitReached(3-p))return 44;
@@ -18739,7 +18817,10 @@ function aiDeploymentBonus(p,c,tributes){
   if(aiEasyCircusShow(p))return aiShowDeploy(p,c,tributes);
   if(aiEasyGoat(p))return aiFlockDeploy(p,c);
   if(aiPlansFlock(p)){
-    if(c.name==='雷霆山羊'&&aiFlockCountdown(p,tributes))return 135;
+    if(c.name==='雷霆山羊'){
+      if(aiFlockCountdown(p,tributes))return 135;
+      if(aiNormalRace(p,'山羊族'))return -100;
+    }
     if(c.name==='旅人騎羊'&&DUEL.phIdx===2&&canUseTraveler(p)&&aiHasEntrySpace(p,2,tributes)&&
       aiAssaultEntry(p,c,tributes)?.attack>=42)return 44;
     if(c.name==='鬥山羊'){
@@ -19108,9 +19189,12 @@ function aiIncomingLaneThreats(p){
   }
   return threats;
 }
-// 機械軍團中後期也用公開戰線推演。只有困難單機會推估對方手牌與抽牌。
+// 普通山羊有飛天山羊時，提早比較佈陣後的進攻線。只依公開戰線推演。
+function aiFlockFormation(p){
+  return aiNormalRace(p,'山羊族')&&(DUEL.turn>=4||paUnits(p).some(([,u])=>u.card.name==='飛天山羊'));
+}
 function aiFormationForecast(p,intel=aiOpponentIntel(p)){
-  if(!intel&&!aiMachineMidgame(p))return null;
+  if(!intel&&!aiMachineMidgame(p)&&!aiFlockFormation(p))return null;
   const q=3-p,op=getP(q);
   if(!Object.keys(op.slots).length)return {threats:[]};
   const next=intel?aiNextOffense(p,intel):{stop:op.noAttackTurn===nextTurnNumber(q)};
@@ -19281,7 +19365,7 @@ function aiFormationPlan(aiP,rankGuards=true){
   var st=getP(aiP),keys=[];
   const plan=aiPlan(aiP);
   LANES_LR.forEach(function(n){keys.push('f'+n,'b'+n);});
-  const forecast=(rankGuards||aiMachineMidgame(aiP))&&aiFormationForecast(aiP);
+  const forecast=(rankGuards||aiMachineMidgame(aiP)||aiFlockFormation(aiP))&&aiFormationForecast(aiP);
   const threats=forecast?null:aiIncomingLaneThreats(aiP);
   const original=st.slots,baseStats=new Map();
   const positional=Object.values(original).some(u=>u.card.name==='羞羞草')||
