@@ -4023,13 +4023,24 @@ function aiTestDeckChoice(original,other,rule,byName,firstAnswer,hard){
     for(const n of ['終極無效化','魔法反制','和平巨人','睡眠反擊拳','地震術','削弱藥水'])protectedNames.add(n);
   }
   const names=Object.keys(original.cards);
-  // Only swap a single optional neutral. Retain all racial pieces, existing
+  // The usual swap uses one optional neutral. Retain all racial pieces, existing
   // god, mandatory answers, and the first scouting answer in hard mode.
   const flexible=names.filter(n=>{
     const c=byName.get(n);
     return c&&!c.is_extra_card&&!c.is_god_card&&original.cards[n]===1&&
       c.race!==original.race&&!protectedNames.has(n);
   });
+  // A complete dragon set is one experiment. Keep the wind line intact,
+  // and never strand a scoring spell by replacing just one card.
+  if(original.race==='歡樂島'&&['大三元',...dragonTileNames].every(n=>rule.include?.includes(n))){
+    const spell=flexible.find(n=>isMagicCard(byName.get(n))&&Number(byName.get(n).mana_cost)===2);
+    const remove=['喵空纜車','珍珠ㄋㄟ茶','尪仔標'];
+    if(original.aiLine!==0||!spell||remove.some(n=>original.cards[n]!==1||protectedNames.has(n)))return original;
+    const replace=new Map(remove.map((n,i)=>[n,dragonTileNames[i]]));
+    replace.set(spell,'大三元');
+    const deck={...original,cards:Object.fromEntries(names.map(n=>[replace.get(n)||n,original.cards[n]]))};
+    return validateOfficialDeck(deck).length?original:deck;
+  }
   for(const name of pool){
     const c=byName.get(name);
     if(!c||original.cards[name]||c.is_extra_card||getCardLimit(c)<1||!isCardAllowed(c,original.race))continue;
@@ -17649,7 +17660,9 @@ function aiBattlePreview(p,from,place,to,intel,redirect=true){
   const result=aiWithDefense(p,from,place,to,intel?.routes[0],(attacker,defender)=>{
     const atk=orcBattleAttack(attacker,defender),def=defendingStrength(defender,q,to);
     const win=winsBattle(attacker,defender,atk,def);
-    return {atk,def,win,redirect:null,alternates:redirect&&win?aiInterceptOptions(p,place,to,intel):[],
+    // Evaluate protection on the projected battle square, after temporary grants expire.
+    const warded=win&&aiPlansAssault(p)&&aiUnitScore(q,defender)>=3&&!aiVulnerableAttacker(p,place);
+    return {atk,def,win,warded,redirect:null,alternates:redirect&&win?aiInterceptOptions(p,place,to,intel):[],
       poisoned:xlw46HasEffect(defender,'劇毒'),lethal:xlw46HasEffect(attacker,'劇毒'),
       ranged:isRanged(attacker),savesSelf:dualAxeReady(attacker)&&!hasBattleText(q,defender,'封印騎士','騎士喵'),
       savesDefender:dualAxeReady(defender)&&!hasBattleText(p,attacker,'封印騎士','騎士喵')};
@@ -17796,9 +17809,13 @@ function aiAttackCandidates(onlySlot){
       score-=aiLearnedAttackRisk(aiP,attacker,target,atk-def,reply>0||!!preview?.redirect);
     const redirect=preview?.redirect;
     const redirectLoss=redirect?Math.max(0,score+shared-redirect.value):0;
+    // Resistance only covers targeted spells. Redirects, poison and buffs on the defender still matter.
+    const protectedStrike=preview?.warded&&canRemove&&!preview.redirect&&!poisoned&&!committed.has(targetKey)&&
+      reply<.25&&!forecast.poison&&!forecast.destroy&&score>0;
+    if(protectedStrike)score+=chance*12;
     const safeLead=!!intel&&canWin&&!trophy&&atk>=def+3&&reply===0&&!forecast.poison&&canRemove&&!redirectLoss;
     const warning=redirectLoss?'，可能被轉向 '+redirect.to.toUpperCase():'';
-    return {key:k,slide:option.to,targetKey,rearTarget,target,canWin,safeLead,reply,projectedAttack:atk,projectedDefense:def,
+    return {key:k,slide:option.to,targetKey,rearTarget,target,canWin,safeLead,protectedStrike,reply,projectedAttack:atk,projectedDefense:def,
       score:score+shared-redirectLoss,redirectLoss,replyLoss:replyLoss-shared,cup,
       reason:'目標價值 '+targetValue+'，己方風險 '+risk+'，預估'+(canWin?'有利':'不利')+warning};
   })).sort(function(a,b){return b.score-a.score||a.key.localeCompare(b.key)});
@@ -17865,7 +17882,8 @@ function aiChooseTactic(){
      st.slots[attack.first.key]?.paMods?.some(m=>m.spellResist)&&
      !aiVulnerableAttacker(p,attack.first.key))return 'attack';
   const units=Object.keys(st.slots).length-Object.keys(op.slots).length;
-  const summons=st.hand.filter(c=>c.card_type==='單位卡'&&!aiReservedBomber(p,c)&&standardMaterials(p,c,true)&&!handTributeCost(st,c));
+  const summons=st.hand.filter(c=>c.card_type==='單位卡'&&!aiReservedBomber(p,c)&&standardMaterials(p,c,true)&&
+    !handTributeCost(st,c)&&!aiReserveUnit(p,c,[]));
   const stars=Math.max(canUseTraveler(p)?1:0,...summons.map(c=>Number(c.star)||0));
   const canDeploy=hasFreeSlot(p)&&(summons.length||canUseTraveler(p));
   const hard=DUEL.aiDifficulty==='hard',normal=DUEL.aiDifficulty==='normal';
@@ -17902,6 +17920,8 @@ function aiChooseTactic(){
   if((aiEasyPower(p)||aiHardRace(p,'發電獸'))&&canDeploy&&!attack.first.cup&&attack.score<55&&
      !attack.first.rearTarget&&(!attack.first.canWin||!op.slots[attack.first.targetKey]||aiUnitScore(3-p,op.slots[attack.first.targetKey])<3)&&
       new Set(options.filter(t=>t.canWin&&t.score>=20).map(t=>t.targetKey)).size<2)return 'arrange';
+  if(attack.first.protectedStrike&&!DUEL.countdown&&!op.earlyCondition&&attack.first.score>=24&&
+     !(canDeploy&&aiWinningScore(p)&&(units===3||calcScore(p).total+stars>=20)))return 'attack';
   // A covered rear attacker can remove a high-value target while keeping
   // its front line intact. Do not pass that exchange for another body.
   if((normal||hard)&&!DUEL.countdown&&!op.earlyCondition&&!attack.first.cup&&
@@ -17969,13 +17989,24 @@ function aiSafeFollowUp(p,u,k){
 }
 // Rate only the positions the card can actually enter. A printed attack value
 // alone cannot tell whether a flyer, blocker or protected unit can be targeted.
+// Hold a battle payoff until it has a legal target. Immediate utility, including
+// making an opposing traveler, is usable independently of winning a battle.
+function aiBattlePayoff(c){
+  if(!c||c.name==='公關姐姐喵'||forbidsAttack(c)||hasPrintedShield(c)||/立即|以橫放狀態入場/.test(c.effect))return false;
+  return /(?:^|[<\s])偷襲(?:[>\s]|$)|進攻[^。]*戰鬥成功/.test(c.effect||'')||
+    c.race==='獸人'&&/戰鬥成功.*獎勵/.test(c.effect||'');
+}
+function aiSeedLane(p,c,key){
+  return ['扎克','獸人王 加爾帝'].includes(c?.name)&&key[0]==='f'&&!getP(3-p).slots[key]&&
+    entryLaneAllowed(3-p,key)&&canUseTraveler(3-p);
+}
 function aiAssaultEntry(p,card,vacated=[],allowed){
   const side=getP(p),enemy=getP(3-p),original=side.slots;
   const orcs=aiVsOrcs(p);
-  const catAssault=side.race==='喵喵賊'&&aiPlansAssault(p);
+  const battleLine=aiPlansAssault(p)&&(side.race==='喵喵賊'||side.race==='獸人'||aiBattlePayoff(card));
   const rider=card?.name==='旅人騎羊'&&aiPlansFlock(p);
-  if(!card||!(aiCompetitive(p)||aiEasyCats(p)||catAssault||orcs||rider)||window.XLW_ROOM_SERVER||DUEL.active!==p||
-    (!orcs&&!rider&&!aiAssaultRaces.has(side.race||card.race))||![2,3].includes(DUEL.phIdx)||
+  if(!card||!(aiCompetitive(p)||aiEasyCats(p)||battleLine||orcs||rider)||window.XLW_ROOM_SERVER||DUEL.active!==p||
+    (!orcs&&!rider&&!battleLine&&!aiAssaultRaces.has(side.race||card.race))||![2,3].includes(DUEL.phIdx)||
     DUEL.turn===1&&DUEL.firstPlayer===p||side.noAttackTurn===DUEL.turn||
     !Object.keys(enemy.slots).length||forbidsAttack(card)||hasPrintedShield(card)||
     card.effect?.includes('此卡以橫放狀態入場'))return null;
@@ -18028,6 +18059,10 @@ function aiAssaultEntry(p,card,vacated=[],allowed){
       const risk=orcs?aiOrcLaneRisk(p,key,card,!!cover):0;
       // 有前排也可能被遠程或貫穿攻擊。不讓保護偏好蓋過本回合能取勝的進攻。
       const danger=forecast&&(!attack||DUEL.phIdx===3)?aiFormationRisk(p,forecast,key).get(key)||0:0;
+      if(aiPlansAssault(p)){
+        if(aiSeedLane(p,card,key))base+=48;
+        if(key[1]>1&&key[1]<5)base+=.25;
+      }
       const score=base+attack-Math.max(danger,risk>=180||!attack||DUEL.phIdx===3?risk:0);
       scores.set(key,score);
       if(!best||score>best.score)best={key,score,attack,scores};
@@ -18107,7 +18142,7 @@ function aiRankEntryCells(p,card,cells,resting=false){
     cells.unshift(...cells.splice(keys.indexOf(guard),1));
     return;
   }
-  if(!aiCompetitive(p)&&!aiVsOrcs(p)&&!(aiPlansAssault(p)&&card.race==='喵喵賊'))return;
+  if(!aiCompetitive(p)&&!aiVsOrcs(p)&&!(aiPlansAssault(p)&&(['獸人','喵喵賊'].includes(card.race)||aiBattlePayoff(card))))return;
   const assault=!resting&&aiAssaultEntry(p,card,[],keys);
   if(assault){
     cells.sort((a,b)=>assault.scores.get(b.name)-assault.scores.get(a.name));
@@ -18195,6 +18230,7 @@ function aiFindEmptyFront(vacated=[],card){
         const lane=k.slice(1),e=enemy.slots['f'+lane]||enemy.slots['b'+lane];
         const neighbor=[Number(lane)-1,Number(lane)+1].filter(n=>st.slots['f'+n]&&!vacated.includes('f'+n)).length;
         let score=(st.slots['b'+lane]?4:0)+(card?.race==='妖精'?3*neighbor:0)-(risks.get(k)||0);
+        if(aiPlansAssault(aiP)&&+lane>=2&&+lane<=4)score+=.25;
         if(card&&st.race==='藝術品'){
           if(card.name==='拿波崙')score+=['f','b'].filter(row=>enemy.slots[row+lane]).length*14;
           if(card.name==='牆壁上的香蕉')score+=neighbor*18;
@@ -18489,7 +18525,13 @@ function aiDeploymentBonus(p,c,tributes){
   const follow=other=>other!==c&&paIsUnitCard(other)&&!aiReservedBomber(p,other)&&paZeroTribute(other);
   let bonus=0;
   const intel=aiOpponentIntel(p);
-  if(side.race==='喵喵賊'&&!window.xlwRoomChoice)bonus+=aiCatComboBonus(p,c,tributes);
+  if(side.race==='喵喵賊'&&!window.xlwRoomChoice){
+    bonus+=aiCatComboBonus(p,c,tributes);
+    if(DUEL.phIdx===2&&['保喵','魔拳喵喵'].includes(c.name)&&!DUEL.countdown&&
+       paUnits(p).some(([k,u])=>!tributes.includes(k)&&u.card.race==='喵喵賊'&&
+         (c.name==='保喵'?canSneak(p,k,u):isLegalEffectTarget(p,k,{owner:p,sourceCard:c}))&&
+         aiVulnerableAttacker(p,k)&&aiAttackCandidates(k).some(a=>a.canWin&&!a.cup&&aiUnitScore(3-p,a.target)>=3)))bonus+=38;
+  }
   // 兩次獻祭後還在場的合體單位，每個能再為瑪琪加兩星。困難已有獨立估值。
   if(aiRetrofitLine(p)){
     if(!intel&&c.name==='機械師 瑪琪'){
@@ -18673,6 +18715,26 @@ function aiPrintedValue(p,c,vacated){
   return score;
 }
 
+function aiReserveUnit(p,c,tributes){
+  const side=getP(p),enemy=getP(3-p);
+  if(!aiPlansAssault(p)||window.xlwRoomChoice||DUEL.countdown||enemy.earlyCondition||side.earlyCondition||
+     !canUseTraveler(p)||!hasFreeSlot(p))return false;
+  // A scoring opportunity takes priority over banking a card.
+  const stars=offFieldStat(c.star)||0;
+  if(stars>1&&calcScore(p).total+stars>=20)return false;
+  if(c.name==='魔拳喵喵'&&!aiCatWardPlan(p,c)&&!aiAssaultEntry(p,c,tributes)?.attack)return true;
+  if(c.name==='保喵'&&!paUnits(p).some(([k,u])=>canSneak(p,k,u)&&aiVulnerableAttacker(p,k)))return true;
+  if(aiBattlePayoff(c)){
+    const entry=aiAssaultEntry(p,c,tributes);
+    return !entry||entry.attack<36;
+  }
+  // Spare a cheap last unit if a token can fill the same role or pay the
+  // next tribute. Do not hold back blockers, engines or immediate effects.
+  if(tributes.length||stars>2||hasPrintedShield(c)||/立即|召喚|合體|主要階段|結束階段|入場|成長/.test(c.effect))return false;
+  const scarce=side.hand.filter(x=>paIsUnitCard(x)&&paZeroTribute(x)).length===1;
+  const material=side.hand.some(x=>x!==c&&paIsUnitCard(x)&&handTributeCost(side,x)>0);
+  return scarce&&(material||stars<=1)&&!aiAssaultEntry(p,c,tributes)?.attack;
+}
 function aiSummon(isTactic,skipGraveGuard=false){
   var aiP=DUEL&&DUEL.active;
   var st=getP(aiP),key=aiFindEmptyFront();
@@ -18706,8 +18768,9 @@ function aiSummon(isTactic,skipGraveGuard=false){
     candidates.push({skeleton:true,c:option.card,tribute,score:xlwAiUnitValue({card:option.card})-(tribute?xlwAiUnitValue(tribute[1]):0),i:st.hand.length});
   }
   candidates.sort((a,b)=>b.score-a.score||a.i-b.i);
-  if(candidates.length&&!(key&&canUseTraveler(aiP)&&candidates[0].score<0)){
-    var best=candidates[0];
+  const forest=key&&canUseTraveler(aiP);
+  const best=candidates.find(o=>!forest||o.score>=0&&(o.skeleton||o.daba||!aiReserveUnit(aiP,o.c,o.tributes)));
+  if(best){
     if(best.skeleton){
       if(!startSkeletonPlay(aiP,best.c.name))return false;
       if(best.tribute){
@@ -18862,7 +18925,7 @@ function aiArrangeStrikeValue(p,key,u){
 function aiDefensePositionScore(slots,threats,stats,plan,rankGuards,forecast){
   var score=0;
   const p=DUEL.active,reachable=forecast?new Set():null;
-  const risk=forecast&&aiFormationRisk(p,forecast,null,stats,reachable);
+  const risk=forecast?aiFormationRisk(p,forecast,null,stats,reachable):null;
   if(risk){
     for(const cost of risk.values())score-=cost;
     for(const [key,unit] of Object.entries(slots))score+=aiArrangeStrikeValue(p,key,unit);
@@ -18877,6 +18940,17 @@ function aiDefensePositionScore(slots,threats,stats,plan,rankGuards,forecast){
     if(front&&rear&&!stats.get(rear).block){
       const rule=aiLearningPolicy(p);
       if(rule?.protect.includes(rear.card.name)||aiLearnedMatch(p,rule)?.protect.includes(rear.card.name))score+=aiStarterProfile(p)?3:7;
+    }
+    if(aiPlansAssault(p)){
+      // The frame sample favors central lanes. It is a tie-breaker only.
+      if(front&&lane>=2&&lane<=4)score+=.25;
+      if(front&&rear&&!stats.get(rear).block&&!reachable?.has('b'+lane)&&!risk?.has('b'+lane)){
+        const f=stats.get(front),r=stats.get(rear);
+        const support=isRanged(rear)||forbidsAttack(rear.card)||aiTravelerSupply(rear.card.name);
+        if((support||r.star>=4&&f.power>=r.power)&&(f.block||f.star<r.star))score+=lane===3?5:4;
+      }
+      if(rankGuards&&front?.state==='up'&&aiBattlePayoff(front.card)&&!risk?.has('f'+lane)&&
+         legalAttackPositions(p,'f'+lane).some(k=>!laneTrophy(k)&&aiSafeFollowUp(p,front,k)))score+=12;
     }
     if(front?.card.name==='鬥山羊'&&aiPlansFlock(p))score+=aiRamValue(p,'f'+lane,front.card,stats.get(front).power);
     if(aiEasyIsland(DUEL.active)&&front&&rear&&['觀光阿姨','尪仔標','導遊姐姐'].includes(rear.card.name))score+=18;
