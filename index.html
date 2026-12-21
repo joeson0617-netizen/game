@@ -3761,13 +3761,18 @@ function roomTransferAnchor(controls,end,seat,name){return battleRun((function*(
   }
   return (yield controls.querySelector('[data-room-zone="'+(player-1)+'-'+zone+'"]'));
 }).apply(this,arguments));}
-function transferFrames(dx,dy,zone){return battleRun((function*(dx,dy,zone){
+function transferFrames(dx,dy,zone,wheelIndex=0){return battleRun((function*(){
   const end='translate('+dx+'px,'+dy+'px)';
   const frames=[
     {transform:'scale(.8)',opacity:.85},
     {transform:'translate('+dx*.48+'px,'+(dy*.48-12)+'px) scale(1.04)',offset:.48},
     {transform:end+' scale(.55)',opacity:.25}
   ];
+  // 同批上靶的牌從同一區飛往轉盤，錯開中途路徑讓兩張牌都看得到。
+  if(zone==='wheel'&&wheelIndex){
+    const shift=(wheelIndex%2?46:-46)/((yield Math.hypot(dx,dy))||1);
+    frames[1].transform='translate('+(dx*.48-dy*shift)+'px,'+(dy*.48-12+dx*shift)+'px) scale(1.04)';
+  }
   if(zone==='deck'){
     frames[1].transform+=' perspective(180px) rotateY(65deg)';
     frames[2].transform=end+' scale(.45) rotateY(180deg)';
@@ -3832,6 +3837,7 @@ function roomDepartingHand(controls,view,moves){return battleRun((function*(cont
 function playRoomTransfers(controls,seat,moves,previousUnits){return battleRun((function*(controls,seat,moves,previousUnits){
   const layer=(yield controls.closest('dialog'));
   const handTargets=(yield roomHandDestinations(controls,seat,moves));
+  let wheelIndex=0;
   for(const [index,{move,origin}] of (yield moves.entries())){
     const dest=(yield handTargets.get(move))||(yield roomTransferAnchor(controls,move.to,seat,move.name));
     const end=(yield dest?.getBoundingClientRect());
@@ -3851,7 +3857,7 @@ function playRoomTransfers(controls,seat,moves,previousUnits){return battleRun((
     const x=origin.left+origin.width/2,y=origin.top+origin.height/2;
     const dx=end.left+end.width/2-x,dy=end.top+end.height/2-y;
     node.style.left=(x-15)+'px';node.style.top=(y-21)+'px';(yield layer.appendChild(node));
-    const flight=(yield node.animate((yield transferFrames(dx,dy,move.to.zone)),
+    const flight=(yield node.animate((yield transferFrames(dx,dy,move.to.zone,move.to.zone==='wheel'?wheelIndex++:0)),
       {id:'room-transfer',duration:430*speed,delay:(yield Math.min(index,6))*45*speed,easing:'ease-in-out',fill:'both'}));
     if(move.to.zone==='wheel')(yield markWheelArrival(flight,dest));
     const key=move.to.player+'/'+move.to.zone;
@@ -6708,7 +6714,16 @@ function nextTriggeredEffect(){return battleRun((function*(){
   while((yield queue[0]?.zone)==='extra'&&queue[0].event===first.event&&queue[0].owner===first.owner)
     (yield batch.push((yield queue.shift())));
   const p=first.owner,extra=(yield getP(p)).extra;
-  const legal=(yield battleIter(batch,"filter",x=>{return battleRun((function*(){return ((yield extra.includes(x.card))&&(!x.definition.extraReady||(yield x.definition.extraReady(x.context))));}).call(this));}));
+  const legal=(yield battleIter(batch,"filter",x=>{return battleRun((function*(){
+    // 同批破壞會在第一次召喚前先排好多個事件。只為逐個破壞觸發的怨念重找實卡。
+    if(!(yield extra.includes(x.card))){
+      if(!x.definition.refreshExtraCopy||(yield window.replayingLegacySpirit?.()))return false;
+      const copy=(yield battleIter(extra,"find",c=>{return battleRun((function*(){return (c.name===x.card.name);}).call(this));}));
+      if(!copy)return false;
+      x.card=x.context.card=copy;
+    }
+    return !x.definition.extraReady||(yield x.definition.extraReady(x.context));
+  }).call(this));}));
   if(legal.length<=1)return legal[0];
   const index=(yield chooseZoneCard(p,(yield battleIter(legal,"map",x=>{return battleRun((function*(){return (x.card);}).call(this));})),()=>{return battleRun((function*(){return (true);}).call(this));},'同一時機只能選一張額外牌發動',!AI_ENABLED[p]));
   const selected=legal[index];
@@ -17890,7 +17905,7 @@ function animateCardTransfers(){return battleRun((function*(){
   }
   const enabled=previousBoardGame===DUEL&&motionSpeed!=='off'&&!(yield window.matchMedia('(prefers-reduced-motion: reduce)')).matches;
   if(!enabled)for(const flight of (yield flyingCards.values()))(yield flight.animation.cancel());
-  let order=0;
+  let order=0,wheelIndex=0;
   if(enabled)for(const [card,to] of next){
     const from=(yield previousBoardCards.get(card));
     if(!(yield movedBattleCard(from,to))||!to.node)continue;
@@ -17905,7 +17920,7 @@ function animateCardTransfers(){return battleRun((function*(){
     const x=a.left+a.width/2,y=a.top+a.height/2,dx=b.left+b.width/2-x,dy=b.top+b.height/2-y;
     node.style.left=(x-15)+'px';node.style.top=(y-21)+'px';(yield document.body.appendChild(node));
     const speed=motionSpeed==='fast'?.5:1;
-    const animation=(yield node.animate((yield transferFrames(dx,dy,to.zone)),
+    const animation=(yield node.animate((yield transferFrames(dx,dy,to.zone,to.zone==='wheel'?wheelIndex++:0)),
       {duration:430*speed,delay:(yield Math.min(order++,6))*45*speed,easing:'ease-in-out',fill:'both'}));
     if(to.zone==='wheel')(yield markWheelArrival(animation,to.node));
     const flight={node,animation};
@@ -21657,7 +21672,7 @@ paRegister('怨念的小旅人','destroyed',ctx=>{return battleRun((function*(){
       (yield chooseZoneCard(ctx.owner,options,()=>{return battleRun((function*(){return (true);}).call(this));},'選擇怨念的小旅人的入場方'));
     (yield summonEffectUnit({owner:options[index].p,playedBy:ctx.owner,card:ctx.card},false,false,extra,i));
   }).apply(this,arguments));}});}).call(this));}))));
-}).call(this));},{zone:'extra',condition:ctx=>{return battleRun((function*(){return ((yield destroyedTravelerWeight(ctx))>0&&(yield battleIter((yield paUnits(ctx.owner)),"some",([,u])=>{return battleRun((function*(){return ((yield fieldUnitName(u))==='咒縛旅人');}).call(this));})));}).call(this));}});
+}).call(this));},{zone:'extra',refreshExtraCopy:true,condition:ctx=>{return battleRun((function*(){return ((yield destroyedTravelerWeight(ctx))>0&&(yield battleIter((yield paUnits(ctx.owner)),"some",([,u])=>{return battleRun((function*(){return ((yield fieldUnitName(u))==='咒縛旅人');}).call(this));})));}).call(this));}});
 for(const [name,type,leader] of [
   ['反機械 人類暴民','機械','瘋狂質能轉換科學家'],
   ['反人類 機械暴民','人型','機械飛升 約翰']
@@ -24668,15 +24683,19 @@ paOwnPhase('調色盤', 'end_phase', ctx =>{return battleRun((function*(){
   (yield paSummonFrom(ctx, ctx.owner, ['hand', 'grave'], c =>{return battleRun((function*(){return ((yield (yield paType('顏料'))(c)) && (yield paZeroTribute(c)));}).call(this));}, '召喚顏料單位'));
 }).call(this));});
 paOwnPhase('惡作劇的小朋友', 'end_phase', ctx =>{return battleRun((function*(){
-  const side = (yield getP(ctx.owner)), self = (yield side.grave.indexOf(ctx.card));
-  if (self < 0) return;
-  const other = c =>{return battleRun((function*(){return ((yield paCircusCard(c)) && c !== ctx.card);}).call(this));};
-  if (!(yield battleIter(side.grave,"some",other))) return;
+  const side=(yield getP(ctx.owner)),grave=side.grave;
+  if(!(yield grave.includes(ctx.card))||!(yield endGraveReady(ctx.owner,ctx.card)))return;
   (yield announceCircus(ctx));
-  const [card] = (yield side.grave.splice(self, 1));
-  const candidate=(yield aiEasyCircusShow(ctx.owner))&&(yield (yield battleIter(side.grave,"filter",other)).sort((a,b)=>{return battleRun((function*(){return ((yield aiShowWheelValue(b))-(yield aiShowWheelValue(a)));}).call(this));}))[0];
-  const found = (yield paTake(ctx.owner, ['grave'], candidate?c=>{return battleRun((function*(){return (c===candidate);}).call(this));}:other, '一起上靶的馬戲團單位'));
-  (yield putOnWheel(side, [card, found.card]));
+  // 選擇期間兩張都留在墓地。確認搭檔後一起上靶，才處理各自的上靶效果。
+  const other=c=>{return battleRun((function*(){return (c!==ctx.card&&(yield paCircusCard(c)));}).call(this));};
+  const candidate=(yield aiEasyCircusShow(ctx.owner))&&(yield (yield battleIter(grave,"filter",other)).sort((a,b)=>{return battleRun((function*(){return ((yield aiShowWheelValue(b))-(yield aiShowWheelValue(a)));}).call(this));}))[0];
+  const found=(yield paChooseZone(ctx.owner,['grave'],candidate?c=>{return battleRun((function*(){return (c===candidate);}).call(this));}:other,'選擇與惡作劇的小朋友一起上靶的馬戲團單位'));
+  if(!found)return;
+  const self=(yield grave.indexOf(ctx.card)),partner=(yield grave.indexOf(found.card));
+  if(self<0||partner<0||self===partner)return;
+  (yield grave.splice((yield Math.max(self,partner)),1));
+  (yield grave.splice((yield Math.min(self,partner)),1));
+  (yield putOnWheel(side,[ctx.card,found.card]));
 }).call(this));}, 'grave',{deferCircus:true});
 paOwnPhase('卡卡小巨人', 'end_phase', ctx =>{return battleRun((function*(){
   const side = (yield getP(ctx.owner)), index = (yield side.grave.indexOf(ctx.card));
@@ -34631,6 +34650,10 @@ document.addEventListener('DOMContentLoaded',()=>{
 document.addEventListener('DOMContentLoaded',()=>{
   // Add the newest entry first. The button, date groups and read marker all use this list.
   const releases=[
+    {version:151,date:'2026-12-21',title:"咒縛旅人連續召喚與馬戲團一起上靶",items:[
+      "場上有咒縛旅人時，同一效果破壞多個己方小旅人，可逐一選擇是否召喚怨念的小旅人，並分別決定入場方。",
+      "惡作劇的小朋友在己方結束階段選好墓地的另一張馬戲團單位後，兩張才一起上靶，移動動畫也會分開顯示。"
+    ]},
     {version:150,date:'2026-12-21',title:"AI 留牌、戰線與抗魔進攻",items:[
       "普通與困難會為戰鬥得分及偷襲單位保留手牌，缺少有利目標時可從森林召喚小旅人。",
       "依對位安排前後排，取得魔法抗性後更積極挑戰高分目標。AI 學習中心新增十項抽幀研究。"
@@ -35241,7 +35264,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 </style>
 <script>
 (()=>{
-  const build=/* LEARNING_BUILD */150;
+  const build=/* LEARNING_BUILD */151;
   const choice=document.getElementById('learnSolo'),status=document.getElementById('learnStatus');
   const key='xtcg-learning-opt-in-v1';
   const enabled=()=>{try{return localStorage.getItem(key)==='yes'}catch{return false}};
@@ -36660,7 +36683,7 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>xtcg-foil{scale:1.08}
 #starHome nav [data-resume]::after{grid-area:1/3/3/4;justify-self:start;margin-right:10px}
 #starHome [data-resume] small{display:block;grid-area:2/2;color:#a0f6ed;letter-spacing:normal;font:500 12px/1.55 system-ui}
 </style>
-<dialog id="checkpointDialog" data-build="150" aria-labelledby="checkpointTitle">
+<dialog id="checkpointDialog" data-build="151" aria-labelledby="checkpointTitle">
   <h2 id="checkpointTitle">繼續未完成的對戰</h2>
   <p id="checkpointInfo"></p>
   <small id="checkpointNote"></small>
@@ -37030,9 +37053,9 @@ document.addEventListener('DOMContentLoaded',()=>{
   function snapshot(b,lines){
     const d=b||DUEL,me=b?roomView.seat+1:1;
     const names=pile=>(pile||[]).map(c=>typeof c==='string'?c:c?.name).filter(n=>typeof n==='string');
-    const detail={format:'xtcg-public-1',build:150,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
+    const detail={format:'xtcg-public-1',build:151,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
       mode:b?'連線':d.adventure?'冒險':'單機',actions:lines.slice(-100),sides:[]};
-    const header=['v150 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
+    const header=['v151 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
     for(const p of [1,2]){
       const s=b?b.sides[p-1]:getP(p),field=b?s.field:s.fieldCard?.name;
       const side={race:s.race,score:b?s.score:calcScore(p).total,reward:s.reward,field:field||null,

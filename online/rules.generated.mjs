@@ -7,7 +7,7 @@ export function rollOpeningRps(random=Math.random){
   }while(a===b);
   return {moves:[moves[a],moves[b]],winner:(a-b+3)%3===1?1:2,rounds};
 }
-export function runBattle(players,seed,commands,firstPlayer=1,legacyEndCommands=0,legacyEnvyCommands=0,legacyGraveCommands=0,legacyDeclarationCommands=0,legacyRulingCommands=0,legacyExtraChoiceCommands=0,legacyAttackResetCommands=0,legacySixDeclarationCommands=0,legacySixRulingCommands=0,legacyPrivateSearchCommands=0,legacyShowCommands=0,legacyRevealRulingCommands=0,legacyNorthSearchCommands=0,legacyWheelAttackCommands=0,legacyTributePlacementCommands=0,legacyAuditCommands=0,legacyDecisionCommands=0,legacyFlightCommands=0,legacyExileCommands=0,legacySneakCommands=0,legacyResolutionCommands=0,legacyTreasureCommands=0,legacySoulCommands=0,legacyFriendCommands=0,legacyWildCommands=0,legacyZoneReturnCommands=0,legacyCableCommands=0,legacyMoveCommands=0,legacyAxeCommands=0,legacyV76Commands=0,legacyDragonCommands=0,legacySniperCommands=0,legacyCatCommands=0,legacyDismantleCommands=0,legacyCircusCommands=0,legacyFairyScoreCommands=0,legacyEndOrderCommands=0,legacyBootSearchCommands=0,legacyMainStartCommands=0,legacyFusionOrderCommands=0,legacyFusionPositionCommands=0){
+export function runBattle(players,seed,commands,firstPlayer=1,legacyEndCommands=0,legacyEnvyCommands=0,legacyGraveCommands=0,legacyDeclarationCommands=0,legacyRulingCommands=0,legacyExtraChoiceCommands=0,legacyAttackResetCommands=0,legacySixDeclarationCommands=0,legacySixRulingCommands=0,legacyPrivateSearchCommands=0,legacyShowCommands=0,legacyRevealRulingCommands=0,legacyNorthSearchCommands=0,legacyWheelAttackCommands=0,legacyTributePlacementCommands=0,legacyAuditCommands=0,legacyDecisionCommands=0,legacyFlightCommands=0,legacyExileCommands=0,legacySneakCommands=0,legacyResolutionCommands=0,legacyTreasureCommands=0,legacySoulCommands=0,legacyFriendCommands=0,legacyWildCommands=0,legacyZoneReturnCommands=0,legacyCableCommands=0,legacyMoveCommands=0,legacyAxeCommands=0,legacyV76Commands=0,legacyDragonCommands=0,legacySniperCommands=0,legacyCatCommands=0,legacyDismantleCommands=0,legacyCircusCommands=0,legacyFairyScoreCommands=0,legacyEndOrderCommands=0,legacyBootSearchCommands=0,legacyMainStartCommands=0,legacyFusionOrderCommands=0,legacyFusionPositionCommands=0,legacySpiritCommands=0){
 const {document,window,localStorage,Math,setTimeout,clearTimeout,alert,prompt,confirm,drain}=makeHost(seed);
 
 var MOBILE_IMAGES={};
@@ -1853,13 +1853,18 @@ function roomTransferAnchor(controls,end,seat,name){
   }
   return controls.querySelector('[data-room-zone="'+(player-1)+'-'+zone+'"]');
 }
-function transferFrames(dx,dy,zone){
+function transferFrames(dx,dy,zone,wheelIndex=0){
   const end='translate('+dx+'px,'+dy+'px)';
   const frames=[
     {transform:'scale(.8)',opacity:.85},
     {transform:'translate('+dx*.48+'px,'+(dy*.48-12)+'px) scale(1.04)',offset:.48},
     {transform:end+' scale(.55)',opacity:.25}
   ];
+  // 同批上靶的牌從同一區飛往轉盤，錯開中途路徑讓兩張牌都看得到。
+  if(zone==='wheel'&&wheelIndex){
+    const shift=(wheelIndex%2?46:-46)/(Math.hypot(dx,dy)||1);
+    frames[1].transform='translate('+(dx*.48-dy*shift)+'px,'+(dy*.48-12+dx*shift)+'px) scale(1.04)';
+  }
   if(zone==='deck'){
     frames[1].transform+=' perspective(180px) rotateY(65deg)';
     frames[2].transform=end+' scale(.45) rotateY(180deg)';
@@ -1924,6 +1929,7 @@ function roomDepartingHand(controls,view,moves){
 function playRoomTransfers(controls,seat,moves,previousUnits){
   const layer=controls.closest('dialog');
   const handTargets=roomHandDestinations(controls,seat,moves);
+  let wheelIndex=0;
   for(const [index,{move,origin}] of moves.entries()){
     const dest=handTargets.get(move)||roomTransferAnchor(controls,move.to,seat,move.name);
     const end=dest?.getBoundingClientRect();
@@ -1943,7 +1949,7 @@ function playRoomTransfers(controls,seat,moves,previousUnits){
     const x=origin.left+origin.width/2,y=origin.top+origin.height/2;
     const dx=end.left+end.width/2-x,dy=end.top+end.height/2-y;
     node.style.left=(x-15)+'px';node.style.top=(y-21)+'px';layer.appendChild(node);
-    const flight=node.animate(transferFrames(dx,dy,move.to.zone),
+    const flight=node.animate(transferFrames(dx,dy,move.to.zone,move.to.zone==='wheel'?wheelIndex++:0),
       {id:'room-transfer',duration:430*speed,delay:Math.min(index,6)*45*speed,easing:'ease-in-out',fill:'both'});
     if(move.to.zone==='wheel')markWheelArrival(flight,dest);
     const key=move.to.player+'/'+move.to.zone;
@@ -4803,7 +4809,16 @@ function nextTriggeredEffect(){
   while(queue[0]?.zone==='extra'&&queue[0].event===first.event&&queue[0].owner===first.owner)
     batch.push(queue.shift());
   const p=first.owner,extra=getP(p).extra;
-  const legal=batch.filter(x=>extra.includes(x.card)&&(!x.definition.extraReady||x.definition.extraReady(x.context)));
+  const legal=batch.filter(x=>{
+    // 同批破壞會在第一次召喚前先排好多個事件。只為逐個破壞觸發的怨念重找實卡。
+    if(!extra.includes(x.card)){
+      if(!x.definition.refreshExtraCopy||window.replayingLegacySpirit?.())return false;
+      const copy=extra.find(c=>c.name===x.card.name);
+      if(!copy)return false;
+      x.card=x.context.card=copy;
+    }
+    return !x.definition.extraReady||x.definition.extraReady(x.context);
+  });
   if(legal.length<=1)return legal[0];
   const index=chooseZoneCard(p,legal.map(x=>x.card),()=>true,'同一時機只能選一張額外牌發動',!AI_ENABLED[p]);
   const selected=legal[index];
@@ -16022,7 +16037,7 @@ function animateCardTransfers(){
   }
   const enabled=previousBoardGame===DUEL&&motionSpeed!=='off'&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if(!enabled)for(const flight of flyingCards.values())flight.animation.cancel();
-  let order=0;
+  let order=0,wheelIndex=0;
   if(enabled)for(const [card,to] of next){
     const from=previousBoardCards.get(card);
     if(!movedBattleCard(from,to)||!to.node)continue;
@@ -16037,7 +16052,7 @@ function animateCardTransfers(){
     const x=a.left+a.width/2,y=a.top+a.height/2,dx=b.left+b.width/2-x,dy=b.top+b.height/2-y;
     node.style.left=(x-15)+'px';node.style.top=(y-21)+'px';document.body.appendChild(node);
     const speed=motionSpeed==='fast'?.5:1;
-    const animation=node.animate(transferFrames(dx,dy,to.zone),
+    const animation=node.animate(transferFrames(dx,dy,to.zone,to.zone==='wheel'?wheelIndex++:0),
       {duration:430*speed,delay:Math.min(order++,6)*45*speed,easing:'ease-in-out',fill:'both'});
     if(to.zone==='wheel')markWheelArrival(animation,to.node);
     const flight={node,animation};
@@ -19430,7 +19445,7 @@ paRegister('怨念的小旅人','destroyed',ctx=>{
       chooseZoneCard(ctx.owner,options,()=>true,'選擇怨念的小旅人的入場方');
     summonEffectUnit({owner:options[index].p,playedBy:ctx.owner,card:ctx.card},false,false,extra,i);
   }})));
-},{zone:'extra',condition:ctx=>destroyedTravelerWeight(ctx)>0&&paUnits(ctx.owner).some(([,u])=>fieldUnitName(u)==='咒縛旅人')});
+},{zone:'extra',refreshExtraCopy:true,condition:ctx=>destroyedTravelerWeight(ctx)>0&&paUnits(ctx.owner).some(([,u])=>fieldUnitName(u)==='咒縛旅人')});
 for(const [name,type,leader] of [
   ['反機械 人類暴民','機械','瘋狂質能轉換科學家'],
   ['反人類 機械暴民','人型','機械飛升 約翰']
@@ -22456,15 +22471,19 @@ paOwnPhase('調色盤', 'end_phase', ctx => {
   paSummonFrom(ctx, ctx.owner, ['hand', 'grave'], c => paType('顏料')(c) && paZeroTribute(c), '召喚顏料單位');
 });
 paOwnPhase('惡作劇的小朋友', 'end_phase', ctx => {
-  const side = getP(ctx.owner), self = side.grave.indexOf(ctx.card);
-  if (self < 0) return;
-  const other = c => paCircusCard(c) && c !== ctx.card;
-  if (!side.grave.some(other)) return;
+  const side=getP(ctx.owner),grave=side.grave;
+  if(!grave.includes(ctx.card)||!endGraveReady(ctx.owner,ctx.card))return;
   announceCircus(ctx);
-  const [card] = side.grave.splice(self, 1);
-  const candidate=aiEasyCircusShow(ctx.owner)&&side.grave.filter(other).sort((a,b)=>aiShowWheelValue(b)-aiShowWheelValue(a))[0];
-  const found = paTake(ctx.owner, ['grave'], candidate?c=>c===candidate:other, '一起上靶的馬戲團單位');
-  putOnWheel(side, [card, found.card]);
+  // 選擇期間兩張都留在墓地。確認搭檔後一起上靶，才處理各自的上靶效果。
+  const other=c=>c!==ctx.card&&paCircusCard(c);
+  const candidate=aiEasyCircusShow(ctx.owner)&&grave.filter(other).sort((a,b)=>aiShowWheelValue(b)-aiShowWheelValue(a))[0];
+  const found=paChooseZone(ctx.owner,['grave'],candidate?c=>c===candidate:other,'選擇與惡作劇的小朋友一起上靶的馬戲團單位');
+  if(!found)return;
+  const self=grave.indexOf(ctx.card),partner=grave.indexOf(found.card);
+  if(self<0||partner<0||self===partner)return;
+  grave.splice(Math.max(self,partner),1);
+  grave.splice(Math.min(self,partner),1);
+  putOnWheel(side,[ctx.card,found.card]);
 }, 'grave',{deferCircus:true});
 paOwnPhase('卡卡小巨人', 'end_phase', ctx => {
   const side = getP(ctx.owner), index = side.grave.indexOf(ctx.card);
@@ -25528,6 +25547,7 @@ window.replayingLegacyMoveResult=()=>readingFlightHistory&&legacyMoveCommands>0&
 window.replayingLegacyRanged=window.replayingLegacyMoveResult;
 window.replayingLegacyCat=()=>readingFlightHistory&&legacyCatCommands>0&&cursor<=legacyCatCommands;
 window.replayingLegacyFusionOrder=()=>readingFlightHistory&&legacyFusionOrderCommands>0&&cursor<=legacyFusionOrderCommands;
+window.replayingLegacySpirit=()=>readingFlightHistory&&legacySpiritCommands>0&&cursor<=legacySpiritCommands;
 window.replayingLegacyFusionPosition=()=>readingFlightHistory&&legacyFusionPositionCommands>0&&cursor<=legacyFusionPositionCommands;
 window.replayingLegacyMainStart=()=>readingFlightHistory&&legacyMainStartCommands>0&&cursor<=legacyMainStartCommands;
 window.replayingLegacyBootSearch=()=>readingFlightHistory&&legacyBootSearchCommands>0&&cursor<=legacyBootSearchCommands;
