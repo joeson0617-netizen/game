@@ -73,11 +73,17 @@ export async function train({origin,key,level,videos=false,play=arena.simulate,p
     return data;
   }
   const decisions=[];
-  // An unchanged cohort does not spend a holdout. Bound the cost even if
-  // the whole queue is inactive, or new reports arrive during this run.
+  // 初選略過不占正式驗證名額。手動全輪仍按難度各驗證 19 族。
+  const maxScreens=level?19:24,maxTrials=level?19:12;
+  // 一般排程限時 85 分鐘。只在領新工作前檢查，留時間完成已開始的配對。
+  const claimUntil=level?Infinity:Date.now()+60*60*1000;
   let validated=0;
   const visited=[];
-  for(let n=0;n<(level?19:12)&&validated<(level?19:3);n++){
+  for(let n=0;n<maxScreens&&validated<maxTrials;n++){
+    if(Date.now()>=claimUntil){
+      console.log('本次排程已執行 60 分鐘，剩餘工作留待下次。');
+      break;
+    }
     const {job,deferred,workerBuild}=await call({action:'trial',...(videos&&{videos:true}),...(level&&{level,exclude:visited})});
     if(deferred){console.log('房間服務 v'+workerBuild+' 使用不同的對戰程式，待更新排程後再驗證。');return decisions}
     if(!job)break;
