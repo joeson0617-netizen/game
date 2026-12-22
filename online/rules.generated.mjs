@@ -7,7 +7,7 @@ export function rollOpeningRps(random=Math.random){
   }while(a===b);
   return {moves:[moves[a],moves[b]],winner:(a-b+3)%3===1?1:2,rounds};
 }
-export function runBattle(players,seed,commands,firstPlayer=1,legacyEndCommands=0,legacyEnvyCommands=0,legacyGraveCommands=0,legacyDeclarationCommands=0,legacyRulingCommands=0,legacyExtraChoiceCommands=0,legacyAttackResetCommands=0,legacySixDeclarationCommands=0,legacySixRulingCommands=0,legacyPrivateSearchCommands=0,legacyShowCommands=0,legacyRevealRulingCommands=0,legacyNorthSearchCommands=0,legacyWheelAttackCommands=0,legacyTributePlacementCommands=0,legacyAuditCommands=0,legacyDecisionCommands=0,legacyFlightCommands=0,legacyExileCommands=0,legacySneakCommands=0,legacyResolutionCommands=0,legacyTreasureCommands=0,legacySoulCommands=0,legacyFriendCommands=0,legacyWildCommands=0,legacyZoneReturnCommands=0,legacyCableCommands=0,legacyMoveCommands=0,legacyAxeCommands=0,legacyV76Commands=0,legacyDragonCommands=0,legacySniperCommands=0,legacyCatCommands=0,legacyDismantleCommands=0,legacyCircusCommands=0,legacyFairyScoreCommands=0,legacyEndOrderCommands=0,legacyBootSearchCommands=0,legacyMainStartCommands=0,legacyFusionOrderCommands=0,legacyFusionPositionCommands=0,legacySpiritCommands=0,legacyDestructionCommands=0,legacyWheelEntryCommands=0,legacyPushCommands=0,legacyStayCommands=0){
+export function runBattle(players,seed,commands,firstPlayer=1,legacyEndCommands=0,legacyEnvyCommands=0,legacyGraveCommands=0,legacyDeclarationCommands=0,legacyRulingCommands=0,legacyExtraChoiceCommands=0,legacyAttackResetCommands=0,legacySixDeclarationCommands=0,legacySixRulingCommands=0,legacyPrivateSearchCommands=0,legacyShowCommands=0,legacyRevealRulingCommands=0,legacyNorthSearchCommands=0,legacyWheelAttackCommands=0,legacyTributePlacementCommands=0,legacyAuditCommands=0,legacyDecisionCommands=0,legacyFlightCommands=0,legacyExileCommands=0,legacySneakCommands=0,legacyResolutionCommands=0,legacyTreasureCommands=0,legacySoulCommands=0,legacyFriendCommands=0,legacyWildCommands=0,legacyZoneReturnCommands=0,legacyCableCommands=0,legacyMoveCommands=0,legacyAxeCommands=0,legacyV76Commands=0,legacyDragonCommands=0,legacySniperCommands=0,legacyCatCommands=0,legacyDismantleCommands=0,legacyCircusCommands=0,legacyFairyScoreCommands=0,legacyEndOrderCommands=0,legacyBootSearchCommands=0,legacyMainStartCommands=0,legacyFusionOrderCommands=0,legacyFusionPositionCommands=0,legacySpiritCommands=0,legacyDestructionCommands=0,legacyWheelEntryCommands=0,legacyPushCommands=0,legacyStayCommands=0,legacyWheelBoostCommands=0){
 const {document,window,localStorage,Math,setTimeout,clearTimeout,alert,prompt,confirm,drain}=makeHost(seed);
 
 var MOBILE_IMAGES={};
@@ -2801,12 +2801,11 @@ const confirmedGameRulings={
   '蒸汽魔道具船':'只能移動到船旁的空位。',
   '蜘蛛魔盜團 鎖頭':'依被綁架的非人型藝術品是否橫放判定。',
   '黑妖精煉魂師 絲塔':'手牌的妖精單位卡成功進入墓地後，將自己墓地另一張妖精單位卡放回牌庫頂。',
-  '押注的觀眾':'開盤的單位卡因開盤被召喚或打出後，依同時機順序結算。輪到此卡時仍可發動，讓本次開盤攻擊力 +3。後續效果使用加成後的數值，已結算的效果不回溯，場上單位的攻擊力不變。',
   '人口安全局審查員':'敵方玩家下個回合打出與召喚的單位合計最多 1 個。'
 };
 function displayRuling(c){
   // Keep the superseded wording only in the archived card data and audit.
-  if(c.name==='北小妹'||c.name==='押注的觀眾')return '【本專案確認裁定】'+confirmedGameRulings[c.name];
+  if(c.name==='北小妹')return '【本專案確認裁定】'+confirmedGameRulings[c.name];
   const variable=[c.attack,c.star].some(value=>value==='X'||value==='-X');
   const confirmed=[confirmedGameRulings[c.name],variable?'攻擊力或星數的 X 在場外與被綁架時計為 0。':''].filter(Boolean).join(' ');
   return confirmed?'【本專案確認裁定】'+confirmed+'\n\n【原載裁定】'+(c.ruling||''):c.ruling||'';
@@ -5693,9 +5692,9 @@ function offFieldStat(value){
   if(value==='X'||value==='-X')return 0;
   return value==null?NaN:Number(value);
 }
-// 開盤牌被召喚或打出後仍能押注。回牌庫、除外或變身不屬於這次入場。
+// 離開開盤區後不能押注，後續只看原始攻擊力。僅保留 v156 至 v160 舊房的入場選擇。
 function canBoostWheelOpening(detail){
-  return !detail.moved||detail.openedUnitEntered;
+  return !detail.moved||detail.legacyEntryBoost===true;
 }
 // 只讀這次開盤已結算的加成，不改場上單位或原卡。
 function wheelOpeningAttack(event){
@@ -7161,7 +7160,7 @@ function summonEffectUnit(ctx,traveler=false,played=false,fromZone=null,index=-1
   if(entry.wheelOwner||ctx.originalOwner||ctx.playedBy)unit.cardOwner=entry.wheelOwner||ctx.originalOwner||ctx.playedBy;
   if(!traveler&&!fromZone&&ctx.event?.timing==='wheel_open'){
     unit.cardOwner=ctx.event.detail.cardOwner||ctx.owner;
-    if(ctx.event.sourceCard===card&&!window.replayingLegacyWheelEntry?.())ctx.event.detail.openedUnitEntered=true;
+    if(ctx.event.sourceCard===card&&window.replayingWheelEntryBoost?.())ctx.event.detail.legacyEntryBoost=true;
   }
   if(ctx.enterResting)unit.state='rest';
   if(!traveler&&!fromZone)ctx.event.detail.moved=true;
@@ -26006,8 +26005,8 @@ window.replayingLegacyMoveResult=()=>readingFlightHistory&&legacyMoveCommands>0&
 window.replayingLegacyRanged=window.replayingLegacyMoveResult;
 window.replayingLegacyCat=()=>readingFlightHistory&&legacyCatCommands>0&&cursor<=legacyCatCommands;
 window.replayingLegacyFusionOrder=()=>readingFlightHistory&&legacyFusionOrderCommands>0&&cursor<=legacyFusionOrderCommands;
-// 舊指令沒有開盤入場後的押注選項，不能消耗後續操作的回答。
-window.replayingLegacyWheelEntry=()=>readingFlightHistory&&legacyWheelEntryCommands>0&&cursor<=legacyWheelEntryCommands;
+// 入場後押注只存在於 v156 至 v160。保留當時已顯示的選項，避免重播消耗下一個指令。
+window.replayingWheelEntryBoost=()=>readingFlightHistory&&cursor>legacyWheelEntryCommands&&cursor<=legacyWheelBoostCommands;
 // 新增原地選項會改變玩家的取消索引，舊的效果仍依原選單重播。
 window.replayingLegacyStay=()=>readingFlightHistory&&legacyStayCommands>0&&cursor<=legacyStayCommands;
 // 舊房間已記錄的水晶、召喚選擇和回手索引不能套用新破圖流程。

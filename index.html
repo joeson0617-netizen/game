@@ -4682,12 +4682,11 @@ const confirmedGameRulings={
   '蒸汽魔道具船':'只能移動到船旁的空位。',
   '蜘蛛魔盜團 鎖頭':'依被綁架的非人型藝術品是否橫放判定。',
   '黑妖精煉魂師 絲塔':'手牌的妖精單位卡成功進入墓地後，將自己墓地另一張妖精單位卡放回牌庫頂。',
-  '押注的觀眾':'開盤的單位卡因開盤被召喚或打出後，依同時機順序結算。輪到此卡時仍可發動，讓本次開盤攻擊力 +3。後續效果使用加成後的數值，已結算的效果不回溯，場上單位的攻擊力不變。',
   '人口安全局審查員':'敵方玩家下個回合打出與召喚的單位合計最多 1 個。'
 };
 function displayRuling(c){return battleRun((function*(c){
   // Keep the superseded wording only in the archived card data and audit.
-  if(c.name==='北小妹'||c.name==='押注的觀眾')return '【本專案確認裁定】'+confirmedGameRulings[c.name];
+  if(c.name==='北小妹')return '【本專案確認裁定】'+confirmedGameRulings[c.name];
   const variable=(yield battleIter([c.attack,c.star],"some",value=>{return battleRun((function*(){return (value==='X'||value==='-X');}).call(this));}));
   const confirmed=(yield (yield battleIter([confirmedGameRulings[c.name],variable?'攻擊力或星數的 X 在場外與被綁架時計為 0。':''],"filter",Boolean)).join(' '));
   return confirmed?'【本專案確認裁定】'+confirmed+'\n\n【原載裁定】'+(c.ruling||''):c.ruling||'';
@@ -7570,9 +7569,9 @@ function offFieldStat(value){return battleRun((function*(value){
   if(value==='X'||value==='-X')return 0;
   return value==null?NaN:(yield Number(value));
 }).apply(this,arguments));}
-// 開盤牌被召喚或打出後仍能押注。回牌庫、除外或變身不屬於這次入場。
+// 離開開盤區後不能押注，後續只看原始攻擊力。僅保留 v156 至 v160 舊房的入場選擇。
 function canBoostWheelOpening(detail){return battleRun((function*(detail){
-  return !detail.moved||detail.openedUnitEntered;
+  return !detail.moved||detail.legacyEntryBoost===true;
 }).apply(this,arguments));}
 // 只讀這次開盤已結算的加成，不改場上單位或原卡。
 function wheelOpeningAttack(event){return battleRun((function*(event){
@@ -9036,7 +9035,7 @@ function summonEffectUnit(ctx,traveler=false,played=false,fromZone=null,index=-1
   if(entry.wheelOwner||ctx.originalOwner||ctx.playedBy)unit.cardOwner=entry.wheelOwner||ctx.originalOwner||ctx.playedBy;
   if(!traveler&&!fromZone&&(yield ctx.event?.timing)==='wheel_open'){
     unit.cardOwner=ctx.event.detail.cardOwner||ctx.owner;
-    if(ctx.event.sourceCard===card&&!(yield window.replayingLegacyWheelEntry?.()))ctx.event.detail.openedUnitEntered=true;
+    if(ctx.event.sourceCard===card&&(yield window.replayingWheelEntryBoost?.()))ctx.event.detail.legacyEntryBoost=true;
   }
   if(ctx.enterResting)unit.state='rest';
   if(!traveler&&!fromZone)ctx.event.detail.moved=true;
@@ -35231,6 +35230,10 @@ document.addEventListener('DOMContentLoaded',()=>{
 document.addEventListener('DOMContentLoaded',()=>{
   // Add the newest entry first. The button, date groups and read marker all use this list.
   const releases=[
+    {version:161,date:'2026-12-22',title:"押注的觀眾恢復原判例",items:[
+      "開盤牌已離開開盤區時，押注的觀眾無法發動。喵草等單位因開盤入場後，深夜限定秀等效果按原始攻擊力計算。",
+      "開盤單位卡仍在開盤區時，照常可以選擇讓攻擊力 +3。"
+    ]},
     {version:160,date:'2026-12-22',title:"喵喵賊平價版攻略加入 AI 學習",items:[
       "AI 學習中心收錄 20 張主牌與 15 張備牌，分開驗證組牌、打法和兩者搭配。",
       "普通與困難 AI 測試雙線偷襲、依對手換牌與醫療喵復活順序，通過正式驗證後才採用。簡單預組與卡牌規則維持原狀。"
@@ -35884,7 +35887,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 </style>
 <script>
 (()=>{
-  const build=/* LEARNING_BUILD */160;
+  const build=/* LEARNING_BUILD */161;
   const choice=document.getElementById('learnSolo'),status=document.getElementById('learnStatus');
   const key='xtcg-learning-opt-in-v1';
   const enabled=()=>{try{return localStorage.getItem(key)==='yes'}catch{return false}};
@@ -37312,7 +37315,7 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>xtcg-foil{scale:1.08}
 #starHome nav [data-resume]::after{grid-area:1/3/3/4;justify-self:start;margin-right:10px}
 #starHome [data-resume] small{display:block;grid-area:2/2;color:#a0f6ed;letter-spacing:normal;font:500 12px/1.55 system-ui}
 </style>
-<dialog id="checkpointDialog" data-build="160" aria-labelledby="checkpointTitle">
+<dialog id="checkpointDialog" data-build="161" aria-labelledby="checkpointTitle">
   <h2 id="checkpointTitle">繼續未完成的對戰</h2>
   <p id="checkpointInfo"></p>
   <small id="checkpointNote"></small>
@@ -37761,9 +37764,9 @@ document.addEventListener('DOMContentLoaded',()=>{
   function snapshot(b,lines){
     const d=b||DUEL,me=b?roomView.seat+1:1;
     const names=pile=>(pile||[]).map(c=>typeof c==='string'?c:c?.name).filter(n=>typeof n==='string');
-    const detail={format:'xtcg-public-1',build:160,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
+    const detail={format:'xtcg-public-1',build:161,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
       mode:b?'連線':d.adventure?'冒險':'單機',actions:lines.slice(-100),sides:[]};
-    const header=['v160 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
+    const header=['v161 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
     for(const p of [1,2]){
       const s=b?b.sides[p-1]:getP(p),field=b?s.field:s.fieldCard?.name;
       const side={race:s.race,score:b?s.score:calcScore(p).total,reward:s.reward,field:field||null,
