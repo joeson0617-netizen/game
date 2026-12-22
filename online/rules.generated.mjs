@@ -13688,10 +13688,10 @@ function boardFusionPairs(p){
   const phase=DUEL.fusionPhase;
   return phase?(phase.player===p&&phase.options||[]):mainFusionPairs(p);
 }
-function beginMachineFusion(p){
+function beginMachineFusion(p,explicitEnd=true){
   if(!canBeginMachineFusion(p))return false;
   getP(p).fusionTurn=DUEL._xlw66TurnSerial||0;
-  return runMachineFusionPhase(p);
+  return runMachineFusionPhase(p,null,{explicitEnd});
 }
 function aiFusionTop(source,target){
   return Number(xlwEffectiveAttack(target)>xlwEffectiveAttack(source));
@@ -13748,6 +13748,12 @@ function runMachineFusionPhase(p,entrants=null,settings={}){
     // Keep one authoritative pair index for replays. The client shows the legal parts in stages.
     const fusion=!AI_ENABLED[p]&&!settings.handCard?options.map(({from,to,dest,extra})=>({from,to,dest,extra})):null;
     phase.options=fusion;
+    // Keep the voluntary phase open after the last possible pair. Card effects
+    // and AI fusions still return directly to their caller.
+    if(settings.explicitEnd&&fusion?.length===0){
+      const choose=window.xlwRoomChoice||window.localBattleChoice;
+      if(choose)choose(p,'結束機械合體階段',['結束機械合體階段'],null,null,null,null,fusion);
+    }
     const i=chooseZoneCard(p,options,()=>true,'選擇發動機械合體的單位與目的位置；取消結束合體階段',!AI_ENABLED[p]&&!settings.mandatory,{fusion});
     delete phase.options;
     if(i<0){
@@ -15857,7 +15863,7 @@ function isLegalPendingCell(p,key,pending=PENDING){
     return true;
   }
   if(pending.type==='move'){
-    if(st.shoeAttackStarted||DUEL.tacticSequence==='finished')return false;
+    if(DUEL.fusionPhase||st.shoeAttackStarted||DUEL.tacticSequence==='finished')return false;
     if(DUEL.phIdx!==3||DUEL.tacticMode!=='arrange'||(!DUEL.tacticDeployDone&&requiresStandardPlay(p)))return false;
     if(key===pending.from)return false;
     var moving=st.slots[pending.from];
@@ -26136,7 +26142,7 @@ function execute(command){
   }
   else if(command.type==='fieldAction'&&fieldActionLabel(command.player))useFieldAction(command.player);
   else if(command.type==='showBreakfast'&&canShowBreakfast(command.player))showBreakfast(command.player);
-  else if(command.type==='fusion'&&canBeginMachineFusion(command.player))beginMachineFusion(command.player);
+  else if(command.type==='fusion'&&canBeginMachineFusion(command.player))beginMachineFusion(command.player,command.explicitEnd===true);
   else if(command.type==='machineUpgrade'&&machineUpgrades(command.player).some(o=>o.k===command.slot))
     upgradeMachine(command.player,command.slot);
   else if(command.type==='move'&&moveSources(command.player).includes(command.slot))

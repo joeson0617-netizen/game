@@ -15538,10 +15538,10 @@ function boardFusionPairs(p){return battleRun((function*(p){
   const phase=DUEL.fusionPhase;
   return phase?(phase.player===p&&phase.options||[]):(yield mainFusionPairs(p));
 }).apply(this,arguments));}
-function beginMachineFusion(p){return battleRun((function*(p){
+function beginMachineFusion(p,explicitEnd=true){return battleRun((function*(){
   if(!(yield canBeginMachineFusion(p)))return false;
   (yield getP(p)).fusionTurn=DUEL._xlw66TurnSerial||0;
-  return (yield runMachineFusionPhase(p));
+  return (yield runMachineFusionPhase(p,null,{explicitEnd}));
 }).apply(this,arguments));}
 function aiFusionTop(source,target){return battleRun((function*(source,target){
   return (yield Number((yield xlwEffectiveAttack(target))>(yield xlwEffectiveAttack(source))));
@@ -15597,6 +15597,12 @@ function runMachineFusionPhase(p,entrants=null,settings={}){return battleRun((fu
     // Keep one authoritative pair index for replays. The client shows the legal parts in stages.
     const fusion=!AI_ENABLED[p]&&!settings.handCard?(yield battleIter(options,"map",({from,to,dest,extra})=>{return battleRun((function*(){return ({from,to,dest,extra});}).call(this));})):null;
     phase.options=fusion;
+    // Keep the voluntary phase open after the last possible pair. Card effects
+    // and AI fusions still return directly to their caller.
+    if(settings.explicitEnd&&(yield fusion?.length)===0){
+      const choose=window.xlwRoomChoice||window.localBattleChoice;
+      if(choose)(yield choose(p,'結束機械合體階段',['結束機械合體階段'],null,null,null,null,fusion));
+    }
     const i=(yield chooseZoneCard(p,options,()=>{return battleRun((function*(){return (true);}).call(this));},'選擇發動機械合體的單位與目的位置；取消結束合體階段',!AI_ENABLED[p]&&!settings.mandatory,{fusion}));
     delete phase.options;
     if(i<0){
@@ -17698,7 +17704,7 @@ function isLegalPendingCell(p,key,pending=PENDING){return battleRun((function*()
     return true;
   }
   if(pending.type==='move'){
-    if(st.shoeAttackStarted||DUEL.tacticSequence==='finished')return false;
+    if(DUEL.fusionPhase||st.shoeAttackStarted||DUEL.tacticSequence==='finished')return false;
     if(DUEL.phIdx!==3||DUEL.tacticMode!=='arrange'||(!DUEL.tacticDeployDone&&(yield requiresStandardPlay(p))))return false;
     if(key===pending.from)return false;
     var moving=st.slots[pending.from];
@@ -28257,21 +28263,21 @@ document.addEventListener('DOMContentLoaded',()=>{
 });
 // Battle gestures are an alternative input for ordinary rule commands. The DOM
 // never moves a game card by itself. The original click and inspection paths stay intact.
+function battleDropRoutes(source,online){
+  const hand=source.dataset.canDrag==='hand';
+  const index=hand?(online?Array.from(source.parentNode.children).indexOf(source):Number(source.dataset.handIndex)):null;
+  const from=online?source.dataset.slot:source.dataset.unitSlot;
+  if(!online)return localBattleDrops(index,from);
+  const b=roomView?.battle;
+  if(!b||b.result||roomBusy||b.waitingFor||b.placement||b.active!==roomView.seat+1)return [];
+  if(hand)return (b.handDrops||[]).filter(o=>o.index===index).map(o=>({type:'dropHand',index,slot:o.slot}));
+  return (b.moveDrops||[]).filter(o=>o.from===from).map(o=>({type:'moveTo',from,slot:o.slot})).concat(
+    (b.attacks||[]).filter(o=>o.from===from&&/^[fb][1-5]$/.test(o.target)).map(o=>({type:'attack',from,target:o.target})));
+}
 document.addEventListener('DOMContentLoaded',()=>{
   registerBattleMode('room',null,()=>openOnlineRoom());
   registerBattleMode('solo',null,()=>setMode('duel'));
   let drag=null,suppressClick=false;
-  function routes(source,online){
-    const hand=source.dataset.canDrag==='hand';
-    const index=hand?(online?Array.from(source.parentNode.children).indexOf(source):Number(source.dataset.handIndex)):null;
-    const from=online?source.dataset.slot:source.dataset.unitSlot;
-    if(!online)return localBattleDrops(index,from);
-    const b=roomView?.battle;
-    if(!b||b.result||roomBusy||b.waitingFor||b.placement||b.active!==roomView.seat+1)return [];
-    if(hand)return (b.handDrops||[]).filter(o=>o.index===index).map(o=>({type:'dropHand',index,slot:o.slot}));
-    return (b.moveDrops||[]).filter(o=>o.from===from).map(o=>({type:'moveTo',from,slot:o.slot})).concat(
-      (b.attacks||[]).filter(o=>o.from===from&&/^[fb][1-5]$/.test(o.target)).map(o=>({type:'attack',from,target:o.target})));
-  }
   function valid(d){
     if(!d.source.isConnected||document.querySelector('#xlw35Preview.xlw35-open,dialog.room-card-menu[open]'))return false;
     if(!d.online)return DUEL===d.session&&!DUEL?.gameResult&&DUEL?.active===1&&!AI_ENABLED[1];
@@ -28280,7 +28286,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   function begin(d){
     if(!valid(d))return false;
     const p=d.online?roomView.seat+1:1;
-    for(const action of routes(d.source,d.online)){
+    for(const action of battleDropRoutes(d.source,d.online)){
       const side=action.type==='attack'?3-p:p,key=action.target||action.slot;
       const cell=document.querySelector(d.online?
         '#roomControls .room-grid[data-player="'+side+'"] [data-slot="'+key+'"]':
@@ -28743,13 +28749,70 @@ document.addEventListener('DOMContentLoaded',()=>{
     if(e.detail===1&&current&&e.target.closest?.('#duelArea'))blockClickUntil=Date.now()+400;
   },true);
   const tapSelector='img[data-choice-image],.xlw47-enchants,[data-room-card],[data-preview-card],.md-cell,.md-hcard,details[data-room-zone] > summary';
+  // A local move selection is reversible. Select immediately, and remember
+  // its identity across the redraw so a double tap can still inspect the stack.
+  // In rooms defer the command until a double tap is ruled out. Show the
+  // server's legal destinations now and accept a quick move via moveTo.
+  let formation=null;
+  function clearFormation(){
+    if(!formation)return;
+    clearTimeout(formation.timer);
+    if(formation.moves){
+      formation.origin.classList.remove('move-origin');
+      for(const cell of formation.moves.keys())cell.classList.remove('entry-target');
+    }
+    formation=null;
+  }
+  function formationGesture(node,delay){
+    const cell=node.closest?.('#duelArea .md-cell[data-unit-slot],#roomControls .room-cell[data-slot]');
+    if(formation){
+      const {tap,origin,moves,selection}=formation;
+      clearFormation();
+      if(selection){
+        if(PENDING===selection&&sameFusionClick(tap,fusionClickTarget(node))){
+          clickSlot(tap.target.player,tap.target.key);
+          show(tap.target);
+          return true;
+        }
+      }else if(cell===origin||moves.has(cell)){
+        if(fusionClickCell(tap)!==origin||!sameFusionClick(tap,fusionClickTarget(origin)))return true;
+        if(cell===origin)show(tap.target);
+        else if(!roomBusy)roomAction('play',{...moves.get(cell),revision:tap.revision});
+        return true;
+      }
+    }
+    if(!delay||cell?.dataset.canDrag!=='unit'||current||cell.closest('[inert]'))return false;
+    const tap=fusionClickTarget(node);
+    if(!tap)return false;
+    const actions=battleDropRoutes(cell,tap.target.online).filter(a=>a.type==='moveTo');
+    if(!actions.length)return false;
+    dismissQuick();
+    if(!tap.target.online){
+      clickSlot(tap.target.player,tap.target.key,'move');
+      if(PENDING?.type==='move')formation={tap,selection:PENDING,timer:setTimeout(clearFormation,delay)};
+      return true;
+    }
+    const moves=new Map(),grid=cell.closest('.room-grid');
+    for(const action of actions){
+      const dest=grid.querySelector('[data-slot="'+action.slot+'"]');
+      if(dest)moves.set(dest,action);
+    }
+    cell.classList.add('move-origin');
+    for(const dest of moves.keys())dest.classList.add('entry-target');
+    formation={origin:cell,moves,tap,timer:setTimeout(()=>{
+      clearFormation();
+      const live=fusionClickCell(tap);
+      if(live&&sameFusionClick(tap,fusionClickTarget(live))&&live.dataset.canDrag==='unit')live.click();
+    },delay)};
+    return true;
+  }
   let finger=null,pendingTap=null,lastHandTap=null;
   function clearFinger(){
     if(finger?.hold)clearTimeout(finger.hold);
     finger=null;
   }
   document.addEventListener('battle-drag-start',()=>{
-    cancel();clearFusionClick();clearFinger();
+    cancel();clearFusionClick();clearFinger();clearFormation();
     if(pendingTap)clearTimeout(pendingTap.timer);
     pendingTap=null;
   });
@@ -28801,6 +28864,10 @@ document.addEventListener('DOMContentLoaded',()=>{
     if(!tap||e.touches.length||!e.cancelable)return;
     e.preventDefault();
     if(tap.inspected||tap.moved||performance.now()-tap.start>450||!currentTap(tap))return;
+    if(formationGesture(tap.node,300)){
+      if(pendingTap){clearTimeout(pendingTap.timer);pendingTap=null;}
+      return;
+    }
     if(tap.card.matches('.md-hcard,.room-hand .room-card')){
       const hand=tap.card.parentNode,index=Array.from(hand.children).indexOf(tap.card);
       const game=tap.room?roomSession:DUEL,name=cardAt(tap.node)?.card?.name;
@@ -28847,7 +28914,11 @@ document.addEventListener('DOMContentLoaded',()=>{
     pendingFusionClick=null;
   }
   document.addEventListener('click',function(e){
-    if(e.detail===0||e.button!==0||e.sourceCapabilities?.firesTouchEvents)return;
+    const mouse=e.detail!==0&&e.button===0&&!e.sourceCapabilities?.firesTouchEvents;
+    if(formationGesture(e.target,mouse?400:0)){
+      e.preventDefault();e.stopImmediatePropagation();clearFusionClick();cancel();return;
+    }
+    if(!mouse)return;
     const tap=fusionClickTarget(e.target);
     if(!tap){clearFusionClick();return;}
     e.preventDefault();e.stopImmediatePropagation();
@@ -29505,8 +29576,15 @@ body:has(.fusion-picker:not([hidden])) .phase-notice {visibility:hidden}
       back.dataset.fusionBack='';back.disabled=!steps.length;
       bar.append(back,status);
       if(model.canEnd){
-        const end=button('結束合體階段',()=>done(pairs.length),'sec');
+        const end=button('結束機械合體階段',()=>done(pairs.length),'sec');
         end.dataset.fusionEnd='';bar.append(end);
+      }
+      if(!pairs.length){
+        status.textContent='已無可合體的單位';
+        back.remove();
+        panel.dataset.step='end';
+        panel.replaceChildren(bar);
+        return;
       }
       const trail=steps.filter(s=>s.key!=='mode').map(s=>role[s.key]+' '+s.pos);
       summary.textContent=[key==='mode'?'機械合體階段':modeName[mode],...trail].join('　›　');
@@ -35055,6 +35133,9 @@ document.addEventListener('DOMContentLoaded',()=>{
 document.addEventListener('DOMContentLoaded',()=>{
   // Add the newest entry first. The button, date groups and read marker all use this list.
   const releases=[
+    {version:158,date:'2026-12-22',title:"修正機械合體後的佈陣移動",items:[
+      "先合體時，按「結束機械合體階段」再移動。也可以先完成佈陣移動，再進入機械合體階段。","點選合體單位會立即標示可移動的位置，連點同一單位仍可查看合體素材。"
+    ]},
     {version:157,date:'2026-12-22',title:"修正破圖離場效果",items:[
       "太空旅人因破圖送墓時不再回手，妖精因破圖送墓時也不會發動靈魂守護水晶。",
       "泥沼旅人推擠造成敵方單位破圖離場後，墓地的瓶子長長會在有空位時召喚。"
@@ -35697,7 +35778,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 </style>
 <script>
 (()=>{
-  const build=/* LEARNING_BUILD */157;
+  const build=/* LEARNING_BUILD */158;
   const choice=document.getElementById('learnSolo'),status=document.getElementById('learnStatus');
   const key='xtcg-learning-opt-in-v1';
   const enabled=()=>{try{return localStorage.getItem(key)==='yes'}catch{return false}};
@@ -37125,7 +37206,7 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>xtcg-foil{scale:1.08}
 #starHome nav [data-resume]::after{grid-area:1/3/3/4;justify-self:start;margin-right:10px}
 #starHome [data-resume] small{display:block;grid-area:2/2;color:#a0f6ed;letter-spacing:normal;font:500 12px/1.55 system-ui}
 </style>
-<dialog id="checkpointDialog" data-build="157" aria-labelledby="checkpointTitle">
+<dialog id="checkpointDialog" data-build="158" aria-labelledby="checkpointTitle">
   <h2 id="checkpointTitle">繼續未完成的對戰</h2>
   <p id="checkpointInfo"></p>
   <small id="checkpointNote"></small>
@@ -37574,9 +37655,9 @@ document.addEventListener('DOMContentLoaded',()=>{
   function snapshot(b,lines){
     const d=b||DUEL,me=b?roomView.seat+1:1;
     const names=pile=>(pile||[]).map(c=>typeof c==='string'?c:c?.name).filter(n=>typeof n==='string');
-    const detail={format:'xtcg-public-1',build:157,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
+    const detail={format:'xtcg-public-1',build:158,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
       mode:b?'連線':d.adventure?'冒險':'單機',actions:lines.slice(-100),sides:[]};
-    const header=['v157 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
+    const header=['v158 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
     for(const p of [1,2]){
       const s=b?b.sides[p-1]:getP(p),field=b?s.field:s.fieldCard?.name;
       const side={race:s.race,score:b?s.score:calcScore(p).total,reward:s.reward,field:field||null,

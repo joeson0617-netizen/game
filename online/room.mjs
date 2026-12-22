@@ -166,6 +166,8 @@ export function changeRoom(room,action,token,payload,protectResponses=false){
     requireRule(room.phase==='battle'&&payload.revision===room.commands.length,'對戰已更新，請重新查看');
     const command={type:payload.type,player:room.players.indexOf(player)+1};
     requireRule(['forest','advance','hand','dropHand','cell','cancelPlacement','entryResponse','arrange','move','moveTo','attackMode','nextBattle','redirect','pierceResponse','attack','slide','spell','magicResponse','effectTarget','choice','ability','finishTargets','skeleton','fusion','machineUpgrade','finishTactic','fieldAction','showBreakfast','boardAction'].includes(command.type),'無效的對戰操作');
+    // Old saved commands closed automatically when no pair remained.
+    if(command.type==='fusion')command.explicitEnd=true;
     // Check new requests here so pre-update histories can still replay their original advances.
     if(command.type==='advance'){
       const finish=room.views?.[command.player-1]?.finishTacticLabel;
