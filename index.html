@@ -1027,6 +1027,29 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>img{scale:1.08}
 .star-inspect:focus-visible{outline:2px solid #ffe4a5;outline-offset:-2px}
 .room-star-lines .star-inspect:not(:only-child){height:auto}
 .room-star-lines{grid-template-columns:repeat(5,minmax(0,1fr))}
+/* 獨立一列，保留五條戰線和卡片的點擊範圍，換人時不移動盤面。 */
+.room-action-cue{
+  --cue:#a8f6ff;--cue-edge:#4fbacb;--cue-bg:#12495b;
+  grid-column:1/-1;display:flex;justify-content:center;align-items:center;gap:7px;
+  color:var(--cue);pointer-events:none;user-select:none
+}
+.room-action-cue[data-state="waiting"]{--cue:#ffe1a2;--cue-edge:#d79f56;--cue-bg:#603728}
+.room-action-cue[data-state="pending"]{--cue:#e5eaff;--cue-edge:#91a0c0;--cue-bg:#30385a}
+.room-action-cue::before,.room-action-cue::after{
+  content:"";height:1px;flex:1;max-width:85px;background:linear-gradient(90deg,transparent,var(--cue-edge))
+}
+.room-action-cue::after{transform:scaleX(-1)}
+.room-action-cue b{
+  display:flex;align-items:center;gap:7px;padding:3px 14px;font-size:clamp(13px,1.2vw,16px);
+  line-height:1.3;letter-spacing:.06em;white-space:nowrap;border:1px solid var(--cue-edge);border-radius:20px;
+  background:linear-gradient(105deg,var(--cue-bg),#101829);box-shadow:inset 0 1px 0 #ffffff21,0 2px 5px #05091480
+}
+.room-action-cue b::before{content:"";width:7px;height:7px;background:currentColor;transform:rotate(45deg);box-shadow:0 0 7px currentColor}
+.room-action-cue[data-state="waiting"] b::before{border-radius:50%}
+@media(prefers-reduced-motion:no-preference){
+  .room-action-cue.pulse[data-state="waiting"] b::before{animation:room-thinking 1.8s ease-in-out infinite}
+}
+@keyframes room-thinking{50%{opacity:.38}}
 .star-inspect{container-type:inline-size;white-space:nowrap}
 .star-inspect i{font-style:normal}
 .star-inspect .lane-count{display:none}
@@ -3485,6 +3508,9 @@ async function roomAction(action,extra={}){
     renderOnlineRoom();
   }catch(e){
     if(request!==roomRequest||roomSession!==session)return;
+    // 讀取房間失敗後，舊盤面無法代表目前的操作權。恢復連線時即使版本相同也重新顯示。
+    const cue=reading&&controls.querySelector('.room-action-cue');
+    if(cue){cue.dataset.state='pending';cue.querySelector('b').textContent='連線中斷，重試中';roomRendered='';}
     message.textContent=e.name==='TimeoutError'?'連線逾時，請重新連線。':e.message;
     if(!roomView&&(reading||sessionStorage.getItem('xtcg-pending-room'))){
       const retry=document.createElement('button');
@@ -3866,6 +3892,19 @@ function playRoomTransfers(controls,seat,moves,previousUnits){return battleRun((
     flight.onfinish=flight.oncancel=()=>{return battleRun((function*(){return ((yield node.remove()));}).call(this));};
   }
 }).apply(this,arguments));}
+// 只使用房間公開的操作權。回合玩家不一定是目前要選擇、回應的玩家。
+function roomActionCue(b,player){return battleRun((function*(b,player){
+  if(!b||b.result)return null;
+  const chooser=b.waitingFor??b.targetChooser;
+  const responder=(yield b.spellResponse?.player)??(yield b.unitEntry?.player)??b.battleResponsePlayer;
+  const actor=chooser??responder??b.active;
+  if(actor!==1&&actor!==2)return null;
+  if(actor!==player)return {state:'waiting',text:'對方思考中'};
+  if(chooser)return {state:'mine',text:b.waitingFor?'輪到你選擇':'輪到你選擇目標'};
+  if(b.magicPause==='passed')return {state:'pending',text:'等待結算'};
+  if(b.magicPause==='auto')return {state:'pending',text:'我方即將自動放棄'};
+  return {state:'mine',text:responder?'輪到你回應':'輪到你操作'};
+}).apply(this,arguments));}
 function renderOnlineRoom(){return battleRun((function*(){
   (yield window.syncBattleMusic?.());
   const controls=(yield document.getElementById('roomControls')),v=roomView;
@@ -4164,6 +4203,14 @@ function renderOnlineRoom(){return battleRun((function*(){
             (yield star.appendChild(pick));
           }
         }
+        const cue=(yield roomActionCue(b,v.seat+1));
+        if(cue){
+          const status=(yield document.createElement('div')),label=(yield document.createElement('b'));
+          status.className='room-action-cue';status.dataset.state=cue.state;
+          (yield status.classList.toggle('pulse',motionSpeed!=='off'));
+          (yield status.setAttribute('role','status'));(yield status.setAttribute('aria-atomic','true'));
+          label.textContent=cue.text;(yield status.appendChild(label));(yield stars.appendChild(status));
+        }
         (yield arena.appendChild(stars));
       }
       const info=(yield document.createDocumentFragment());
@@ -4388,7 +4435,7 @@ function renderOnlineRoom(){return battleRun((function*(){
     }
     const phaseBar=(yield document.createElement('div'));
     if(!b.result){
-      phaseBar.className='room-phase-bar';phaseBar.innerHTML=(yield phaseStrip(b.turn,b.active,v.seat+1,b.phase,restricted,b.pendingDragons,!roomForestPick&&b.forestSlots.length));(yield controls.appendChild(phaseBar));
+      phaseBar.className='room-phase-bar';phaseBar.innerHTML=(yield phaseStrip(b.turn,b.active,v.seat+1,b.phase,restricted,b.pendingDragons,!roomForestPick&&b.forestSlots.length,true));(yield controls.appendChild(phaseBar));
     }
     const handCaption=(yield document.createElement('button'));handCaption.type='button';handCaption.className='room-hand-caption sec';(yield controls.appendChild(handCaption));
     const hand=(yield document.createElement('div'));hand.className='room-hand';hand.id='roomBattleHand';(yield controls.appendChild(hand));
@@ -18379,6 +18426,7 @@ function openGameSettings(){return battleRun((function*(){
 function setMotionSpeed(value){return battleRun((function*(value){
   if(!(yield ['normal','fast','off'].includes(value)))return;
   motionSpeed=value;(yield localStorage.setItem('xtcg-motion-speed',value));
+  (yield document.querySelector('.room-action-cue')?.classList.toggle('pulse',value!=='off'));
   if(DUEL)(yield renderDuelBoard());
 }).apply(this,arguments));}
 document.addEventListener('click',event=>{return battleRun((function*(){
@@ -18548,11 +18596,12 @@ function layoutPhaseActions(panel){return battleRun((function*(panel){
     (yield observer.observe(tray));
   }
 }).apply(this,arguments));}
-function phaseStrip(turn,active,viewer,current,restricted=false,dragons=0,forestReady=false){return battleRun((function*(){
+function phaseStrip(turn,active,viewer,current,restricted=false,dragons=0,forestReady=false,online=false){return battleRun((function*(){
+  const owner=online?(active===viewer?'我方回合':'對手回合'):(active===viewer?'我方行動':'對手行動');
   const guide=active===viewer&&current===PHASES[3]&&forestReady;
   const badge=(guide?'<span class="arrange-guide" role="status">佈陣前先打出免祭品單位或點森林</span>':'')+(restricted?'<span class="attack-ban-badge">禁攻中</span>':'')+
     (active===viewer&&(yield Number.isInteger(dragons))&&dragons>0?'<span class="dragon-ready" role="status">結束階段可發動小骷龍 ×'+dragons+'</span>':'');
-  return '<div class="phase-caption">第 '+turn+' 回合 · '+(active===viewer?'我方行動':'對手行動')+badge+'</div><div class="phase-track" aria-label="回合階段">'+(yield (yield battleIter(PHASES,"map",ph=>{return battleRun((function*(){return ('<div class="md-ph-btn'+(ph===current?' active" aria-current="step':'')+'">'+(yield ph.replace(/^([A-Z]+ )/,'<span class="phase-code">$1</span>'))+'</div>');}).call(this));})).join(''))+'</div>';
+  return '<div class="phase-caption">第 '+turn+' 回合 · '+owner+badge+'</div><div class="phase-track" aria-label="回合階段">'+(yield (yield battleIter(PHASES,"map",ph=>{return battleRun((function*(){return ('<div class="md-ph-btn'+(ph===current?' active" aria-current="step':'')+'">'+(yield ph.replace(/^([A-Z]+ )/,'<span class="phase-code">$1</span>'))+'</div>');}).call(this));})).join(''))+'</div>';
 }).apply(this,arguments));}
 function earlyBannerMarkup(sides,viewer,result){return battleRun((function*(sides,viewer,result){
   if(result)return '';
@@ -35429,6 +35478,9 @@ document.addEventListener('DOMContentLoaded',()=>{
 document.addEventListener('DOMContentLoaded',()=>{
   // Add the newest entry first. The button, date groups and read marker all use this list.
   const releases=[
+    {version:168,date:'2026-12-23',title:"連線對戰顯示目前輪到誰操作",items:[
+      "戰場中央會顯示「對方思考中」或提醒你操作、回應及選擇目標。下方階段列顯示回合歸屬。"
+    ]},
     {version:167,date:'2026-12-23',title:"連線對戰可切換自動放棄回應",items:[
       "房號旁可切換手動或自動。開啟自動後，沒有合法回應時立即繼續，有牌或單位效果可以回應時仍由你選擇。",
       "雙方各自設定，重連同一間房會保留，新房預設手動。"
@@ -36109,7 +36161,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 </style>
 <script>
 (()=>{
-  const build=/* LEARNING_BUILD */167;
+  const build=/* LEARNING_BUILD */168;
   const choice=document.getElementById('learnSolo'),status=document.getElementById('learnStatus');
   const key='xtcg-learning-opt-in-v1';
   const enabled=()=>{try{return localStorage.getItem(key)==='yes'}catch{return false}};
@@ -37537,7 +37589,7 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>xtcg-foil{scale:1.08}
 #starHome nav [data-resume]::after{grid-area:1/3/3/4;justify-self:start;margin-right:10px}
 #starHome [data-resume] small{display:block;grid-area:2/2;color:#a0f6ed;letter-spacing:normal;font:500 12px/1.55 system-ui}
 </style>
-<dialog id="checkpointDialog" data-build="167" aria-labelledby="checkpointTitle">
+<dialog id="checkpointDialog" data-build="168" aria-labelledby="checkpointTitle">
   <h2 id="checkpointTitle">繼續未完成的對戰</h2>
   <p id="checkpointInfo"></p>
   <small id="checkpointNote"></small>
@@ -37986,9 +38038,9 @@ document.addEventListener('DOMContentLoaded',()=>{
   function snapshot(b,lines){
     const d=b||DUEL,me=b?roomView.seat+1:1;
     const names=pile=>(pile||[]).map(c=>typeof c==='string'?c:c?.name).filter(n=>typeof n==='string');
-    const detail={format:'xtcg-public-1',build:167,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
+    const detail={format:'xtcg-public-1',build:168,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
       mode:b?'連線':d.adventure?'冒險':'單機',actions:lines.slice(-100),sides:[]};
-    const header=['v167 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
+    const header=['v168 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
     for(const p of [1,2]){
       const s=b?b.sides[p-1]:getP(p),field=b?s.field:s.fieldCard?.name;
       const side={race:s.race,score:b?s.score:calcScore(p).total,reward:s.reward,field:field||null,

@@ -1592,6 +1592,9 @@ async function roomAction(action,extra={}){
     renderOnlineRoom();
   }catch(e){
     if(request!==roomRequest||roomSession!==session)return;
+    // 讀取房間失敗後，舊盤面無法代表目前的操作權。恢復連線時即使版本相同也重新顯示。
+    const cue=reading&&controls.querySelector('.room-action-cue');
+    if(cue){cue.dataset.state='pending';cue.querySelector('b').textContent='連線中斷，重試中';roomRendered='';}
     message.textContent=e.name==='TimeoutError'?'連線逾時，請重新連線。':e.message;
     if(!roomView&&(reading||sessionStorage.getItem('xtcg-pending-room'))){
       const retry=document.createElement('button');
@@ -1973,6 +1976,19 @@ function playRoomTransfers(controls,seat,moves,previousUnits){
     flight.onfinish=flight.oncancel=()=>node.remove();
   }
 }
+// 只使用房間公開的操作權。回合玩家不一定是目前要選擇、回應的玩家。
+function roomActionCue(b,player){
+  if(!b||b.result)return null;
+  const chooser=b.waitingFor??b.targetChooser;
+  const responder=b.spellResponse?.player??b.unitEntry?.player??b.battleResponsePlayer;
+  const actor=chooser??responder??b.active;
+  if(actor!==1&&actor!==2)return null;
+  if(actor!==player)return {state:'waiting',text:'對方思考中'};
+  if(chooser)return {state:'mine',text:b.waitingFor?'輪到你選擇':'輪到你選擇目標'};
+  if(b.magicPause==='passed')return {state:'pending',text:'等待結算'};
+  if(b.magicPause==='auto')return {state:'pending',text:'我方即將自動放棄'};
+  return {state:'mine',text:responder?'輪到你回應':'輪到你操作'};
+}
 function renderOnlineRoom(){
   window.syncBattleMusic?.();
   const controls=document.getElementById('roomControls'),v=roomView;
@@ -2271,6 +2287,14 @@ function renderOnlineRoom(){
             star.appendChild(pick);
           }
         }
+        const cue=roomActionCue(b,v.seat+1);
+        if(cue){
+          const status=document.createElement('div'),label=document.createElement('b');
+          status.className='room-action-cue';status.dataset.state=cue.state;
+          status.classList.toggle('pulse',motionSpeed!=='off');
+          status.setAttribute('role','status');status.setAttribute('aria-atomic','true');
+          label.textContent=cue.text;status.appendChild(label);stars.appendChild(status);
+        }
         arena.appendChild(stars);
       }
       const info=document.createDocumentFragment();
@@ -2495,7 +2519,7 @@ function renderOnlineRoom(){
     }
     const phaseBar=document.createElement('div');
     if(!b.result){
-      phaseBar.className='room-phase-bar';phaseBar.innerHTML=phaseStrip(b.turn,b.active,v.seat+1,b.phase,restricted,b.pendingDragons,!roomForestPick&&b.forestSlots.length);controls.appendChild(phaseBar);
+      phaseBar.className='room-phase-bar';phaseBar.innerHTML=phaseStrip(b.turn,b.active,v.seat+1,b.phase,restricted,b.pendingDragons,!roomForestPick&&b.forestSlots.length,true);controls.appendChild(phaseBar);
     }
     const handCaption=document.createElement('button');handCaption.type='button';handCaption.className='room-hand-caption sec';controls.appendChild(handCaption);
     const hand=document.createElement('div');hand.className='room-hand';hand.id='roomBattleHand';controls.appendChild(hand);
@@ -16528,6 +16552,7 @@ function openGameSettings(){
 function setMotionSpeed(value){
   if(!['normal','fast','off'].includes(value))return;
   motionSpeed=value;localStorage.setItem('xtcg-motion-speed',value);
+  document.querySelector('.room-action-cue')?.classList.toggle('pulse',value!=='off');
   if(DUEL)renderDuelBoard();
 }
 document.addEventListener('click',event=>{
@@ -16697,11 +16722,12 @@ function layoutPhaseActions(panel){
     observer.observe(tray);
   }
 }
-function phaseStrip(turn,active,viewer,current,restricted=false,dragons=0,forestReady=false){
+function phaseStrip(turn,active,viewer,current,restricted=false,dragons=0,forestReady=false,online=false){
+  const owner=online?(active===viewer?'我方回合':'對手回合'):(active===viewer?'我方行動':'對手行動');
   const guide=active===viewer&&current===PHASES[3]&&forestReady;
   const badge=(guide?'<span class="arrange-guide" role="status">佈陣前先打出免祭品單位或點森林</span>':'')+(restricted?'<span class="attack-ban-badge">禁攻中</span>':'')+
     (active===viewer&&Number.isInteger(dragons)&&dragons>0?'<span class="dragon-ready" role="status">結束階段可發動小骷龍 ×'+dragons+'</span>':'');
-  return '<div class="phase-caption">第 '+turn+' 回合 · '+(active===viewer?'我方行動':'對手行動')+badge+'</div><div class="phase-track" aria-label="回合階段">'+PHASES.map(ph=>'<div class="md-ph-btn'+(ph===current?' active" aria-current="step':'')+'">'+ph.replace(/^([A-Z]+ )/,'<span class="phase-code">$1</span>')+'</div>').join('')+'</div>';
+  return '<div class="phase-caption">第 '+turn+' 回合 · '+owner+badge+'</div><div class="phase-track" aria-label="回合階段">'+PHASES.map(ph=>'<div class="md-ph-btn'+(ph===current?' active" aria-current="step':'')+'">'+ph.replace(/^([A-Z]+ )/,'<span class="phase-code">$1</span>')+'</div>').join('')+'</div>';
 }
 function earlyBannerMarkup(sides,viewer,result){
   if(result)return '';
