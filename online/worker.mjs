@@ -4,8 +4,8 @@ import {createLearningInbox,manualLearning} from './learning.mjs';
 import {createFeedbackInbox,feedbackObject} from './feedback.mjs';
 import {accountObject,createAccountInbox} from './account.mjs';
 
-// The responder's options and pass time stay private. All three kinds of
-// priority are serialized by the room transaction and use the server clock.
+// Keep response options private. Explicit quick passes advance the room now.
+// Automatic, legacy and between-battle passes still use the server clock.
 const priorityMs=3000;
 function openResponseWindow(room,now){
   delete room.magicWindow;
@@ -55,10 +55,12 @@ export function applyRoomRequest(room,token,body,now=Date.now()){
         if(view.handSpells.includes(body.index)&&view.pierceResponses.includes(name))
           body={...body,type,response:name};
       }
-      if(seat+1!==gate.player||body.type!==type||gate.mode==='passed'||gate.mode==='auto')
+      const instant=body.instantPass===true&&body.response==='放棄回應'&&
+        (type==='magicResponse'||type==='entryResponse');
+      if(seat+1!==gate.player||body.type!==type||gate.mode==='passed'||(gate.mode==='auto'&&!instant))
         throw Error(type==='magicResponse'?'目前正在等待魔法回應':'目前正在等待對戰回應');
       if(body.revision!==gate.revision)throw Error('對戰已更新，請重新查看');
-      if(body.response==='放棄回應'&&now<gate.until){
+      if(!instant&&body.response==='放棄回應'&&now<gate.until){
         gate.mode='passed';
         return result(true);
       }

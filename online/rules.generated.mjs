@@ -2622,7 +2622,14 @@ function renderOnlineRoom(){
       playRoomTransfers(controls,v.seat,moves,previousUnits);
       return;
     }
-    function showPriority(player,subject,prefix=''){
+    function passButton(type){
+      const button=document.createElement('button');
+      button.type='button';button.className='room-pass-now';button.textContent='放棄回應';
+      button.title='立即跳過這次回應';
+      button.onclick=()=>play({type,response:'放棄回應',instantPass:true});
+      return button;
+    }
+    function showPriority(type,player,subject,prefix=''){
       const status=document.createElement('p');status.setAttribute('role','status');
       status.className='room-spell-priority';
       const waiting='等待對手 '+playerLabel(player-1)+' 回應'+subject;
@@ -2637,12 +2644,14 @@ function renderOnlineRoom(){
         hold.type='button';hold.textContent='保留思考時間';
         hold.title='暫停自動放棄。對手只會看到等待回應。';
         hold.onclick=()=>roomAction('holdMagic',{revision:v.revision});
-        row.append(status,hold);responses.appendChild(row);
+        row.append(status);
+        if(type!=='pierceResponse'&&player===v.seat+1)row.append(passButton(type));
+        row.append(hold);responses.appendChild(row);
       }else responses.appendChild(status);
     }
     if(b.spellResponse){
       const {player,cards}=b.spellResponse;
-      showPriority(player,'「'+cards.at(-1)+'」');
+      showPriority('magicResponse',player,'「'+cards.at(-1)+'」');
       if(cards.length>1){
         const order=document.createElement('details'),summary=document.createElement('summary');
         order.dataset.roomZone='spell-order';order.open=openZones.has('spell-order');
@@ -2670,7 +2679,7 @@ function renderOnlineRoom(){
     if(b.battleResponsePlayer||b.pierceResponses?.length){
       const situation=b.betweenBattles?'下一場戰鬥開始前':'貫穿進攻後排前';
       if(b.magicPause==='auto'||b.magicPause==='passed'){
-        showPriority(b.battleResponsePlayer||v.seat+1,'',situation+'，');
+        showPriority('pierceResponse',b.battleResponsePlayer||v.seat+1,'',situation+'，');
         responses.classList.add('battle-wait');
       }
       if(b.pierceResponses?.includes('放棄回應')){
@@ -2680,16 +2689,22 @@ function renderOnlineRoom(){
         phaseBar.appendChild(pass);
       }
     }
-    for(const response of b.magicResponses||[])action(response,{type:'magicResponse',response});
+    function offerResponses(type){
+      for(const response of b[type+'s']||[]){
+        if(response==='放棄回應')responses.append(passButton(type));
+        else action(response,{type,response});
+      }
+    }
+    offerResponses('magicResponse');
     if(b.canArrange)action('選擇戰術佈陣',{type:'arrange'});
     if(b.canAttackMode)action('選擇戰術進攻',{type:'attackMode'});
     else if(b.canArrange&&restricted)phaseBar.insertAdjacentHTML('beforeend',restrictedAttackButton());
     if(b.canCancelPlacement)action('取消選擇',{type:'cancelPlacement'});
     if(b.unitEntry){
       const {player,slot,name}=b.unitEntry;
-      showPriority(player,'「'+name+'」在 '+slot.toUpperCase()+' 入場');
+      showPriority('entryResponse',player,'「'+name+'」在 '+slot.toUpperCase()+' 入場');
     }
-    for(const response of b.entryResponses||[])action(response,{type:'entryResponse',response});
+    offerResponses('entryResponse');
     if(b.spellResponse||b.unitEntry){
       globalThis.XtcgLibrary?.responses(responses,[...(b.spellResponse?.cards||[]).slice().reverse(),b.unitEntry?.name],
         [...(b.magicResponses||[]),...(b.entryResponses||[]),...(b.pierceResponses||[])],true);
