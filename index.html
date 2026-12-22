@@ -6003,6 +6003,23 @@ function aiTestDeckChoice(original,other,rule,byName,firstAnswer,hard){return ba
   }
   return original;
 }).apply(this,arguments));}
+// 平價攻略的備牌只在開局前換入。沿用圖中 20 張主牌，不動收藏或預組。
+function aiCatBudgetDeck(deck,other,variant){return battleRun((function*(deck,other,variant){
+  const names=(yield AI_ARENA.cats.main.split('|'));
+  if(variant||(yield ['骷髏人','妖怪村莊','虛擬世界'].includes(other)))names[(yield names.indexOf('瘟疫喵'))]='騎士喵';
+  if(variant){
+    // 騎士追擊將四費反制和一張單位換成兩張魔法，維持 20 張、15 法力。
+    const pair=(yield ['進化野人','骷髏人','蒸汽世界','妖怪村莊','虛擬世界','發電獸'].includes(other))?['大雷擊','天氣晴']:
+      (yield ['勇者公會','機械軍團','妖精','植物園'].includes(other))?['山羊術','小陷阱']:
+      (yield ['歡樂島','馬戲團'].includes(other))?['山羊術','打斷你一下']:
+      other==='喵喵賊'?['山羊術','和平巨人']:
+      (yield ['甜點王國','藝術品','獸人'].includes(other))?['山羊術','前線號角']:['山羊術','法術保護'];
+    names[(yield names.indexOf('終極無效化'))]=pair[0];
+    names[(yield names.indexOf('叮噹喵'))]=pair[1];
+  }
+  const candidate={...deck,cards:(yield Object.fromEntries((yield battleIter(names,"map",n=>{return battleRun((function*(){return ([n,1]);}).call(this));}))))};
+  return (yield validateOfficialDeck(candidate)).length?null:candidate;
+}).apply(this,arguments));}
 function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=null,classic=false){return battleRun((function*(){
   if(!(yield (yield playableRaces()).includes(race)))return null;
   if(level==='easy'){
@@ -6063,6 +6080,10 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=n
   if(line){
     deck.aiLine=variant;
     deck.name=race+' · '+line.title;
+  }
+  if(race==='喵喵賊'&&(yield learningRule?.catBudget)&&(yield ['normal','hard'].includes(level))){
+    const budget=(yield aiCatBudgetDeck(deck,(yield playerDeck?.race),variant));
+    if(budget)return budget;
   }
   if(pick&&level!=='easy'&&!(yield lineCore?.length)){
     const substitutions=AI_ARENA_UNITS[race];
@@ -8582,6 +8603,10 @@ for(const [name,zone,threshold,mandatory] of [
       const destination=name==='喵抓板'?3-ctx.owner:ctx.owner;
       if(index<0||!mandatory&&!(yield hasFreeSlot(destination))||!(yield window.replayingLegacySneak?.())&&(yield entryLimitReached(ctx.owner)))return;
       if(!mandatory){
+        // 前期只剩一格時，保留能追擊的落點。
+        if(name==='虎老大'&&(yield aiCatGuide(ctx.owner))&&!(yield aiCatNeedsStars(ctx.owner))&&
+           !(yield aiHasEntrySpace(ctx.owner,2))&&(yield battleIter(cards,"some",c=>{return battleRun((function*(){return (c.name==='次元突擊喵');}).call(this));}))&&
+           (yield getP(ctx.owner).sneakPlayTurns?.['次元突擊喵'])!==DUEL.turn+'|'+DUEL.active)return;
         const hint=name==='黑幫首喵 凱特琳'?'本次偷襲不補發獎勵。':'';
         const play=zone==='hand'?(yield confirmHandUnitEffect(ctx,'從手牌打出「'+name+'」？'+hint)):
           (yield paMay(ctx.owner,'從墓地打出「'+name+'」？',true,ctx.card));
@@ -8690,7 +8715,8 @@ registerCardEffect('醫療喵',{timing:'sneak_success',sourceOnly:true,actions:A
     const grave=(yield getP(ctx.owner)).grave;
     const eligible=c=>{return battleRun((function*(){return (c.race==='喵喵賊'&&c.card_type==='單位卡'&&(yield allowsSummonSource(c,ctx.card)));}).call(this));};
     // 先召回公關姐姐喵，她能同時看到自己的入場和下一隻喵的入場。
-    const index=(yield aiPlansAssault(ctx.owner))&&(yield paUnits(ctx.owner)).length<9&&!(yield entryLimitReached(ctx.owner,1))
+    const index=(yield aiCatGuide(ctx.owner))?(yield aiBestEligibleIndex(grave,eligible,c=>{return battleRun((function*(){return ((yield aiCatReviveValue(ctx.owner,c)));}).call(this));})):
+      (yield aiPlansAssault(ctx.owner))&&(yield paUnits(ctx.owner)).length<9&&!(yield entryLimitReached(ctx.owner,1))
       ?(yield aiBestEligibleIndex(grave,eligible,c=>{return battleRun((function*(){return (c.name==='公關姐姐喵'?1:0);}).call(this));}))
       :(yield chooseZoneCard(ctx.owner,grave,eligible,'選擇召喚的喵喵賊單位'));
     if(index>=0)(yield summonEffectUnit(ctx,false,false,grave,index));
@@ -10348,7 +10374,7 @@ function xlw44RecoverFromGrave(ctx,type){return battleRun((function*(ctx,type){
    (yield choices.sort((a,b)=>{return battleRun((function*(){return ((yield aiSkullRecover(b.card))-(yield aiSkullRecover(a.card)));}).call(this));}));
  if((yield aiEasyHospital(ctx.owner))&&ctx.card.name==='招魂')
    (yield choices.sort((a,b)=>{return battleRun((function*(){return ((yield aiHospitalRecover(ctx.owner,b.card))-(yield aiHospitalRecover(ctx.owner,a.card)));}).call(this));}));
- if((yield aiCompetitive(ctx.owner))&&!(yield aiPlansIsland(ctx.owner))&&ctx.card.name==='招魂'){
+ if(((yield aiCompetitive(ctx.owner))||(yield aiCatGuide(ctx.owner)))&&!(yield aiPlansIsland(ctx.owner))&&ctx.card.name==='招魂'){
    const value=c=>{return battleRun((function*(){return ((yield aiPrintedValue(ctx.owner,c))+(c.name==='喵女'?60:c.name==='次元突擊喵'?35:0)-(yield handTributeCost(st,c))*18);}).call(this));};
    (yield choices.sort((a,b)=>{return battleRun((function*(){return ((yield value(b.card))-(yield value(a.card)));}).call(this));}));
  }
@@ -11649,6 +11675,50 @@ function aiBootReward(side,c){return battleRun((function*(side,c){
   return (yield ['勇者靴喵','英雄靴喵','傳奇靴喵'].includes(c.name))?
     (yield battleIter(side.exile||[],"filter",x=>{return battleRun((function*(){return (x.name==='旅途的經驗');}).call(this));})).length:0;
 }).apply(this,arguments));}
+function aiCatGuide(p){return battleRun((function*(p){
+  return (yield aiLearningPolicy(p)?.catRelay)===true&&(yield aiPlansAssault(p))&&(yield getP(p)).race==='喵喵賊'&&!DUEL.adventure&&!DUEL.training;
+}).apply(this,arguments));}
+function aiCatNeedsStars(p){return battleRun((function*(p){
+  return DUEL.countdown||(yield getP(3-p)).earlyCondition||(yield calcScore(3-p)).total-(yield calcScore(p)).total>=8;
+}).apply(this,arguments));}
+function aiCatReviveValue(p,c){return battleRun((function*(p,c){
+  const stars=(yield offFieldStat(c.star));
+  if((yield aiCatNeedsStars(p)))return stars;
+  const order=['公關姐姐喵','黑幫首喵 凱特琳','虎老大','老喵','叮噹喵','驚喜喵'];
+  const rank=(yield order.indexOf(c.name));
+  return rank<0?stars:20-rank;
+}).apply(this,arguments));}
+// 只預演已開放的戰線，不觸發入場。兩個單位都能取勝才安排次元先回手。
+function aiCatWinningLane(p,key){return battleRun((function*(p,key){
+  const unit=(yield getP(p)).slots[key];
+  return (yield unit?.state)==='up'&&(yield canSneak(p,key,unit))&&(yield battleIter((yield legalAttackPositions(p,key)),"some",to=>{return battleRun((function*(){return (!(yield laneTrophy(to))&&(yield aiSafeFollowUp(p,unit,to)));}).call(this));}));
+}).apply(this,arguments));}
+function aiCatRelayLanes(p,girl,cat){return battleRun((function*(p,girl,cat){
+  const side=(yield getP(p)),slots=side.slots;
+  if(DUEL.active!==p||DUEL.phIdx!==2||DUEL.turn===1&&DUEL.firstPlayer===p||side.noAttackTurn===DUEL.turn||
+     !girl||!cat||!(yield aiHasEntrySpace(p,1))||(yield side.sneakPlayTurns?.[cat.name])===DUEL.turn+'|'+p)return false;
+  const open=k=>{return battleRun((function*(){return (!slots[k]&&(yield entryLaneAllowed(p,k)));}).call(this));},forced=(yield queenPositions(p,open));
+  try{
+    return (yield battleIter(LANES_LR,"some",n=>{return battleRun((function*(){
+      const key='f'+n;
+      if(n>=(yield Number(girl[1]))||!(yield open(key))||forced.length&&!(yield forced.includes(key)))return false;
+      side.slots={...slots,[key]:{card:cat,state:'up',enteredTurn:DUEL.turn,enteredActive:p,enteredFront:true}};
+      return (yield aiCatWinningLane(p,key))&&(yield aiCatWinningLane(p,girl));
+    }).call(this));}));
+  }finally{side.slots=slots;}
+}).apply(this,arguments));}
+function aiCatLaneBonus(p,card,key){return battleRun((function*(p,card,key){
+  if(!(yield aiCatGuide(p)))return 0;
+  if(card.name==='黑幫首喵 凱特琳'){
+    const push=(yield ['歡樂島','進化野人','妖怪村莊'].includes((yield getP(3-p)).race));
+    return key===(push?'f2':'f1')?6:0;
+  }
+  if(DUEL.phIdx!==2)return 0;
+  const side=(yield getP(p));
+  if(card.name==='喵女'&&!(yield entryLimitReached(p,2))&&(yield aiCatRelayLanes(p,key,(yield battleIter(side.hand,"find",c=>{return battleRun((function*(){return (c.name==='次元突擊喵');}).call(this));})))))return 90;
+  if(card.name==='次元突擊喵'&&(yield aiCatWinningLane(p,key))&&(yield battleIter((yield paUnits(p)),"some",([k,u])=>{return battleRun((function*(){return (u.card.name==='喵女'&&k[1]>key[1]&&(yield aiCatWinningLane(p,k)));}).call(this));})))return 90;
+  return 0;
+}).apply(this,arguments));}
 function aiCatRecall(p){return battleRun((function*(p){
   if(!(yield aiPlansAssault(p))||window.xlwRoomChoice||DUEL.active!==p)return false;
   const side=(yield getP(p));
@@ -11682,6 +11752,10 @@ function aiCatWardPlan(p,card,targets){return battleRun((function*(p,card,target
 }).apply(this,arguments));}
 function aiCatComboBonus(p,c,tributes){return battleRun((function*(p,c,tributes){
   const side=(yield getP(p));
+  if((yield aiCatGuide(p))){
+    if(c.name==='雙子喵'&&(yield battleIter(side.hand,"some",x=>{return battleRun((function*(){return (x.name==='偷襲匕首');}).call(this));}))&&(yield aiAssaultEntry(p,c,tributes)?.attack)>=42)return 28;
+    if(c.name==='幽靈喵'&&(yield battleIter(side.hand,"some",x=>{return battleRun((function*(){return ((yield ['醫療喵','雙子喵','黑喵'].includes(x.name)));}).call(this));}))&&!(yield aiCatNeedsStars(p)))return 22;
+  }
   if(c.name==='魔拳喵喵'){
     const plan=(yield aiCatWardPlan(p,c));
     if(plan&&plan.gain>0)return plan.gain>=8?64:24;
@@ -12578,7 +12652,12 @@ function aiLineMulligan(p,baseline,rule){return battleRun((function*(p,baseline,
 }).apply(this,arguments));}
 function aiMulliganIndices(p){return battleRun((function*(p){
   const rule=(yield aiLearningPolicy(p));
-  return (yield aiLineMulligan(p,(yield aiPolicyMulligan(p,rule)),rule));
+  const out=(yield aiLineMulligan(p,(yield aiPolicyMulligan(p,rule)),rule));
+  if(!(yield aiCatGuide(p)))return out;
+  const hand=(yield getP(p)).hand;
+  const keep=new Set(['喵女','次元突擊喵','魔法炸彈客']);
+  if((yield battleIter(hand,"some",c=>{return battleRun((function*(){return ((yield ['黑喵','醫療喵','雙子喵'].includes(c.name)));}).call(this));})))(yield keep.add('幽靈喵'));
+  return (yield battleIter(out,"filter",i=>{return battleRun((function*(){return (!(yield keep.has(hand[i].name)));}).call(this));}));
 }).apply(this,arguments));}
 function aiPolicyMulligan(p,rule){return battleRun((function*(p,rule){
   const indices=(yield aiBaselineMulligan(p));
@@ -16601,6 +16680,8 @@ function xlw57AiCounter(p,w){return battleRun((function*(p,w){
     if(w.card.name==='振奮藥水'?!(yield battleIter((yield paUnits(3-p)),"some",([,u])=>{return battleRun((function*(){return (u.state==='up'&&(yield xlwEffectiveStar(u,3-p))>=2);}).call(this));})):!(yield aiDefenseSpellTargets(3-p,w.card)).length)return false;
   }
   if((yield aiSaveWardCounter(p,w)))return false;
+  if((yield aiCatGuide(p))&&(yield ['和平巨人','塗毒','山羊術'].includes(target.card.name))&&(yield canUseMagicBomber(p,w))&&
+     (!(yield aiCompetitive(p))||(yield aiReliableBomber(p,w))))return (yield useMagicBomber(p));
   // The current spell is public. Only reorder existing, legal responses.
   const learned=(yield aiLearningPolicy(p)?.counters?.find(([spell,name])=>{return battleRun((function*(){return (spell===target.card.name&&(yield counterNames.includes(name))&&(yield xlw57CounterLegal(p,name,w)));}).call(this));}));
   var choice=(yield learned?.[1])||(yield battleIter(counterNames,"find",function(name){return battleRun((function*(name){return (yield xlw57CounterLegal(p,name,w));}).apply(this,arguments));}));
@@ -20212,6 +20293,7 @@ function aiAssaultEntry(p,card,vacated=[],allowed){return battleRun((function*()
       // 有前排也可能被遠程或貫穿攻擊。不讓保護偏好蓋過本回合能取勝的進攻。
       const danger=forecast&&(!attack||DUEL.phIdx===3)?(yield (yield aiFormationRisk(p,forecast,key)).get(key))||0:0;
       if((yield aiPlansAssault(p))){
+        base+=(yield aiCatLaneBonus(p,card,key));
         if((yield aiSeedLane(p,card,key)))base+=48;
         if(key[1]>1&&key[1]<5)base+=.25;
       }
@@ -20315,7 +20397,7 @@ function aiRankEntryCells(p,card,cells,resting=false){return battleRun((function
     for(const {name:key} of cells){
       const unit={card,state:'up'},cover=key[0]==='b'&&original['f'+key[1]];
       side.slots={...original,[key]:unit};
-      let score=cover?8+(yield aiUnitPower(cover)):0;
+      let score=(cover?8+(yield aiUnitPower(cover)):0)+(yield aiCatLaneBonus(p,card,key));
       for(const k of (yield legalAttackPositions(p,key))){
         if((yield laneTrophy(k)))continue;
         const defender=(yield getP(3-p)).slots[k];
@@ -20382,6 +20464,7 @@ function aiFindEmptyFront(vacated=[],card){return battleRun((function*(){
         const lane=(yield k.slice(1)),e=enemy.slots['f'+lane]||enemy.slots['b'+lane];
         const neighbor=(yield battleIter([(yield Number(lane))-1,(yield Number(lane))+1],"filter",n=>{return battleRun((function*(){return (st.slots['f'+n]&&!(yield vacated.includes('f'+n)));}).call(this));})).length;
         let score=(st.slots['b'+lane]?4:0)+((yield card?.race)==='妖精'?3*neighbor:0)-((yield risks.get(k))||0);
+        if((yield card?.name)==='黑幫首喵 凱特琳')score+=(yield aiCatLaneBonus(aiP,card,k));
         if((yield aiPlansAssault(aiP))&&+lane>=2&&+lane<=4)score+=.25;
         if(card&&st.race==='藝術品'){
           if(card.name==='拿波崙')score+=(yield battleIter(['f','b'],"filter",row=>{return battleRun((function*(){return (enemy.slots[row+lane]);}).call(this));})).length*14;
@@ -22208,6 +22291,8 @@ function paSummonFrom(ctx, p, zones, eligible, message, { optional, played = fal
     ((yield aiPlansAssault(p))&&ctx.card.name==='喵女'||(yield aiCompetitive(p))&&(yield ['寶寶野人','妖精女王 梅瑟琳'].includes(ctx.card.name)))?c=>{return battleRun((function*(){
     // 次元突擊喵留手可接偷襲，公關姐姐喵先入場可以多拿一次獎勵。
     if(ctx.card.name==='喵女'&&(yield aiBootReward((yield getP(p)),c))>=3)return 120+(yield aiBootReward((yield getP(p)),c));
+    if(ctx.card.name==='喵女'&&c.name==='次元突擊喵'&&(yield aiCatGuide(p))&&!(yield entryLimitReached(p,1))&&
+       (yield aiCatRelayLanes(p,ctx.slot,c)))return 130;
     if(ctx.card.name==='喵女'&&c.name==='公關姐姐喵')return 110;
     if(c.name==='次元突擊喵'&&(yield battleIter((yield paUnits(3-p)),"some",([,u])=>{return battleRun((function*(){return ((yield xlwEffectiveAttack(u))<=2);}).call(this));})))return 100;
     return (yield aiPrintedValue(p,c))+(c.name==='公關姐姐喵'?20:0)-(c.name==='魔法炸彈客'?30:0);
@@ -35146,6 +35231,10 @@ document.addEventListener('DOMContentLoaded',()=>{
 document.addEventListener('DOMContentLoaded',()=>{
   // Add the newest entry first. The button, date groups and read marker all use this list.
   const releases=[
+    {version:160,date:'2026-12-22',title:"喵喵賊平價版攻略加入 AI 學習",items:[
+      "AI 學習中心收錄 20 張主牌與 15 張備牌，分開驗證組牌、打法和兩者搭配。",
+      "普通與困難 AI 測試雙線偷襲、依對手換牌與醫療喵復活順序，通過正式驗證後才採用。簡單預組與卡牌規則維持原狀。"
+    ]},
     {version:159,date:'2026-12-22',title:"移動效果可選符合卡文的原格",items:[
       "磁鐵哥可讓已在左右邊的機械留在原地。指定正前方、正後方或左右邊的同類效果也能選擇符合條件的原格。",
       "留在原地不會觸發換位、退到後排或其他實際移動效果。"
@@ -35795,7 +35884,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 </style>
 <script>
 (()=>{
-  const build=/* LEARNING_BUILD */159;
+  const build=/* LEARNING_BUILD */160;
   const choice=document.getElementById('learnSolo'),status=document.getElementById('learnStatus');
   const key='xtcg-learning-opt-in-v1';
   const enabled=()=>{try{return localStorage.getItem(key)==='yes'}catch{return false}};
@@ -37223,7 +37312,7 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>xtcg-foil{scale:1.08}
 #starHome nav [data-resume]::after{grid-area:1/3/3/4;justify-self:start;margin-right:10px}
 #starHome [data-resume] small{display:block;grid-area:2/2;color:#a0f6ed;letter-spacing:normal;font:500 12px/1.55 system-ui}
 </style>
-<dialog id="checkpointDialog" data-build="159" aria-labelledby="checkpointTitle">
+<dialog id="checkpointDialog" data-build="160" aria-labelledby="checkpointTitle">
   <h2 id="checkpointTitle">繼續未完成的對戰</h2>
   <p id="checkpointInfo"></p>
   <small id="checkpointNote"></small>
@@ -37672,9 +37761,9 @@ document.addEventListener('DOMContentLoaded',()=>{
   function snapshot(b,lines){
     const d=b||DUEL,me=b?roomView.seat+1:1;
     const names=pile=>(pile||[]).map(c=>typeof c==='string'?c:c?.name).filter(n=>typeof n==='string');
-    const detail={format:'xtcg-public-1',build:159,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
+    const detail={format:'xtcg-public-1',build:160,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
       mode:b?'連線':d.adventure?'冒險':'單機',actions:lines.slice(-100),sides:[]};
-    const header=['v159 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
+    const header=['v160 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
     for(const p of [1,2]){
       const s=b?b.sides[p-1]:getP(p),field=b?s.field:s.fieldCard?.name;
       const side={race:s.race,score:b?s.score:calcScore(p).total,reward:s.reward,field:field||null,

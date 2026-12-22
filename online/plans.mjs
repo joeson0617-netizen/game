@@ -143,8 +143,8 @@ export function videoPlan(lesson,level,catalog,current){
   const prior={...blank(),...current};
   const use=availability(lesson.race,level,catalog);
   const variants=[],seen=new Set([JSON.stringify(prior)]);
-  function add(key,patch){
-    const rule={...prior};
+  function add(key,patch,flags){
+    const rule={...prior,...flags};
     for(const [k,values] of Object.entries(patch)){
       const eligible=values.filter(v=>use(k,v));
       rule[k]=uniq([...eligible,...prior[k]],bounds[k]);
@@ -154,8 +154,12 @@ export function videoPlan(lesson,level,catalog,current){
     seen.add(sig);
     variants.push({key,rule:{...rule,adaptive:true}});
   }
-  add('打法',lesson.tactics);
-  add('組牌',{include:lesson.deck});
-  add('組牌與打法',{include:lesson.deck,...lesson.tactics});
+  // Test a complete list independently of the single-card flex experiment.
+  const cats=lesson.id==='guide-cats-budget'&&lesson.race==='喵喵賊';
+  const deck=cats?{}:{include:lesson.deck};
+  const playFlags=cats?{catRelay:true}:{},deckFlags=cats?{catBudget:true}:{};
+  add('打法',lesson.tactics,playFlags);
+  add('組牌',deck,deckFlags);
+  add('組牌與打法',{...deck,...lesson.tactics},{...deckFlags,...playFlags});
   return variants;
 }

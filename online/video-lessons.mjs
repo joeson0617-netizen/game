@@ -171,3 +171,17 @@ export const videoLessons=[
     deck:['醫療喵','飄飄喵','保喵'],
     tactics:{keep:['飄飄喵'],play:['醫療喵','保喵']}}
 ];
+
+// Written guides share the paired evaluation queue, without a video ID or game result.
+export const catGuide={
+  id:'guide-cats-budget',kind:'guide',revision:1,race:'喵喵賊',opponent:null,
+  topic:'平價版雙線偷襲',source:'玩家提供的文字攻略與兩張牌表圖（第 1 至 7.5 代）',
+  observed:'主牌 20 張、備牌 15 張。喵女開第二線，次元突擊喵先偷襲回手再追擊。幽靈喵供獻祭，醫療喵找回得分單位。',
+  idea:'雙線偷襲以原表起手，遇墓地型種族改用騎士喵。騎士追擊依對手從備牌換入對策。測試凱特琳站位、雙子喵與匕首連動，以及落後時優先搶分的復活順序。',
+  deck:'終極無效化|魔法反制|法力回收壺|招魂|偷襲匕首|喵喵指甲刀|魔法炸彈客|次元突擊喵|老喵|叮噹喵|公關姐姐喵|喵女|驚喜喵|醫療喵|黑喵|幽靈喵|虎老大|黑幫首喵 凱特琳|雙子喵|瘟疫喵'.split('|'),
+  reserve:'騎士喵|迷路的尋寶小旅人|忍喵|逗喵棒|前線號角|大雷擊|魔抗鐵拳|法術保護|山羊術|盾牌人偶|塗毒|和平巨人|小陷阱|打斷你一下|天氣晴'.split('|'),
+  tactics:{keep:['喵女','次元突擊喵','魔法炸彈客'],play:['喵女','雙子喵','醫療喵','黑喵'],
+    pairs:[['喵女','次元突擊喵'],['喵女','公關姐姐喵'],['雙子喵','黑幫首喵 凱特琳']],
+    protect:['公關姐姐喵','黑幫首喵 凱特琳'],spells:['偷襲匕首','招魂']}
+};
+export const studyLessons=[...videoLessons,catGuide];

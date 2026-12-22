@@ -620,7 +620,7 @@ function renderStudyPolicy(data){
     text('studyPause',data.paused?'恢復驗證':'暫停驗證');
     $('studyRollback').disabled=!data.canRollback;
     const policies=Object.entries(data.policy).flatMap(([level,map])=>Object.entries(map).map(([race,r])=>[
-      difficulties[level],race,r.attack+'%',r.keep.join('、'),r.play.join('、'),r.pairs.map(p=>p.join(' → ')).join('、'),r.protect.join('、'),r.include.join('、'),
+      difficulties[level],race,r.attack+'%',r.keep.join('、'),[...r.play,...(r.catRelay?['雙線接力與復活順序']:[])].join('、'),r.pairs.map(p=>p.join(' → ')).join('、'),r.protect.join('、'),r.catBudget?'平價版主牌與備牌':r.include.join('、'),
       (r.spells||[]).join('、'),(r.counters||[]).map(p=>p.join(' → ')).join('、')]));
     $('studyDisable').disabled=!policies.length&&!data.linePicks?.length;
     $('studyExport').disabled=!data.reports.length;
@@ -743,7 +743,7 @@ const validationPaths={
   human:['真人勝負對照','同族至少 12 場，最近的樣本中至少 3 份勝、3 份未勝。用來比較打法出現率。'],
   pilot:['小樣本試驗','全勝也能學習。至少 3 場，其中兩場不同勝局有此難度可用的相同打法。有未勝樣本時，該打法須在勝局更常出現。'],
   defense:['AI 失利檢討','同一種族及難度至少有 3 場 AI 對真人的紀錄，並找到可調整的防守或反制方式。'],
-  video:['影片研究','依對戰片段、公開標題和作者說明提出組牌與打法假設，以電腦配對對戰驗證。'],
+  video:['影片與攻略研究','依玩家攻略、對戰片段、公開標題和作者說明提出組牌與打法假設，以電腦配對對戰驗證。'],
   waiting:['繼續收集','目前缺少可比較的戰況或反覆出現的線索。']
 };
 function pathLabel(track){return validationPaths[track]?.[0]||''}
@@ -1088,7 +1088,7 @@ function raceGrid(data,list,select,detail){
 function renderVideoStudies(data){
   const root=$('studyVideos'),lessons=data.videos||[],previous=$('studyVideoChoice')?.value;
   root.replaceChildren();
-  if(!lessons.length){root.append(elStudy('p','目前沒有可檢視的影片研究。'));return}
+  if(!lessons.length){root.append(elStudy('p','目前沒有可檢視的研究。'));return}
   const header=studyBox('videoHeader'),panel=studyBox('videoStudy');
   const select=studySelect('studyVideoChoice','選擇研究主題',lessons.map((v,i)=>{
     const matchup=v.opponent?v.race+' 對 '+v.opponent:v.race+' 構築';
@@ -1096,20 +1096,24 @@ function renderVideoStudies(data){
   }),header);
   if(previous&&lessons[previous])select.value=previous;
   const matches=lessons.filter(v=>v.opponent).length;
-  header.append(elStudy('p',matches+' 項對戰研究、'+(lessons.length-matches)+' 項構築解說。候選牌依遊戲卡文選出，未核對完整牌表。影片不計入真人勝率。'));
+  header.append(elStudy('p',matches+' 項對戰研究、'+(lessons.length-matches)+' 項構築解說。影片與攻略不計入真人勝率。'));
   root.append(header,panel);
   panel.setAttribute('aria-live','polite');
   function show(){
     const v=lessons[select.value],source=studyBox('coachEvidence'),plan=studyBox('coachEvidence');
-    const time=v.at?Math.floor(v.at/60)+':'+String(v.at%60).padStart(2,'0'):'';
-    const link=elStudy('a',time?'在 YouTube 查看 '+time+' ↗':'查看 YouTube 影片與說明 ↗');
-    link.href='https://www.youtube.com/watch?v='+encodeURIComponent(v.id)+(time?'&t='+v.at+'s':'');
-    link.target='_blank';link.rel='noopener noreferrer';
-    source.append(elStudy('strong',v.source||'片段觀察'),elStudy('p',v.observed),link,
+    source.append(elStudy('strong',v.source||'片段觀察'),elStudy('p',v.observed));
+    if(v.kind!=='guide'){
+      const time=v.at?Math.floor(v.at/60)+':'+String(v.at%60).padStart(2,'0'):'';
+      const link=elStudy('a',time?'在 YouTube 查看 '+time+' ↗':'查看 YouTube 影片與說明 ↗');
+      link.href='https://www.youtube.com/watch?v='+encodeURIComponent(v.id)+(time?'&t='+v.at+'s':'');
+      link.target='_blank';link.rel='noopener noreferrer';
+      source.append(link);
+    }
+    source.append(
       elStudy('small','測試流派 · '+(data.lineNames?.[v.race]||[]).join('、')));
     plan.append(elStudy('strong',v.race+' · 策略假設'),elStudy('p',v.idea));
-    for(const [k,label] of Object.entries({include:'組牌候選',keep:'起手保留',play:'優先出牌',protect:'保護後排',pairs:'同回合順序',chains:'跨回合順序',spells:'優先施法'})){
-      const cards=k==='include'?v.deck:v.tactics[k];
+    for(const [k,label] of Object.entries({include:v.kind==='guide'?'主牌':'組牌候選',reserve:'備牌',keep:'起手保留',play:'優先出牌',protect:'保護後排',pairs:'同回合順序',chains:'跨回合順序',spells:'優先施法'})){
+      const cards=k==='include'?v.deck:k==='reserve'?v.reserve:v.tactics[k];
       if(!cards?.length)continue;
       const row=studyBox('coachCards');
       row.append(elStudy('span',label),...cards.map(c=>elStudy('b',Array.isArray(c)?c.join(' → '):c)));

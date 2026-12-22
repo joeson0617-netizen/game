@@ -1,5 +1,5 @@
 import {coach} from './coach.mjs';
-import {videoLessons} from './video-lessons.mjs';
+import {studyLessons} from './video-lessons.mjs';
 import {plan,videoPlan,screenPairs} from './plans.mjs';
 import {chooseVariant,validScreen,fixture} from './screen.mjs';
 import {newModel,trainingRows,trainMatch} from './study-model.mjs';
@@ -373,6 +373,8 @@ export function createLearningInbox(sql,atomic){
     if((rule.attack||0)!==(prior.attack||0))notes.push('進攻調整 · '+(rule.attack||0)+'%');
     if(!!rule.contextual!==!!prior.contextual)notes.push(rule.contextual?'依局勢調整時機':'取消時機限制');
     if(!!rule.opening!==!!prior.opening)notes.push(rule.opening?'優先調整開局':'取消開局優先');
+    if(!!rule.catBudget!==!!prior.catBudget)notes.push(rule.catBudget?'平價版主牌與備牌':'取消平價版組牌');
+    if(!!rule.catRelay!==!!prior.catRelay)notes.push(rule.catRelay?'雙線接力與復活順序':'取消雙線接力偏好');
     return {label,notes};
   }
   // A revision is tested once per difficulty, independent of the rolling
@@ -380,7 +382,7 @@ export function createLearningInbox(sql,atomic){
   const videoKey=(lesson,level)=>[lesson.id,lesson.revision,level,lesson.race].join('|');
   const videoLevels=['normal','hard'];
   function videoStudies(s){
-    return videoLessons.map(lesson=>{
+    return studyLessons.map(lesson=>{
       const status={};
       for(const level of videoLevels){
         const key=videoKey(lesson,level);
@@ -420,7 +422,7 @@ export function createLearningInbox(sql,atomic){
           plan({race,level,games,samples:rows,negative:neg,rows:recentLessons(race,level),
             model:network,catalog,current:s.policy[level][race]});
         const lesson=!held&&videoLevels.includes(level)&&(!newData||!proposal?.variants.length)&&
-          videoLessons.find(v=>v.race===race&&!s.videoResults?.[videoKey(v,level)]);
+          studyLessons.find(v=>v.race===race&&!s.videoResults?.[videoKey(v,level)]);
         const track=paths[level]=held?.track||(lesson?'video':proposal?.track)||(full?'human':'waiting');
         let state='waiting',reason='等待新戰況。'+end;
         if(s.analysis112!==true){state='waiting';reason='正在整理歷史戰況，請重新整理。'}
@@ -549,7 +551,7 @@ export function createLearningInbox(sql,atomic){
       (a.i+levels.length-pick)%levels.length-(b.i+levels.length-pick)%levels.length||b.ai-a.ai);
     if(videos){
       const queue=[];
-      for(const lesson of videoLessons)for(const level of videoLevels){
+      for(const lesson of studyLessons)for(const level of videoLevels){
         const race=lesson.race,key=videoKey(lesson,level);
         if((!lane||lane===level)&&!exclude.includes(race)&&!s.videoResults?.[key])
           queue.push({race,level,key,lesson});
