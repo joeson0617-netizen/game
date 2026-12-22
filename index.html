@@ -1144,7 +1144,7 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>img{scale:1.08}
 <p>單位放在各戰線的前排或後排。能進攻的直立單位可由前排或後排出擊。使用魔法時先看卡面時機，對方有機會回應；放棄回應後開始結算。</p>
 <p>手牌是你可以使用的牌，牌庫供抽牌，森林供召喚小旅人。對手能看到你的手牌張數。墓地與除外區可供雙方查看。場地卡放在場地區，額外區卡牌則依各自的條件使用。</p>
 <p>選擇佈陣時，要先按「完成佈陣移動」，再點「飛天山羊進攻」。全隊都不移動也能完成佈陣。完成後不能再移動隊形。</p>
-<p>連線對戰中，施放魔法或單位入場後，對方先回應。貫穿與兩場戰鬥之間，由防守方、進攻方依序回應。每次輪到你，若沒有合法回應，系統會在 3 秒後自動放棄，也可按「保留思考時間」暫停倒數。有合法回應時不限 3 秒。魔法或單位入場時，按「放棄回應」可立即跳過這一次回應。對手看不到你有哪些回應可用。</p>
+<p>連線對戰中，施放魔法或單位入場後，對方先回應。貫穿與兩場戰鬥之間，由防守方、進攻方依序回應。每次輪到你，若沒有合法回應，系統會在 3 秒後自動放棄，也可按「保留思考時間」暫停倒數。有合法回應時不限 3 秒。魔法或單位入場時，按「放棄回應」可立即跳過這一次回應。房號旁的「放棄回應」預設手動。切到自動後，只有在沒有任何合法回應時才會立即放棄，包含貫穿和兩場戰鬥之間。設定只對自己在這間房生效。對手看不到設定或可用回應，但可能從等待時間推測你有沒有牌可用。</p>
 <p>額外區的牌不公開，對手只能看見張數。符合條件時，你可以選擇不發動涉及額外區的效果。蒸汽世界的能量和馬戲團的轉盤位於種族特色區。上靶的牌放進轉盤，開盤時依效果結算。</p>
 <p>場地魔法留在自己的場地區。打出新場地一般會破壞自己的舊場地。消耗魔法通常在結算後進墓地。賦予單位效果的魔法會在該單位旁顯示，直到效果到期、解除或單位離場。</p>
 <p>例如你施法後，對手放棄回應就直接結算。如果對手反制，且你有合法回應，才會詢問你。連續回應由最後發動的效果先結算。選目標時請點選亮框或中央卡圖，留意抗性與指定條件。</p>
@@ -1554,6 +1554,16 @@ body[data-screen="duel"]:has(#duelArea .md-arena[data-playing]) #gameHeader:has(
   color:#ffd2c6;border:1px solid #ad706a;border-radius:8px;font-size:12px
 }
 #roomControls .room-exit{display:block;margin-left:auto}
+#roomControls .room-auto-pass{display:flex;align-items:center;justify-content:center;gap:5px;flex:none;min-height:36px;padding:3px 8px;font-size:13px;line-height:1.2;color:#d6e6fa;background:#1b3047;border:1px solid #6986aa;border-radius:8px}
+#roomControls .room-auto-pass strong{color:#ffe4a6}
+#roomControls .room-auto-pass[aria-checked=true]{background:#124743;border-color:#6ce1ca}
+#roomControls .room-auto-pass[aria-checked=true] strong{color:#8affdf}
+@media(max-width:510px){
+  #roomControls>.room-session-bar:has(.room-auto-pass){gap:4px;padding-inline:3px;flex-wrap:wrap}
+  #roomControls .room-auto-pass{font-size:12px;gap:1px;flex-direction:column;padding:2px 7px}
+  #roomControls:has(.room-auto-pass) .room-code strong{display:block}
+  #roomControls .room-session-bar .room-exit{padding-inline:5px}
+}
 #roomControls .card-choice>.room-exit{margin-top:10px}
 #gameHeader #duelExit:hover,#roomControls .room-exit:hover{background:#602e38}
 
@@ -3915,7 +3925,17 @@ function renderOnlineRoom(){return battleRun((function*(){
     const done=(yield document.createElement('button'));done.textContent='返回主頁';done.onclick=leaveFinishedRoom;
     (yield controls.append('房間已結束。',done));return;
   }
-  if(!(yield v.battle?.result))(yield bar.appendChild((yield roomEndButton(v))));
+  if(!(yield v.battle?.result)){
+    const toggle=(yield document.createElement('button'));
+    toggle.type='button';toggle.className='room-auto-pass';
+    (yield toggle.setAttribute('role','switch'));
+    (yield toggle.setAttribute('aria-label','自動放棄回應'));
+    (yield toggle.setAttribute('aria-checked',(yield String(!!me.autoPass))));
+    toggle.title='自動時，沒有合法回應就立即放棄。有可用的牌或效果時仍由你選擇。';
+    toggle.innerHTML='放棄回應 <strong>'+(me.autoPass?'自動':'手動')+'</strong>';
+    toggle.onclick=()=>{return battleRun((function*(){return ((yield roomAction('setAutoPass',{enabled:!me.autoPass})));}).call(this));};
+    (yield bar.append(toggle,(yield roomEndButton(v))));
+  }
   if(v.phase==='lobby'&&v.players.length===1){
     (yield offerRoomLink(controls,roomSession.code));
   }
@@ -35409,6 +35429,10 @@ document.addEventListener('DOMContentLoaded',()=>{
 document.addEventListener('DOMContentLoaded',()=>{
   // Add the newest entry first. The button, date groups and read marker all use this list.
   const releases=[
+    {version:167,date:'2026-12-23',title:"連線對戰可切換自動放棄回應",items:[
+      "房號旁可切換手動或自動。開啟自動後，沒有合法回應時立即繼續，有牌或單位效果可以回應時仍由你選擇。",
+      "雙方各自設定，重連同一間房會保留，新房預設手動。"
+    ]},
     {version:166,date:'2026-12-22',title:"連線立即放棄回應與機械合體提示",items:[
       "對手施放魔法或單位入場時，按「放棄回應」可立即跳過這次回應，不必等滿 3 秒。沒有可用回應時，仍可保留思考時間或等倒數結束。",
       "普通機械合體會提示「點選對象即合體」，選定後直接進入下一步。"
@@ -36085,7 +36109,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 </style>
 <script>
 (()=>{
-  const build=/* LEARNING_BUILD */166;
+  const build=/* LEARNING_BUILD */167;
   const choice=document.getElementById('learnSolo'),status=document.getElementById('learnStatus');
   const key='xtcg-learning-opt-in-v1';
   const enabled=()=>{try{return localStorage.getItem(key)==='yes'}catch{return false}};
@@ -37513,7 +37537,7 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>xtcg-foil{scale:1.08}
 #starHome nav [data-resume]::after{grid-area:1/3/3/4;justify-self:start;margin-right:10px}
 #starHome [data-resume] small{display:block;grid-area:2/2;color:#a0f6ed;letter-spacing:normal;font:500 12px/1.55 system-ui}
 </style>
-<dialog id="checkpointDialog" data-build="166" aria-labelledby="checkpointTitle">
+<dialog id="checkpointDialog" data-build="167" aria-labelledby="checkpointTitle">
   <h2 id="checkpointTitle">繼續未完成的對戰</h2>
   <p id="checkpointInfo"></p>
   <small id="checkpointNote"></small>
@@ -37962,9 +37986,9 @@ document.addEventListener('DOMContentLoaded',()=>{
   function snapshot(b,lines){
     const d=b||DUEL,me=b?roomView.seat+1:1;
     const names=pile=>(pile||[]).map(c=>typeof c==='string'?c:c?.name).filter(n=>typeof n==='string');
-    const detail={format:'xtcg-public-1',build:166,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
+    const detail={format:'xtcg-public-1',build:167,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
       mode:b?'連線':d.adventure?'冒險':'單機',actions:lines.slice(-100),sides:[]};
-    const header=['v166 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
+    const header=['v167 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
     for(const p of [1,2]){
       const s=b?b.sides[p-1]:getP(p),field=b?s.field:s.fieldCard?.name;
       const side={race:s.race,score:b?s.score:calcScore(p).total,reward:s.reward,field:field||null,

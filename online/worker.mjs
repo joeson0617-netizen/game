@@ -5,7 +5,7 @@ import {createFeedbackInbox,feedbackObject} from './feedback.mjs';
 import {accountObject,createAccountInbox} from './account.mjs';
 
 // Keep response options private. Explicit quick passes advance the room now.
-// Automatic, legacy and between-battle passes still use the server clock.
+// Manual mode keeps the server timer for empty windows and delayed passes.
 const priorityMs=3000;
 function openResponseWindow(room,now){
   delete room.magicWindow;
@@ -19,6 +19,20 @@ function openResponseWindow(room,now){
   if(!options?.includes('放棄回應'))return;
   room.magicWindow={type,player,revision:room.commands.length,until:now+priorityMs,
     mode:options.length===1?'auto':null};
+}
+function passWindow(room,now){
+  const {player,type='magicResponse',revision}=room.magicWindow;
+  changeRoom(room,'play',room.players[player-1].token,{revision,type,response:'放棄回應'},true);
+  openResponseWindow(room,now);
+}
+function passEmptyWindows(room,now){
+  // Each command replays the battle. Handle both seats, then resume longer
+  // chains on the next poll so one transaction never has unbounded work.
+  for(let i=0;i<2;i++){
+    const gate=room.magicWindow;
+    if(gate?.mode!=='auto'||gate.revision!==room.commands.length||!room.players[gate.player-1].autoPass)break;
+    passWindow(room,now);
+  }
 }
 export function applyRoomRequest(room,token,body,now=Date.now()){
   const action=body.action;
@@ -40,12 +54,16 @@ export function applyRoomRequest(room,token,body,now=Date.now()){
       gate.mode='held';
       return result(true);
     }
-    if(active&&action==='state'&&now>=gate.until&&['auto','passed'].includes(gate.mode)){
-      // Normal polling by either seat also handles a disconnected responder.
-      changeRoom(room,'play',room.players[gate.player-1].token,
-        {revision:gate.revision,type,response:'放棄回應'},true);
-      openResponseWindow(room,now);
-      return result(true);
+    if(active&&action==='state'){
+      if(gate.mode==='auto'&&room.players[gate.player-1].autoPass){
+        passEmptyWindows(room,now);
+        return result(true);
+      }
+      if(now>=gate.until&&['auto','passed'].includes(gate.mode)){
+        passWindow(room,now);
+        passEmptyWindows(room,now);
+        return result(true);
+      }
     }
     if(active&&action==='play'){
       // Also accept the hand shortcut on older clients, but only for cards
@@ -69,6 +87,7 @@ export function applyRoomRequest(room,token,body,now=Date.now()){
   const changed=changeRoom(room,action==='create'?'join':action,token,body,true);
   if(action==='play'||action==='mulligan'&&room.phase==='battle')openResponseWindow(room,now);
   if(room.concession||room.phase==='closed')delete room.magicWindow;
+  else if(action==='play'||action==='mulligan'||action==='setAutoPass')passEmptyWindows(room,now);
   return result(changed??(action!=='state'));
 }
 

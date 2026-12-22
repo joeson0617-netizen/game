@@ -139,6 +139,11 @@ export function changeRoom(room,action,token,payload,protectResponses=false){
     if(room.phase==='closed'||room.concession||room.views?.[0]?.result)return false;
   }
   requireRule(!room.concession&&room.phase!=='closed'&&!room.views?.[0]?.result,'房間或對戰已結束');
+  if(action==='setAutoPass'){
+    requireRule(typeof payload.enabled==='boolean','回應設定無效');
+    player.autoPass=payload.enabled;
+    return true;
+  }
   if(action==='endRoom'){
     if(room.phase==='battle'){
       const seat=room.players.indexOf(player);
@@ -288,6 +293,7 @@ export function viewRoom(room,token){
     s.sent?'sent':s.committed?'retry':s.votes[seat]?'waiting':'ask':null;
   return {seat,phase:room.phase,...(learning?{learning}:{}),...(room.opening?{opening:room.opening}:{}),firstPlayer:room.firstPlayer||1,...(battle?{battle,revision:room.commands.length}:{}),players:room.players.map((p,i)=>({
     ready:p.ready,mullDone:p.mullDone,...(p.displayName?{displayName:p.displayName}:{}),handCount:battle?battle.sides[i].handCount:p.hand?.length||0,
+    ...(i===seat&&p.autoPass?{autoPass:true}:{}),
     ...(showRace&&i!==seat?{race:p.race}:{}),
     ...(i===seat?{hand:battle?battle.hand:p.hand?.map(cardName)||[]}:{}),
     ...(i===seat&&!battle&&p.hand?.some(name=>p.artChoices?.[name])?{handArt:p.hand.map(name=>p.artChoices[name]||null)}:{}),

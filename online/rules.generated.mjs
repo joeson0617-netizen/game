@@ -2032,7 +2032,17 @@ function renderOnlineRoom(){
     const done=document.createElement('button');done.textContent='返回主頁';done.onclick=leaveFinishedRoom;
     controls.append('房間已結束。',done);return;
   }
-  if(!v.battle?.result)bar.appendChild(roomEndButton(v));
+  if(!v.battle?.result){
+    const toggle=document.createElement('button');
+    toggle.type='button';toggle.className='room-auto-pass';
+    toggle.setAttribute('role','switch');
+    toggle.setAttribute('aria-label','自動放棄回應');
+    toggle.setAttribute('aria-checked',String(!!me.autoPass));
+    toggle.title='自動時，沒有合法回應就立即放棄。有可用的牌或效果時仍由你選擇。';
+    toggle.innerHTML='放棄回應 <strong>'+(me.autoPass?'自動':'手動')+'</strong>';
+    toggle.onclick=()=>roomAction('setAutoPass',{enabled:!me.autoPass});
+    bar.append(toggle,roomEndButton(v));
+  }
   if(v.phase==='lobby'&&v.players.length===1){
     offerRoomLink(controls,roomSession.code);
   }
