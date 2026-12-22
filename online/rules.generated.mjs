@@ -7,7 +7,7 @@ export function rollOpeningRps(random=Math.random){
   }while(a===b);
   return {moves:[moves[a],moves[b]],winner:(a-b+3)%3===1?1:2,rounds};
 }
-export function runBattle(players,seed,commands,firstPlayer=1,legacyEndCommands=0,legacyEnvyCommands=0,legacyGraveCommands=0,legacyDeclarationCommands=0,legacyRulingCommands=0,legacyExtraChoiceCommands=0,legacyAttackResetCommands=0,legacySixDeclarationCommands=0,legacySixRulingCommands=0,legacyPrivateSearchCommands=0,legacyShowCommands=0,legacyRevealRulingCommands=0,legacyNorthSearchCommands=0,legacyWheelAttackCommands=0,legacyTributePlacementCommands=0,legacyAuditCommands=0,legacyDecisionCommands=0,legacyFlightCommands=0,legacyExileCommands=0,legacySneakCommands=0,legacyResolutionCommands=0,legacyTreasureCommands=0,legacySoulCommands=0,legacyFriendCommands=0,legacyWildCommands=0,legacyZoneReturnCommands=0,legacyCableCommands=0,legacyMoveCommands=0,legacyAxeCommands=0,legacyV76Commands=0,legacyDragonCommands=0,legacySniperCommands=0,legacyCatCommands=0,legacyDismantleCommands=0,legacyCircusCommands=0,legacyFairyScoreCommands=0,legacyEndOrderCommands=0,legacyBootSearchCommands=0,legacyMainStartCommands=0,legacyFusionOrderCommands=0,legacyFusionPositionCommands=0,legacySpiritCommands=0,legacyDestructionCommands=0,legacyWheelEntryCommands=0){
+export function runBattle(players,seed,commands,firstPlayer=1,legacyEndCommands=0,legacyEnvyCommands=0,legacyGraveCommands=0,legacyDeclarationCommands=0,legacyRulingCommands=0,legacyExtraChoiceCommands=0,legacyAttackResetCommands=0,legacySixDeclarationCommands=0,legacySixRulingCommands=0,legacyPrivateSearchCommands=0,legacyShowCommands=0,legacyRevealRulingCommands=0,legacyNorthSearchCommands=0,legacyWheelAttackCommands=0,legacyTributePlacementCommands=0,legacyAuditCommands=0,legacyDecisionCommands=0,legacyFlightCommands=0,legacyExileCommands=0,legacySneakCommands=0,legacyResolutionCommands=0,legacyTreasureCommands=0,legacySoulCommands=0,legacyFriendCommands=0,legacyWildCommands=0,legacyZoneReturnCommands=0,legacyCableCommands=0,legacyMoveCommands=0,legacyAxeCommands=0,legacyV76Commands=0,legacyDragonCommands=0,legacySniperCommands=0,legacyCatCommands=0,legacyDismantleCommands=0,legacyCircusCommands=0,legacyFairyScoreCommands=0,legacyEndOrderCommands=0,legacyBootSearchCommands=0,legacyMainStartCommands=0,legacyFusionOrderCommands=0,legacyFusionPositionCommands=0,legacySpiritCommands=0,legacyDestructionCommands=0,legacyWheelEntryCommands=0,legacyPushCommands=0){
 const {document,window,localStorage,Math,setTimeout,clearTimeout,alert,prompt,confirm,drain}=makeHost(seed);
 
 var MOBILE_IMAGES={};
@@ -13018,8 +13018,11 @@ function finishUnitDeparture(p,key,u,reason,cause=resolvingSource,battleOpponent
   const st=getP(p);
   if(st.slots[key]!==u)return false;
   const borrowed=borrowedGoats(p,u);
+  // 破圖與直接送墓不成立破壞。舊房間仍按當時的去向和水晶選擇重播。
+  const destroyed=window.replayingLegacyPush?.()?reason!=='獻祭':!!u.leavingByDestruction;
+  const returnToHand=u.returnOnDeparture||(destroyed&&u.card.name==='太空旅人');
   if(!u.shuffleOnDeparture&&u.returnOnDeparture&&!u.isToken&&!isSmallTraveler(u.card))rewardBeforeReturn(p,u);
-  if(!u.shuffleOnDeparture&&!u.returnOnDeparture&&!(reason!=='獻祭'&&u.card.name==='太空旅人')||u.isToken||isSmallTraveler(u.card))forestDeparture(p,u);
+  if(!u.shuffleOnDeparture&&!returnToHand||u.isToken||isSmallTraveler(u.card))forestDeparture(p,u);
   delete st.slots[key];
   if(reason==='獻祭')recordPublicChoice(p,'獻祭 '+key.toUpperCase()+' '+fieldUnitName(u));
   // 復活膠囊與脫逃都追蹤被破壞的單位。合體一旦分開，任何一張素材都不是該單位。
@@ -13051,7 +13054,7 @@ function finishUnitDeparture(p,key,u,reason,cause=resolvingSource,battleOpponent
     };
     if(!enemy.fieldCard)install();
     else if(!destroyField(3-p,'對手的「河童」進入場地區',install))sendBoardCardToGrave(p,owner,u.card,'failed');
-  }else if(!u.shuffleOnDeparture&&(u.returnOnDeparture||reason!=='獻祭'&&u.card.name==='太空旅人')){
+  }else if(!u.shuffleOnDeparture&&returnToHand){
     moveUnitCardsToZone(p,u,'hand');
     addLog(u.card.name+' 回到持有者手牌。');
   }else if(u.shuffleOnDeparture){
@@ -13060,7 +13063,7 @@ function finishUnitDeparture(p,key,u,reason,cause=resolvingSource,battleOpponent
     addLog(u.card.name+' 洗回牌庫。');
     emitUnitShuffled(p,key,u);
   }else{
-    const crystal=reason!=='獻祭'&&(!u.cardOwner||u.cardOwner===p)&&st.fieldCard?.name==='靈魂守護水晶'?st.fieldCard:null;
+    const crystal=destroyed&&(!u.cardOwner||u.cardOwner===p)&&st.fieldCard?.name==='靈魂守護水晶'?st.fieldCard:null;
     const graveOwner=u.cardOwner||p,graveCard=printedDuelCard(u.card.fusionBase||u.card);
     const nextVisit=(getP(graveOwner).graveVisits?.get(graveCard)||0)+1;
     const destination=sendFieldUnitToGrave(p,u,crystal,borrowed);
@@ -20450,9 +20453,13 @@ function pushUnit(ctx,p,key,direction,zone,onVacated){
     };
     return slots[next]?pushUnit(ctx,p,next,direction,zone,advance):advance();
   }
-  if(typeof zone==='function')return zone(p,key,unit,onVacated);
+  // 破圖前改為破壞時，由破壞流程決定何時空出原格，不觸發破圖離場。
+  if(zone.replaceBreak)return zone.replaceBreak(p,key,onVacated);
+  const custom=typeof zone==='function';
+  const legacyCustom=custom&&window.replayingLegacyPush?.();
   let removed;
-  if(zone==='hand')removed=paReturnUnit(ctx,p,key);
+  if(custom)removed=zone(p,key,unit);
+  else if(zone==='hand')removed=paReturnUnit(ctx,p,key);
   else if(zone==='grave')removed=finishUnitDeparture(p,key,unit,'破圖');
   else{
     delete slots[key];
@@ -20460,7 +20467,7 @@ function pushUnit(ctx,p,key,direction,zone,onVacated){
     moveUnitCardsToZone(p,unit,'exile');removed=true;
   }
   if(removed)onVacated?.();
-  if(removed){
+  if(removed&&!legacyCustom){
     const owner=3-p,grave=getP(owner).grave;
     for(const card of grave.filter(c=>c.name==='瓶子長長')){
       const i=grave.indexOf(card);
@@ -20489,10 +20496,10 @@ paOnSelf('魔神仔','sacrifice',ctx=>pushEnemyRow(ctx,'b','front'));
 paOnPlay('西南季風',pushFirstEnemy);
 paOnSelf('野人兄弟幫老大 魯魯','attack_declared',pushFirstEnemy);
 paOnSelf('撲壘野人','attack_declared',ctx=>{
-  pushUnit(ctx,ctx.owner,ctx.slot,'front',(p,key,_u,onVacated)=>{
+  pushUnit(ctx,ctx.owner,ctx.slot,'front',{replaceBreak(p,key,onVacated){
     unitReward(ctx.owner,2);
     return destroyUnit(p,key,ctx.card.name,null,onVacated);
-  });
+  }});
 });
 paOnPlay('緊張的外野人',ctx=>pushUnit(ctx,ctx.owner,ctx.slot,'rear','exile'));
 paRegister('緊張的外野人','destroyed',ctx=>{
@@ -21993,11 +22000,9 @@ paRegister('泥沼旅人','main_phase',ctx=>{
 const mudTravelerTarget={controller:'opponent',filter:(card,unit)=>paTraveler(card,unit)&&!xlwCannotMove(unit)};
 paAbility('泥沼旅人',{label:'推擠敵方小旅人',canUse:(p,u)=>(u.captives?.length||0)<5&&paHasTarget(p,u.card,mudTravelerTarget),
   run:(ctx,source)=>paPick(ctx,mudTravelerTarget,(_u,p,key)=>{
-    choosePushDirection(ctx,p,key,true,true,(side,slot,unit,onVacated)=>{
+    choosePushDirection(ctx,p,key,true,true,(side,slot,unit)=>{
       const isTraveler=travelerWeight(unit,side,source.cardOwner||ctx.owner)>0;
-      const removed=isTraveler?kidnapUnit(source,side,slot,5):paReturnUnit(ctx,side,slot);
-      if(removed)onVacated?.();
-      return removed;
+      return isTraveler?kidnapUnit(source,side,slot,5):paReturnUnit(ctx,side,slot);
     });
   })});
 function travelerDestructionRule(p,source){
@@ -25895,6 +25900,8 @@ window.replayingLegacyCat=()=>readingFlightHistory&&legacyCatCommands>0&&cursor<
 window.replayingLegacyFusionOrder=()=>readingFlightHistory&&legacyFusionOrderCommands>0&&cursor<=legacyFusionOrderCommands;
 // 舊指令沒有開盤入場後的押注選項，不能消耗後續操作的回答。
 window.replayingLegacyWheelEntry=()=>readingFlightHistory&&legacyWheelEntryCommands>0&&cursor<=legacyWheelEntryCommands;
+// 舊房間已記錄的水晶、召喚選擇和回手索引不能套用新破圖流程。
+window.replayingLegacyPush=()=>readingFlightHistory&&legacyPushCommands>0&&cursor<=legacyPushCommands;
 window.replayingLegacyDestruction=()=>readingFlightHistory&&legacyDestructionCommands>0&&cursor<=legacyDestructionCommands;
 window.replayingLegacySpirit=()=>readingFlightHistory&&legacySpiritCommands>0&&cursor<=legacySpiritCommands;
 window.replayingLegacyFusionPosition=()=>readingFlightHistory&&legacyFusionPositionCommands>0&&cursor<=legacyFusionPositionCommands;
