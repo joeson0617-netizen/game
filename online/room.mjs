@@ -61,12 +61,112 @@ function shuffle(cards){
   }
 }
 
-export function changeRoom(room,action,token,payload,protectResponses=false){
+function replayRoom(room,commands){
+  return runBattle(room.players,room.seed,commands,room.firstPlayer,room.legacyEndCommands,room.legacyEnvyCommands,room.legacyGraveCommands,room.legacyDeclarationCommands,room.legacyRulingCommands,room.legacyExtraChoiceCommands,room.legacyAttackResetCommands,room.legacySixDeclarationCommands,room.legacySixRulingCommands,room.legacyPrivateSearchCommands,room.legacyShowCommands,room.legacyRevealRulingCommands,room.legacyNorthSearchCommands,room.legacyWheelAttackCommands,room.legacyTributePlacementCommands,room.legacyAuditCommands,room.legacyDecisionCommands,room.legacyFlightCommands,room.legacyExileCommands??room.commands.length,room.legacySneakCommands??room.commands.length,room.legacyResolutionCommands??room.commands.length,room.legacyTreasureCommands??room.commands.length,room.legacySoulCommands??room.commands.length,room.legacyFriendCommands??room.commands.length,room.legacyWildCommands??room.commands.length,room.legacyZoneReturnCommands??room.commands.length,room.legacyCableCommands??room.commands.length,room.legacyMoveCommands??room.commands.length,room.legacyAxeCommands??room.commands.length,room.legacyV76Commands??room.commands.length,room.legacyDragonCommands??room.commands.length,room.legacySniperCommands??room.commands.length,room.legacyCatCommands??room.commands.length,room.legacyDismantleCommands??room.commands.length,room.legacyCircusCommands??room.commands.length,room.legacyFairyScoreCommands??room.commands.length,room.legacyEndOrderCommands??room.commands.length,room.legacyBootSearchCommands??room.commands.length,room.legacyMainStartCommands??room.commands.length,room.legacyFusionOrderCommands??room.commands.length,room.legacyFusionPositionCommands??room.commands.length,room.legacySpiritCommands??room.commands.length,room.legacyDestructionCommands??room.commands.length,room.legacyWheelEntryCommands??room.commands.length,room.legacyPushCommands??room.commands.length,room.legacyStayCommands??room.commands.length,room.legacyWheelBoostCommands??room.commands.length,room.legacyMechaCommands??room.commands.length,room.legacyPlantPoisonCommands??room.commands.length,room.legacyReturnOrderCommands??room.commands.length);
+}
+
+// Public revisions never repeat, even when the command list is shortened.
+export const roomRevision=room=>room.commands.length+(room.revisionOffset||0);
+const undoModes=['competitive','standard','casual','teaching'];
+const undoMode=room=>room.undoMode||'casual';
+function bumpRevision(room,amount=1){
+  room.revisionOffset=(room.revisionOffset||0)+amount;
+  if(room.magicWindow)room.magicWindow.revision=roomRevision(room);
+}
+function undoLabel(command,step){
+  const labels={arrange:'選擇佈陣',attackMode:'選擇進攻',advance:'下一階段',move:'選擇移動單位',
+    moveTo:'佈陣移動',attack:'宣告進攻',slide:'滑行進攻',cell:'選擇位置',hand:'選擇手牌',
+    dropHand:'打出手牌',spell:'施放魔法',choice:'選擇效果選項',effectTarget:'指定效果目標',
+    forest:'召喚小旅人',fusion:'選擇合體',entryResponse:'回應入場',magicResponse:'回應魔法',
+    pierceResponse:'回應戰鬥',ability:'發動單位效果',cancelPlacement:'取消選位',finishTactic:'結束戰術操作'};
+  // Never include a private hand index, search result, or raw client text.
+  return step?.publicPlay?'打出「'+step.publicPlay+'」':labels[command.type]||'對戰操作';
+}
+function undoOption(room,player){
+  if(room.phase!=='battle'||room.concession||room.views[0].result||room.undoRequest||undoMode(room)==='competitive')return null;
+  if(room.magicWindow?.mode==='passed'&&room.magicWindow.player===player)return null;
+  const index=room.commands.findLastIndex((c,i)=>c.player===player&&!room.undoSteps?.[i]?.automatic);
+  if(index<0)return null;
+  const command=room.commands[index],count=room.commands.length-index;
+  const step=room.undoSteps?.[index];
+  const safe=count===1&&step?.safe===true&&!room.magicWindow;
+  if(!safe&&undoMode(room)==='standard')return null;
+  return {player,count,label:undoLabel(command,step),consent:!safe||undoMode(room)==='teaching'};
+}
+function restoreBefore(room,option){
+  const commands=room.commands.slice(0,-option.count);
+  // Old replay boundaries are command offsets. A new branch must never
+  // inherit legacy rules for newly submitted commands.
+  const draft={...room,commands,undoSteps:room.undoSteps?.slice(0,commands.length)||[]};
+  for(const key of Object.keys(draft)){
+    if(/^legacy\w+Commands$/.test(key)&&draft[key]>commands.length)draft[key]=commands.length;
+  }
+  const views=replayRoom(draft,commands);
+  const at=views[0].publicEventCount,turn=views[0].turn;
+  const history=(room.undoLog||[]).slice(-99).map(e=>({...e,at:Math.min(e.at,at),turn:Math.min(e.turn,turn)}));
+  const text='撤回「'+option.label+'」'+(option.count>1?'（含後續共 '+option.count+' 步）':'')+(option.consent?' · 雙方同意':'');
+  history.push({player:option.player,text,turn,at});
+  Object.assign(room,draft,{views,undoLog:history,undoCount:(room.undoCount||0)+1});
+  delete room.study;
+  delete room.magicWindow;
+  delete room.undoRequest;
+  bumpRevision(room,option.count+1);
+}
+export function closeUndoRequest(room,now,reason){
+  const pending=room.undoRequest;
+  if(room.magicWindow)room.magicWindow.until+=Math.max(0,now-pending.started);
+  delete room.undoRequest;
+  bumpRevision(room);
+  room.undoNotice={revision:roomRevision(room),text:reason};
+}
+function handleUndo(room,player,action,payload,now){
+  requireRule(room.phase==='battle'&&payload.revision===roomRevision(room),'對戰已更新，請重新查看');
+  if(action==='undo'){
+    const option=undoOption(room,player);
+    requireRule(option,'目前無法撤回');
+    if(!option.consent)restoreBefore(room,option);
+    else{
+      room.undoRequest={...option,started:now,expires:now+30000};
+      bumpRevision(room);
+    }
+  }else{
+    const request=room.undoRequest;
+    requireRule(request&&now<request.expires,'申請已失效');
+    if(action==='cancelUndo'){
+      requireRule(player===request.player,'僅申請人可取消');
+      closeUndoRequest(room,now,'已取消撤回申請');
+    }else{
+      requireRule(player!==request.player&&typeof payload.agree==='boolean','僅對手可決定是否同意');
+      if(payload.agree)restoreBefore(room,request);
+      else closeUndoRequest(room,now,'撤回申請已拒絕');
+    }
+  }
+  return true;
+}
+function withUndoHistory(room,view){
+  if(!room.undoCount)return view;
+  const publicHistory=view.publicHistory.slice(),start=view.publicEventCount-publicHistory.length;
+  for(const {at,...event} of room.undoLog.slice().reverse()){
+    if(at>=start)publicHistory.splice(at-start,0,{...event,undo:true});
+  }
+  const recent=publicHistory.slice(-100);
+  const older=room.undoLog.length-recent.filter(e=>e.undo).length;
+  return {...view,...(older?{olderUndos:room.undoLog.slice(0,older).map(({player,turn,text})=>({player,turn,text}))}:{}),
+    undoCount:room.undoCount,undoTurns:room.undoLog.map(e=>e.turn),publicEventCount:view.publicEventCount+room.undoCount,
+    publicHistory:recent};
+}
+
+export function changeRoom(room,action,token,payload,protectResponses=false,now=Date.now()){
   const player=room.players.find(p=>p.token===token);
   requireRule(typeof token==='string'&&/^[a-f0-9]{64}$/.test(token),'缺少玩家身分');
   if(action==='join'){
     if(player)return;
     requireRule(room.phase==='lobby'&&room.players.length<2,'房間已滿或對戰已開始');
+    if(!room.players.length){
+      const mode=payload.undoMode??'casual';
+      requireRule(undoModes.includes(mode),'撤回規則無效');
+      room.undoMode=mode;
+    }
     const name=payload.displayName??'';
     requireRule(typeof name==='string'&&name.length<=24&&!/[\p{Cc}\p{Bidi_Control}]/u.test(name),'房間暱稱最多 24 個字元，請使用單行文字');
     const displayName=name.trim();
@@ -126,7 +226,7 @@ export function changeRoom(room,action,token,payload,protectResponses=false){
   if(action==='learningConsent'){
     const s=room.study;
     requireRule(room.phase==='battle'&&!room.concession&&room.views?.[0]?.result&&s&&
-      !s.sent&&s.build===BUILD&&payload.revision===room.commands.length&&typeof payload.agree==='boolean','本場無法變更分享設定');
+      !s.sent&&s.build===BUILD&&payload.revision===roomRevision(room)&&typeof payload.agree==='boolean','本場無法變更分享設定');
     requireRule(!s.committed||payload.agree,'雙方已同意，正在分享');
     s.votes[room.players.indexOf(player)]=payload.agree;
     s.committed=s.votes.every(Boolean);
@@ -139,12 +239,16 @@ export function changeRoom(room,action,token,payload,protectResponses=false){
     if(room.phase==='closed'||room.concession||room.views?.[0]?.result)return false;
   }
   requireRule(!room.concession&&room.phase!=='closed'&&!room.views?.[0]?.result,'房間或對戰已結束');
+  if(['undo','answerUndo','cancelUndo'].includes(action))
+    return handleUndo(room,room.players.indexOf(player)+1,action,payload,now);
+  requireRule(!room.undoRequest||action==='endRoom','請先處理撤回申請');
   if(action==='setAutoPass'){
     requireRule(typeof payload.enabled==='boolean','回應設定無效');
     player.autoPass=payload.enabled;
     return true;
   }
   if(action==='endRoom'){
+    delete room.undoRequest;
     if(room.phase==='battle'){
       const seat=room.players.indexOf(player);
       room.concession={winner:2-seat,reason:'P'+(seat+1)+' 認輸',scores:room.views[seat].sides.map(side=>side.score)};
@@ -169,7 +273,7 @@ export function changeRoom(room,action,token,payload,protectResponses=false){
     room.phase='mulligan';return;
   }
   if(action==='play'){
-    requireRule(room.phase==='battle'&&payload.revision===room.commands.length,'對戰已更新，請重新查看');
+    requireRule(room.phase==='battle'&&payload.revision===roomRevision(room),'對戰已更新，請重新查看');
     const command={type:payload.type,player:room.players.indexOf(player)+1};
     requireRule(['forest','advance','hand','dropHand','cell','cancelPlacement','entryResponse','arrange','move','moveTo','attackMode','nextBattle','redirect','pierceResponse','attack','slide','spell','magicResponse','effectTarget','choice','ability','finishTargets','skeleton','fusion','machineUpgrade','finishTactic','fieldAction','showBreakfast','boardAction'].includes(command.type),'無效的對戰操作');
     // Old saved commands closed automatically when no pair remained.
@@ -216,7 +320,18 @@ export function changeRoom(room,action,token,payload,protectResponses=false){
       command.protectPriority=true;
     }
     const commands=[...room.commands,command];
-    room.views=runBattle(room.players,room.seed,commands,room.firstPlayer,room.legacyEndCommands,room.legacyEnvyCommands,room.legacyGraveCommands,room.legacyDeclarationCommands,room.legacyRulingCommands,room.legacyExtraChoiceCommands,room.legacyAttackResetCommands,room.legacySixDeclarationCommands,room.legacySixRulingCommands,room.legacyPrivateSearchCommands,room.legacyShowCommands,room.legacyRevealRulingCommands,room.legacyNorthSearchCommands,room.legacyWheelAttackCommands,room.legacyTributePlacementCommands,room.legacyAuditCommands,room.legacyDecisionCommands,room.legacyFlightCommands,room.legacyExileCommands??room.commands.length,room.legacySneakCommands??room.commands.length,room.legacyResolutionCommands??room.commands.length,room.legacyTreasureCommands??room.commands.length,room.legacySoulCommands??room.commands.length,room.legacyFriendCommands??room.commands.length,room.legacyWildCommands??room.commands.length,room.legacyZoneReturnCommands??room.commands.length,room.legacyCableCommands??room.commands.length,room.legacyMoveCommands??room.commands.length,room.legacyAxeCommands??room.commands.length,room.legacyV76Commands??room.commands.length,room.legacyDragonCommands??room.commands.length,room.legacySniperCommands??room.commands.length,room.legacyCatCommands??room.commands.length,room.legacyDismantleCommands??room.commands.length,room.legacyCircusCommands??room.commands.length,room.legacyFairyScoreCommands??room.commands.length,room.legacyEndOrderCommands??room.commands.length,room.legacyBootSearchCommands??room.commands.length,room.legacyMainStartCommands??room.commands.length,room.legacyFusionOrderCommands??room.commands.length,room.legacyFusionPositionCommands??room.commands.length,room.legacySpiritCommands??room.commands.length,room.legacyDestructionCommands??room.commands.length,room.legacyWheelEntryCommands??room.commands.length,room.legacyPushCommands??room.commands.length,room.legacyStayCommands??room.commands.length,room.legacyWheelBoostCommands??room.commands.length,room.legacyMechaCommands??room.commands.length,room.legacyPlantPoisonCommands??room.commands.length,room.legacyReturnOrderCommands??room.commands.length);
+    const previous=room.views[0];
+    room.views=replayRoom(room,commands);
+    // Keep undo bookkeeping separate from the canonical replay commands.
+    const step={};
+    (room.undoSteps??=[])[commands.length-1]=step;
+    if(room.views.safeUndo&&!room.magicWindow)step.safe=true;
+    const latest=room.views[0];
+    if(['hand','cell','dropHand','spell'].includes(command.type)){
+      const added=latest.cardActionCount-previous.cardActionCount;
+      const played=added>0&&latest.cardActions.slice(-added).find(e=>e.actor===command.player&&e.label==='打出單位');
+      if(played)step.publicPlay=played.name;
+    }
     // Preserve v52 spell replays separately. A unit may enter before a
     // synchronous choice in the same card effect pauses the replay.
     const view=room.views[0];
@@ -277,8 +392,9 @@ export function viewRoom(room,token){
   const seat=room.players.findIndex(p=>p.token===token);
   requireRule(seat>=0,'玩家身分不符');
   let current=room.views?.[seat];
+  if(current)current=withUndoHistory(room,current);
   const gate=room.magicWindow;
-  if(!room.concession&&gate&&gate.player===seat+1&&gate.revision===room.commands.length&&gate.mode){
+  if(!room.concession&&gate&&gate.player===seat+1&&gate.revision===roomRevision(room)&&gate.mode){
     const options=(gate.type||'magicResponse')+'s';
     current={...current,magicPause:gate.mode,handSpells:[],[options]:gate.mode==='held'?['放棄回應']:[]};
   }
@@ -291,7 +407,10 @@ export function viewRoom(room,token){
   const s=room.study;
   const learning=s&&s.build===BUILD&&battle?.result&&!room.concession?
     s.sent?'sent':s.committed?'retry':s.votes[seat]?'waiting':'ask':null;
-  return {seat,phase:room.phase,...(learning?{learning}:{}),...(room.opening?{opening:room.opening}:{}),firstPlayer:room.firstPlayer||1,...(battle?{battle,revision:room.commands.length}:{}),players:room.players.map((p,i)=>({
+  const undo=undoOption(room,seat+1);
+  const notice=battle&&room.undoNotice?.revision===roomRevision(room)?room.undoNotice.text:null;
+  return {seat,phase:room.phase,undoMode:undoMode(room),...(undo?{undo}:{}),
+    ...(room.undoRequest?{undoRequest:room.undoRequest}:{}),...(notice?{undoNotice:notice}:{}),...(learning?{learning}:{}),...(room.opening?{opening:room.opening}:{}),firstPlayer:room.firstPlayer||1,...(battle?{battle,revision:roomRevision(room)}:{}),players:room.players.map((p,i)=>({
     ready:p.ready,mullDone:p.mullDone,...(p.displayName?{displayName:p.displayName}:{}),handCount:battle?battle.sides[i].handCount:p.hand?.length||0,
     ...(i===seat&&p.autoPass?{autoPass:true}:{}),
     ...(showRace&&i!==seat?{race:p.race}:{}),

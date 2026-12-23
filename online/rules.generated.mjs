@@ -1539,6 +1539,68 @@ function leaveFinishedRoom(){
   sessionStorage.removeItem('xtcg-room');roomSession=null;roomView=null;
   document.getElementById('roomDialog').close();
 }
+const roomUndoRules={
+  competitive:['競技模式','雙方都不能撤回。'],
+  standard:['一般模式','只允許安全撤回。公開卡牌、取得新資訊、隨機結算或對方回應後不能撤回。'],
+  casual:['休閒模式','安全操作可直接撤回。已公開卡牌、取得新資訊、隨機結算或對方已回應時，須對方同意。'],
+  teaching:['教學模式','每次撤回都須對方同意，不限次數。']
+};
+function roomUndoButton(v){
+  const button=document.createElement('button'),option=v.undo;
+  const local=v.undoMode!=='competitive'&&(roomAttackPick||roomForestPick);
+  button.type='button';button.className='room-undo';
+  button.setAttribute('aria-label','上一步');
+  button.textContent='上一步';
+  button.disabled=!!v.undoRequest||(!local&&!option);
+  const hint=document.createElement('small');
+  hint.textContent=local?'取消選取':option?.consent?'需同意':option?'直接撤回':v.undoMode==='competitive'?'競技禁用':'暫不可用';
+  button.title=(local?'取消選取':option?hint.textContent+' · '+option.label:roomUndoRules[v.undoMode||'casual'][1]);
+  button.append(hint);
+  button.onclick=()=>{
+    if(roomBusy||roomView?.revision!==v.revision)return;
+    if(local){
+      roomAttackPick=null;roomForestPick=null;renderOnlineRoom();return;
+    }
+    roomAction('undo',{revision:v.revision});
+  };
+  return button;
+}
+function showRoomUndo(v){
+  const dialog=document.getElementById('roomUndoDialog'),request=v?.undoRequest;
+  if(!request||v.battle?.result||!document.getElementById('roomDialog').open){
+    if(dialog.open)dialog.close();
+    return;
+  }
+  const mine=request.player===v.seat+1;
+  dialog.replaceChildren();
+  const title=document.createElement('h2'),step=document.createElement('p'),notice=document.createElement('p');
+  title.id='roomUndoTitle';title.textContent=mine?'等待對手決定':'對手申請回到上一步';
+  step.textContent='P'+request.player+' · '+request.label;
+  notice.textContent=(request.count>1?'同意後會一併撤回後續操作，共 '+request.count+' 步。':'')+
+    '撤回無法消除已知的牌面資訊。回應倒數已暫停，申請 30 秒後失效。';
+  dialog.append(title,step,notice);
+  function add(label,action,agree){
+    const button=document.createElement('button');
+    button.textContent=label;button.className=agree?'gold':'sec';
+    button.onclick=async()=>{
+      if(roomBusy||roomView?.revision!==v.revision)return;
+      const error=await roomAction(action,{revision:v.revision,agree});
+      if(error&&dialog.open)notice.textContent=error;
+    };
+    dialog.append(button);
+  }
+  if(mine)add('取消申請','cancelUndo');
+  else{add('拒絕','answerUndo',false);add('同意','answerUndo',true)}
+  dialog.oncancel=e=>e.preventDefault();
+  if(!dialog.open)dialog.showModal();
+}
+function roomUndoNotice(text){
+  const dialog=document.getElementById('roomDialog');
+  dialog.querySelector('.undo-toast')?.remove();
+  const status=document.createElement('div');
+  status.className='undo-toast';status.setAttribute('role','status');status.textContent=text;
+  dialog.append(status);setTimeout(()=>status.remove(),3200);
+}
 function roomEndButton(view){
   const button=document.createElement('button');
   const battle=view.phase==='battle';
@@ -1588,6 +1650,12 @@ async function roomAction(action,extra={}){
     rememberRoom(session);
     if(source?.rect.width)roomHandOrigins.push(source);
     if(extra.type==='cancelPlacement')roomHandOrigins.length=0;
+    const restored=roomView&&view.battle?.undoCount>(roomView.battle?.undoCount||0);
+    if(restored){
+      roomTransferCount=roomStrikeCount=roomActionCount=roomShuffleCounts=null;
+      roomHandOrigins.length=0;window.clearBattleCards?.();
+      roomUndoNotice(view.battle.publicHistory.findLast(e=>e.undo)?.text||'已撤回，盤面已同步');
+    }else if(view.undoNotice&&roomView?.revision!==view.revision)roomUndoNotice(view.undoNotice);
     roomView=view;message.textContent='';
     renderOnlineRoom();
   }catch(e){
@@ -1626,13 +1694,14 @@ function enterOnlineRoom(create){
   roomSession={code,token:(!create&&localStorage.getItem('xtcg-room-seat-'+code))||onlineRandom(32)};
   if(create||!localStorage.getItem('xtcg-room-seat-'+code))saveRoomChoice(null);
   localStorage.setItem('xtcg-room-seat-'+code,roomSession.token);
-  sessionStorage.setItem('xtcg-pending-room',JSON.stringify({...roomSession,action,displayName}));
-  roomAction(action,{displayName});
+  const undoMode=create?document.getElementById('roomUndoMode').value:undefined;
+  sessionStorage.setItem('xtcg-pending-room',JSON.stringify({...roomSession,action,displayName,undoMode}));
+  roomAction(action,{displayName,undoMode});
 }
 function restoreOnlineRoom(){
   const pending=JSON.parse(sessionStorage.getItem('xtcg-pending-room')||'null');
   const same=pending&&pending.code===roomSession.code&&pending.token===roomSession.token;
-  if(same&&['join','create'].includes(pending.action))return roomAction(pending.action,{displayName:pending.displayName||''});
+  if(same&&['join','create'].includes(pending.action))return roomAction(pending.action,{displayName:pending.displayName||'',undoMode:pending.undoMode});
   return roomAction('state');
 }
 function savedOnlineRoom(){
@@ -1654,6 +1723,7 @@ function openOnlineRoom(invitation=null){
   roomPoll=setInterval(()=>{if(roomSession&&roomView)roomAction('state');},1000);
   dialog.onclose=()=>{
     if(dialog.open)return;
+    showRoomUndo(null);
     clearInterval(roomPoll);for(const node of dialog.querySelectorAll('.room-flight'))node.remove();window.clearBattleCards?.();window.syncBattleMusic?.();
     const preview=dialog.querySelector('#xlw35Preview');
     if(preview){preview.classList.remove('xlw35-open');preview.setAttribute('aria-hidden','true');document.body.appendChild(preview);}
@@ -1993,7 +2063,12 @@ function renderOnlineRoom(){
   window.syncBattleMusic?.();
   const controls=document.getElementById('roomControls'),v=roomView;
   if(!v){
-    controls.innerHTML='<p>與朋友開啟同一個遊戲網址。一人建立房間，另一人輸入八碼房號加入。</p><p><label>房間暱稱 <input id="roomNickname" maxlength="24" autocomplete="off" placeholder="選填，其他玩家可見" aria-describedby="roomNicknameHint"></label><small id="roomNicknameHint">對手可見。在這裡更改只用於本房間。</small></p><button onclick="enterOnlineRoom(true)">建立房間</button><p><input id="joinCode" aria-label="房間代碼" maxlength="8" placeholder="八碼房間代碼"> <button onclick="enterOnlineRoom(false)">加入房間</button></p>';
+    controls.innerHTML='<p>與朋友開啟同一個遊戲網址。一人建立房間，另一人輸入八碼房號加入。</p><p><label>房間暱稱 <input id="roomNickname" maxlength="24" autocomplete="off" placeholder="選填，其他玩家可見" aria-describedby="roomNicknameHint"></label><small id="roomNicknameHint">對手可見。在這裡更改只用於本房間。</small></p><div class="undo-settings"><label for="roomUndoMode">建立房間的撤回規則</label><select id="roomUndoMode" aria-describedby="roomUndoHint"></select><small id="roomUndoHint"></small></div><button onclick="enterOnlineRoom(true)">建立房間</button><p><input id="joinCode" aria-label="房間代碼" maxlength="8" placeholder="八碼房間代碼"> <button onclick="enterOnlineRoom(false)">加入房間</button></p>';
+    const modes=document.getElementById('roomUndoMode');
+    for(const [id,[name]] of Object.entries(roomUndoRules))modes.add(new Option(name,id));
+    modes.value='casual';
+    modes.onchange=()=>document.getElementById('roomUndoHint').textContent=roomUndoRules[modes.value][1];
+    modes.onchange();
     document.getElementById('roomNickname').value=globalThis.XtcgProfile?.nickname||'';
     return;
   }
@@ -2001,6 +2076,7 @@ function renderOnlineRoom(){
   if(roomForestPick&&(roomForestPick.code!==roomSession.code||roomForestPick.revision!==v.revision))roomForestPick=null;
   const snapshot=JSON.stringify([v,roomAttackPick,roomForestPick]);
   if(roomRendered===snapshot)return;
+  showRoomUndo(v);
   if(v.battle)window.XtcgMatchBook?.online(v,roomSession?.code);
   window.cancelBattleDrag?.(true);
   roomRendered=snapshot;
@@ -2057,6 +2133,12 @@ function renderOnlineRoom(){
     toggle.title='自動時，沒有合法回應就立即放棄。有可用的牌或效果時仍由你選擇。';
     toggle.innerHTML='放棄回應 <strong>'+(me.autoPass?'自動':'手動')+'</strong>';
     toggle.onclick=()=>roomAction('setAutoPass',{enabled:!me.autoPass});
+    if(v.phase==='battle')bar.append(roomUndoButton(v));
+    else{
+      const rules=document.createElement('p'),mode=document.createElement('strong');
+      const [name,detail]=roomUndoRules[v.undoMode||'casual'];
+      mode.textContent=name;rules.className='undo-rules';rules.append(mode,' · ',detail);controls.append(rules);
+    }
     bar.append(toggle,roomEndButton(v));
   }
   if(v.phase==='lobby'&&v.players.length===1){
@@ -2221,7 +2303,7 @@ function renderOnlineRoom(){
       const history=document.createElement('details'),summary=document.createElement('summary'),list=document.createElement('ol');
       history.dataset.roomZone='history';history.className='room-history';history.open=openZones.has('history');
       summary.textContent='雙方行動紀錄';history.appendChild(summary);
-      for(const event of b.publicHistory.slice().reverse()){
+      for(const event of [...b.olderUndos||[],...b.publicHistory].reverse()){
         const row=document.createElement('li'),who=document.createElement('b');
         who.textContent='第 '+event.turn+' 回合 · '+(event.player===v.seat+1?'我方':'對手');
         row.append(who);
@@ -2651,7 +2733,7 @@ function renderOnlineRoom(){
       else if(b.choice){
         const panel=document.createElement('section');controls.appendChild(panel);
         choiceContents(panel,b.choice.message,b.choice.options,b.choice.names,index=>roomAction('play',{type:'choice',index,revision:v.revision}),earlyBannerMarkup(b.sides,v.seat+1,b.result),b.effectSourceName,b.choice.shown,b.choice.art,b.choice.groups);
-        if(!panel.classList.contains('choice-dock'))panel.appendChild(roomEndButton(v));
+        if(!panel.classList.contains('choice-dock'))panel.append(roomUndoButton(v),roomEndButton(v));
       }else line('等待對方選擇',responses);
       playRoomTransfers(controls,v.seat,moves,previousUnits);
       return;
@@ -26553,13 +26635,43 @@ function canFinishTargets(p){
   const rule=EFFECT_TARGET_PICKER?.rule;
   return !!rule&&(rule.chooser||rule.owner)===p&&rule.allowCancel!==false;
 }
+// Only the newly submitted top-level command can be marked safe. A nested
+// choice, effect, disclosure or random draw always requires agreement.
+let safeUndo=false;
+function executeLast(command,before){
+  const simple=['arrange','attackMode','move','moveTo','attack','slide','advance'].includes(command.type)||
+    command.type==='cell'&&['move','tribute'].includes(PENDING?.type);
+  if(!simple)return execute(command);
+  const hidden=[1,2].flatMap(p=>['deck','hand','extra','wheel'].map(zone=>{
+    const cards=getP(p)[zone],order=cards.slice();
+    return ()=>getP(p)[zone]===cards&&cards.length===order.length&&order.every((c,i)=>c===cards[i]);
+  }));
+  const actions=DUEL.publicCardActions?.length||0,lastEffect=EFFECT_ENGINE.history.at(-1);
+  const random=Math.random;
+  let sampled=false;
+  Math.random=()=>{sampled=true;return random()};
+  try{execute(command)}finally{Math.random=random}
+  const history=EFFECT_ENGINE.history,prior=lastEffect?history.indexOf(lastEffect):-1;
+  const after=publicState();
+  safeUndo=!sampled&&!waiting&&!EFFECT_TARGET_PICKER&&!DUEL.gameResult&&!DUEL._battleSequence&&
+    !DUEL._magicResponse&&!DUEL._summonResponse&&!EFFECT_ENGINE.current&&!EFFECT_ENGINE.waiting&&
+    before.turn===after.turn&&before.active===after.active&&before.countdown===after.countdown&&
+    actions===(DUEL.publicCardActions?.length||0)&&hidden.every(check=>check())&&
+    (!lastEffect||prior>=0)&&!history.slice(prior+1).some(event=>event.queued)&&
+    before.sides.every((s,i)=>s.counts.every((n,j)=>n===after.sides[i].counts[j])&&
+      Object.keys(s.units).length===Object.keys(after.sides[i].units).length&&
+      Object.values(s.units).every(u=>Object.values(after.sides[i].units).some(v=>u.unit===v.unit)));
+}
 try{
   let before=publicState();
   try{beginAfterMulligan();drain();}finally{recordStateChanges(before);recordTransfers();}
   while(cursor<commands.length){
     restorePrintedCosts();
     before=publicState();
-    try{execute(commands[cursor++]);}finally{recordStateChanges(before);recordTransfers();}
+    try{
+      const cmd=commands[cursor++];
+      if(cursor===commands.length)executeLast(cmd,before);else execute(cmd);
+    }finally{recordStateChanges(before);recordTransfers();}
   }
 }catch(error){if(error!==pauseChoice)throw error;}
 readingFlightHistory=false;
@@ -26646,6 +26758,7 @@ const finalSeatViews=[1,2].map(p=>({
   })
 }));
 // Side channel for the room only. Never attach learning data to either seat view.
+Object.defineProperty(finalSeatViews,'safeUndo',{value:safeUndo});
 if(DUEL.gameResult)Object.defineProperty(finalSeatViews,'study',{value:DUEL.studyActions||[]});
 return finalSeatViews;
 

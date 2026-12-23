@@ -1587,6 +1587,28 @@ body[data-screen="duel"]:has(#duelArea .md-arena[data-playing]) #gameHeader:has(
   #roomControls:has(.room-auto-pass) .room-code strong{display:block}
   #roomControls .room-session-bar .room-exit{padding-inline:5px}
 }
+#roomControls .undo-settings{display:grid;gap:6px;margin:12px 0;max-width:460px}
+#roomControls .undo-settings select{max-width:100%;font-size:15px;padding:7px}
+#roomControls .undo-settings small,#roomControls .undo-rules{font-size:13px;color:#c9dcf0;line-height:1.55}
+#roomControls .undo-rules strong{color:#ffe4a6}
+#roomControls .room-undo{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;line-height:1.2;white-space:nowrap;font-size:14px;padding:4px 9px;border:1px solid #ba9854;background:#302839;color:#ffe4a6;border-radius:8px}
+#roomControls .room-undo small{font-size:11px;color:#e0d8c7}
+#roomControls .room-undo:disabled{opacity:.65;border-color:#677187;background:#182235;color:#ccd5e6}
+#roomUndoDialog{width:min(360px,92vw);box-sizing:border-box;padding:22px;background:#151d32;border:1px solid #c2a264;border-radius:16px;color:#eef3ff;line-height:1.55;text-align:center}
+#roomUndoDialog::backdrop{background:#030816aa}
+#roomUndoDialog h2{font-size:20px;margin:0}
+#roomUndoDialog p:first-of-type{color:#ffe4a6;font-weight:bold}
+#roomUndoDialog p+p{font-size:14px;color:#c9dcf0}
+#roomUndoDialog button{margin:4px;min-width:94px;min-height:44px}
+#roomDialog .undo-toast{position:fixed;top:14%;left:50%;transform:translateX(-50%);padding:10px 16px;background:#10283a;color:#ecfffb;border:1px solid #80cebc;border-radius:10px;z-index:150;pointer-events:none;width:max-content;max-width:86vw}
+@media(max-width:560px){
+  #roomControls .room-session-bar .room-undo{flex-direction:column;gap:1px;padding:2px 5px;font-size:12px}
+  #roomControls .room-session-bar .room-undo small{font-size:10px}
+  #roomControls:has(.room-arena) .room-session-bar:has(.room-undo){gap:3px;padding-inline:0;flex-wrap:nowrap}
+  #roomControls .room-session-bar:has(.room-undo) .room-exit{max-width:66px;white-space:normal;line-height:1.15;padding:3px;font-size:12px}
+  #roomControls .room-session-bar:has(.room-undo) .room-code{font-size:11px;white-space:nowrap}
+  #roomControls .room-session-bar:has(.room-undo) .room-auto-pass{padding-inline:4px}
+}
 #roomControls .card-choice>.room-exit{margin-top:10px}
 #gameHeader #duelExit:hover,#roomControls .room-exit:hover{background:#602e38}
 
@@ -1633,6 +1655,7 @@ body[data-screen="duel"]:has(#duelArea .md-arena[data-playing]) #gameHeader:has(
 <h2>線上對戰房間</h2><div id="roomControls"></div><p id="roomMessage" role="status"></p>
 <button class="sec" onclick="if(roomView?.battle?.result||roomView?.phase==='closed')leaveFinishedRoom();else this.closest('dialog').close()">返回主頁</button>
 </dialog>
+<dialog id="roomUndoDialog" aria-labelledby="roomUndoTitle"></dialog>
 <dialog id="roomEndConfirm" aria-labelledby="roomEndTitle">
 <h2 id="roomEndTitle"></h2><p id="roomEndStatus" role="status"></p>
 <button class="sec" autofocus onclick="this.closest('dialog').close()">取消</button>
@@ -3455,6 +3478,68 @@ function leaveFinishedRoom(){return battleRun((function*(){
   (yield sessionStorage.removeItem('xtcg-room'));roomSession=null;roomView=null;
   (yield (yield document.getElementById('roomDialog')).close());
 }).apply(this,arguments));}
+const roomUndoRules={
+  competitive:['競技模式','雙方都不能撤回。'],
+  standard:['一般模式','只允許安全撤回。公開卡牌、取得新資訊、隨機結算或對方回應後不能撤回。'],
+  casual:['休閒模式','安全操作可直接撤回。已公開卡牌、取得新資訊、隨機結算或對方已回應時，須對方同意。'],
+  teaching:['教學模式','每次撤回都須對方同意，不限次數。']
+};
+function roomUndoButton(v){return battleRun((function*(v){
+  const button=(yield document.createElement('button')),option=v.undo;
+  const local=v.undoMode!=='competitive'&&(roomAttackPick||roomForestPick);
+  button.type='button';button.className='room-undo';
+  (yield button.setAttribute('aria-label','上一步'));
+  button.textContent='上一步';
+  button.disabled=!!v.undoRequest||(!local&&!option);
+  const hint=(yield document.createElement('small'));
+  hint.textContent=local?'取消選取':(yield option?.consent)?'需同意':option?'直接撤回':v.undoMode==='competitive'?'競技禁用':'暫不可用';
+  button.title=(local?'取消選取':option?hint.textContent+' · '+option.label:roomUndoRules[v.undoMode||'casual'][1]);
+  (yield button.append(hint));
+  button.onclick=()=>{return battleRun((function*(){
+    if(roomBusy||(yield roomView?.revision)!==v.revision)return;
+    if(local){
+      roomAttackPick=null;roomForestPick=null;(yield renderOnlineRoom());return;
+    }
+    (yield roomAction('undo',{revision:v.revision}));
+  }).call(this));};
+  return button;
+}).apply(this,arguments));}
+function showRoomUndo(v){return battleRun((function*(v){
+  const dialog=(yield document.getElementById('roomUndoDialog')),request=(yield v?.undoRequest);
+  if(!request||(yield v.battle?.result)||!(yield document.getElementById('roomDialog')).open){
+    if(dialog.open)(yield dialog.close());
+    return;
+  }
+  const mine=request.player===v.seat+1;
+  (yield dialog.replaceChildren());
+  const title=(yield document.createElement('h2')),step=(yield document.createElement('p')),notice=(yield document.createElement('p'));
+  title.id='roomUndoTitle';title.textContent=mine?'等待對手決定':'對手申請回到上一步';
+  step.textContent='P'+request.player+' · '+request.label;
+  notice.textContent=(request.count>1?'同意後會一併撤回後續操作，共 '+request.count+' 步。':'')+
+    '撤回無法消除已知的牌面資訊。回應倒數已暫停，申請 30 秒後失效。';
+  (yield dialog.append(title,step,notice));
+  function add(label,action,agree){return battleRun((function*(label,action,agree){
+    const button=(yield document.createElement('button'));
+    button.textContent=label;button.className=agree?'gold':'sec';
+    button.onclick=async()=>{
+      if(roomBusy||roomView?.revision!==v.revision)return;
+      const error=await roomAction(action,{revision:v.revision,agree});
+      if(error&&dialog.open)notice.textContent=error;
+    };
+    (yield dialog.append(button));
+  }).apply(this,arguments));}
+  if(mine)(yield add('取消申請','cancelUndo'));
+  else{(yield add('拒絕','answerUndo',false));(yield add('同意','answerUndo',true))}
+  dialog.oncancel=e=>{return battleRun((function*(){return ((yield e.preventDefault()));}).call(this));};
+  if(!dialog.open)(yield dialog.showModal());
+}).apply(this,arguments));}
+function roomUndoNotice(text){return battleRun((function*(text){
+  const dialog=(yield document.getElementById('roomDialog'));
+  (yield dialog.querySelector('.undo-toast')?.remove());
+  const status=(yield document.createElement('div'));
+  status.className='undo-toast';(yield status.setAttribute('role','status'));status.textContent=text;
+  (yield dialog.append(status));(yield setTimeout(()=>{return battleRun((function*(){return ((yield status.remove()));}).call(this));},3200));
+}).apply(this,arguments));}
 function roomEndButton(view){return battleRun((function*(view){
   const button=(yield document.createElement('button'));
   const battle=view.phase==='battle';
@@ -3504,6 +3589,12 @@ async function roomAction(action,extra={}){
     rememberRoom(session);
     if(source?.rect.width)roomHandOrigins.push(source);
     if(extra.type==='cancelPlacement')roomHandOrigins.length=0;
+    const restored=roomView&&view.battle?.undoCount>(roomView.battle?.undoCount||0);
+    if(restored){
+      roomTransferCount=roomStrikeCount=roomActionCount=roomShuffleCounts=null;
+      roomHandOrigins.length=0;window.clearBattleCards?.();
+      roomUndoNotice(view.battle.publicHistory.findLast(e=>e.undo)?.text||'已撤回，盤面已同步');
+    }else if(view.undoNotice&&roomView?.revision!==view.revision)roomUndoNotice(view.undoNotice);
     roomView=view;message.textContent='';
     renderOnlineRoom();
   }catch(e){
@@ -3542,13 +3633,14 @@ function enterOnlineRoom(create){return battleRun((function*(create){
   roomSession={code,token:(!create&&(yield localStorage.getItem('xtcg-room-seat-'+code)))||(yield onlineRandom(32))};
   if(create||!(yield localStorage.getItem('xtcg-room-seat-'+code)))(yield saveRoomChoice(null));
   (yield localStorage.setItem('xtcg-room-seat-'+code,roomSession.token));
-  (yield sessionStorage.setItem('xtcg-pending-room',(yield JSON.stringify({...roomSession,action,displayName}))));
-  (yield roomAction(action,{displayName}));
+  const undoMode=create?(yield document.getElementById('roomUndoMode')).value:undefined;
+  (yield sessionStorage.setItem('xtcg-pending-room',(yield JSON.stringify({...roomSession,action,displayName,undoMode}))));
+  (yield roomAction(action,{displayName,undoMode}));
 }).apply(this,arguments));}
 function restoreOnlineRoom(){return battleRun((function*(){
   const pending=(yield JSON.parse((yield sessionStorage.getItem('xtcg-pending-room'))||'null'));
   const same=pending&&pending.code===roomSession.code&&pending.token===roomSession.token;
-  if(same&&(yield ['join','create'].includes(pending.action)))return (yield roomAction(pending.action,{displayName:pending.displayName||''}));
+  if(same&&(yield ['join','create'].includes(pending.action)))return (yield roomAction(pending.action,{displayName:pending.displayName||'',undoMode:pending.undoMode}));
   return (yield roomAction('state'));
 }).apply(this,arguments));}
 function savedOnlineRoom(){return battleRun((function*(){
@@ -3570,6 +3662,7 @@ function openOnlineRoom(invitation=null){return battleRun((function*(){
   roomPoll=(yield setInterval(()=>{return battleRun((function*(){if(roomSession&&roomView)(yield roomAction('state'));}).call(this));},1000));
   dialog.onclose=()=>{return battleRun((function*(){
     if(dialog.open)return;
+    (yield showRoomUndo(null));
     (yield clearInterval(roomPoll));for(const node of (yield dialog.querySelectorAll('.room-flight')))(yield node.remove());(yield window.clearBattleCards?.());(yield window.syncBattleMusic?.());
     const preview=(yield dialog.querySelector('#xlw35Preview'));
     if(preview){(yield preview.classList.remove('xlw35-open'));(yield preview.setAttribute('aria-hidden','true'));(yield document.body.appendChild(preview));}
@@ -3909,7 +4002,12 @@ function renderOnlineRoom(){return battleRun((function*(){
   (yield window.syncBattleMusic?.());
   const controls=(yield document.getElementById('roomControls')),v=roomView;
   if(!v){
-    controls.innerHTML='<p>與朋友開啟同一個遊戲網址。一人建立房間，另一人輸入八碼房號加入。</p><p><label>房間暱稱 <input id="roomNickname" maxlength="24" autocomplete="off" placeholder="選填，其他玩家可見" aria-describedby="roomNicknameHint"></label><small id="roomNicknameHint">對手可見。在這裡更改只用於本房間。</small></p><button onclick="enterOnlineRoom(true)">建立房間</button><p><input id="joinCode" aria-label="房間代碼" maxlength="8" placeholder="八碼房間代碼"> <button onclick="enterOnlineRoom(false)">加入房間</button></p>';
+    controls.innerHTML='<p>與朋友開啟同一個遊戲網址。一人建立房間，另一人輸入八碼房號加入。</p><p><label>房間暱稱 <input id="roomNickname" maxlength="24" autocomplete="off" placeholder="選填，其他玩家可見" aria-describedby="roomNicknameHint"></label><small id="roomNicknameHint">對手可見。在這裡更改只用於本房間。</small></p><div class="undo-settings"><label for="roomUndoMode">建立房間的撤回規則</label><select id="roomUndoMode" aria-describedby="roomUndoHint"></select><small id="roomUndoHint"></small></div><button onclick="enterOnlineRoom(true)">建立房間</button><p><input id="joinCode" aria-label="房間代碼" maxlength="8" placeholder="八碼房間代碼"> <button onclick="enterOnlineRoom(false)">加入房間</button></p>';
+    const modes=(yield document.getElementById('roomUndoMode'));
+    for(const [id,[name]] of (yield Object.entries(roomUndoRules)))(yield modes.add(new Option(name,id)));
+    modes.value='casual';
+    modes.onchange=()=>{return battleRun((function*(){return ((yield document.getElementById('roomUndoHint')).textContent=roomUndoRules[modes.value][1]);}).call(this));};
+    (yield modes.onchange());
     (yield document.getElementById('roomNickname')).value=(yield globalThis.XtcgProfile?.nickname)||'';
     return;
   }
@@ -3917,6 +4015,7 @@ function renderOnlineRoom(){return battleRun((function*(){
   if(roomForestPick&&(roomForestPick.code!==roomSession.code||roomForestPick.revision!==v.revision))roomForestPick=null;
   const snapshot=(yield JSON.stringify([v,roomAttackPick,roomForestPick]));
   if(roomRendered===snapshot)return;
+  (yield showRoomUndo(v));
   if(v.battle)(yield window.XtcgMatchBook?.online(v,(yield roomSession?.code)));
   (yield window.cancelBattleDrag?.(true));
   roomRendered=snapshot;
@@ -3973,6 +4072,12 @@ function renderOnlineRoom(){return battleRun((function*(){
     toggle.title='自動時，沒有合法回應就立即放棄。有可用的牌或效果時仍由你選擇。';
     toggle.innerHTML='放棄回應 <strong>'+(me.autoPass?'自動':'手動')+'</strong>';
     toggle.onclick=()=>{return battleRun((function*(){return ((yield roomAction('setAutoPass',{enabled:!me.autoPass})));}).call(this));};
+    if(v.phase==='battle')(yield bar.append((yield roomUndoButton(v))));
+    else{
+      const rules=(yield document.createElement('p')),mode=(yield document.createElement('strong'));
+      const [name,detail]=roomUndoRules[v.undoMode||'casual'];
+      mode.textContent=name;rules.className='undo-rules';(yield rules.append(mode,' · ',detail));(yield controls.append(rules));
+    }
     (yield bar.append(toggle,(yield roomEndButton(v))));
   }
   if(v.phase==='lobby'&&v.players.length===1){
@@ -4137,7 +4242,7 @@ function renderOnlineRoom(){return battleRun((function*(){
       const history=(yield document.createElement('details')),summary=(yield document.createElement('summary')),list=(yield document.createElement('ol'));
       history.dataset.roomZone='history';history.className='room-history';history.open=(yield openZones.has('history'));
       summary.textContent='雙方行動紀錄';(yield history.appendChild(summary));
-      for(const event of (yield (yield b.publicHistory.slice()).reverse())){
+      for(const event of (yield [...b.olderUndos||[],...b.publicHistory].reverse())){
         const row=(yield document.createElement('li')),who=(yield document.createElement('b'));
         who.textContent='第 '+event.turn+' 回合 · '+(event.player===v.seat+1?'我方':'對手');
         (yield row.append(who));
@@ -4567,7 +4672,7 @@ function renderOnlineRoom(){return battleRun((function*(){
       else if(b.choice){
         const panel=(yield document.createElement('section'));(yield controls.appendChild(panel));
         (yield choiceContents(panel,b.choice.message,b.choice.options,b.choice.names,index=>{return battleRun((function*(){return ((yield roomAction('play',{type:'choice',index,revision:v.revision})));}).call(this));},(yield earlyBannerMarkup(b.sides,v.seat+1,b.result)),b.effectSourceName,b.choice.shown,b.choice.art,b.choice.groups));
-        if(!(yield panel.classList.contains('choice-dock')))(yield panel.appendChild((yield roomEndButton(v))));
+        if(!(yield panel.classList.contains('choice-dock')))(yield panel.append((yield roomUndoButton(v)),(yield roomEndButton(v))));
       }else (yield line('等待對方選擇',responses));
       (yield playRoomTransfers(controls,v.seat,moves,previousUnits));
       return;
@@ -28587,6 +28692,7 @@ function showRoomInvitation(invitation){
   }
   message.textContent='你收到一份對戰邀請。請核對下方房號再加入。';
   controls.firstElementChild.replaceWith(message);
+  controls.querySelector('.undo-settings')?.remove();
   controls.querySelector('button[onclick="enterOnlineRoom(true)"]').remove();
   const field=document.getElementById('joinCode'),join=field.nextElementSibling;
   field.value=code;field.readOnly=true;
@@ -29695,7 +29801,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     new MutationObserver(()=>{
       const bar=controls.querySelector('.room-session-bar');
       if(bar&&controls.querySelector('.room-arena')&&roomOpen.parentNode!==bar)
-        bar.querySelector('.room-code')?.after(roomOpen);
+        (bar.querySelector('.room-undo')||bar.querySelector('.room-code'))?.after(roomOpen);
     }).observe(controls,{childList:true});
     document.addEventListener('visibilitychange',syncBattleMusic);
     document.addEventListener('click',()=>{unlocked=true;syncBattleMusic();});
@@ -35492,7 +35598,9 @@ document.addEventListener('DOMContentLoaded',()=>{
 document.addEventListener('DOMContentLoaded',()=>{
   // Add the newest entry first. The button, date groups and read marker all use this list.
   const releases=[
-    {version:169,date:'2026-12-23',title:"主要階段開始時可選擇效果順序",items:[
+    {version:169,date:'2026-12-23',title:"連線上一步與主要階段效果選序",items:[
+      "房主可選競技、一般、休閒或教學模式。預設休閒，安全操作可直接撤回，其餘操作須對方同意。",
+      "按房號旁的「上一步」即可撤回或申請，雙方盤面與行動紀錄同步。對戰結束後不能撤回。",
       "山區迷霧與時空小山羊在場地後、場上單位前結算，同時到期時可自行選擇順序。",
       "利息能量瓶改在墓地效果順位處理，成功回手才充能 4。"
     ]},
@@ -37340,12 +37448,24 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>xtcg-foil{scale:1.08}
     if(lobby?.key!==cache){
       let prior;
       try{prior=JSON.parse(sessionStorage.getItem(cache)||'null')}catch{}
-      lobby={key:cache,g:prior?.g||create('online'),tail:prior?.tail||[],count:prior?.count,done:prior?.done};
+      lobby={key:cache,g:prior?.g||create('online'),tail:prior?.tail||[],count:prior?.count,undos:prior?.undos||0,done:prior?.done};
     }
     if(lobby.done)return;
     const game=lobby.g;
     const text=s=>String(s).replace(/P([12])\b/g,(_,n)=>Number(n)===me+1?'我方':'對手');
     const lines=(b.publicHistory||[]).map(e=>[e.turn,e.player===me+1?1:2,e.inspection?'檢視卡片':text(e.text)]);
+    // A rollback can replace events without increasing the public count.
+    // Rebuild the affected turns and their board frames from the new branch.
+    if(b.undoCount>lobby.undos){
+      const n=b.undoCount-lobby.undos;
+      const from=game.rows.length&&b.undoTurns?.length>=n?Math.min(...b.undoTurns.slice(-n)):1;
+      game.rows=game.rows.filter(r=>r.turn<from);
+      window.XtcgJourney?.rewind?.(game,from);
+      lobby.count=undefined;lobby.tail=[];lobby.undos=b.undoCount;
+      if(b.publicEventCount>lines.length&&lines[0]?.[0]>=from)game.partial=true;
+      const start=lines.findIndex(([t])=>t>=from);
+      lines.splice(0,start<0?lines.length:start);
+    }
     const incoming=lines.map(e=>JSON.stringify(e)),prior=lobby.tail;
     let common=Math.min(incoming.length,prior.length);
     if(Number.isInteger(b.publicEventCount)&&Number.isInteger(lobby.count)){
@@ -37376,7 +37496,7 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>xtcg-foil{scale:1.08}
       lobby.done=true;
     }
     try{
-      sessionStorage.setItem(cache,JSON.stringify(lobby.done?{g:{id:game.id},done:true}:{g:game,tail:incoming,count:lobby.count}));
+      sessionStorage.setItem(cache,JSON.stringify(lobby.done?{g:{id:game.id},done:true}:{g:game,tail:incoming,count:lobby.count,undos:lobby.undos}));
     }catch{}
   }
   function roomButton(host){
@@ -38803,6 +38923,9 @@ document.addEventListener('DOMContentLoaded',()=>{
    }catch{}
  }
  function copy(g,h){if(frames.has(g))frames.set(h,frames.get(g).slice())}
+ function rewind(g,from){
+   if(frames.has(g))frames.set(g,frames.get(g).filter(f=>JSON.parse(f)[0]<from));
+ }
  function capture(g,d,seat){
    if(!g||g.at||!d?.turn||d.opening&&!d.firstPlayer)return;
    try{
@@ -38963,7 +39086,7 @@ document.addEventListener('DOMContentLoaded',()=>{
    }
    draw('');
  }
- window.XtcgJourney=Object.freeze({prepare,leave,judge,finish,medal,badges,capture,copy,archive,trim,replayGame,coachTurns,stats,syncPuzzles,importPuzzles});
+ window.XtcgJourney=Object.freeze({prepare,leave,judge,finish,medal,badges,capture,rewind,copy,archive,trim,replayGame,coachTurns,stats,syncPuzzles,importPuzzles});
  queueMicrotask(syncPuzzles);
 })();
 </script></body>

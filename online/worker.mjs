@@ -1,4 +1,4 @@
-import { changeRoom,viewRoom,pairedStudy } from './room.mjs';
+import { changeRoom,viewRoom,pairedStudy,roomRevision,closeUndoRequest } from './room.mjs';
 import {learningObject} from './learning-route.mjs';
 import {createLearningInbox,manualLearning} from './learning.mjs';
 import {createFeedbackInbox,feedbackObject} from './feedback.mjs';
@@ -17,12 +17,13 @@ function openResponseWindow(room,now){
   if(!player)return;
   const options=room.views[player-1][type+'s'];
   if(!options?.includes('放棄回應'))return;
-  room.magicWindow={type,player,revision:room.commands.length,until:now+priorityMs,
+  room.magicWindow={type,player,revision:roomRevision(room),until:now+priorityMs,
     mode:options.length===1?'auto':null};
 }
 function passWindow(room,now){
   const {player,type='magicResponse',revision}=room.magicWindow;
   changeRoom(room,'play',room.players[player-1].token,{revision,type,response:'放棄回應'},true);
+  if(room.magicWindow.mode==='auto')room.undoSteps.at(-1).automatic=true;
   openResponseWindow(room,now);
 }
 function passEmptyWindows(room,now){
@@ -30,7 +31,7 @@ function passEmptyWindows(room,now){
   // chains on the next poll so one transaction never has unbounded work.
   for(let i=0;i<2;i++){
     const gate=room.magicWindow;
-    if(gate?.mode!=='auto'||gate.revision!==room.commands.length||!room.players[gate.player-1].autoPass)break;
+    if(gate?.mode!=='auto'||gate.revision!==roomRevision(room)||!room.players[gate.player-1].autoPass)break;
     passWindow(room,now);
   }
 }
@@ -42,12 +43,20 @@ export function applyRoomRequest(room,token,body,now=Date.now()){
   }
   if(!room)throw new Error('找不到房間');
   const result=changed=>({room,changed,view:viewRoom(room,token)});
+  if(room.undoRequest){
+    if(now>=room.undoRequest.expires&&action==='state'){
+      closeUndoRequest(room,room.undoRequest.expires,'撤回申請已逾時');
+      return result(true);
+    }
+    if(action==='state')return result(false);
+    if(!['answerUndo','cancelUndo','endRoom','join','create'].includes(action))throw Error('請先處理撤回申請');
+  }
   const gate=room.magicWindow;
   if(action==='holdMagic'||gate){
     const seat=room.players.findIndex(p=>p.token===token);
     if(seat<0||!(/^[a-f0-9]{64}$/).test(token))throw Error('玩家身分不符');
     const type=gate?.type||'magicResponse'; // v52 saved spell windows have no type
-    const active=gate&&room.phase==='battle'&&!room.concession&&gate.revision===room.commands.length;
+    const active=gate&&room.phase==='battle'&&!room.concession&&gate.revision===roomRevision(room);
     if(action==='holdMagic'){
       if(!active||gate.player!==seat+1||gate.mode!=='auto'||body.revision!==gate.revision||now>=gate.until)
         throw Error('目前無法保留回應時間');
@@ -84,7 +93,8 @@ export function applyRoomRequest(room,token,body,now=Date.now()){
       }
     }
   }
-  const changed=changeRoom(room,action==='create'?'join':action,token,body,true);
+  const changed=changeRoom(room,action==='create'?'join':action,token,body,true,now);
+  if((action==='undo'||action==='answerUndo'&&body.agree)&&!room.undoRequest)openResponseWindow(room,now);
   if(action==='play'||action==='mulligan'&&room.phase==='battle')openResponseWindow(room,now);
   if(room.concession||room.phase==='closed')delete room.magicWindow;
   else if(action==='play'||action==='mulligan'||action==='setAutoPass')passEmptyWindows(room,now);
