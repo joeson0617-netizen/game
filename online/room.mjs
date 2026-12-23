@@ -156,6 +156,58 @@ function withUndoHistory(room,view){
     publicHistory:recent};
 }
 
+// Bank completed games only when both seats start the next one. A result
+// still on screen contributes exactly once, including after a reconnect.
+function roomWins(room){
+  const wins=[...(room.wins||[0,0])];
+  const result=room.concession||room.views?.[0]?.result;
+  if(result)wins[result.winner-1]++;
+  return wins;
+}
+
+function prepareRematch(room,player,action,payload){
+  const seat=room.players.indexOf(player);
+  requireRule(room.phase==='battle'&&(room.concession||room.views?.[0]?.result)&&
+    payload.revision===roomRevision(room),'本局已更新，請重新確認');
+  if(action==='leaveResult'){
+    room.left=true;
+    delete room.rematch;
+    return true;
+  }
+  requireRule(!room.left,'對手已離開房間');
+  if(action==='cancelRematch'){
+    requireRule(room.rematch?.[seat],'尚未提出再戰');
+    room.rematch[seat]=null;
+    return true;
+  }
+  requireRule(!room.rematch?.[seat],'已準備再戰');
+  // The engine replays from immutable opening hands and draw piles.
+  // Revalidate both old and replacement lists, preserving chosen artwork.
+  let deck=payload.deck;
+  if(deck===undefined){
+    const cards={};
+    for(const n of [...player.deck,...player.hand,...player.extra].map(cardName))cards[n]=(cards[n]||0)+1;
+    deck={cards,race:player.race,artChoices:player.artChoices,travelerArt:player.travelerArt};
+  }
+  const ready={...buildDeck(deck),race:deck.race};
+  room.rematch??=[null,null];
+  room.rematch[seat]=ready;
+  if(room.rematch.every(Boolean)){
+    const next={
+      round:(room.round||1)+1,wins:roomWins(room),undoMode:undoMode(room),
+      revisionOffset:roomRevision(room)+1,phase:'chooseOrder',
+      opening:rollOpeningRps(()=>crypto.getRandomValues(new Uint32Array(1))[0]/2**32),
+      players:room.players.map(({token,displayName,autoPass,lastQuickAt},i)=>({
+        token,displayName,autoPass,lastQuickAt,ready:true,mullDone:false,...room.rematch[i]
+      }))
+    };
+    // Carry only room preferences, never prior commands, timers or consents.
+    for(const key of Object.keys(room))delete room[key];
+    Object.assign(room,next);
+  }
+  return true;
+}
+
 export function changeRoom(room,action,token,payload,protectResponses=false,now=Date.now()){
   const player=room.players.find(p=>p.token===token);
   requireRule(typeof token==='string'&&/^[a-f0-9]{64}$/.test(token),'缺少玩家身分');
@@ -174,6 +226,16 @@ export function changeRoom(room,action,token,payload,protectResponses=false,now=
     return;
   }
   requireRule(player,'玩家身分不符');
+  if(action==='quick'){
+    requireRule(room.players.length===2&&room.phase!=='closed'&&!room.left,'對手不在房間');
+    requireRule(Number.isInteger(payload.index)&&payload.index>=0&&payload.index<6,'無效的快捷訊息');
+    requireRule(player.lastQuickAt==null||now-player.lastQuickAt>=4000,'每 4 秒可傳送一次訊息');
+    player.lastQuickAt=now;
+    player.quickIndex=payload.index;
+    return true;
+  }
+  if(['rematch','cancelRematch','leaveResult'].includes(action))
+    return prepareRematch(room,player,action,payload);
   if(room.phase==='battle'&&(room.views?.[0]?.roomViewVersion??0)<21)room.legacyEndCommands??=room.commands.length;
   if(room.phase==='battle'&&(room.views?.[0]?.roomViewVersion??0)<32)room.legacyEnvyCommands??=room.commands.length;
   if(room.phase==='battle'&&(room.views?.[0]?.roomViewVersion??0)<35)room.legacyGraveCommands??=room.commands.length;
@@ -388,7 +450,7 @@ export function changeRoom(room,action,token,payload,protectResponses=false,now=
   }
 }
 
-export function viewRoom(room,token){
+export function viewRoom(room,token,now=Date.now()){
   const seat=room.players.findIndex(p=>p.token===token);
   requireRule(seat>=0,'玩家身分不符');
   let current=room.views?.[seat];
@@ -409,7 +471,12 @@ export function viewRoom(room,token){
     s.sent?'sent':s.committed?'retry':s.votes[seat]?'waiting':'ask':null;
   const undo=undoOption(room,seat+1);
   const notice=battle&&room.undoNotice?.revision===roomRevision(room)?room.undoNotice.text:null;
-  return {seat,phase:room.phase,undoMode:undoMode(room),...(undo?{undo}:{}),
+  const other=room.players[1-seat];
+  const quick=other?.quickIndex!=null&&now-other.lastQuickAt<8000?
+    {at:other.lastQuickAt,index:other.quickIndex}:null;
+  return {seat,round:room.round||1,wins:roomWins(room),...(quick?{quick}:{}),
+    ...(battle?.result?{rematch:(room.rematch||[null,null]).map(Boolean),left:!!room.left}:{}),
+    phase:room.phase,undoMode:undoMode(room),...(undo?{undo}:{}),
     ...(room.undoRequest?{undoRequest:room.undoRequest}:{}),...(notice?{undoNotice:notice}:{}),...(learning?{learning}:{}),...(room.opening?{opening:room.opening}:{}),firstPlayer:room.firstPlayer||1,...(battle?{battle,revision:roomRevision(room)}:{}),players:room.players.map((p,i)=>({
     ready:p.ready,mullDone:p.mullDone,...(p.displayName?{displayName:p.displayName}:{}),handCount:battle?battle.sides[i].handCount:p.hand?.length||0,
     ...(i===seat&&p.autoPass?{autoPass:true}:{}),

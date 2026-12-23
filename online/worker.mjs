@@ -42,7 +42,12 @@ export function applyRoomRequest(room,token,body,now=Date.now()){
     room??={phase:'lobby',players:[]};
   }
   if(!room)throw new Error('找不到房間');
-  const result=changed=>({room,changed,view:viewRoom(room,token)});
+  // Old clients can still finish their original game. Never accept a stale
+  // confirmation, including non-battle actions, after a rematch.
+  if(!['state','join','create'].includes(action)&&(body.round??1)!==(room.round||1))
+    throw Error('本局已更新，請重新確認');
+  const result=changed=>({room,changed,view:viewRoom(room,token,now)});
+  if(action==='quick')return result(changeRoom(room,action,token,body,true,now));
   if(room.undoRequest){
     if(now>=room.undoRequest.expires&&action==='state'){
       closeUndoRequest(room,room.undoRequest.expires,'撤回申請已逾時');
@@ -146,6 +151,7 @@ export class GameRoom{
       if(study&&await deliverStudy(study,r=>this.rooms.get(this.rooms.idFromName(learningObject)).fetch(r))){
         await this.storage.transaction(async tx=>{
           const saved=await tx.get('room');
+          if((saved.round||1)!==view.round)return;
           saved.study={build:study.build,sent:true};
           await tx.put('room',saved);
         });

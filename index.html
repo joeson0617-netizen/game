@@ -385,6 +385,24 @@ button.sec{background:linear-gradient(180deg,#342638,#17121e);border-color:#7550
 #deckImportModes label:last-child:has(:checked){border-color:#ffb4a5}
 #deckExchange:has(#deckImportModes:not([hidden])) textarea{height:clamp(110px,23dvh,230px)}
 #deckImageImport:not([hidden]){display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0;color:#b8c9e3;font-size:13px}
+#deckStats .deck-tools{display:flex;gap:6px;align-items:stretch}
+#deckStats .deck-tools button{margin-top:5px;min-height:38px;font-size:13px;padding:5px;line-height:1.3}
+#deckHistoryOpen{flex:none;background:#302a3b;color:#ffdf9e;border:1px solid #9c7947}
+#deckHistory{max-height:88dvh;overflow-wrap:anywhere;line-height:1.55}
+#deckHistory .dh-head{display:flex;align-items:center;justify-content:space-between}
+#deckHistory h3,#deckHistoryStatus,#deckHistoryName{color:#ffe3a6}
+#deckHistory p{font-size:14px;margin:6px 0}
+#deckHistory details{margin-top:9px;border-radius:9px;padding:10px;background:#0b192c;border:1px solid #415d7b}
+#deckHistory summary{cursor:pointer;color:#bfeaff}
+#deckHistory button{min-height:39px;margin:4px 6px 0 0;padding:6px 11px}
+#deckHistory .dh-diff{color:#9de6d0;white-space:pre-line}
+#deckHistory .dh-list{font-size:13px;max-height:22dvh;overflow:auto;color:#ccdaed}
+#deckSharePanel{text-align:center}
+#deckShareURL{display:block;background:#09162a;color:#dbf4ff;border:1px solid #52718e;border-radius:6px;padding:8px;width:100%;box-sizing:border-box;margin:9px 0}
+#deckQR{display:block;margin:6px auto;max-width:100%;height:auto;image-rendering:pixelated}
+#deckExchange:has(#deckSharePanel:not([hidden])){max-height:93dvh}
+#deckExchange #deckFormats button{padding:6px 3px;font-size:14px;line-height:1.25}
+#deckExchange #deckSharePanel button{margin-bottom:10px}
 #deckFormats:not([hidden]){display:flex;gap:6px;margin:10px 0}
 #deckFormats button{flex:1;padding:6px}
 #deckFormats button[aria-pressed=true]{background:#ffdf9e;color:#131c30}
@@ -1154,6 +1172,7 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>img{scale:1.08}
 <li>第一次玩，先跟著「新手教學」練習。結業後會進入「冒險模式」，可以試玩各族預組、跟著種族教學練習。想指定電腦種族和難度，可選「單機對戰 AI」。想自己組牌，可在「牌組構成」查看合法性。</li>
 <li>選「線上對戰 · 與朋友玩」，一人建立房間，另一人開啟邀請連結並確認加入，或輸入八碼房號。暫時離開可按「返回主頁」，之後用同一瀏覽器開啟線上房間會回到原座位。要結束對戰則按「認輸並結束對戰」。</li>
 <li>完成對戰後可在「個人戰績」查看最近 20 場的比分、公開行動及關鍵回合。紀錄只留在本機，和匿名回報分開。</li>
+<li>房號旁顯示本房勝負。快捷訊息每 4 秒可發一次，也可關閉對手訊息。結算後可沿用原牌組或選其他牌組再戰，雙方確認後才公開宣告種族。認輸計入勝負，開局前結束房間不計。</li>
 <li>雙方準備好後顯示對手的宣告種族，並自動猜拳，平手重猜。勝者選先手或後手，再由先手先確認四張起始手牌的調度。</li>
 <li>輪到你召喚時，點手牌單位或森林的小旅人，再點黃色框框入場。手機連點同一張卡牌或附加魔法兩下可查看詳情，電腦可按右鍵查看。</li>
 <li>免祭品、可直接入場的手牌可以往上拖到亮框。佈陣時可把單位拖到己方亮框移動或換位，進攻時拖到敵方紅框指定目標。放在其他位置或按 Esc 就會取消。需要先選祭品、選擇特殊入場方式或由對手指定目標時，請點選卡牌依提示操作。</li>
@@ -1618,11 +1637,28 @@ body[data-screen="duel"]:has(#duelArea .md-arena[data-playing]) #gameHeader:has(
 #roomUndoDialog p:first-of-type{color:#ffe4a6;font-weight:bold}
 #roomUndoDialog p+p{font-size:14px;color:#c9dcf0}
 #roomUndoDialog button{margin:4px;min-width:94px;min-height:44px}
-#roomDialog .undo-toast{position:fixed;top:14%;left:50%;transform:translateX(-50%);padding:10px 16px;background:#10283a;color:#ecfffb;border:1px solid #80cebc;border-radius:10px;z-index:150;pointer-events:none;width:max-content;max-width:86vw}
+#roomControls .room-social{display:flex;align-items:center;gap:9px;color:#ffe4a6;font-size:13px;white-space:nowrap}
+#roomControls .room-social select,#roomControls .room-rematch select{background:#152c44;color:#e7f5ff;border:1px solid #7295b3;border-radius:7px;padding:5px;min-height:34px}
+#roomControls .room-social select{width:102px;font-size:13px}
+#roomControls .room-rematch{display:flex;gap:8px;align-items:center;flex-wrap:wrap;border:1px solid #94764b;border-radius:10px;padding:10px;margin:8px 0;background:#17263b}
+#roomControls .room-rematch p{flex-basis:100%;margin:0;color:#ffe4a6;font-size:14px}
+#roomControls .room-rematch select{max-width:100%;min-width:0;flex:1 1 150px}
+#roomControls .room-rematch button{min-height:40px;margin:0}
+#roomControls .room-rematch button:disabled{opacity:.55}
+#roomControls>.room-session-bar:has(.room-social){flex-wrap:wrap}
+@media(max-width:940px){
+  #roomControls .room-social{order:5;flex-basis:100%;justify-content:space-between}
+}
+@media(max-width:510px){
+  #roomControls .room-rematch button:first-of-type{flex-basis:100%}
+  #roomControls .room-rematch select{flex-basis:100px;min-height:40px}
+}
+#roomDialog:has(.room-rematch) .room-toast{top:auto;bottom:10%}
+#roomDialog .room-toast,#roomDialog .undo-toast{position:fixed;top:14%;left:50%;transform:translateX(-50%);padding:10px 16px;background:#10283a;color:#ecfffb;border:1px solid #80cebc;border-radius:10px;z-index:150;pointer-events:none;width:max-content;max-width:86vw}
 @media(max-width:560px){
   #roomControls .room-session-bar .room-undo{flex-direction:column;gap:1px;padding:2px 5px;font-size:12px}
   #roomControls .room-session-bar .room-undo small{font-size:10px}
-  #roomControls:has(.room-arena) .room-session-bar:has(.room-undo){gap:3px;padding-inline:0;flex-wrap:nowrap}
+  #roomControls:has(.room-arena) .room-session-bar:has(.room-undo){gap:3px;padding-inline:0;flex-wrap:wrap}
   #roomControls .room-session-bar:has(.room-undo) .room-exit{max-width:66px;white-space:normal;line-height:1.15;padding:3px;font-size:12px}
   #roomControls .room-session-bar:has(.room-undo) .room-code{font-size:11px;white-space:nowrap}
   #roomControls .room-session-bar:has(.room-undo) .room-auto-pass{padding-inline:4px}
@@ -1759,6 +1795,13 @@ body[data-screen="duel"]:has(#duelArea .md-arena[data-playing]) #gameHeader:has(
 </div>
 </div>
 
+<dialog class="card-choice" id="deckHistory" aria-labelledby="deckHistoryTitle">
+<div class="dh-head"><h3 id="deckHistoryTitle">歷史版本</h3><button class="sec" onclick="this.closest('dialog').close()">關閉</button></div>
+<p id="deckHistoryName"></p>
+<p>此瀏覽器保留最近 10 次修改前的牌組，依帳號分開儲存。復原前會備份目前版本。刪除牌組會一併移除歷史。</p>
+<p id="deckHistoryStatus" role="status"></p>
+<div id="deckHistoryList"></div>
+</dialog>
 <dialog class="card-choice" id="deckExchange" aria-labelledby="deckExchangeTitle">
 <h3 id="deckExchangeTitle"></h3>
 <div id="deckImportModes" role="radiogroup" aria-label="匯入方式" hidden>
@@ -1769,10 +1812,16 @@ body[data-screen="duel"]:has(#duelArea .md-arena[data-playing]) #gameHeader:has(
 <div id="deckFormats" role="group" aria-label="匯出格式" hidden>
 <button type="button" class="sec" id="deckTextMode">牌組文字</button>
 <button type="button" class="sec" id="deckImageMode">卡牌圖片</button>
+<button type="button" class="sec" id="deckShareMode">連結與 QR Code</button>
 </div>
 <div id="deckPicture" hidden>
 <label><input type="checkbox" id="deckShowExtra" checked> 顯示額外牌組</label>
 <div><img id="deckPreview" alt="牌組圖片預覽"></div>
+</div>
+<div id="deckSharePanel" hidden>
+<canvas id="deckQR" role="img" aria-label="牌組分享 QR Code"></canvas>
+<input id="deckShareURL" aria-label="牌組分享連結" readonly onclick="this.select()">
+<button id="deckQRSave" type="button" class="sec">下載 QR Code</button>
 </div>
 <div id="deckImageImport" hidden>
 <input type="file" id="deckImageFile" accept="image/png,image/jpeg,image/webp" hidden>
@@ -2120,7 +2169,10 @@ function curDeck(){return battleRun((function*(){return STORE.list[STORE.cur]}).
 const savedDeckStores=new WeakMap();
 function writeDeckStore(next){return battleRun((function*(next){
   const text=(yield JSON.stringify(next));
-  if((yield playerStorage.setItem('xlw_multi_decks',text))===false)throw (yield Error('其他分頁已切換帳號，請重新整理。'));
+  const rollback=(yield window.XtcgDeckTools?.backup((yield savedDeckStores.get(STORE)),next));
+  try{
+    if((yield playerStorage.setItem('xlw_multi_decks',text))===false)throw (yield Error('其他分頁已切換帳號，請重新整理。'));
+  }catch(error){(yield rollback?.());throw error}
   const merged=(yield globalThis.XtcgProfile?.state?.save.decks);
   const saved=merged?(yield JSON.stringify(merged)):text;
   (yield Object.assign(STORE,saved===text?next:(yield JSON.parse(saved))));
@@ -2955,6 +3007,10 @@ function toggleBuildPanel(button){return battleRun((function*(button){
 }).apply(this,arguments));}
 function setMode(m){return battleRun((function*(m){
   if(m==='duel'&&!DUEL&&(yield window.XtcgCheckpoint?.offer('solo')))return;
+  (yield showGameScreen(m));
+  if(m==='duel')(yield renderDuelSetup());
+}).apply(this,arguments));}
+function showGameScreen(m){return battleRun((function*(m){
   (yield window.clearBattleCards?.());document.body.dataset.screen=m;(yield window.syncBattleMusic?.());
   if(m==='catalog')(yield switchCatalogPane(false));
   const browse=m==='build'||m==='catalog';
@@ -2962,7 +3018,6 @@ function setMode(m){return battleRun((function*(m){
   (yield document.getElementById('viewDuel')).className='view'+(m==='duel'?' active':'');
   (yield document.getElementById('buildFilters')).style.display=(browse?'flex':'none');
   if(browse){cardPage=0;(yield renderCards());}
-  if(m==='duel')(yield renderDuelSetup());
 }).apply(this,arguments));}
 
 // 神族身分保留給卡片效果，組牌名額只計主牌組。
@@ -3266,7 +3321,7 @@ function renameDeck(){return battleRun((function*(){
 
 function delDeck(){return battleRun((function*(){
   if((yield Object.keys(STORE.list)).length<=1)return (yield alert('至少保留一副牌組'));
-  if((yield confirm('刪除牌組？'))){
+  if((yield confirm('刪除牌組及其本機歷史版本？'))){
     const groups=(yield deckGroups());
     delete STORE.list[STORE.cur];
     const next=(yield battleIter(groups[groups.current],"find",id=>{return battleRun((function*(){return (id!==STORE.cur);}).call(this));}));
@@ -3504,15 +3559,20 @@ function rememberRoom(session){return battleRun((function*(session){
   (yield localStorage.setItem('xtcg-room-seat-'+session.code,session.token));
   (yield localStorage.setItem('xtcg-last-room',saved));
 }).apply(this,arguments));}
-function leaveFinishedRoom(){return battleRun((function*(){
-  (yield window.XtcgMatchBook?.leave());
+async function leaveFinishedRoom(){
+  if(roomBusy)return;
+  if(roomView?.rematch&&!roomView.left){
+    const error=await roomAction('leaveResult',{revision:roomView.revision});
+    if(error||!roomView?.left)return;
+  }
+  window.XtcgMatchBook?.leave();
   roomRequest++;
-  (yield saveRoomChoice(null));
-  (yield localStorage.removeItem('xtcg-room-seat-'+roomSession.code));
-  if((yield localStorage.getItem('xtcg-last-room'))===(yield JSON.stringify(roomSession)))(yield localStorage.removeItem('xtcg-last-room'));
-  (yield sessionStorage.removeItem('xtcg-room'));roomSession=null;roomView=null;
-  (yield (yield document.getElementById('roomDialog')).close());
-}).apply(this,arguments));}
+  saveRoomChoice(null);
+  localStorage.removeItem('xtcg-room-seat-'+roomSession.code);
+  if(localStorage.getItem('xtcg-last-room')===JSON.stringify(roomSession))localStorage.removeItem('xtcg-last-room');
+  sessionStorage.removeItem('xtcg-room');roomSession=null;roomView=null;
+  document.getElementById('roomDialog').close();
+}
 const roomUndoRules={
   competitive:['競技模式','雙方都不能撤回。'],
   standard:['一般模式','只允許安全撤回。公開卡牌、取得新資訊、隨機結算或對方回應後不能撤回。'],
@@ -3597,6 +3657,91 @@ function roomEndButton(view){return battleRun((function*(view){
   }).call(this));};
   return button;
 }).apply(this,arguments));}
+const roomPhrases=['👋 請多指教','⏳ 稍等一下','📖 正在確認卡牌效果','👍 好牌！','😅 按錯了','🤝 謝謝指教'];
+let lastRoomQuick='',rematchChoice=null;
+function quickNotice(text){return battleRun((function*(text){
+  const dialog=(yield document.getElementById('roomDialog'));
+  (yield dialog.querySelector('.room-toast')?.remove());
+  const el=(yield document.createElement('div'));
+  el.className='room-toast';(yield el.setAttribute('role','status'));el.textContent=text;
+  (yield dialog.appendChild(el));(yield setTimeout(()=>{return battleRun((function*(){return ((yield el.remove()));}).call(this));},3600));
+}).apply(this,arguments));}
+function receiveQuick(quick){return battleRun((function*(quick){
+  if(!quick||!roomPhrases[quick.index])return;
+  const key=roomSession.code+'-'+quick.at;
+  if(lastRoomQuick===key)return;
+  lastRoomQuick=key;
+  if(!(yield localStorage.getItem('xtcg-quick-muted')))(yield quickNotice('對手　'+roomPhrases[quick.index]));
+}).apply(this,arguments));}
+function appendRoomSocial(bar,v){return battleRun((function*(bar,v){
+  const group=(yield document.createElement('div')),score=(yield document.createElement('span'));
+  group.className='room-social';
+  score.textContent='第 '+v.round+' 局 · 本房 '+v.wins[v.seat]+' 勝 '+v.wins[1-v.seat]+' 敗';
+  (yield group.append(score));(yield bar.append(group));
+  if(v.left)return;
+  const select=(yield document.createElement('select'));
+  (yield select.setAttribute('aria-label','快捷訊息'));
+  const muted=!!(yield localStorage.getItem('xtcg-quick-muted'));
+  (yield select.add(new Option(muted?'訊息已靜音':'快捷訊息','')));
+  (yield battleIter(roomPhrases,"forEach",(phrase,i)=>{return battleRun((function*(){return ((yield select.add(new Option(phrase,(yield String(i))))));}).call(this));}));
+  (yield select.add(new Option(muted?'開啟對手訊息':'關閉對手訊息','mute')));
+  select.onchange=async()=>{
+    const value=select.value;
+    select.value='';
+    if(!value)return;
+    if(value==='mute'){
+      if(muted)localStorage.removeItem('xtcg-quick-muted');
+      else localStorage.setItem('xtcg-quick-muted','1');
+      group.remove();appendRoomSocial(bar,v);
+      quickNotice(muted?'已開啟對手訊息':'已關閉對手訊息');
+      return;
+    }
+    // A message must not interrupt a drag, cancel a poll or lock a timed response.
+    const session=roomSession,index=Number(value);
+    try{
+      const res=await fetch('/api/room/'+session.code,{method:'POST',cache:'no-store',
+        headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.token},
+        body:JSON.stringify({action:'quick',round:v.round,index}),signal:AbortSignal.timeout(6000)});
+      const reply=await res.json();
+      if(session===roomSession&&v.round===roomView?.round)
+        quickNotice(res.ok?'我方　'+roomPhrases[index]:reply.error);
+    }catch{if(session===roomSession)quickNotice('訊息未送達，請稍後重試');}
+  };
+  (yield group.append(select));
+}).apply(this,arguments));}
+function appendRematch(host,v){return battleRun((function*(host,v){
+  const panel=(yield document.createElement('section')),status=(yield document.createElement('p'));
+  panel.className='room-rematch';
+  (yield status.setAttribute('role','status'));
+  const mine=v.rematch[v.seat],other=v.rematch[1-v.seat];
+  status.textContent=v.left?'對手已離開房間。':mine?'已準備再戰，等待對手確認。':
+    other?'對手邀請再戰。選好牌組即可開始。':'雙方確認後重新猜拳、洗牌。分享戰況的同意僅限本局。';
+  (yield panel.append(status));(yield host.append(panel));
+  if(v.left)return;
+  function button(label,fn){return battleRun((function*(label,fn){
+    const el=(yield document.createElement('button'));
+    el.textContent=label;el.onclick=fn;(yield panel.append(el));return el;
+  }).apply(this,arguments));}
+  const revision=v.revision;
+  if(mine){
+    (yield button('取消再戰',()=>{return battleRun((function*(){return ((yield roomAction('cancelRematch',{revision})));}).call(this));}));
+    return;
+  }
+  (yield button('原牌組再戰',()=>{return battleRun((function*(){return ((yield roomAction('rematch',{revision})));}).call(this));}));
+  const select=(yield document.createElement('select'));
+  (yield select.setAttribute('aria-label','再戰牌組'));
+  (yield select.add(new Option('選擇其他牌組','')));
+  for(const [id,d] of (yield Object.entries(STORE.list)))(yield select.add(new Option(d.name+'（'+d.race+'）',id)));
+  (yield panel.append(select));
+  const replace=(yield button('更換牌組再戰',()=>{return battleRun((function*(){
+    if(!select.value||!(yield Object.hasOwn(STORE.list,select.value)))return;
+    const {race,cards,artChoices,travelerArt}=(yield xlwRoomDeck(STORE.list[select.value]));
+    (yield roomAction('rematch',{revision,deck:{race,cards,artChoices,travelerArt}}));
+  }).call(this));}));
+  if(rematchChoice&&(yield Object.hasOwn(STORE.list,rematchChoice)))select.value=rematchChoice;
+  select.onchange=()=>{return battleRun((function*(){rematchChoice=select.value;replace.disabled=!select.value;}).call(this));};
+  (yield select.onchange());
+}).apply(this,arguments));}
 async function roomAction(action,extra={}){
   const reading=action==='state';
   if(roomBusy||(reading&&roomReading))return;
@@ -3612,7 +3757,7 @@ async function roomAction(action,extra={}){
   try{
     const response=await fetch('/api/room/'+session.code,{method:'POST',
       headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.token},
-      body:JSON.stringify({action,...extra}),cache:'no-store',signal:AbortSignal.timeout(20000)});
+      body:JSON.stringify({action,round:roomView?.round||1,...extra}),cache:'no-store',signal:AbortSignal.timeout(20000)});
     if(!response.headers.get('content-type')?.includes('application/json'))throw new Error('這個網址沒有回傳房間服務資料。請使用連線對戰啟動網址，或檢查網站的房間服務部署。');
     const view=await response.json();
     if(request!==roomRequest||roomSession!==session)return;
@@ -3624,14 +3769,27 @@ async function roomAction(action,extra={}){
     rememberRoom(session);
     if(source?.rect.width)roomHandOrigins.push(source);
     if(extra.type==='cancelPlacement')roomHandOrigins.length=0;
+    if(roomView&&view.round!==roomView.round){
+      window.XtcgMatchBook?.leave();
+      roomTransferCount=roomStrikeCount=roomActionCount=roomShuffleCounts=null;
+      roomHandOrigins.length=0;roomSawOpening=false;roomPicks.clear();
+      roomAttackPick=roomForestPick=rematchChoice=null;
+      document.getElementById('roomDialog').scrollTop=0;
+      document.querySelector('#roomDialog .room-toast')?.remove();
+      window.clearBattleCards?.();
+    }
+    receiveQuick(view.quick);
+    delete view.quick; // message delivery alone never redraws the board
     const restored=roomView&&view.battle?.undoCount>(roomView.battle?.undoCount||0);
     if(restored){
       roomTransferCount=roomStrikeCount=roomActionCount=roomShuffleCounts=null;
       roomHandOrigins.length=0;window.clearBattleCards?.();
       roomUndoNotice(view.battle.publicHistory.findLast(e=>e.undo)?.text||'已撤回，盤面已同步');
     }else if(view.undoNotice&&roomView?.revision!==view.revision)roomUndoNotice(view.undoNotice);
+    const entering=view.battle&&!roomView?.battle;
     roomView=view;message.textContent='';
     renderOnlineRoom();
+    if(entering)document.getElementById('roomDialog').scrollTop=0;
   }catch(e){
     if(request!==roomRequest||roomSession!==session)return;
     // 讀取房間失敗後，舊盤面無法代表目前的操作權。恢復連線時即使版本相同也重新顯示。
@@ -3682,6 +3840,8 @@ function savedOnlineRoom(){return battleRun((function*(){
   return (yield JSON.parse((yield sessionStorage.getItem('xtcg-pending-room'))||(yield sessionStorage.getItem('xtcg-room'))||(yield localStorage.getItem('xtcg-last-room'))||'null'));
 }).apply(this,arguments));}
 function openOnlineRoom(invitation=null){return battleRun((function*(){
+  rematchChoice=null;
+  (yield document.querySelector('#roomDialog .room-toast')?.remove());
   roomHandOrigins.length=0;
   const dialog=(yield document.getElementById('roomDialog'));
   roomRequest++;roomReading=false;roomBusy=false;
@@ -4088,7 +4248,7 @@ function renderOnlineRoom(){return battleRun((function*(){
   const choice=(yield readRoomChoice(v.seat));
   if(choice&&(v.phase==='battle'||v.phase==='closed'))(yield saveRoomChoice(null));
   const playerLabel=i=>{return battleRun((function*(){return ('P'+(i+1)+((yield v.players[i]?.displayName)?' '+v.players[i].displayName:''));}).call(this));};
-  const pickKey='xtcg-mulligan-'+roomSession.code+'-'+v.seat;
+  const pickKey='xtcg-mulligan-'+roomSession.code+'-'+v.seat+(v.round>1?'-'+v.round:'');
   if(v.phase!=='mulligan'||me.mullDone)(yield sessionStorage.removeItem(pickKey));
   const confirmation=(yield document.getElementById('roomEndConfirm'));
   if(confirmation.open&&(v.phase==='closed'||(yield v.battle?.result)||confirmation.dataset.battle!==(yield String(v.phase==='battle'))))(yield confirmation.close());
@@ -4115,6 +4275,7 @@ function renderOnlineRoom(){return battleRun((function*(){
     }
     (yield bar.append(toggle,(yield roomEndButton(v))));
   }
+  if(v.wins&&v.players.length===2)(yield appendRoomSocial(bar,v));
   if(v.phase==='lobby'&&v.players.length===1){
     (yield offerRoomLink(controls,roomSession.code));
   }
@@ -4301,6 +4462,7 @@ function renderOnlineRoom(){return battleRun((function*(){
       const heading=(yield document.createElement('h3'));heading.textContent=b.result.winner===v.seat+1?'對局結束 · 我方獲勝':'對局結束 · 對手獲勝';
       (yield controls.insertBefore(heading,bar.nextSibling));
       (yield line(b.result.reason+' · P1 '+b.result.scores[0]+' 分／P2 '+b.result.scores[1]+' 分',heading.parentNode));
+      if(v.rematch)(yield appendRematch(controls,v));
       (yield window.XtcgMatchBook?.roomButton(controls));
       if(v.learning){
         const box=(yield document.createElement('div'));
@@ -4318,6 +4480,7 @@ function renderOnlineRoom(){return battleRun((function*(){
         }
       }
       const exit=(yield document.createElement('button'));exit.textContent='結束對戰';
+      if(v.rematch)exit.textContent='離開房間';
       exit.onclick=leaveFinishedRoom;
       (yield bar.appendChild(exit));(yield document.getElementById('roomDialog')).scrollTop=0;
     }
@@ -4997,6 +5160,11 @@ function selectDeckZone(zone){return battleRun((function*(zone){
     (yield button.setAttribute('aria-pressed',(yield String(button.dataset.deckZone===zone))));
   }
 }).apply(this,arguments));}
+function tributeCount(c){return battleRun((function*(c){
+  if(c.name==='科學怪薑餅人')return 1;
+  const n=(yield Number((yield printedTribute(c))));
+  return (yield Number.isFinite(n))&&n>=0?n:null;
+}).apply(this,arguments));}
 function renderDeckUI(){return battleRun((function*(){
   (yield document.getElementById('deckDropMessage')).textContent='';
   (yield renderDeckSelectors());
@@ -5031,13 +5199,11 @@ function renderDeckUI(){return battleRun((function*(){
   }).apply(this,arguments));}
   (yield document.getElementById('deckStats')).innerHTML=
     (yield zoneButton('main','主牌組 '+mc+'/20'))+(yield zoneButton('extra','額外牌組 '+ec))+' 法力 <b>'+ms+'/15</b>｜主牌神族 <b>'+gc+'/1</b>'+
-    (w.length?'<div class="warn">'+(yield w.join((yield nl())))+'</div>':'<div class="ok">[合格] 符合星靈王基本組牌規則</div>');
+    (w.length?'<div class="warn">'+(yield w.join((yield nl())))+'</div>':'<div class="ok">[合格] 符合星靈王基本組牌規則</div>')+
+    '<div class="deck-tools"><button id="deckLabOpen" type="button" aria-haspopup="dialog" onclick="window.XtcgDeckLab.open()">牌組分析・起手模擬・AI 試打</button>'+
+    '<button id="deckHistoryOpen" type="button" aria-haspopup="dialog" onclick="XtcgDeckTools.history()">歷史版本</button></div>';
 
-  function tributeCount(c){return battleRun((function*(c){
-    if(c.name==='科學怪薑餅人')return 1;
-    const n=(yield Number((yield printedTribute(c))));
-    return (yield Number.isFinite(n))&&n>=0?n:null;
-  }).apply(this,arguments));}
+
   function sortDeckCards(arr){return battleRun((function*(arr){
     return (yield (yield arr.slice()).sort(function(a,b){return battleRun((function*(a,b){
       var au=a.c.card_type==='單位卡',bu=b.c.card_type==='單位卡';
@@ -5097,7 +5263,7 @@ function openDeckExchange(importing,text,apply){return battleRun((function*(impo
     modes.onchange=()=>{return battleRun((function*(){
       const replace=(yield document.getElementById('deckImportReplace')).checked;
       (yield hint.classList.toggle('overwrite',replace));
-      hint.textContent=replace?'將覆寫「'+name+'」的主牌組與額外牌組。':'選擇牌組圖片或貼上文字，新增至「我的牌組」，原牌組不變。';
+      hint.textContent=replace?'將覆寫「'+name+'」的主牌組與額外牌組。':'選擇圖片、貼上文字或分享連結，新增至「我的牌組」，原牌組不變。';
       button.textContent=replace?'確認取代':'確認新增';
     }).call(this));};
     (yield modes.onchange());
@@ -5169,12 +5335,13 @@ function importedDeckName(name){return battleRun((function*(name){
     if(!(yield used.has(candidate)))return candidate;
   }
 }).apply(this,arguments));}
-function importDeck(){return battleRun((function*(){
+function importDeck(sharedText=''){return battleRun((function*(){
   const id=STORE.cur,original=(yield curDeck());
-  (yield openDeckExchange(true,'',(box,status,dialog)=>{return battleRun((function*(){
+  (yield openDeckExchange(true,sharedText,(box,status,dialog)=>{return battleRun((function*(){
     try{
       if(id!==STORE.cur||original!==(yield curDeck()))throw (yield Error('目前牌組已改變，請重新開啟匯入。'));
       const replace=(yield document.getElementById('deckImportReplace')).checked;
+      if((yield window.XtcgDeckTools?.previewLink(box,status)))return;
       const draft=(yield parseDeckText(box.value,replace?original:{name:'匯入牌組',race:original.race}));
       if(!replace)draft.name=(yield importedDeckName(draft.name));
       const target=replace?id:(yield crypto.randomUUID());
@@ -5182,6 +5349,7 @@ function importDeck(){return battleRun((function*(){
       catch(error){status.textContent=(yield deckStorageError(error));return;}
       (yield renderDeckUI());(yield renderCards());
       (yield dialog.close());
+      if(sharedText)(yield setMode('build'));
     }catch(error){
       status.textContent=error.name==='QuotaExceededError'?'儲存空間不足，已保留原牌組。':error.message;
     }
@@ -10853,15 +11021,18 @@ function xlw45ExpireMods(endedPlayer){return battleRun((function*(endedPlayer){
 // ================== 共用卡牌效果引擎結束 ==================
 
 function startDuel(options){return battleRun((function*(options){
-  const training=(yield options?.training);
+  const training=(yield options?.training),trial=(yield options?.deckTrial)===true;
   const adventure=typeof (yield options?.stageId)==='string'&&options.stageId.length>0;
   if(adventure&&(DUEL||!(yield options.player?.cards)||!(yield options.enemy?.cards)))return;
-  if(training&&DUEL)return;
-  if(!training&&!DUEL&&(yield window.XtcgCheckpoint?.offer(adventure?'adventure':'solo')))return;
+  if((training||trial)&&DUEL)return;
+  if(!trial&&!training&&!DUEL&&(yield window.XtcgCheckpoint?.offer(adventure?'adventure':'solo')))return;
   EFFECT_TARGET_PICKER=null;
   EFFECT_ENGINE.queue=[];EFFECT_ENGINE.current=null;EFFECT_ENGINE.waiting=false;EFFECT_ENGINE.resolving=false;
   let player,enemy,rotating=false;
-  if(adventure||training){
+  if(trial){
+    player=(yield curDeck());
+    enemy=options.enemy;
+  }else if(adventure||training){
     // Use the exact two chosen starters, even when a race has multiple stages.
     player=(yield copyStarterDeck(options.player));
     enemy=(yield copyStarterDeck(options.enemy));
@@ -10880,7 +11051,7 @@ function startDuel(options){return battleRun((function*(options){
   }
   var e1=(yield validateOfficialDeck(player)),e2=(yield validateOfficialDeck(enemy));
   if(e1.length||e2.length){(yield alert('牌組不符合官方組牌規則：\n\nP1：\n'+(e1.length?(yield e1.join('\n')):'合格')+'\n\nP2：\n'+(e2.length?(yield e2.join('\n')):'合格')));return;}
-  if(adventure||training){AI_ENABLED[1]=false;AI_ENABLED[2]=true;}
+  if(adventure||training||trial){AI_ENABLED[1]=false;AI_ENABLED[2]=true;}
   DUEL={
     turn:1,active:1,phIdx:0,tacticMode:null,_xlw66TurnSerial:0,
     stdSummonDone:false,tacticDeployDone:false,
@@ -10888,7 +11059,8 @@ function startDuel(options){return battleRun((function*(options){
     stars:[false,false,false,false,false],
     p1:{...(yield buildPState(player)),travelerArt:(yield selectedTravelerArt())},
     p2:(yield buildPState(enemy)),
-    aiDifficulty:adventure||training?((yield ['normal','hard'].includes(options.level))?options.level:'easy'):(yield document.getElementById('aiDifficulty')?.value)||'normal',
+    ...(trial?{deckTrial:true}:{}),
+    aiDifficulty:adventure||training||trial?((yield ['normal','hard'].includes(options.level))?options.level:'easy'):(yield document.getElementById('aiDifficulty')?.value)||'normal',
     ...(adventure?{adventure:{stageId:options.stageId}}:{}),
     ...(training?{training}:{}),
     opening:(yield rollOpeningRps()),logs:[]
@@ -10897,7 +11069,7 @@ function startDuel(options){return battleRun((function*(options){
   if(DUEL.aiDifficulty==='easy'){
     (yield rememberStarterProfile(DUEL.p1,player));
     (yield rememberStarterProfile(DUEL.p2,enemy));
-    if(!training&&!adventure&&!AI_ENABLED[1]&&enemy.presetId){
+    if(!trial&&!training&&!adventure&&!AI_ENABLED[1]&&enemy.presetId){
       const starters=(yield raceStarters(enemy.race));
       const index=(yield battleIter(starters,"findIndex",d=>{return battleRun((function*(){return (d.id===enemy.presetId);}).call(this));}));
       if(starters.length>1&&index>=0)(yield nextEasyStarter.set(enemy.race,starters[(index+1)%starters.length].id));
@@ -10914,10 +11086,15 @@ function startDuel(options){return battleRun((function*(options){
     try{(yield localStorage.setItem('xtcg-ai-lines',enemy.aiLine!=null?'on':'off'));}catch{}
   }
   if(training)return (yield window.XtcgJourney.prepare(DUEL));
-  (yield window.XtcgCheckpoint?.begin(DUEL));
-  (yield window.XtcgMatchBook?.begin(DUEL));
+  if(trial){
+    (yield showGameScreen('duel'));
+    (yield (yield document.getElementById('duelArea')).replaceChildren());
+  }else{
+    (yield window.XtcgCheckpoint?.begin(DUEL));
+    (yield window.XtcgMatchBook?.begin(DUEL));
+  }
   if(!AI_ENABLED[1]&&AI_ENABLED[2]&&!window.XLW_ROOM_SERVER)(yield window.XtcgLearning?.start(DUEL));
-  (yield window.XtcgAiReport?.begin());
+  if(!trial)(yield window.XtcgAiReport?.begin());
   const r=DUEL.opening;
   if(AI_ENABLED[r.winner]){
     const first=(yield Math.random())<.5?r.winner:3-r.winner;
@@ -10951,8 +11128,14 @@ function chooseLocalOrder(first){return battleRun((function*(first){
 function resetDuelSetup(){return battleRun((function*(){
   if(!(yield DUEL?.gameResult)&&!(yield confirm('結束目前對局？')))return;
   (yield window.XtcgCheckpoint?.clear(DUEL));
-  const adventure=(yield DUEL?.adventure),training=(yield DUEL?.training);
+  const adventure=(yield DUEL?.adventure),training=(yield DUEL?.training),trial=(yield DUEL?.deckTrial);
   (yield window.clearBattleCards?.());DUEL=null;PENDING=null;EFFECT_TARGET_PICKER=null;
+  if(trial){
+    (yield document.getElementById('modal')).style.display='none';
+    (yield (yield document.getElementById('duelArea')).replaceChildren());
+    (yield setMode('build'));
+    return;
+  }
   if(training)return (yield window.XtcgJourney.leave(training));
   if(adventure){
     (yield document.getElementById('modal')).style.display='none';
@@ -10974,10 +11157,13 @@ function shufflePDeck(p){return battleRun((function*(p){
 
 function openMull(p){return battleRun((function*(p){MULL_SEL={};(yield renderMull(p))}).apply(this,arguments));}
 
-function exchangeHandCards(p,indices){return battleRun((function*(p,indices){
-  const side=(yield getP(p)),back=[];
+function replaceFromDeck(side,indices){return battleRun((function*(side,indices){
+  const back=[];
   for(const i of indices){(yield back.push(side.hand[i]));side.hand[i]=(yield side.deck.shift());}
   (yield side.deck.push(...back));
+}).apply(this,arguments));}
+function exchangeHandCards(p,indices){return battleRun((function*(p,indices){
+  (yield replaceFromDeck((yield getP(p)),indices));
   (yield shufflePDeck(p));
 }).apply(this,arguments));}
 registerCardEffect('時空賞金獵人 雪妮',{timing:'immediate',sourceOnly:true,actions:[{type:'CUSTOM',run(ctx){return battleRun((function*(ctx){
@@ -19014,7 +19200,7 @@ function renderDuelBoard(){return battleRun((function*(){
     '<details id="localHistory"'+(historyOpen?' open':'')+'><summary>雙方行動紀錄</summary><div class="md-log">'+(yield actionHistory(DUEL.publicHistory||[]))+'</div></details></div>'+
     '<div class="md-arena"'+(DUEL.gameResult?'':' data-playing')+'><div class="battle-prompts">'+(yield attackWarningMarkup(limits,1))+(yield earlyBannerMarkup([DUEL.p1,DUEL.p2],1,DUEL.gameResult))+(yield countdownBanner(DUEL))+(!DUEL.gameResult&&decisions?'<section class="battle-decisions">'+decisions+'</section>':'')+'</div>'+(yield renderHud(2,manaTotals[1]))+(yield renderFanHand(2))+
     xlw36Tip+'<div class="md-stage"><div class="md-board-3d">'+(yield render3DSide(2))+sh+(yield render3DSide(1))+'</div></div>'+
-    (DUEL.gameResult?'<div class="md-phase-wheel"><div>對局結束 · '+(DUEL.gameResult.winner===1?'我方':'對手')+'獲勝<br>'+(yield xlw71Escape(DUEL.gameResult.reason))+' · '+(yield calcScore(1)).total+' 比 '+(yield calcScore(2)).total+'</div>'+((yield window.XtcgMatchBook?.button(DUEL))||'')+((yield window.XtcgAiReport?.button())||'')+'<button onclick="resetDuelSetup()">結束對戰</button></div>':wh)+(yield renderFanHand(1))+(yield renderHud(1,manaTotals[0]))+'</div>';
+    (DUEL.gameResult?'<div class="md-phase-wheel"><div>對局結束 · '+(DUEL.gameResult.winner===1?'我方':'對手')+'獲勝<br>'+(yield xlw71Escape(DUEL.gameResult.reason))+' · '+(yield calcScore(1)).total+' 比 '+(yield calcScore(2)).total+'</div>'+((yield window.XtcgMatchBook?.button(DUEL))||'')+((yield window.XtcgAiReport?.button())||'')+'<button onclick="resetDuelSetup()">'+(DUEL.deckTrial?'試打結束，返回組牌':'結束對戰')+'</button></div>':wh)+(yield renderFanHand(1))+(yield renderHud(1,manaTotals[0]))+'</div>';
 
   if(handScroll&&sameBattle)(yield document.querySelector('#duelArea .xlw-hand-p1 .md-hand')).scrollLeft=handScroll;
   (yield positionLocalHistory());
@@ -22345,16 +22531,19 @@ function setupDeckPicture(importing,box,status,apply){return battleRun((function
   const get=id=>{return battleRun((function*(){return ((yield document.getElementById(id)));}).call(this));};
   const panel=(yield get('deckPicture')),preview=(yield get('deckPreview')),extra=(yield get('deckShowExtra'));
   const formats=(yield get('deckFormats')),picture=(yield get('deckImageMode')),text=(yield get('deckTextMode'));
+  const share=(yield get('deckShareMode')),sharePanel=(yield get('deckSharePanel'));
   const hint=(yield get('deckExchangeHint')),originalHint=hint.textContent,copy=apply.onclick;
   const dialog=(yield get('deckExchange'));
   // A queued close event can arrive after the next export has opened.
   (yield dialog.releasePicture?.());
-  formats.hidden=importing;
+  formats.hidden=importing;sharePanel.hidden=true;
+  box.oninput=null;
   panel.hidden=true;
   box.hidden=false;
   (yield get('deckImageImport')).hidden=!importing;
   if(importing){
     (yield deckPictureIO.setup(dialog,box,status,apply));
+    box.oninput=()=>{return battleRun((function*(){return ((yield window.XtcgDeckTools?.previewLink(box,status)));}).call(this));};
     return;
   }
   const deck=(yield curDeck()),cards=new Map((yield battleIter(CARDS,"map",c=>{return battleRun((function*(){return ([c.name,c]);}).call(this));})));
@@ -22392,12 +22581,22 @@ function setupDeckPicture(importing,box,status,apply){return battleRun((function
       if(current===generation)status.textContent=error.message;
     }
   }
-  function select(image){return battleRun((function*(image){
+  function select(image,link=false){return battleRun((function*(){
     (yield clear());
-    (yield text.setAttribute('aria-pressed',(yield String(!image))));
+    sharePanel.hidden=!link;
+    (yield share.setAttribute('aria-pressed',(yield String(link))));
+    (yield text.setAttribute('aria-pressed',(yield String(!image&&!link))));
     (yield picture.setAttribute('aria-pressed',(yield String(image))));
-    panel.hidden=!image;
-    box.hidden=image;
+    panel.hidden=!image&&!link;
+    preview.parentElement.hidden=!image;
+    box.hidden=image||link;
+    if(link){
+      hint.textContent='掃描 QR Code 或開啟連結即可預覽匯入。會分享牌組名稱、宣告種族與勾選範圍的牌表。';
+      apply.textContent='複製連結';
+      try{(yield window.XtcgDeckTools.share(deck,extra.checked,apply,status))}
+      catch(error){apply.disabled=true;status.textContent=error.message}
+      return;
+    }
     hint.textContent=image?'可分享 PNG 原檔供匯入，僅包含顯示的卡牌。':originalHint;
     apply.textContent=image?'下載圖片': '複製文字';
     apply.onclick=image?()=>{return battleRun((function*(){
@@ -22410,7 +22609,8 @@ function setupDeckPicture(importing,box,status,apply){return battleRun((function
     if(image)(yield render());
     else (yield box.select());
   }).apply(this,arguments));}
-  extra.onchange=render;
+  extra.onchange=()=>{return battleRun((function*(){return (sharePanel.hidden?(yield render()):(yield select(false,true)));}).call(this));};
+  share.onclick=()=>{return battleRun((function*(){return ((yield select(false,true)));}).call(this));};
   text.onclick=()=>{return battleRun((function*(){return ((yield select(false)));}).call(this));};
   picture.onclick=()=>{return battleRun((function*(){return ((yield select(true)));}).call(this));};
   (yield select(false));
@@ -32471,7 +32671,7 @@ body:has(dialog.choice-dock[open]) #duelArea :is(.md-cell[data-zone],.md-cell[da
   const position=k=>/^[bf][1-5]$/i.test(k)?k.toUpperCase():'';
   const level=()=>({easy:'簡單',normal:'普通',hard:'困難'})[DUEL.aiDifficulty];
   function eligible(){
-    return DUEL&&!DUEL.training&&!DUEL.practice&&document.body.dataset.screen==='duel'&&!AI_ENABLED[1]&&AI_ENABLED[2]&&!window.XLW_ROOM_SERVER&&
+    return DUEL&&!DUEL.training&&!DUEL.practice&&!DUEL.deckTrial&&document.body.dataset.screen==='duel'&&!AI_ENABLED[1]&&AI_ENABLED[2]&&!window.XLW_ROOM_SERVER&&
       !window.XLW_AUTOTEST?.running&&!window.XLW_BATCH?.running&&!document.getElementById('roomDialog')?.open;
   }
   function report(){
@@ -35665,7 +35865,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   // Undo can promote a frame to a live duel, so never share those mutable copies.
   const attempts=new WeakMap();
   function remember(d){
-    if(d.training||d.adventure||d.practice)return;
+    if(d.training||d.adventure||d.practice||d.deckTrial)return;
     const game=window.XtcgMatchBook?.checkpoint(d);
     if(game?.mode!=='solo'||game.at)return;
     let run=attempts.get(d);
@@ -35723,7 +35923,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   function refresh(){
     const d=DUEL;
     const exit=document.getElementById('duelExit');
-    const exitLabel=d?.practice?'結束練習':'結束對局';
+    const exitLabel=d?.deckTrial?'結束試打':d?.practice?'結束練習':'結束對局';
     if(exit&&exit.textContent!==exitLabel)exit.textContent=exitLabel;
     const playing=d&&!d.gameResult&&!d.adventure?.recorded&&d.p1.mullDone&&d.p2.mullDone&&
       !AI_ENABLED[1]&&AI_ENABLED[2]&&!window.XLW_ROOM_SERVER&&!window.xlwRoomChoice&&
@@ -35876,6 +36076,21 @@ document.addEventListener('DOMContentLoaded',()=>{
 document.addEventListener('DOMContentLoaded',()=>{
   // Add the newest entry first. The button, date groups and read marker all use this list.
   const releases=[
+    {version:177,date:'2026-12-23',title:"牌組歷史、分享連結與 QR Code",items:[
+      "在牌組構成查看最近 10 次修改前的版本及差異，可復原或另存新牌組。每個帳號的歷史分開保留在本機。",
+      "匯出可複製分享連結或下載 QR Code，取消勾選即可隱藏額外牌組。",
+      "開啟連結、用相機掃碼或貼上連結後，先預覽牌表再決定新增或取代。"
+    ]},
+    {version:176,date:'2026-12-23',title:"牌組分析、起手模擬與 AI 試打",items:[
+      "在牌組構成查看主牌比例，試算四張起手至少抽到一張指定單卡或類型的機率。",
+      "模擬起手、選牌調度、重新抽取或一次模擬 100 手。額外牌不會混入起手。",
+      "可選擇對手種族及難度試打目前牌組。試打不計入戰績、不送交 AI 學習，也不覆蓋對局存檔。"
+    ]},
+    {version:175,date:'2026-12-23',title:"原房再戰與快捷訊息",items:[
+      "結算後可用原牌組或更換牌組再戰。雙方確認才重新猜拳、洗牌與調度，沿用房號、座位與撤回規則。",
+      "房號旁可查看本房局次及累計勝負，重連後保留進度。戰績與匿名分享同意逐局分開。",
+      "新增六則快捷訊息，每 4 秒可發一次，可關閉對手訊息。"
+    ]},
     {version:174,date:'2026-12-23',title:"AI 學習中心第二、三階段",items:[
       "19 族新增搶攻與守勢流派，可在單機普通、困難的「AI 組牌」選擇。",
       "學習中心新增真人戰術庫、四流派對練、候選牌組競爭、同盤戰術重演及跨版策略比較。",
@@ -36586,7 +36801,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 </style>
 <script>
 (()=>{
-  const build=/* LEARNING_BUILD */174;
+  const build=/* LEARNING_BUILD */177;
   const choice=document.getElementById('learnSolo'),status=document.getElementById('learnStatus');
   const key='xtcg-learning-opt-in-v1';
   const enabled=()=>{try{return localStorage.getItem(key)==='yes'}catch{return false}};
@@ -36636,6 +36851,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   function start(d){
     const live=rule(d.aiDifficulty,d.p2.race);
     if(live)d.learned={2:live};
+    if(d.deckTrial)return; // Use the current policy without preparing a learning report.
     if(!online()||window.XLW_AUTOTEST?.running||window.XLW_BATCH?.running||
        window.XLW_ROOM_SERVER||window.xlwRoomChoice||document.body.dataset.screen!=='duel')return;
     const decks=[deck(d.p1),deck(d.p2)];
@@ -37743,7 +37959,7 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>xtcg-foil{scale:1.08}
   function online(view,roomCode){
     const b=view.battle,me=view.seat,other=1-me;
     if(!roomCode||!b?.sides||!b.turn||![0,1].includes(me))return;
-    const cache=key()+'_pending_'+roomCode+'_'+me;
+    const cache=key()+'_pending_'+roomCode+'_'+me+(view.round>1?'_'+view.round:'');
     if(lobby?.key!==cache){
       let prior;
       try{prior=JSON.parse(sessionStorage.getItem(cache)||'null')}catch{}
@@ -38026,7 +38242,7 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>xtcg-foil{scale:1.08}
 #starHome nav [data-resume]::after{grid-area:1/3/3/4;justify-self:start;margin-right:10px}
 #starHome [data-resume] small{display:block;grid-area:2/2;color:#a0f6ed;letter-spacing:normal;font:500 12px/1.55 system-ui}
 </style>
-<dialog id="checkpointDialog" data-build="174" aria-labelledby="checkpointTitle">
+<dialog id="checkpointDialog" data-build="177" aria-labelledby="checkpointTitle">
   <h2 id="checkpointTitle">繼續未完成的對戰</h2>
   <p id="checkpointInfo"></p>
   <small id="checkpointNote"></small>
@@ -38475,9 +38691,9 @@ document.addEventListener('DOMContentLoaded',()=>{
   function snapshot(b,lines){
     const d=b||DUEL,me=b?roomView.seat+1:1;
     const names=pile=>(pile||[]).map(c=>typeof c==='string'?c:c?.name).filter(n=>typeof n==='string');
-    const detail={format:'xtcg-public-1',build:174,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
+    const detail={format:'xtcg-public-1',build:177,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
       mode:b?'連線':d.adventure?'冒險':'單機',actions:lines.slice(-100),sides:[]};
-    const header=['v174 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
+    const header=['v177 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
     for(const p of [1,2]){
       const s=b?b.sides[p-1]:getP(p),field=b?s.field:s.fieldCard?.name;
       const side={race:s.race,score:b?s.score:calcScore(p).total,reward:s.reward,field:field||null,
@@ -39388,7 +39604,230 @@ document.addEventListener('DOMContentLoaded',()=>{
  window.XtcgJourney=Object.freeze({prepare,leave,judge,finish,medal,badges,capture,rewind,copy,archive,trim,replayGame,coachTurns,stats,syncPuzzles,importPuzzles});
  queueMicrotask(syncPuzzles);
 })();
-</script><script>
+</script><style>
+#deckStats #deckLabOpen{margin-top:5px;width:100%;min-height:36px;border:1px solid #60859a;background:#123345;color:#baf4f4;font-weight:700}
+#deckLab{margin:auto;box-sizing:border-box;width:min(94vw,740px);max-height:94dvh;overflow:auto;overscroll-behavior:contain;padding:0;color:#eef5ff;background:#101e32;border:1px solid #9a825a;border-radius:15px;box-shadow:0 16px 60px #0009}
+#deckLab::backdrop{background:#030b18cf}
+#deckLab header,#deckLab .labLine{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+#deckLab header{position:sticky;top:0;z-index:1;background:#152942;border-bottom:1px solid #385570;padding:12px 16px}
+#deckLab h2,#deckLab h3,#deckLab p{margin:0}
+#deckLab h2{font-size:19px;color:#ffe1a5;flex:1}
+#deckLab h3{font-size:16px;color:#b5e5fb}
+#deckLab section{display:grid;gap:10px;padding:14px 16px;border-bottom:1px solid #324562;min-width:0}
+#deckLab p,#deckLab label{font-size:14px;line-height:1.55;color:#c7d8e9;overflow-wrap:anywhere}
+#deckLab #labDeck{font-size:16px;font-weight:bold;color:#fff1cd}
+#deckLab #labErrors{color:#ffc28f;white-space:pre-line}
+#deckLab [hidden]{display:none}
+#deckLab button,#deckLab select{font-size:14px;min-height:39px;max-width:100%;margin:0}
+#deckLab select{border:1px solid #637d98;border-radius:7px;background:#122439;color:#f2f7ff;min-width:0;flex:1;padding:6px}
+#deckLab button:disabled{opacity:.5;cursor:default}
+#labTotals{display:flex;flex-wrap:wrap;gap:4px 12px}
+#deckLab #labHand button:disabled{opacity:1}
+#labBar{height:10px;border-radius:6px;display:flex;overflow:hidden;background:#30425d}
+#labCounts{display:flex;flex-wrap:wrap;gap:6px 15px;font-size:14px}
+#labCounts span::before{content:'';display:inline-block;width:9px;height:9px;margin-right:5px;background:var(--tint);border-radius:50%}
+#labRate{color:#85efcf;font-size:25px;font-weight:700;font-variant-numeric:tabular-nums}
+#labHand{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;max-width:580px;width:100%;margin:auto}
+#labHand button{display:flex;flex-direction:column;justify-content:flex-start;gap:5px;align-items:center;color:#e9f2ff;border:2px solid #3a536f;background:#0f172b;padding:4px;white-space:normal;line-height:1.35;word-break:break-word;min-width:0}
+#labHand button[aria-pressed=true]{background:#5c401f;border-color:#ffca73;color:#fff0b4}
+#labHand img{display:block;width:100%;aspect-ratio:5/7;object-fit:contain;border-radius:4px}
+#deckLab .labControls button{flex:1 1 auto}
+#deckLab #labSample{color:#a4ead9}
+@media(max-width:520px){
+ #deckLab section,#deckLab header{padding:10px}
+ #deckLab .labLine{gap:6px}
+ #deckLab button,#deckLab select{font-size:13px;padding:6px}
+ #labHand{gap:3px}
+ #labHand button{font-size:12px;padding:2px}
+ #deckLab #labPlay{width:100%}
+ #deckLab #labTarget{flex:1 1 90px}
+ #deckLab #labRate{font-size:20px}
+ #deckLab #labTotals{font-size:12px;gap:4px 8px}
+ #labCounts{font-size:13px;gap:4px 9px}
+}
+</style>
+<dialog id="deckLab" aria-labelledby="labTitle">
+<header><h2 id="labTitle">牌組分析</h2><button type="button" class="sec" id="labClose">返回組牌</button></header>
+<section>
+<p id="labDeck"></p>
+<div id="labBar" aria-hidden="true"></div>
+<div id="labCounts"></div>
+<p id="labTotals"></p>
+<p id="labErrors" hidden></p>
+</section>
+<div id="labReady">
+<section>
+<div class="labLine"><label for="labTarget">起手至少 1 張</label><select id="labTarget"></select><output id="labRate" for="labTarget"></output></div>
+<p id="labOdds"></p>
+<p>以調度前的 4 張主牌計算，額外牌不列入。免祭品依牌面分類，實際入場仍須符合效果條件。</p>
+</section>
+<section>
+<div class="labLine"><h3>起手模擬</h3><p id="labStatus" role="status"></p></div>
+<div id="labHand"></div>
+<div class="labLine labControls">
+<button type="button" id="labSwap" disabled>確認調度</button>
+<button type="button" class="sec" id="labRedraw">重新抽取</button>
+<button type="button" class="sec" id="labRun">模擬 100 次</button>
+</div>
+<p id="labSample" role="status" hidden></p>
+</section>
+<section>
+<h3>與 AI 試打</h3>
+<div class="labLine"><label for="labRace">種族</label><select id="labRace"></select>
+<label for="labLevel">難度</label><select id="labLevel"><option value="easy">簡單</option><option value="normal" selected>普通</option><option value="hard">困難</option></select>
+<button type="button" id="labPlay" class="gold">開始試打</button></div>
+<p id="labInfo"></p>
+<p>試打會重新洗牌與調度，不計入戰績、不送交 AI 學習，也不覆蓋正式對局存檔。</p>
+<p id="labBusy" role="status" hidden></p>
+</section>
+</div>
+</dialog>
+<script>
+(()=>{
+  const el=id=>document.getElementById(id),dialog=el('deckLab');
+  if(!dialog?.showModal)return;
+  const groups=[
+    ['免祭品單位','#59d9b9'],['需祭品單位','#f2ba67'],['特殊條件單位','#cf9af2'],['魔法與場地','#77abf9']
+  ];
+  function group(card){
+    if(isMagicCard(card))return 3;
+    const n=tributeCount(card);
+    return n===null?2:n===0?0:1;
+  }
+  // Four draws without replacement. The product is P(no matching card).
+  function openingRate(count){
+    let miss=1;
+    for(let i=0;i<4;i++)miss*=Math.max(0,20-count-i)/(20-i);
+    return 1-miss;
+  }
+  const target=el('labTarget'),race=el('labRace'),level=el('labLevel'),swap=el('labSwap');
+  let pool=[],sample,swapped=false,selected=new Set(),source;
+  function matches(c){
+    return target.value.startsWith('g:')?group(c)===Number(target.value.slice(2)):c.name===target.value.slice(2);
+  }
+  function odds(){
+    const n=pool.filter(matches).length;
+    el('labRate').textContent=(100*openingRate(n)).toFixed(1)+'%';
+    el('labOdds').textContent='主牌中有 '+n+' 張符合，平均每手 '+(n/5).toFixed(1)+' 張。';
+    el('labSample').hidden=true;
+  }
+  function draw(){
+    const cards=pool.slice();
+    for(let i=0;i<4;i++){
+      const j=i+Math.floor(Math.random()*(cards.length-i));
+      [cards[i],cards[j]]=[cards[j],cards[i]];
+    }
+    return {hand:cards.splice(0,4),deck:cards};
+  }
+  function selection(){
+    swap.disabled=swapped||!selected.size;
+    swap.textContent=selected.size?'換掉 '+selected.size+' 張':'確認調度';
+    el('labStatus').textContent=swapped?'已調度，可重新抽取下一手。':'點選要換掉的牌，每手可調度一次。';
+  }
+  function showHand(){
+    const host=el('labHand');
+    host.replaceChildren();selected.clear();
+    sample.hand.forEach((c,i)=>{
+      const b=document.createElement('button'),img=document.createElement('img');
+      b.type='button';b.disabled=swapped;b.setAttribute('aria-pressed','false');
+      img.src=mobileImg(c.variants[0].local_image);img.alt='';
+      b.append(img,c.name);
+      b.onclick=()=>{
+        if(selected.has(i))selected.delete(i);else selected.add(i);
+        b.setAttribute('aria-pressed',String(selected.has(i)));selection();
+      };
+      host.append(b);
+    });
+    selection();
+  }
+  function redraw(){sample=draw();swapped=false;showHand()}
+  swap.onclick=()=>{
+    if(swapped||!selected.size)return;
+    replaceFromDeck(sample,[...selected].sort());
+    swapped=true;showHand();
+  };
+  el('labRedraw').onclick=redraw;
+  el('labRun').onclick=()=>{
+    let hits=0;
+    for(let i=0;i<100;i++)if(draw().hand.some(matches))hits++;
+    const out=el('labSample');
+    out.textContent='模擬 100 手，'+hits+' 手至少有 1 張「'+target.selectedOptions[0].text+'」。每手重新洗牌，未調度。';
+    out.hidden=false;
+  };
+  target.onchange=odds;
+  level.onchange=()=>{
+    el('labInfo').textContent={
+      easy:'使用該族預組。',
+      normal:'依你的宣告種族微調牌組，對戰只看公開資訊。',
+      hard:'依你的牌組配牌，對戰可查看手牌、牌庫順序及所有區域。'
+    }[level.value];
+  };
+  el('labClose').onclick=()=>dialog.close();
+  el('labPlay').onclick=()=>{
+    if(DUEL||source!==curDeck()||validateOfficialDeck(source).length)return open();
+    const enemy=aiSetupOpponent(STORE.cur,race.value,level.value);
+    if(!enemy||validateOfficialDeck(enemy).length){
+      el('labBusy').hidden=false;el('labBusy').textContent='目前無法使用這個對手，請重新選擇。';return;
+    }
+    dialog.close();
+    startDuel({deckTrial:true,enemy,level:level.value});
+  };
+  function open(){
+    source=curDeck();
+    const errors=validateOfficialDeck(source);
+    const counts=groups.map(()=>0),main=[];
+    let extra=0,mana=0,gods=0,total=0;
+    for(const [name,value] of Object.entries(source.cards)){
+      const c=CARDS.find(c=>c.name===name),n=Number(value);
+      if(!c||!Number.isSafeInteger(n)||n<1||c.deck_zone==='配件區(不入牌組)')continue;
+      if(c.is_extra_card){extra+=n;continue}
+      counts[group(c)]+=n;total+=n;
+      mana+=(Number(c.mana_cost)||0)*n;
+      if(countsTowardGodLimit(c))gods+=n;
+      main.push([c,n]);
+    }
+    el('labDeck').textContent=source.name+' · '+source.race;
+    const totals=el('labTotals');totals.replaceChildren();
+    for(const text of ['主牌 '+total+'/20','額外 '+extra,'法力 '+mana+'/15','主牌神族 '+gods+'/1']){
+      const span=document.createElement('span');span.textContent=text;totals.append(span);
+    }
+    const bar=el('labBar'),legend=el('labCounts');
+    bar.replaceChildren();legend.replaceChildren();target.replaceChildren();
+    groups.forEach(([name,color],i)=>{
+      const count=counts[i];
+      if(!count&&i===2)return;
+      const piece=document.createElement('span'),label=document.createElement('span');
+      piece.style.background=color;piece.style.flex=String(count);bar.append(piece);
+      label.style.setProperty('--tint',color);label.textContent=name+' '+count;legend.append(label);
+      target.add(new Option(name,'g:'+i));
+    });
+    el('labErrors').hidden=!errors.length;
+    el('labErrors').textContent=errors.join('\n')+'\n牌組合格後即可模擬及試打。';
+    el('labReady').hidden=!!errors.length;
+    if(!errors.length){
+      pool=[];
+      const cards=document.createElement('optgroup');cards.label='指定單卡';
+      for(const [c,n] of main){
+        cards.append(new Option(c.name,'c:'+c.name));
+        pool.push(...Array(n).fill(xlw43DuelArt(c,source)));
+      }
+      target.append(cards);odds();redraw();
+      if(!race.options.length){
+        race.add(new Option('隨機種族',RANDOM_AI_RACE));
+        for(const r of playableRaces())race.add(new Option(r,r));
+      }
+      level.onchange();
+      el('labPlay').disabled=!!DUEL;
+      el('labBusy').hidden=!DUEL;
+      el('labBusy').textContent=DUEL?'請先回到現有對局並結束，再開始新的試打。':'';
+    }
+    if(!dialog.open)dialog.showModal();
+    dialog.scrollTop=0;
+  }
+  window.XtcgDeckLab=Object.freeze({open});
+})();
+</script>
+<script>
 // Deck sharing is local. Never serialize the source deck, art permissions,
 // hidden slots, account data or match state into the PNG.
 const deckPictureIO=(()=>{
@@ -39636,6 +40075,2523 @@ const deckPictureIO=(()=>{
     };
   }
   return {pack,setup};
+})();
+
+// Deck history is local to this browser and profile. Never put snapshots in an account save.
+;(()=>{
+  if(typeof HTMLDialogElement==='undefined'||!document.getElementById('deckHistory'))return;
+  const el=id=>document.getElementById(id);
+  function key(id){
+    return 'xtcg_deck_history_v1_'+JSON.stringify([window.XtcgProfile?.state?.username||'',id]);
+  }
+  function entries(raw){
+    const rows=JSON.parse(raw||'[]');
+    if(!Array.isArray(rows))throw Error('歷史版本格式異常。');
+    return rows.slice(0,10);
+  }
+  function backup(previous,next){
+    if(!previous)return;
+    const before=JSON.parse(previous),id=before.cur,deck=before.list[id];
+    if(!deck||JSON.stringify(deck)===JSON.stringify(next.list[id]))return;
+    const name=key(id),raw=localStorage.getItem(name);
+    if(!next.list[id])localStorage.removeItem(name);
+    else{
+      const rows=entries(raw);
+      rows.unshift({at:Date.now(),deck});
+      localStorage.setItem(name,JSON.stringify(rows.slice(0,10)));
+    }
+    // The deck and its history are separate records. Revert a provisional
+    // snapshot if the profile changed, a write was refused or storage filled.
+    return ()=>raw===null?localStorage.removeItem(name):localStorage.setItem(name,raw);
+  }
+  function differences(old,next){
+    const lines=[];
+    if(old.name!==next.name)lines.push('改名為「'+next.name+'」');
+    if(old.race!==next.race)lines.push('宣告種族改為「'+next.race+'」');
+    for(const name of new Set([...Object.keys(old.cards),...Object.keys(next.cards)])){
+      const n=(next.cards[name]||0)-(old.cards[name]||0);
+      if(n)lines.push((n>0?'＋':'−')+Math.abs(n)+' '+name);
+    }
+    if(JSON.stringify(old.artChoices)!==JSON.stringify(next.artChoices))lines.push('更換卡圖');
+    return lines.join('、')||'牌表相同';
+  }
+  function snapshot(deck){
+    if(!deck||deckNameProblem(deck.name)||!playableRaces().includes(deck.race)||
+        !deck.cards||typeof deck.cards!=='object'||Array.isArray(deck.cards))throw Error('無法讀取這個版本。');
+    const copy={name:deck.name,race:deck.race,cards:{}};
+    // Unfinished and empty lists are valid editor snapshots.
+    for(const [name,n] of Object.entries(deck.cards)){
+      if(!CARDS.some(c=>c.name===name)||!Number.isSafeInteger(n)||n<1||n>99)
+        throw Error('歷史牌表含有無法還原的牌名或張數。');
+      copy.cards[name]=n;
+    }
+    if(deck.artChoices){
+      copy.artChoices={};
+      for(const [name,id] of Object.entries(deck.artChoices)){
+        if(CARDS.some(c=>c.name===name&&c.variants.some(v=>String(v.card_id)===String(id))))copy.artChoices[name]=id;
+      }
+    }
+    return copy;
+  }
+  function showHistory(){
+    const dialog=el('deckHistory'),host=el('deckHistoryList'),status=el('deckHistoryStatus');
+    const id=STORE.cur,source=curDeck(),scope=key(id),initial=JSON.stringify(source);
+    host.replaceChildren();status.textContent='';
+    el('deckHistoryName').textContent='目前使用　'+source.name+' · '+source.race;
+    function add(parent,tag,text,cls){
+      const child=document.createElement(tag);
+      if(cls)child.className=cls;
+      child.textContent=text;parent.append(child);return child;
+    }
+    function restore(deck,asNew){
+      try{
+        if(id!==STORE.cur||scope!==key(id)||curDeck()!==source||initial!==JSON.stringify(curDeck()))
+          throw Error('目前牌組已改變，請重新開啟歷史版本。');
+        const draft=snapshot(deck);
+        if(!asNew&&!confirm('將「'+source.name+'」復原為「'+draft.name+'」？目前內容會先備份。'))return;
+        if(asNew)draft.name=importedDeckName(draft.name);
+        const target=asNew?crypto.randomUUID():id;
+        try{writeDeckStore({...STORE,cur:target,list:{...STORE.list,[target]:draft}})}
+        catch(error){status.textContent=deckStorageError(error);return}
+        renderDeckUI();renderCards();dialog.close();
+      }catch(error){status.textContent=error.message}
+    }
+    try{
+      const rows=entries(localStorage.getItem(scope));
+      if(!rows.length)status.textContent='還沒有歷史版本。修改或取代這副牌組時，會自動保留修改前的內容。';
+      rows.forEach(({at,deck},i)=>{
+        const panel=add(host,'details','');
+        panel.open=i===0;
+        const date=new Date(at).toLocaleString('zh-TW',{hour12:false});
+        add(panel,'summary',(i===0?'上次修改前':'前 '+(i+1)+' 版')+' · '+date+' · '+deck.name);
+        const next=i?rows[i-1].deck:source;
+        add(panel,'p','當次修改　'+differences(deck,next),'dh-diff');
+        if(i)add(panel,'p','復原後　'+differences(source,deck));
+        add(panel,'p',deck.race+'　'+(Object.entries(deck.cards).map(([n,k])=>n+' ×'+k).join('、')||'空牌組'),'dh-list');
+        add(panel,'button','復原此版本','gold').onclick=()=>restore(deck,false);
+        add(panel,'button','另存新牌組','sec').onclick=()=>restore(deck,true);
+      });
+    }catch(error){status.textContent='讀取歷史版本失敗，原牌組未變更。'}
+    dialog.showModal();dialog.scrollTop=0;
+  }
+
+  // Only the name, declared race and a compact list of print IDs and counts
+  // travel in the URL fragment. Never include a profile, room code, or art choices.
+  const prefix='https://xtcg.pages.dev/#deck=';
+  function encode(deck,extra){
+    const cards=new Map(CARDS.map(c=>[c.name,c]));
+    const header=new TextEncoder().encode(JSON.stringify([deck.name,deck.race]));
+    const bytes=[];
+    for(const [name,n] of Object.entries(deck.cards)){
+      const card=cards.get(name);
+      if(!card)throw Error('找不到卡牌，請檢查牌表。');
+      if(card.is_extra_card&&!extra)continue;
+      const id=Number(card.variants[0].card_id);
+      if(!Number.isSafeInteger(id)||id<1||id>65535||!Number.isSafeInteger(n)||n<1||n>getCardLimit(card)||!isCardAllowed(card,deck.race))
+        throw Error('請檢查「'+name+'」的種族與張數。');
+      bytes.push(id>>8,id&255,n);
+    }
+    if(!bytes.length)throw Error('至少需要分享一張卡牌。');
+    if(deckNameProblem(deck.name)||!playableRaces().includes(deck.race)||bytes.length>3000)
+      throw Error('請檢查牌組名稱、種族或張數。');
+    const count=bytes.length/3;
+    const binary=String.fromCharCode(count>>8,count&255,...bytes,...header);
+    return prefix+'1.'+btoa(binary).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
+  }
+  function decode(link){
+    const fail=()=>{throw Error('牌組分享連結不完整、格式不符或版本過舊。請重新複製連結。')};
+    if(link.length>5200||!link.startsWith(prefix+'1.'))fail();
+    const data=link.slice(prefix.length+2);
+    if(!/^[A-Za-z0-9_-]+$/.test(data))fail();
+    let bytes,header;
+    try{
+      bytes=Uint8Array.from(atob(data.replaceAll('-','+').replaceAll('_','/')),c=>c.charCodeAt(0));
+      const end=2+3*(bytes[0]*256+bytes[1]);
+      if(end<5||end>=bytes.length)fail();
+      header=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes.subarray(end)));
+      bytes=bytes.subarray(2,end);
+    }catch{fail()}
+    if(!Array.isArray(header)||header.length!==2||deckNameProblem(header[0])||!playableRaces().includes(header[1]))fail();
+    const [name,race]=header,byId=new Map();
+    for(const c of CARDS)for(const v of c.variants)byId.set(Number(v.card_id),c);
+    const lines=['# '+name+' | 宣告種族:'+race];
+    const seen=new Set();
+    for(let i=0;i<bytes.length;i+=3){
+      const c=byId.get(bytes[i]*256+bytes[i+1]);
+      if(!c||seen.has(c.name))fail();
+      seen.add(c.name);lines.push(bytes[i+2]+'x '+c.name);
+    }
+    const text=lines.join('\n');
+    parseDeckText(text,{name,race});
+    return text;
+  }
+  function previewLink(box,status){
+    const link=box.value.trim();
+    if(!link.startsWith(prefix))return false;
+    try{
+      box.value=decode(link);
+      box.scrollTop=0;
+      status.textContent='已讀取分享連結，請核對牌組內容後確認匯入。';
+    }catch(error){status.textContent=error.message}
+    return true;
+  }
+
+  /* qrcode-generator 1.4.4, Copyright (c) 2009 Kazuhiko Arase
+   * Permission is hereby granted, free of charge, to any person obtaining a copy
+   * of this software and associated documentation files (the "Software"), to deal
+   * in the Software without restriction, including without limitation the rights
+   * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+   * copies of the Software, and to permit persons to whom the Software is
+   * furnished to do so, subject to the following conditions:
+   * The above copyright notice and this permission notice shall be included in
+   * all copies or substantial portions of the Software.
+   * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+   * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+   * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+   * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+   * SOFTWARE.
+   */
+  //---------------------------------------------------------------------
+//
+// QR Code Generator for JavaScript
+//
+// Copyright (c) 2009 Kazuhiko Arase
+//
+// URL: http://www.d-project.com/
+//
+// Licensed under the MIT license:
+//  http://www.opensource.org/licenses/mit-license.php
+//
+// The word 'QR Code' is registered trademark of
+// DENSO WAVE INCORPORATED
+//  http://www.denso-wave.com/qrcode/faqpatent-e.html
+//
+//---------------------------------------------------------------------
+
+var qrcode = function() {
+
+  //---------------------------------------------------------------------
+  // qrcode
+  //---------------------------------------------------------------------
+
+  /**
+   * qrcode
+   * @param typeNumber 1 to 40
+   * @param errorCorrectionLevel 'L','M','Q','H'
+   */
+  var qrcode = function(typeNumber, errorCorrectionLevel) {
+
+    var PAD0 = 0xEC;
+    var PAD1 = 0x11;
+
+    var _typeNumber = typeNumber;
+    var _errorCorrectionLevel = QRErrorCorrectionLevel[errorCorrectionLevel];
+    var _modules = null;
+    var _moduleCount = 0;
+    var _dataCache = null;
+    var _dataList = [];
+
+    var _this = {};
+
+    var makeImpl = function(test, maskPattern) {
+
+      _moduleCount = _typeNumber * 4 + 17;
+      _modules = function(moduleCount) {
+        var modules = new Array(moduleCount);
+        for (var row = 0; row < moduleCount; row += 1) {
+          modules[row] = new Array(moduleCount);
+          for (var col = 0; col < moduleCount; col += 1) {
+            modules[row][col] = null;
+          }
+        }
+        return modules;
+      }(_moduleCount);
+
+      setupPositionProbePattern(0, 0);
+      setupPositionProbePattern(_moduleCount - 7, 0);
+      setupPositionProbePattern(0, _moduleCount - 7);
+      setupPositionAdjustPattern();
+      setupTimingPattern();
+      setupTypeInfo(test, maskPattern);
+
+      if (_typeNumber >= 7) {
+        setupTypeNumber(test);
+      }
+
+      if (_dataCache == null) {
+        _dataCache = createData(_typeNumber, _errorCorrectionLevel, _dataList);
+      }
+
+      mapData(_dataCache, maskPattern);
+    };
+
+    var setupPositionProbePattern = function(row, col) {
+
+      for (var r = -1; r <= 7; r += 1) {
+
+        if (row + r <= -1 || _moduleCount <= row + r) continue;
+
+        for (var c = -1; c <= 7; c += 1) {
+
+          if (col + c <= -1 || _moduleCount <= col + c) continue;
+
+          if ( (0 <= r && r <= 6 && (c == 0 || c == 6) )
+              || (0 <= c && c <= 6 && (r == 0 || r == 6) )
+              || (2 <= r && r <= 4 && 2 <= c && c <= 4) ) {
+            _modules[row + r][col + c] = true;
+          } else {
+            _modules[row + r][col + c] = false;
+          }
+        }
+      }
+    };
+
+    var getBestMaskPattern = function() {
+
+      var minLostPoint = 0;
+      var pattern = 0;
+
+      for (var i = 0; i < 8; i += 1) {
+
+        makeImpl(true, i);
+
+        var lostPoint = QRUtil.getLostPoint(_this);
+
+        if (i == 0 || minLostPoint > lostPoint) {
+          minLostPoint = lostPoint;
+          pattern = i;
+        }
+      }
+
+      return pattern;
+    };
+
+    var setupTimingPattern = function() {
+
+      for (var r = 8; r < _moduleCount - 8; r += 1) {
+        if (_modules[r][6] != null) {
+          continue;
+        }
+        _modules[r][6] = (r % 2 == 0);
+      }
+
+      for (var c = 8; c < _moduleCount - 8; c += 1) {
+        if (_modules[6][c] != null) {
+          continue;
+        }
+        _modules[6][c] = (c % 2 == 0);
+      }
+    };
+
+    var setupPositionAdjustPattern = function() {
+
+      var pos = QRUtil.getPatternPosition(_typeNumber);
+
+      for (var i = 0; i < pos.length; i += 1) {
+
+        for (var j = 0; j < pos.length; j += 1) {
+
+          var row = pos[i];
+          var col = pos[j];
+
+          if (_modules[row][col] != null) {
+            continue;
+          }
+
+          for (var r = -2; r <= 2; r += 1) {
+
+            for (var c = -2; c <= 2; c += 1) {
+
+              if (r == -2 || r == 2 || c == -2 || c == 2
+                  || (r == 0 && c == 0) ) {
+                _modules[row + r][col + c] = true;
+              } else {
+                _modules[row + r][col + c] = false;
+              }
+            }
+          }
+        }
+      }
+    };
+
+    var setupTypeNumber = function(test) {
+
+      var bits = QRUtil.getBCHTypeNumber(_typeNumber);
+
+      for (var i = 0; i < 18; i += 1) {
+        var mod = (!test && ( (bits >> i) & 1) == 1);
+        _modules[Math.floor(i / 3)][i % 3 + _moduleCount - 8 - 3] = mod;
+      }
+
+      for (var i = 0; i < 18; i += 1) {
+        var mod = (!test && ( (bits >> i) & 1) == 1);
+        _modules[i % 3 + _moduleCount - 8 - 3][Math.floor(i / 3)] = mod;
+      }
+    };
+
+    var setupTypeInfo = function(test, maskPattern) {
+
+      var data = (_errorCorrectionLevel << 3) | maskPattern;
+      var bits = QRUtil.getBCHTypeInfo(data);
+
+      // vertical
+      for (var i = 0; i < 15; i += 1) {
+
+        var mod = (!test && ( (bits >> i) & 1) == 1);
+
+        if (i < 6) {
+          _modules[i][8] = mod;
+        } else if (i < 8) {
+          _modules[i + 1][8] = mod;
+        } else {
+          _modules[_moduleCount - 15 + i][8] = mod;
+        }
+      }
+
+      // horizontal
+      for (var i = 0; i < 15; i += 1) {
+
+        var mod = (!test && ( (bits >> i) & 1) == 1);
+
+        if (i < 8) {
+          _modules[8][_moduleCount - i - 1] = mod;
+        } else if (i < 9) {
+          _modules[8][15 - i - 1 + 1] = mod;
+        } else {
+          _modules[8][15 - i - 1] = mod;
+        }
+      }
+
+      // fixed module
+      _modules[_moduleCount - 8][8] = (!test);
+    };
+
+    var mapData = function(data, maskPattern) {
+
+      var inc = -1;
+      var row = _moduleCount - 1;
+      var bitIndex = 7;
+      var byteIndex = 0;
+      var maskFunc = QRUtil.getMaskFunction(maskPattern);
+
+      for (var col = _moduleCount - 1; col > 0; col -= 2) {
+
+        if (col == 6) col -= 1;
+
+        while (true) {
+
+          for (var c = 0; c < 2; c += 1) {
+
+            if (_modules[row][col - c] == null) {
+
+              var dark = false;
+
+              if (byteIndex < data.length) {
+                dark = ( ( (data[byteIndex] >>> bitIndex) & 1) == 1);
+              }
+
+              var mask = maskFunc(row, col - c);
+
+              if (mask) {
+                dark = !dark;
+              }
+
+              _modules[row][col - c] = dark;
+              bitIndex -= 1;
+
+              if (bitIndex == -1) {
+                byteIndex += 1;
+                bitIndex = 7;
+              }
+            }
+          }
+
+          row += inc;
+
+          if (row < 0 || _moduleCount <= row) {
+            row -= inc;
+            inc = -inc;
+            break;
+          }
+        }
+      }
+    };
+
+    var createBytes = function(buffer, rsBlocks) {
+
+      var offset = 0;
+
+      var maxDcCount = 0;
+      var maxEcCount = 0;
+
+      var dcdata = new Array(rsBlocks.length);
+      var ecdata = new Array(rsBlocks.length);
+
+      for (var r = 0; r < rsBlocks.length; r += 1) {
+
+        var dcCount = rsBlocks[r].dataCount;
+        var ecCount = rsBlocks[r].totalCount - dcCount;
+
+        maxDcCount = Math.max(maxDcCount, dcCount);
+        maxEcCount = Math.max(maxEcCount, ecCount);
+
+        dcdata[r] = new Array(dcCount);
+
+        for (var i = 0; i < dcdata[r].length; i += 1) {
+          dcdata[r][i] = 0xff & buffer.getBuffer()[i + offset];
+        }
+        offset += dcCount;
+
+        var rsPoly = QRUtil.getErrorCorrectPolynomial(ecCount);
+        var rawPoly = qrPolynomial(dcdata[r], rsPoly.getLength() - 1);
+
+        var modPoly = rawPoly.mod(rsPoly);
+        ecdata[r] = new Array(rsPoly.getLength() - 1);
+        for (var i = 0; i < ecdata[r].length; i += 1) {
+          var modIndex = i + modPoly.getLength() - ecdata[r].length;
+          ecdata[r][i] = (modIndex >= 0)? modPoly.getAt(modIndex) : 0;
+        }
+      }
+
+      var totalCodeCount = 0;
+      for (var i = 0; i < rsBlocks.length; i += 1) {
+        totalCodeCount += rsBlocks[i].totalCount;
+      }
+
+      var data = new Array(totalCodeCount);
+      var index = 0;
+
+      for (var i = 0; i < maxDcCount; i += 1) {
+        for (var r = 0; r < rsBlocks.length; r += 1) {
+          if (i < dcdata[r].length) {
+            data[index] = dcdata[r][i];
+            index += 1;
+          }
+        }
+      }
+
+      for (var i = 0; i < maxEcCount; i += 1) {
+        for (var r = 0; r < rsBlocks.length; r += 1) {
+          if (i < ecdata[r].length) {
+            data[index] = ecdata[r][i];
+            index += 1;
+          }
+        }
+      }
+
+      return data;
+    };
+
+    var createData = function(typeNumber, errorCorrectionLevel, dataList) {
+
+      var rsBlocks = QRRSBlock.getRSBlocks(typeNumber, errorCorrectionLevel);
+
+      var buffer = qrBitBuffer();
+
+      for (var i = 0; i < dataList.length; i += 1) {
+        var data = dataList[i];
+        buffer.put(data.getMode(), 4);
+        buffer.put(data.getLength(), QRUtil.getLengthInBits(data.getMode(), typeNumber) );
+        data.write(buffer);
+      }
+
+      // calc num max data.
+      var totalDataCount = 0;
+      for (var i = 0; i < rsBlocks.length; i += 1) {
+        totalDataCount += rsBlocks[i].dataCount;
+      }
+
+      if (buffer.getLengthInBits() > totalDataCount * 8) {
+        throw 'code length overflow. ('
+          + buffer.getLengthInBits()
+          + '>'
+          + totalDataCount * 8
+          + ')';
+      }
+
+      // end code
+      if (buffer.getLengthInBits() + 4 <= totalDataCount * 8) {
+        buffer.put(0, 4);
+      }
+
+      // padding
+      while (buffer.getLengthInBits() % 8 != 0) {
+        buffer.putBit(false);
+      }
+
+      // padding
+      while (true) {
+
+        if (buffer.getLengthInBits() >= totalDataCount * 8) {
+          break;
+        }
+        buffer.put(PAD0, 8);
+
+        if (buffer.getLengthInBits() >= totalDataCount * 8) {
+          break;
+        }
+        buffer.put(PAD1, 8);
+      }
+
+      return createBytes(buffer, rsBlocks);
+    };
+
+    _this.addData = function(data, mode) {
+
+      mode = mode || 'Byte';
+
+      var newData = null;
+
+      switch(mode) {
+      case 'Numeric' :
+        newData = qrNumber(data);
+        break;
+      case 'Alphanumeric' :
+        newData = qrAlphaNum(data);
+        break;
+      case 'Byte' :
+        newData = qr8BitByte(data);
+        break;
+      case 'Kanji' :
+        newData = qrKanji(data);
+        break;
+      default :
+        throw 'mode:' + mode;
+      }
+
+      _dataList.push(newData);
+      _dataCache = null;
+    };
+
+    _this.isDark = function(row, col) {
+      if (row < 0 || _moduleCount <= row || col < 0 || _moduleCount <= col) {
+        throw row + ',' + col;
+      }
+      return _modules[row][col];
+    };
+
+    _this.getModuleCount = function() {
+      return _moduleCount;
+    };
+
+    _this.make = function() {
+      if (_typeNumber < 1) {
+        var typeNumber = 1;
+
+        for (; typeNumber < 40; typeNumber++) {
+          var rsBlocks = QRRSBlock.getRSBlocks(typeNumber, _errorCorrectionLevel);
+          var buffer = qrBitBuffer();
+
+          for (var i = 0; i < _dataList.length; i++) {
+            var data = _dataList[i];
+            buffer.put(data.getMode(), 4);
+            buffer.put(data.getLength(), QRUtil.getLengthInBits(data.getMode(), typeNumber) );
+            data.write(buffer);
+          }
+
+          var totalDataCount = 0;
+          for (var i = 0; i < rsBlocks.length; i++) {
+            totalDataCount += rsBlocks[i].dataCount;
+          }
+
+          if (buffer.getLengthInBits() <= totalDataCount * 8) {
+            break;
+          }
+        }
+
+        _typeNumber = typeNumber;
+      }
+
+      makeImpl(false, getBestMaskPattern() );
+    };
+
+    _this.createTableTag = function(cellSize, margin) {
+
+      cellSize = cellSize || 2;
+      margin = (typeof margin == 'undefined')? cellSize * 4 : margin;
+
+      var qrHtml = '';
+
+      qrHtml += '<table style="';
+      qrHtml += ' border-width: 0px; border-style: none;';
+      qrHtml += ' border-collapse: collapse;';
+      qrHtml += ' padding: 0px; margin: ' + margin + 'px;';
+      qrHtml += '">';
+      qrHtml += '<tbody>';
+
+      for (var r = 0; r < _this.getModuleCount(); r += 1) {
+
+        qrHtml += '<tr>';
+
+        for (var c = 0; c < _this.getModuleCount(); c += 1) {
+          qrHtml += '<td style="';
+          qrHtml += ' border-width: 0px; border-style: none;';
+          qrHtml += ' border-collapse: collapse;';
+          qrHtml += ' padding: 0px; margin: 0px;';
+          qrHtml += ' width: ' + cellSize + 'px;';
+          qrHtml += ' height: ' + cellSize + 'px;';
+          qrHtml += ' background-color: ';
+          qrHtml += _this.isDark(r, c)? '#000000' : '#ffffff';
+          qrHtml += ';';
+          qrHtml += '"/>';
+        }
+
+        qrHtml += '</tr>';
+      }
+
+      qrHtml += '</tbody>';
+      qrHtml += '</table>';
+
+      return qrHtml;
+    };
+
+    _this.createSvgTag = function(cellSize, margin, alt, title) {
+
+      var opts = {};
+      if (typeof arguments[0] == 'object') {
+        // Called by options.
+        opts = arguments[0];
+        // overwrite cellSize and margin.
+        cellSize = opts.cellSize;
+        margin = opts.margin;
+        alt = opts.alt;
+        title = opts.title;
+      }
+
+      cellSize = cellSize || 2;
+      margin = (typeof margin == 'undefined')? cellSize * 4 : margin;
+
+      // Compose alt property surrogate
+      alt = (typeof alt === 'string') ? {text: alt} : alt || {};
+      alt.text = alt.text || null;
+      alt.id = (alt.text) ? alt.id || 'qrcode-description' : null;
+
+      // Compose title property surrogate
+      title = (typeof title === 'string') ? {text: title} : title || {};
+      title.text = title.text || null;
+      title.id = (title.text) ? title.id || 'qrcode-title' : null;
+
+      var size = _this.getModuleCount() * cellSize + margin * 2;
+      var c, mc, r, mr, qrSvg='', rect;
+
+      rect = 'l' + cellSize + ',0 0,' + cellSize +
+        ' -' + cellSize + ',0 0,-' + cellSize + 'z ';
+
+      qrSvg += '<svg version="1.1" xmlns="http://www.w3.org/2000/svg"';
+      qrSvg += !opts.scalable ? ' width="' + size + 'px" height="' + size + 'px"' : '';
+      qrSvg += ' viewBox="0 0 ' + size + ' ' + size + '" ';
+      qrSvg += ' preserveAspectRatio="xMinYMin meet"';
+      qrSvg += (title.text || alt.text) ? ' role="img" aria-labelledby="' +
+          escapeXml([title.id, alt.id].join(' ').trim() ) + '"' : '';
+      qrSvg += '>';
+      qrSvg += (title.text) ? '<title id="' + escapeXml(title.id) + '">' +
+          escapeXml(title.text) + '</title>' : '';
+      qrSvg += (alt.text) ? '<description id="' + escapeXml(alt.id) + '">' +
+          escapeXml(alt.text) + '</description>' : '';
+      qrSvg += '<rect width="100%" height="100%" fill="white" cx="0" cy="0"/>';
+      qrSvg += '<path d="';
+
+      for (r = 0; r < _this.getModuleCount(); r += 1) {
+        mr = r * cellSize + margin;
+        for (c = 0; c < _this.getModuleCount(); c += 1) {
+          if (_this.isDark(r, c) ) {
+            mc = c*cellSize+margin;
+            qrSvg += 'M' + mc + ',' + mr + rect;
+          }
+        }
+      }
+
+      qrSvg += '" stroke="transparent" fill="black"/>';
+      qrSvg += '</svg>';
+
+      return qrSvg;
+    };
+
+    _this.createDataURL = function(cellSize, margin) {
+
+      cellSize = cellSize || 2;
+      margin = (typeof margin == 'undefined')? cellSize * 4 : margin;
+
+      var size = _this.getModuleCount() * cellSize + margin * 2;
+      var min = margin;
+      var max = size - margin;
+
+      return createDataURL(size, size, function(x, y) {
+        if (min <= x && x < max && min <= y && y < max) {
+          var c = Math.floor( (x - min) / cellSize);
+          var r = Math.floor( (y - min) / cellSize);
+          return _this.isDark(r, c)? 0 : 1;
+        } else {
+          return 1;
+        }
+      } );
+    };
+
+    _this.createImgTag = function(cellSize, margin, alt) {
+
+      cellSize = cellSize || 2;
+      margin = (typeof margin == 'undefined')? cellSize * 4 : margin;
+
+      var size = _this.getModuleCount() * cellSize + margin * 2;
+
+      var img = '';
+      img += '<img';
+      img += '\u0020src="';
+      img += _this.createDataURL(cellSize, margin);
+      img += '"';
+      img += '\u0020width="';
+      img += size;
+      img += '"';
+      img += '\u0020height="';
+      img += size;
+      img += '"';
+      if (alt) {
+        img += '\u0020alt="';
+        img += escapeXml(alt);
+        img += '"';
+      }
+      img += '/>';
+
+      return img;
+    };
+
+    var escapeXml = function(s) {
+      var escaped = '';
+      for (var i = 0; i < s.length; i += 1) {
+        var c = s.charAt(i);
+        switch(c) {
+        case '<': escaped += '&lt;'; break;
+        case '>': escaped += '&gt;'; break;
+        case '&': escaped += '&amp;'; break;
+        case '"': escaped += '&quot;'; break;
+        default : escaped += c; break;
+        }
+      }
+      return escaped;
+    };
+
+    var _createHalfASCII = function(margin) {
+      var cellSize = 1;
+      margin = (typeof margin == 'undefined')? cellSize * 2 : margin;
+
+      var size = _this.getModuleCount() * cellSize + margin * 2;
+      var min = margin;
+      var max = size - margin;
+
+      var y, x, r1, r2, p;
+
+      var blocks = {
+        '██': '█',
+        '█ ': '▀',
+        ' █': '▄',
+        '  ': ' '
+      };
+
+      var blocksLastLineNoMargin = {
+        '██': '▀',
+        '█ ': '▀',
+        ' █': ' ',
+        '  ': ' '
+      };
+
+      var ascii = '';
+      for (y = 0; y < size; y += 2) {
+        r1 = Math.floor((y - min) / cellSize);
+        r2 = Math.floor((y + 1 - min) / cellSize);
+        for (x = 0; x < size; x += 1) {
+          p = '█';
+
+          if (min <= x && x < max && min <= y && y < max && _this.isDark(r1, Math.floor((x - min) / cellSize))) {
+            p = ' ';
+          }
+
+          if (min <= x && x < max && min <= y+1 && y+1 < max && _this.isDark(r2, Math.floor((x - min) / cellSize))) {
+            p += ' ';
+          }
+          else {
+            p += '█';
+          }
+
+          // Output 2 characters per pixel, to create full square. 1 character per pixels gives only half width of square.
+          ascii += (margin < 1 && y+1 >= max) ? blocksLastLineNoMargin[p] : blocks[p];
+        }
+
+        ascii += '\n';
+      }
+
+      if (size % 2 && margin > 0) {
+        return ascii.substring(0, ascii.length - size - 1) + Array(size+1).join('▀');
+      }
+
+      return ascii.substring(0, ascii.length-1);
+    };
+
+    _this.createASCII = function(cellSize, margin) {
+      cellSize = cellSize || 1;
+
+      if (cellSize < 2) {
+        return _createHalfASCII(margin);
+      }
+
+      cellSize -= 1;
+      margin = (typeof margin == 'undefined')? cellSize * 2 : margin;
+
+      var size = _this.getModuleCount() * cellSize + margin * 2;
+      var min = margin;
+      var max = size - margin;
+
+      var y, x, r, p;
+
+      var white = Array(cellSize+1).join('██');
+      var black = Array(cellSize+1).join('  ');
+
+      var ascii = '';
+      var line = '';
+      for (y = 0; y < size; y += 1) {
+        r = Math.floor( (y - min) / cellSize);
+        line = '';
+        for (x = 0; x < size; x += 1) {
+          p = 1;
+
+          if (min <= x && x < max && min <= y && y < max && _this.isDark(r, Math.floor((x - min) / cellSize))) {
+            p = 0;
+          }
+
+          // Output 2 characters per pixel, to create full square. 1 character per pixels gives only half width of square.
+          line += p ? white : black;
+        }
+
+        for (r = 0; r < cellSize; r += 1) {
+          ascii += line + '\n';
+        }
+      }
+
+      return ascii.substring(0, ascii.length-1);
+    };
+
+    _this.renderTo2dContext = function(context, cellSize) {
+      cellSize = cellSize || 2;
+      var length = _this.getModuleCount();
+      for (var row = 0; row < length; row++) {
+        for (var col = 0; col < length; col++) {
+          context.fillStyle = _this.isDark(row, col) ? 'black' : 'white';
+          context.fillRect(row * cellSize, col * cellSize, cellSize, cellSize);
+        }
+      }
+    }
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // qrcode.stringToBytes
+  //---------------------------------------------------------------------
+
+  qrcode.stringToBytesFuncs = {
+    'default' : function(s) {
+      var bytes = [];
+      for (var i = 0; i < s.length; i += 1) {
+        var c = s.charCodeAt(i);
+        bytes.push(c & 0xff);
+      }
+      return bytes;
+    }
+  };
+
+  qrcode.stringToBytes = qrcode.stringToBytesFuncs['default'];
+
+  //---------------------------------------------------------------------
+  // qrcode.createStringToBytes
+  //---------------------------------------------------------------------
+
+  /**
+   * @param unicodeData base64 string of byte array.
+   * [16bit Unicode],[16bit Bytes], ...
+   * @param numChars
+   */
+  qrcode.createStringToBytes = function(unicodeData, numChars) {
+
+    // create conversion map.
+
+    var unicodeMap = function() {
+
+      var bin = base64DecodeInputStream(unicodeData);
+      var read = function() {
+        var b = bin.read();
+        if (b == -1) throw 'eof';
+        return b;
+      };
+
+      var count = 0;
+      var unicodeMap = {};
+      while (true) {
+        var b0 = bin.read();
+        if (b0 == -1) break;
+        var b1 = read();
+        var b2 = read();
+        var b3 = read();
+        var k = String.fromCharCode( (b0 << 8) | b1);
+        var v = (b2 << 8) | b3;
+        unicodeMap[k] = v;
+        count += 1;
+      }
+      if (count != numChars) {
+        throw count + ' != ' + numChars;
+      }
+
+      return unicodeMap;
+    }();
+
+    var unknownChar = '?'.charCodeAt(0);
+
+    return function(s) {
+      var bytes = [];
+      for (var i = 0; i < s.length; i += 1) {
+        var c = s.charCodeAt(i);
+        if (c < 128) {
+          bytes.push(c);
+        } else {
+          var b = unicodeMap[s.charAt(i)];
+          if (typeof b == 'number') {
+            if ( (b & 0xff) == b) {
+              // 1byte
+              bytes.push(b);
+            } else {
+              // 2bytes
+              bytes.push(b >>> 8);
+              bytes.push(b & 0xff);
+            }
+          } else {
+            bytes.push(unknownChar);
+          }
+        }
+      }
+      return bytes;
+    };
+  };
+
+  //---------------------------------------------------------------------
+  // QRMode
+  //---------------------------------------------------------------------
+
+  var QRMode = {
+    MODE_NUMBER :    1 << 0,
+    MODE_ALPHA_NUM : 1 << 1,
+    MODE_8BIT_BYTE : 1 << 2,
+    MODE_KANJI :     1 << 3
+  };
+
+  //---------------------------------------------------------------------
+  // QRErrorCorrectionLevel
+  //---------------------------------------------------------------------
+
+  var QRErrorCorrectionLevel = {
+    L : 1,
+    M : 0,
+    Q : 3,
+    H : 2
+  };
+
+  //---------------------------------------------------------------------
+  // QRMaskPattern
+  //---------------------------------------------------------------------
+
+  var QRMaskPattern = {
+    PATTERN000 : 0,
+    PATTERN001 : 1,
+    PATTERN010 : 2,
+    PATTERN011 : 3,
+    PATTERN100 : 4,
+    PATTERN101 : 5,
+    PATTERN110 : 6,
+    PATTERN111 : 7
+  };
+
+  //---------------------------------------------------------------------
+  // QRUtil
+  //---------------------------------------------------------------------
+
+  var QRUtil = function() {
+
+    var PATTERN_POSITION_TABLE = [
+      [],
+      [6, 18],
+      [6, 22],
+      [6, 26],
+      [6, 30],
+      [6, 34],
+      [6, 22, 38],
+      [6, 24, 42],
+      [6, 26, 46],
+      [6, 28, 50],
+      [6, 30, 54],
+      [6, 32, 58],
+      [6, 34, 62],
+      [6, 26, 46, 66],
+      [6, 26, 48, 70],
+      [6, 26, 50, 74],
+      [6, 30, 54, 78],
+      [6, 30, 56, 82],
+      [6, 30, 58, 86],
+      [6, 34, 62, 90],
+      [6, 28, 50, 72, 94],
+      [6, 26, 50, 74, 98],
+      [6, 30, 54, 78, 102],
+      [6, 28, 54, 80, 106],
+      [6, 32, 58, 84, 110],
+      [6, 30, 58, 86, 114],
+      [6, 34, 62, 90, 118],
+      [6, 26, 50, 74, 98, 122],
+      [6, 30, 54, 78, 102, 126],
+      [6, 26, 52, 78, 104, 130],
+      [6, 30, 56, 82, 108, 134],
+      [6, 34, 60, 86, 112, 138],
+      [6, 30, 58, 86, 114, 142],
+      [6, 34, 62, 90, 118, 146],
+      [6, 30, 54, 78, 102, 126, 150],
+      [6, 24, 50, 76, 102, 128, 154],
+      [6, 28, 54, 80, 106, 132, 158],
+      [6, 32, 58, 84, 110, 136, 162],
+      [6, 26, 54, 82, 110, 138, 166],
+      [6, 30, 58, 86, 114, 142, 170]
+    ];
+    var G15 = (1 << 10) | (1 << 8) | (1 << 5) | (1 << 4) | (1 << 2) | (1 << 1) | (1 << 0);
+    var G18 = (1 << 12) | (1 << 11) | (1 << 10) | (1 << 9) | (1 << 8) | (1 << 5) | (1 << 2) | (1 << 0);
+    var G15_MASK = (1 << 14) | (1 << 12) | (1 << 10) | (1 << 4) | (1 << 1);
+
+    var _this = {};
+
+    var getBCHDigit = function(data) {
+      var digit = 0;
+      while (data != 0) {
+        digit += 1;
+        data >>>= 1;
+      }
+      return digit;
+    };
+
+    _this.getBCHTypeInfo = function(data) {
+      var d = data << 10;
+      while (getBCHDigit(d) - getBCHDigit(G15) >= 0) {
+        d ^= (G15 << (getBCHDigit(d) - getBCHDigit(G15) ) );
+      }
+      return ( (data << 10) | d) ^ G15_MASK;
+    };
+
+    _this.getBCHTypeNumber = function(data) {
+      var d = data << 12;
+      while (getBCHDigit(d) - getBCHDigit(G18) >= 0) {
+        d ^= (G18 << (getBCHDigit(d) - getBCHDigit(G18) ) );
+      }
+      return (data << 12) | d;
+    };
+
+    _this.getPatternPosition = function(typeNumber) {
+      return PATTERN_POSITION_TABLE[typeNumber - 1];
+    };
+
+    _this.getMaskFunction = function(maskPattern) {
+
+      switch (maskPattern) {
+
+      case QRMaskPattern.PATTERN000 :
+        return function(i, j) { return (i + j) % 2 == 0; };
+      case QRMaskPattern.PATTERN001 :
+        return function(i, j) { return i % 2 == 0; };
+      case QRMaskPattern.PATTERN010 :
+        return function(i, j) { return j % 3 == 0; };
+      case QRMaskPattern.PATTERN011 :
+        return function(i, j) { return (i + j) % 3 == 0; };
+      case QRMaskPattern.PATTERN100 :
+        return function(i, j) { return (Math.floor(i / 2) + Math.floor(j / 3) ) % 2 == 0; };
+      case QRMaskPattern.PATTERN101 :
+        return function(i, j) { return (i * j) % 2 + (i * j) % 3 == 0; };
+      case QRMaskPattern.PATTERN110 :
+        return function(i, j) { return ( (i * j) % 2 + (i * j) % 3) % 2 == 0; };
+      case QRMaskPattern.PATTERN111 :
+        return function(i, j) { return ( (i * j) % 3 + (i + j) % 2) % 2 == 0; };
+
+      default :
+        throw 'bad maskPattern:' + maskPattern;
+      }
+    };
+
+    _this.getErrorCorrectPolynomial = function(errorCorrectLength) {
+      var a = qrPolynomial([1], 0);
+      for (var i = 0; i < errorCorrectLength; i += 1) {
+        a = a.multiply(qrPolynomial([1, QRMath.gexp(i)], 0) );
+      }
+      return a;
+    };
+
+    _this.getLengthInBits = function(mode, type) {
+
+      if (1 <= type && type < 10) {
+
+        // 1 - 9
+
+        switch(mode) {
+        case QRMode.MODE_NUMBER    : return 10;
+        case QRMode.MODE_ALPHA_NUM : return 9;
+        case QRMode.MODE_8BIT_BYTE : return 8;
+        case QRMode.MODE_KANJI     : return 8;
+        default :
+          throw 'mode:' + mode;
+        }
+
+      } else if (type < 27) {
+
+        // 10 - 26
+
+        switch(mode) {
+        case QRMode.MODE_NUMBER    : return 12;
+        case QRMode.MODE_ALPHA_NUM : return 11;
+        case QRMode.MODE_8BIT_BYTE : return 16;
+        case QRMode.MODE_KANJI     : return 10;
+        default :
+          throw 'mode:' + mode;
+        }
+
+      } else if (type < 41) {
+
+        // 27 - 40
+
+        switch(mode) {
+        case QRMode.MODE_NUMBER    : return 14;
+        case QRMode.MODE_ALPHA_NUM : return 13;
+        case QRMode.MODE_8BIT_BYTE : return 16;
+        case QRMode.MODE_KANJI     : return 12;
+        default :
+          throw 'mode:' + mode;
+        }
+
+      } else {
+        throw 'type:' + type;
+      }
+    };
+
+    _this.getLostPoint = function(qrcode) {
+
+      var moduleCount = qrcode.getModuleCount();
+
+      var lostPoint = 0;
+
+      // LEVEL1
+
+      for (var row = 0; row < moduleCount; row += 1) {
+        for (var col = 0; col < moduleCount; col += 1) {
+
+          var sameCount = 0;
+          var dark = qrcode.isDark(row, col);
+
+          for (var r = -1; r <= 1; r += 1) {
+
+            if (row + r < 0 || moduleCount <= row + r) {
+              continue;
+            }
+
+            for (var c = -1; c <= 1; c += 1) {
+
+              if (col + c < 0 || moduleCount <= col + c) {
+                continue;
+              }
+
+              if (r == 0 && c == 0) {
+                continue;
+              }
+
+              if (dark == qrcode.isDark(row + r, col + c) ) {
+                sameCount += 1;
+              }
+            }
+          }
+
+          if (sameCount > 5) {
+            lostPoint += (3 + sameCount - 5);
+          }
+        }
+      };
+
+      // LEVEL2
+
+      for (var row = 0; row < moduleCount - 1; row += 1) {
+        for (var col = 0; col < moduleCount - 1; col += 1) {
+          var count = 0;
+          if (qrcode.isDark(row, col) ) count += 1;
+          if (qrcode.isDark(row + 1, col) ) count += 1;
+          if (qrcode.isDark(row, col + 1) ) count += 1;
+          if (qrcode.isDark(row + 1, col + 1) ) count += 1;
+          if (count == 0 || count == 4) {
+            lostPoint += 3;
+          }
+        }
+      }
+
+      // LEVEL3
+
+      for (var row = 0; row < moduleCount; row += 1) {
+        for (var col = 0; col < moduleCount - 6; col += 1) {
+          if (qrcode.isDark(row, col)
+              && !qrcode.isDark(row, col + 1)
+              &&  qrcode.isDark(row, col + 2)
+              &&  qrcode.isDark(row, col + 3)
+              &&  qrcode.isDark(row, col + 4)
+              && !qrcode.isDark(row, col + 5)
+              &&  qrcode.isDark(row, col + 6) ) {
+            lostPoint += 40;
+          }
+        }
+      }
+
+      for (var col = 0; col < moduleCount; col += 1) {
+        for (var row = 0; row < moduleCount - 6; row += 1) {
+          if (qrcode.isDark(row, col)
+              && !qrcode.isDark(row + 1, col)
+              &&  qrcode.isDark(row + 2, col)
+              &&  qrcode.isDark(row + 3, col)
+              &&  qrcode.isDark(row + 4, col)
+              && !qrcode.isDark(row + 5, col)
+              &&  qrcode.isDark(row + 6, col) ) {
+            lostPoint += 40;
+          }
+        }
+      }
+
+      // LEVEL4
+
+      var darkCount = 0;
+
+      for (var col = 0; col < moduleCount; col += 1) {
+        for (var row = 0; row < moduleCount; row += 1) {
+          if (qrcode.isDark(row, col) ) {
+            darkCount += 1;
+          }
+        }
+      }
+
+      var ratio = Math.abs(100 * darkCount / moduleCount / moduleCount - 50) / 5;
+      lostPoint += ratio * 10;
+
+      return lostPoint;
+    };
+
+    return _this;
+  }();
+
+  //---------------------------------------------------------------------
+  // QRMath
+  //---------------------------------------------------------------------
+
+  var QRMath = function() {
+
+    var EXP_TABLE = new Array(256);
+    var LOG_TABLE = new Array(256);
+
+    // initialize tables
+    for (var i = 0; i < 8; i += 1) {
+      EXP_TABLE[i] = 1 << i;
+    }
+    for (var i = 8; i < 256; i += 1) {
+      EXP_TABLE[i] = EXP_TABLE[i - 4]
+        ^ EXP_TABLE[i - 5]
+        ^ EXP_TABLE[i - 6]
+        ^ EXP_TABLE[i - 8];
+    }
+    for (var i = 0; i < 255; i += 1) {
+      LOG_TABLE[EXP_TABLE[i] ] = i;
+    }
+
+    var _this = {};
+
+    _this.glog = function(n) {
+
+      if (n < 1) {
+        throw 'glog(' + n + ')';
+      }
+
+      return LOG_TABLE[n];
+    };
+
+    _this.gexp = function(n) {
+
+      while (n < 0) {
+        n += 255;
+      }
+
+      while (n >= 256) {
+        n -= 255;
+      }
+
+      return EXP_TABLE[n];
+    };
+
+    return _this;
+  }();
+
+  //---------------------------------------------------------------------
+  // qrPolynomial
+  //---------------------------------------------------------------------
+
+  function qrPolynomial(num, shift) {
+
+    if (typeof num.length == 'undefined') {
+      throw num.length + '/' + shift;
+    }
+
+    var _num = function() {
+      var offset = 0;
+      while (offset < num.length && num[offset] == 0) {
+        offset += 1;
+      }
+      var _num = new Array(num.length - offset + shift);
+      for (var i = 0; i < num.length - offset; i += 1) {
+        _num[i] = num[i + offset];
+      }
+      return _num;
+    }();
+
+    var _this = {};
+
+    _this.getAt = function(index) {
+      return _num[index];
+    };
+
+    _this.getLength = function() {
+      return _num.length;
+    };
+
+    _this.multiply = function(e) {
+
+      var num = new Array(_this.getLength() + e.getLength() - 1);
+
+      for (var i = 0; i < _this.getLength(); i += 1) {
+        for (var j = 0; j < e.getLength(); j += 1) {
+          num[i + j] ^= QRMath.gexp(QRMath.glog(_this.getAt(i) ) + QRMath.glog(e.getAt(j) ) );
+        }
+      }
+
+      return qrPolynomial(num, 0);
+    };
+
+    _this.mod = function(e) {
+
+      if (_this.getLength() - e.getLength() < 0) {
+        return _this;
+      }
+
+      var ratio = QRMath.glog(_this.getAt(0) ) - QRMath.glog(e.getAt(0) );
+
+      var num = new Array(_this.getLength() );
+      for (var i = 0; i < _this.getLength(); i += 1) {
+        num[i] = _this.getAt(i);
+      }
+
+      for (var i = 0; i < e.getLength(); i += 1) {
+        num[i] ^= QRMath.gexp(QRMath.glog(e.getAt(i) ) + ratio);
+      }
+
+      // recursive call
+      return qrPolynomial(num, 0).mod(e);
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // QRRSBlock
+  //---------------------------------------------------------------------
+
+  var QRRSBlock = function() {
+
+    var RS_BLOCK_TABLE = [
+
+      // L
+      // M
+      // Q
+      // H
+
+      // 1
+      [1, 26, 19],
+      [1, 26, 16],
+      [1, 26, 13],
+      [1, 26, 9],
+
+      // 2
+      [1, 44, 34],
+      [1, 44, 28],
+      [1, 44, 22],
+      [1, 44, 16],
+
+      // 3
+      [1, 70, 55],
+      [1, 70, 44],
+      [2, 35, 17],
+      [2, 35, 13],
+
+      // 4
+      [1, 100, 80],
+      [2, 50, 32],
+      [2, 50, 24],
+      [4, 25, 9],
+
+      // 5
+      [1, 134, 108],
+      [2, 67, 43],
+      [2, 33, 15, 2, 34, 16],
+      [2, 33, 11, 2, 34, 12],
+
+      // 6
+      [2, 86, 68],
+      [4, 43, 27],
+      [4, 43, 19],
+      [4, 43, 15],
+
+      // 7
+      [2, 98, 78],
+      [4, 49, 31],
+      [2, 32, 14, 4, 33, 15],
+      [4, 39, 13, 1, 40, 14],
+
+      // 8
+      [2, 121, 97],
+      [2, 60, 38, 2, 61, 39],
+      [4, 40, 18, 2, 41, 19],
+      [4, 40, 14, 2, 41, 15],
+
+      // 9
+      [2, 146, 116],
+      [3, 58, 36, 2, 59, 37],
+      [4, 36, 16, 4, 37, 17],
+      [4, 36, 12, 4, 37, 13],
+
+      // 10
+      [2, 86, 68, 2, 87, 69],
+      [4, 69, 43, 1, 70, 44],
+      [6, 43, 19, 2, 44, 20],
+      [6, 43, 15, 2, 44, 16],
+
+      // 11
+      [4, 101, 81],
+      [1, 80, 50, 4, 81, 51],
+      [4, 50, 22, 4, 51, 23],
+      [3, 36, 12, 8, 37, 13],
+
+      // 12
+      [2, 116, 92, 2, 117, 93],
+      [6, 58, 36, 2, 59, 37],
+      [4, 46, 20, 6, 47, 21],
+      [7, 42, 14, 4, 43, 15],
+
+      // 13
+      [4, 133, 107],
+      [8, 59, 37, 1, 60, 38],
+      [8, 44, 20, 4, 45, 21],
+      [12, 33, 11, 4, 34, 12],
+
+      // 14
+      [3, 145, 115, 1, 146, 116],
+      [4, 64, 40, 5, 65, 41],
+      [11, 36, 16, 5, 37, 17],
+      [11, 36, 12, 5, 37, 13],
+
+      // 15
+      [5, 109, 87, 1, 110, 88],
+      [5, 65, 41, 5, 66, 42],
+      [5, 54, 24, 7, 55, 25],
+      [11, 36, 12, 7, 37, 13],
+
+      // 16
+      [5, 122, 98, 1, 123, 99],
+      [7, 73, 45, 3, 74, 46],
+      [15, 43, 19, 2, 44, 20],
+      [3, 45, 15, 13, 46, 16],
+
+      // 17
+      [1, 135, 107, 5, 136, 108],
+      [10, 74, 46, 1, 75, 47],
+      [1, 50, 22, 15, 51, 23],
+      [2, 42, 14, 17, 43, 15],
+
+      // 18
+      [5, 150, 120, 1, 151, 121],
+      [9, 69, 43, 4, 70, 44],
+      [17, 50, 22, 1, 51, 23],
+      [2, 42, 14, 19, 43, 15],
+
+      // 19
+      [3, 141, 113, 4, 142, 114],
+      [3, 70, 44, 11, 71, 45],
+      [17, 47, 21, 4, 48, 22],
+      [9, 39, 13, 16, 40, 14],
+
+      // 20
+      [3, 135, 107, 5, 136, 108],
+      [3, 67, 41, 13, 68, 42],
+      [15, 54, 24, 5, 55, 25],
+      [15, 43, 15, 10, 44, 16],
+
+      // 21
+      [4, 144, 116, 4, 145, 117],
+      [17, 68, 42],
+      [17, 50, 22, 6, 51, 23],
+      [19, 46, 16, 6, 47, 17],
+
+      // 22
+      [2, 139, 111, 7, 140, 112],
+      [17, 74, 46],
+      [7, 54, 24, 16, 55, 25],
+      [34, 37, 13],
+
+      // 23
+      [4, 151, 121, 5, 152, 122],
+      [4, 75, 47, 14, 76, 48],
+      [11, 54, 24, 14, 55, 25],
+      [16, 45, 15, 14, 46, 16],
+
+      // 24
+      [6, 147, 117, 4, 148, 118],
+      [6, 73, 45, 14, 74, 46],
+      [11, 54, 24, 16, 55, 25],
+      [30, 46, 16, 2, 47, 17],
+
+      // 25
+      [8, 132, 106, 4, 133, 107],
+      [8, 75, 47, 13, 76, 48],
+      [7, 54, 24, 22, 55, 25],
+      [22, 45, 15, 13, 46, 16],
+
+      // 26
+      [10, 142, 114, 2, 143, 115],
+      [19, 74, 46, 4, 75, 47],
+      [28, 50, 22, 6, 51, 23],
+      [33, 46, 16, 4, 47, 17],
+
+      // 27
+      [8, 152, 122, 4, 153, 123],
+      [22, 73, 45, 3, 74, 46],
+      [8, 53, 23, 26, 54, 24],
+      [12, 45, 15, 28, 46, 16],
+
+      // 28
+      [3, 147, 117, 10, 148, 118],
+      [3, 73, 45, 23, 74, 46],
+      [4, 54, 24, 31, 55, 25],
+      [11, 45, 15, 31, 46, 16],
+
+      // 29
+      [7, 146, 116, 7, 147, 117],
+      [21, 73, 45, 7, 74, 46],
+      [1, 53, 23, 37, 54, 24],
+      [19, 45, 15, 26, 46, 16],
+
+      // 30
+      [5, 145, 115, 10, 146, 116],
+      [19, 75, 47, 10, 76, 48],
+      [15, 54, 24, 25, 55, 25],
+      [23, 45, 15, 25, 46, 16],
+
+      // 31
+      [13, 145, 115, 3, 146, 116],
+      [2, 74, 46, 29, 75, 47],
+      [42, 54, 24, 1, 55, 25],
+      [23, 45, 15, 28, 46, 16],
+
+      // 32
+      [17, 145, 115],
+      [10, 74, 46, 23, 75, 47],
+      [10, 54, 24, 35, 55, 25],
+      [19, 45, 15, 35, 46, 16],
+
+      // 33
+      [17, 145, 115, 1, 146, 116],
+      [14, 74, 46, 21, 75, 47],
+      [29, 54, 24, 19, 55, 25],
+      [11, 45, 15, 46, 46, 16],
+
+      // 34
+      [13, 145, 115, 6, 146, 116],
+      [14, 74, 46, 23, 75, 47],
+      [44, 54, 24, 7, 55, 25],
+      [59, 46, 16, 1, 47, 17],
+
+      // 35
+      [12, 151, 121, 7, 152, 122],
+      [12, 75, 47, 26, 76, 48],
+      [39, 54, 24, 14, 55, 25],
+      [22, 45, 15, 41, 46, 16],
+
+      // 36
+      [6, 151, 121, 14, 152, 122],
+      [6, 75, 47, 34, 76, 48],
+      [46, 54, 24, 10, 55, 25],
+      [2, 45, 15, 64, 46, 16],
+
+      // 37
+      [17, 152, 122, 4, 153, 123],
+      [29, 74, 46, 14, 75, 47],
+      [49, 54, 24, 10, 55, 25],
+      [24, 45, 15, 46, 46, 16],
+
+      // 38
+      [4, 152, 122, 18, 153, 123],
+      [13, 74, 46, 32, 75, 47],
+      [48, 54, 24, 14, 55, 25],
+      [42, 45, 15, 32, 46, 16],
+
+      // 39
+      [20, 147, 117, 4, 148, 118],
+      [40, 75, 47, 7, 76, 48],
+      [43, 54, 24, 22, 55, 25],
+      [10, 45, 15, 67, 46, 16],
+
+      // 40
+      [19, 148, 118, 6, 149, 119],
+      [18, 75, 47, 31, 76, 48],
+      [34, 54, 24, 34, 55, 25],
+      [20, 45, 15, 61, 46, 16]
+    ];
+
+    var qrRSBlock = function(totalCount, dataCount) {
+      var _this = {};
+      _this.totalCount = totalCount;
+      _this.dataCount = dataCount;
+      return _this;
+    };
+
+    var _this = {};
+
+    var getRsBlockTable = function(typeNumber, errorCorrectionLevel) {
+
+      switch(errorCorrectionLevel) {
+      case QRErrorCorrectionLevel.L :
+        return RS_BLOCK_TABLE[(typeNumber - 1) * 4 + 0];
+      case QRErrorCorrectionLevel.M :
+        return RS_BLOCK_TABLE[(typeNumber - 1) * 4 + 1];
+      case QRErrorCorrectionLevel.Q :
+        return RS_BLOCK_TABLE[(typeNumber - 1) * 4 + 2];
+      case QRErrorCorrectionLevel.H :
+        return RS_BLOCK_TABLE[(typeNumber - 1) * 4 + 3];
+      default :
+        return undefined;
+      }
+    };
+
+    _this.getRSBlocks = function(typeNumber, errorCorrectionLevel) {
+
+      var rsBlock = getRsBlockTable(typeNumber, errorCorrectionLevel);
+
+      if (typeof rsBlock == 'undefined') {
+        throw 'bad rs block @ typeNumber:' + typeNumber +
+            '/errorCorrectionLevel:' + errorCorrectionLevel;
+      }
+
+      var length = rsBlock.length / 3;
+
+      var list = [];
+
+      for (var i = 0; i < length; i += 1) {
+
+        var count = rsBlock[i * 3 + 0];
+        var totalCount = rsBlock[i * 3 + 1];
+        var dataCount = rsBlock[i * 3 + 2];
+
+        for (var j = 0; j < count; j += 1) {
+          list.push(qrRSBlock(totalCount, dataCount) );
+        }
+      }
+
+      return list;
+    };
+
+    return _this;
+  }();
+
+  //---------------------------------------------------------------------
+  // qrBitBuffer
+  //---------------------------------------------------------------------
+
+  var qrBitBuffer = function() {
+
+    var _buffer = [];
+    var _length = 0;
+
+    var _this = {};
+
+    _this.getBuffer = function() {
+      return _buffer;
+    };
+
+    _this.getAt = function(index) {
+      var bufIndex = Math.floor(index / 8);
+      return ( (_buffer[bufIndex] >>> (7 - index % 8) ) & 1) == 1;
+    };
+
+    _this.put = function(num, length) {
+      for (var i = 0; i < length; i += 1) {
+        _this.putBit( ( (num >>> (length - i - 1) ) & 1) == 1);
+      }
+    };
+
+    _this.getLengthInBits = function() {
+      return _length;
+    };
+
+    _this.putBit = function(bit) {
+
+      var bufIndex = Math.floor(_length / 8);
+      if (_buffer.length <= bufIndex) {
+        _buffer.push(0);
+      }
+
+      if (bit) {
+        _buffer[bufIndex] |= (0x80 >>> (_length % 8) );
+      }
+
+      _length += 1;
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // qrNumber
+  //---------------------------------------------------------------------
+
+  var qrNumber = function(data) {
+
+    var _mode = QRMode.MODE_NUMBER;
+    var _data = data;
+
+    var _this = {};
+
+    _this.getMode = function() {
+      return _mode;
+    };
+
+    _this.getLength = function(buffer) {
+      return _data.length;
+    };
+
+    _this.write = function(buffer) {
+
+      var data = _data;
+
+      var i = 0;
+
+      while (i + 2 < data.length) {
+        buffer.put(strToNum(data.substring(i, i + 3) ), 10);
+        i += 3;
+      }
+
+      if (i < data.length) {
+        if (data.length - i == 1) {
+          buffer.put(strToNum(data.substring(i, i + 1) ), 4);
+        } else if (data.length - i == 2) {
+          buffer.put(strToNum(data.substring(i, i + 2) ), 7);
+        }
+      }
+    };
+
+    var strToNum = function(s) {
+      var num = 0;
+      for (var i = 0; i < s.length; i += 1) {
+        num = num * 10 + chatToNum(s.charAt(i) );
+      }
+      return num;
+    };
+
+    var chatToNum = function(c) {
+      if ('0' <= c && c <= '9') {
+        return c.charCodeAt(0) - '0'.charCodeAt(0);
+      }
+      throw 'illegal char :' + c;
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // qrAlphaNum
+  //---------------------------------------------------------------------
+
+  var qrAlphaNum = function(data) {
+
+    var _mode = QRMode.MODE_ALPHA_NUM;
+    var _data = data;
+
+    var _this = {};
+
+    _this.getMode = function() {
+      return _mode;
+    };
+
+    _this.getLength = function(buffer) {
+      return _data.length;
+    };
+
+    _this.write = function(buffer) {
+
+      var s = _data;
+
+      var i = 0;
+
+      while (i + 1 < s.length) {
+        buffer.put(
+          getCode(s.charAt(i) ) * 45 +
+          getCode(s.charAt(i + 1) ), 11);
+        i += 2;
+      }
+
+      if (i < s.length) {
+        buffer.put(getCode(s.charAt(i) ), 6);
+      }
+    };
+
+    var getCode = function(c) {
+
+      if ('0' <= c && c <= '9') {
+        return c.charCodeAt(0) - '0'.charCodeAt(0);
+      } else if ('A' <= c && c <= 'Z') {
+        return c.charCodeAt(0) - 'A'.charCodeAt(0) + 10;
+      } else {
+        switch (c) {
+        case ' ' : return 36;
+        case '$' : return 37;
+        case '%' : return 38;
+        case '*' : return 39;
+        case '+' : return 40;
+        case '-' : return 41;
+        case '.' : return 42;
+        case '/' : return 43;
+        case ':' : return 44;
+        default :
+          throw 'illegal char :' + c;
+        }
+      }
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // qr8BitByte
+  //---------------------------------------------------------------------
+
+  var qr8BitByte = function(data) {
+
+    var _mode = QRMode.MODE_8BIT_BYTE;
+    var _data = data;
+    var _bytes = qrcode.stringToBytes(data);
+
+    var _this = {};
+
+    _this.getMode = function() {
+      return _mode;
+    };
+
+    _this.getLength = function(buffer) {
+      return _bytes.length;
+    };
+
+    _this.write = function(buffer) {
+      for (var i = 0; i < _bytes.length; i += 1) {
+        buffer.put(_bytes[i], 8);
+      }
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // qrKanji
+  //---------------------------------------------------------------------
+
+  var qrKanji = function(data) {
+
+    var _mode = QRMode.MODE_KANJI;
+    var _data = data;
+
+    var stringToBytes = qrcode.stringToBytesFuncs['SJIS'];
+    if (!stringToBytes) {
+      throw 'sjis not supported.';
+    }
+    !function(c, code) {
+      // self test for sjis support.
+      var test = stringToBytes(c);
+      if (test.length != 2 || ( (test[0] << 8) | test[1]) != code) {
+        throw 'sjis not supported.';
+      }
+    }('\u53cb', 0x9746);
+
+    var _bytes = stringToBytes(data);
+
+    var _this = {};
+
+    _this.getMode = function() {
+      return _mode;
+    };
+
+    _this.getLength = function(buffer) {
+      return ~~(_bytes.length / 2);
+    };
+
+    _this.write = function(buffer) {
+
+      var data = _bytes;
+
+      var i = 0;
+
+      while (i + 1 < data.length) {
+
+        var c = ( (0xff & data[i]) << 8) | (0xff & data[i + 1]);
+
+        if (0x8140 <= c && c <= 0x9FFC) {
+          c -= 0x8140;
+        } else if (0xE040 <= c && c <= 0xEBBF) {
+          c -= 0xC140;
+        } else {
+          throw 'illegal char at ' + (i + 1) + '/' + c;
+        }
+
+        c = ( (c >>> 8) & 0xff) * 0xC0 + (c & 0xff);
+
+        buffer.put(c, 13);
+
+        i += 2;
+      }
+
+      if (i < data.length) {
+        throw 'illegal char at ' + (i + 1);
+      }
+    };
+
+    return _this;
+  };
+
+  //=====================================================================
+  // GIF Support etc.
+  //
+
+  //---------------------------------------------------------------------
+  // byteArrayOutputStream
+  //---------------------------------------------------------------------
+
+  var byteArrayOutputStream = function() {
+
+    var _bytes = [];
+
+    var _this = {};
+
+    _this.writeByte = function(b) {
+      _bytes.push(b & 0xff);
+    };
+
+    _this.writeShort = function(i) {
+      _this.writeByte(i);
+      _this.writeByte(i >>> 8);
+    };
+
+    _this.writeBytes = function(b, off, len) {
+      off = off || 0;
+      len = len || b.length;
+      for (var i = 0; i < len; i += 1) {
+        _this.writeByte(b[i + off]);
+      }
+    };
+
+    _this.writeString = function(s) {
+      for (var i = 0; i < s.length; i += 1) {
+        _this.writeByte(s.charCodeAt(i) );
+      }
+    };
+
+    _this.toByteArray = function() {
+      return _bytes;
+    };
+
+    _this.toString = function() {
+      var s = '';
+      s += '[';
+      for (var i = 0; i < _bytes.length; i += 1) {
+        if (i > 0) {
+          s += ',';
+        }
+        s += _bytes[i];
+      }
+      s += ']';
+      return s;
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // base64EncodeOutputStream
+  //---------------------------------------------------------------------
+
+  var base64EncodeOutputStream = function() {
+
+    var _buffer = 0;
+    var _buflen = 0;
+    var _length = 0;
+    var _base64 = '';
+
+    var _this = {};
+
+    var writeEncoded = function(b) {
+      _base64 += String.fromCharCode(encode(b & 0x3f) );
+    };
+
+    var encode = function(n) {
+      if (n < 0) {
+        // error.
+      } else if (n < 26) {
+        return 0x41 + n;
+      } else if (n < 52) {
+        return 0x61 + (n - 26);
+      } else if (n < 62) {
+        return 0x30 + (n - 52);
+      } else if (n == 62) {
+        return 0x2b;
+      } else if (n == 63) {
+        return 0x2f;
+      }
+      throw 'n:' + n;
+    };
+
+    _this.writeByte = function(n) {
+
+      _buffer = (_buffer << 8) | (n & 0xff);
+      _buflen += 8;
+      _length += 1;
+
+      while (_buflen >= 6) {
+        writeEncoded(_buffer >>> (_buflen - 6) );
+        _buflen -= 6;
+      }
+    };
+
+    _this.flush = function() {
+
+      if (_buflen > 0) {
+        writeEncoded(_buffer << (6 - _buflen) );
+        _buffer = 0;
+        _buflen = 0;
+      }
+
+      if (_length % 3 != 0) {
+        // padding
+        var padlen = 3 - _length % 3;
+        for (var i = 0; i < padlen; i += 1) {
+          _base64 += '=';
+        }
+      }
+    };
+
+    _this.toString = function() {
+      return _base64;
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // base64DecodeInputStream
+  //---------------------------------------------------------------------
+
+  var base64DecodeInputStream = function(str) {
+
+    var _str = str;
+    var _pos = 0;
+    var _buffer = 0;
+    var _buflen = 0;
+
+    var _this = {};
+
+    _this.read = function() {
+
+      while (_buflen < 8) {
+
+        if (_pos >= _str.length) {
+          if (_buflen == 0) {
+            return -1;
+          }
+          throw 'unexpected end of file./' + _buflen;
+        }
+
+        var c = _str.charAt(_pos);
+        _pos += 1;
+
+        if (c == '=') {
+          _buflen = 0;
+          return -1;
+        } else if (c.match(/^\s$/) ) {
+          // ignore if whitespace.
+          continue;
+        }
+
+        _buffer = (_buffer << 6) | decode(c.charCodeAt(0) );
+        _buflen += 6;
+      }
+
+      var n = (_buffer >>> (_buflen - 8) ) & 0xff;
+      _buflen -= 8;
+      return n;
+    };
+
+    var decode = function(c) {
+      if (0x41 <= c && c <= 0x5a) {
+        return c - 0x41;
+      } else if (0x61 <= c && c <= 0x7a) {
+        return c - 0x61 + 26;
+      } else if (0x30 <= c && c <= 0x39) {
+        return c - 0x30 + 52;
+      } else if (c == 0x2b) {
+        return 62;
+      } else if (c == 0x2f) {
+        return 63;
+      } else {
+        throw 'c:' + c;
+      }
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // gifImage (B/W)
+  //---------------------------------------------------------------------
+
+  var gifImage = function(width, height) {
+
+    var _width = width;
+    var _height = height;
+    var _data = new Array(width * height);
+
+    var _this = {};
+
+    _this.setPixel = function(x, y, pixel) {
+      _data[y * _width + x] = pixel;
+    };
+
+    _this.write = function(out) {
+
+      //---------------------------------
+      // GIF Signature
+
+      out.writeString('GIF87a');
+
+      //---------------------------------
+      // Screen Descriptor
+
+      out.writeShort(_width);
+      out.writeShort(_height);
+
+      out.writeByte(0x80); // 2bit
+      out.writeByte(0);
+      out.writeByte(0);
+
+      //---------------------------------
+      // Global Color Map
+
+      // black
+      out.writeByte(0x00);
+      out.writeByte(0x00);
+      out.writeByte(0x00);
+
+      // white
+      out.writeByte(0xff);
+      out.writeByte(0xff);
+      out.writeByte(0xff);
+
+      //---------------------------------
+      // Image Descriptor
+
+      out.writeString(',');
+      out.writeShort(0);
+      out.writeShort(0);
+      out.writeShort(_width);
+      out.writeShort(_height);
+      out.writeByte(0);
+
+      //---------------------------------
+      // Local Color Map
+
+      //---------------------------------
+      // Raster Data
+
+      var lzwMinCodeSize = 2;
+      var raster = getLZWRaster(lzwMinCodeSize);
+
+      out.writeByte(lzwMinCodeSize);
+
+      var offset = 0;
+
+      while (raster.length - offset > 255) {
+        out.writeByte(255);
+        out.writeBytes(raster, offset, 255);
+        offset += 255;
+      }
+
+      out.writeByte(raster.length - offset);
+      out.writeBytes(raster, offset, raster.length - offset);
+      out.writeByte(0x00);
+
+      //---------------------------------
+      // GIF Terminator
+      out.writeString(';');
+    };
+
+    var bitOutputStream = function(out) {
+
+      var _out = out;
+      var _bitLength = 0;
+      var _bitBuffer = 0;
+
+      var _this = {};
+
+      _this.write = function(data, length) {
+
+        if ( (data >>> length) != 0) {
+          throw 'length over';
+        }
+
+        while (_bitLength + length >= 8) {
+          _out.writeByte(0xff & ( (data << _bitLength) | _bitBuffer) );
+          length -= (8 - _bitLength);
+          data >>>= (8 - _bitLength);
+          _bitBuffer = 0;
+          _bitLength = 0;
+        }
+
+        _bitBuffer = (data << _bitLength) | _bitBuffer;
+        _bitLength = _bitLength + length;
+      };
+
+      _this.flush = function() {
+        if (_bitLength > 0) {
+          _out.writeByte(_bitBuffer);
+        }
+      };
+
+      return _this;
+    };
+
+    var getLZWRaster = function(lzwMinCodeSize) {
+
+      var clearCode = 1 << lzwMinCodeSize;
+      var endCode = (1 << lzwMinCodeSize) + 1;
+      var bitLength = lzwMinCodeSize + 1;
+
+      // Setup LZWTable
+      var table = lzwTable();
+
+      for (var i = 0; i < clearCode; i += 1) {
+        table.add(String.fromCharCode(i) );
+      }
+      table.add(String.fromCharCode(clearCode) );
+      table.add(String.fromCharCode(endCode) );
+
+      var byteOut = byteArrayOutputStream();
+      var bitOut = bitOutputStream(byteOut);
+
+      // clear code
+      bitOut.write(clearCode, bitLength);
+
+      var dataIndex = 0;
+
+      var s = String.fromCharCode(_data[dataIndex]);
+      dataIndex += 1;
+
+      while (dataIndex < _data.length) {
+
+        var c = String.fromCharCode(_data[dataIndex]);
+        dataIndex += 1;
+
+        if (table.contains(s + c) ) {
+
+          s = s + c;
+
+        } else {
+
+          bitOut.write(table.indexOf(s), bitLength);
+
+          if (table.size() < 0xfff) {
+
+            if (table.size() == (1 << bitLength) ) {
+              bitLength += 1;
+            }
+
+            table.add(s + c);
+          }
+
+          s = c;
+        }
+      }
+
+      bitOut.write(table.indexOf(s), bitLength);
+
+      // end code
+      bitOut.write(endCode, bitLength);
+
+      bitOut.flush();
+
+      return byteOut.toByteArray();
+    };
+
+    var lzwTable = function() {
+
+      var _map = {};
+      var _size = 0;
+
+      var _this = {};
+
+      _this.add = function(key) {
+        if (_this.contains(key) ) {
+          throw 'dup key:' + key;
+        }
+        _map[key] = _size;
+        _size += 1;
+      };
+
+      _this.size = function() {
+        return _size;
+      };
+
+      _this.indexOf = function(key) {
+        return _map[key];
+      };
+
+      _this.contains = function(key) {
+        return typeof _map[key] != 'undefined';
+      };
+
+      return _this;
+    };
+
+    return _this;
+  };
+
+  var createDataURL = function(width, height, getPixel) {
+    var gif = gifImage(width, height);
+    for (var y = 0; y < height; y += 1) {
+      for (var x = 0; x < width; x += 1) {
+        gif.setPixel(x, y, getPixel(x, y) );
+      }
+    }
+
+    var b = byteArrayOutputStream();
+    gif.write(b);
+
+    var base64 = base64EncodeOutputStream();
+    var bytes = b.toByteArray();
+    for (var i = 0; i < bytes.length; i += 1) {
+      base64.writeByte(bytes[i]);
+    }
+    base64.flush();
+
+    return 'data:image/gif;base64,' + base64;
+  };
+
+  //---------------------------------------------------------------------
+  // returns qrcode function.
+
+  return qrcode;
+}();
+
+// multibyte support
+!function() {
+
+  qrcode.stringToBytesFuncs['UTF-8'] = function(s) {
+    // http://stackoverflow.com/questions/18729405/how-to-convert-utf8-string-to-byte-array
+    function toUTF8Array(str) {
+      var utf8 = [];
+      for (var i=0; i < str.length; i++) {
+        var charcode = str.charCodeAt(i);
+        if (charcode < 0x80) utf8.push(charcode);
+        else if (charcode < 0x800) {
+          utf8.push(0xc0 | (charcode >> 6),
+              0x80 | (charcode & 0x3f));
+        }
+        else if (charcode < 0xd800 || charcode >= 0xe000) {
+          utf8.push(0xe0 | (charcode >> 12),
+              0x80 | ((charcode>>6) & 0x3f),
+              0x80 | (charcode & 0x3f));
+        }
+        // surrogate pair
+        else {
+          i++;
+          // UTF-16 encodes 0x10000-0x10FFFF by
+          // subtracting 0x10000 and splitting the
+          // 20 bits of 0x0-0xFFFFF into two halves
+          charcode = 0x10000 + (((charcode & 0x3ff)<<10)
+            | (str.charCodeAt(i) & 0x3ff));
+          utf8.push(0xf0 | (charcode >>18),
+              0x80 | ((charcode>>12) & 0x3f),
+              0x80 | ((charcode>>6) & 0x3f),
+              0x80 | (charcode & 0x3f));
+        }
+      }
+      return utf8;
+    }
+    return toUTF8Array(s);
+  };
+
+}();
+
+(function (factory) {
+  if (typeof define === 'function' && define.amd) {
+      define([], factory);
+  } else if (typeof exports === 'object') {
+      module.exports = factory();
+  }
+}(function () {
+    return qrcode;
+}));
+
+  function drawQR(canvas,link){
+    const qr=qrcode(0,'M');
+    qr.addData(link,'Byte');qr.make();
+    const cells=qr.getModuleCount(),side=cells+8,scale=8;
+    canvas.width=canvas.height=side*scale;
+    canvas.style.width=side*Math.max(2,Math.floor(280/side))+'px';
+    const ctx=canvas.getContext('2d');
+    ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.fillStyle='#000';
+    for(let y=0;y<cells;y++)for(let x=0;x<cells;x++)if(qr.isDark(y,x))
+      ctx.fillRect((x+4)*scale,(y+4)*scale,scale,scale);
+  }
+  function share(deck,include,apply,status){
+    const input=el('deckShareURL'),canvas=el('deckQR'),save=el('deckQRSave');
+    input.value='';canvas.hidden=save.hidden=true;
+    const link=encode(deck,include);input.value=link;
+    apply.onclick=async()=>{
+      input.select();
+      try{
+        await navigator.clipboard.writeText(link);
+        if(input.value===link&&!el('deckSharePanel').hidden)status.textContent='已複製牌組連結。';
+      }catch{status.textContent='已選取連結，請使用裝置的複製功能。'}
+    };
+    try{drawQR(canvas,link)}
+    catch{status.textContent='無法產生 QR Code，仍可複製連結。';return}
+    canvas.hidden=save.hidden=false;
+    save.onclick=()=>{
+      const a=document.createElement('a');a.download='xtcg-deck-qr.png';
+      a.href=canvas.toDataURL('image/png');a.click();
+    };
+  }
+  window.XtcgDeckTools=Object.freeze({backup,history:showHistory,share,previewLink,encode,decode});
+  function incoming(){
+    if(!location.hash.startsWith('#deck=')||el('roomDialog')?.open||el('deckExchange').open)return;
+    const link=prefix+location.hash.slice(6);
+    history.replaceState(history.state,'',location.pathname+location.search);
+    try{importDeck(decode(link))}
+    catch(error){importDeck();el('deckExchangeStatus').textContent=error.message}
+  }
+  document.addEventListener('DOMContentLoaded',incoming);
+  window.addEventListener('hashchange',incoming);
 })();
 
 </script>

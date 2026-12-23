@@ -143,7 +143,10 @@ function curDeck(){return STORE.list[STORE.cur]}
 const savedDeckStores=new WeakMap();
 function writeDeckStore(next){
   const text=JSON.stringify(next);
-  if(playerStorage.setItem('xlw_multi_decks',text)===false)throw Error('其他分頁已切換帳號，請重新整理。');
+  const rollback=window.XtcgDeckTools?.backup(savedDeckStores.get(STORE),next);
+  try{
+    if(playerStorage.setItem('xlw_multi_decks',text)===false)throw Error('其他分頁已切換帳號，請重新整理。');
+  }catch(error){rollback?.();throw error}
   const merged=globalThis.XtcgProfile?.state?.save.decks;
   const saved=merged?JSON.stringify(merged):text;
   Object.assign(STORE,saved===text?next:JSON.parse(saved));
@@ -979,6 +982,10 @@ function toggleBuildPanel(button){
 }
 function setMode(m){
   if(m==='duel'&&!DUEL&&window.XtcgCheckpoint?.offer('solo'))return;
+  showGameScreen(m);
+  if(m==='duel')renderDuelSetup();
+}
+function showGameScreen(m){
   window.clearBattleCards?.();document.body.dataset.screen=m;window.syncBattleMusic?.();
   if(m==='catalog')switchCatalogPane(false);
   const browse=m==='build'||m==='catalog';
@@ -986,7 +993,6 @@ function setMode(m){
   document.getElementById('viewDuel').className='view'+(m==='duel'?' active':'');
   document.getElementById('buildFilters').style.display=(browse?'flex':'none');
   if(browse){cardPage=0;renderCards();}
-  if(m==='duel')renderDuelSetup();
 }
 
 // 神族身分保留給卡片效果，組牌名額只計主牌組。
@@ -1292,7 +1298,7 @@ function renameDeck(){
 
 function delDeck(){
   if(Object.keys(STORE.list).length<=1)return alert('至少保留一副牌組');
-  if(confirm('刪除牌組？')){
+  if(confirm('刪除牌組及其本機歷史版本？')){
     const groups=deckGroups();
     delete STORE.list[STORE.cur];
     const next=groups[groups.current].find(id=>id!==STORE.cur);
@@ -1530,7 +1536,12 @@ function rememberRoom(session){
   localStorage.setItem('xtcg-room-seat-'+session.code,session.token);
   localStorage.setItem('xtcg-last-room',saved);
 }
-function leaveFinishedRoom(){
+async function leaveFinishedRoom(){
+  if(roomBusy)return;
+  if(roomView?.rematch&&!roomView.left){
+    const error=await roomAction('leaveResult',{revision:roomView.revision});
+    if(error||!roomView?.left)return;
+  }
   window.XtcgMatchBook?.leave();
   roomRequest++;
   saveRoomChoice(null);
@@ -1623,6 +1634,91 @@ function roomEndButton(view){
   };
   return button;
 }
+const roomPhrases=['👋 請多指教','⏳ 稍等一下','📖 正在確認卡牌效果','👍 好牌！','😅 按錯了','🤝 謝謝指教'];
+let lastRoomQuick='',rematchChoice=null;
+function quickNotice(text){
+  const dialog=document.getElementById('roomDialog');
+  dialog.querySelector('.room-toast')?.remove();
+  const el=document.createElement('div');
+  el.className='room-toast';el.setAttribute('role','status');el.textContent=text;
+  dialog.appendChild(el);setTimeout(()=>el.remove(),3600);
+}
+function receiveQuick(quick){
+  if(!quick||!roomPhrases[quick.index])return;
+  const key=roomSession.code+'-'+quick.at;
+  if(lastRoomQuick===key)return;
+  lastRoomQuick=key;
+  if(!localStorage.getItem('xtcg-quick-muted'))quickNotice('對手　'+roomPhrases[quick.index]);
+}
+function appendRoomSocial(bar,v){
+  const group=document.createElement('div'),score=document.createElement('span');
+  group.className='room-social';
+  score.textContent='第 '+v.round+' 局 · 本房 '+v.wins[v.seat]+' 勝 '+v.wins[1-v.seat]+' 敗';
+  group.append(score);bar.append(group);
+  if(v.left)return;
+  const select=document.createElement('select');
+  select.setAttribute('aria-label','快捷訊息');
+  const muted=!!localStorage.getItem('xtcg-quick-muted');
+  select.add(new Option(muted?'訊息已靜音':'快捷訊息',''));
+  roomPhrases.forEach((phrase,i)=>select.add(new Option(phrase,String(i))));
+  select.add(new Option(muted?'開啟對手訊息':'關閉對手訊息','mute'));
+  select.onchange=async()=>{
+    const value=select.value;
+    select.value='';
+    if(!value)return;
+    if(value==='mute'){
+      if(muted)localStorage.removeItem('xtcg-quick-muted');
+      else localStorage.setItem('xtcg-quick-muted','1');
+      group.remove();appendRoomSocial(bar,v);
+      quickNotice(muted?'已開啟對手訊息':'已關閉對手訊息');
+      return;
+    }
+    // A message must not interrupt a drag, cancel a poll or lock a timed response.
+    const session=roomSession,index=Number(value);
+    try{
+      const res=await fetch('/api/room/'+session.code,{method:'POST',cache:'no-store',
+        headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.token},
+        body:JSON.stringify({action:'quick',round:v.round,index}),signal:AbortSignal.timeout(6000)});
+      const reply=await res.json();
+      if(session===roomSession&&v.round===roomView?.round)
+        quickNotice(res.ok?'我方　'+roomPhrases[index]:reply.error);
+    }catch{if(session===roomSession)quickNotice('訊息未送達，請稍後重試');}
+  };
+  group.append(select);
+}
+function appendRematch(host,v){
+  const panel=document.createElement('section'),status=document.createElement('p');
+  panel.className='room-rematch';
+  status.setAttribute('role','status');
+  const mine=v.rematch[v.seat],other=v.rematch[1-v.seat];
+  status.textContent=v.left?'對手已離開房間。':mine?'已準備再戰，等待對手確認。':
+    other?'對手邀請再戰。選好牌組即可開始。':'雙方確認後重新猜拳、洗牌。分享戰況的同意僅限本局。';
+  panel.append(status);host.append(panel);
+  if(v.left)return;
+  function button(label,fn){
+    const el=document.createElement('button');
+    el.textContent=label;el.onclick=fn;panel.append(el);return el;
+  }
+  const revision=v.revision;
+  if(mine){
+    button('取消再戰',()=>roomAction('cancelRematch',{revision}));
+    return;
+  }
+  button('原牌組再戰',()=>roomAction('rematch',{revision}));
+  const select=document.createElement('select');
+  select.setAttribute('aria-label','再戰牌組');
+  select.add(new Option('選擇其他牌組',''));
+  for(const [id,d] of Object.entries(STORE.list))select.add(new Option(d.name+'（'+d.race+'）',id));
+  panel.append(select);
+  const replace=button('更換牌組再戰',()=>{
+    if(!select.value||!Object.hasOwn(STORE.list,select.value))return;
+    const {race,cards,artChoices,travelerArt}=xlwRoomDeck(STORE.list[select.value]);
+    roomAction('rematch',{revision,deck:{race,cards,artChoices,travelerArt}});
+  });
+  if(rematchChoice&&Object.hasOwn(STORE.list,rematchChoice))select.value=rematchChoice;
+  select.onchange=()=>{rematchChoice=select.value;replace.disabled=!select.value;};
+  select.onchange();
+}
 async function roomAction(action,extra={}){
   const reading=action==='state';
   if(roomBusy||(reading&&roomReading))return;
@@ -1638,7 +1734,7 @@ async function roomAction(action,extra={}){
   try{
     const response=await fetch('/api/room/'+session.code,{method:'POST',
       headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.token},
-      body:JSON.stringify({action,...extra}),cache:'no-store',signal:AbortSignal.timeout(20000)});
+      body:JSON.stringify({action,round:roomView?.round||1,...extra}),cache:'no-store',signal:AbortSignal.timeout(20000)});
     if(!response.headers.get('content-type')?.includes('application/json'))throw new Error('這個網址沒有回傳房間服務資料。請使用連線對戰啟動網址，或檢查網站的房間服務部署。');
     const view=await response.json();
     if(request!==roomRequest||roomSession!==session)return;
@@ -1650,14 +1746,27 @@ async function roomAction(action,extra={}){
     rememberRoom(session);
     if(source?.rect.width)roomHandOrigins.push(source);
     if(extra.type==='cancelPlacement')roomHandOrigins.length=0;
+    if(roomView&&view.round!==roomView.round){
+      window.XtcgMatchBook?.leave();
+      roomTransferCount=roomStrikeCount=roomActionCount=roomShuffleCounts=null;
+      roomHandOrigins.length=0;roomSawOpening=false;roomPicks.clear();
+      roomAttackPick=roomForestPick=rematchChoice=null;
+      document.getElementById('roomDialog').scrollTop=0;
+      document.querySelector('#roomDialog .room-toast')?.remove();
+      window.clearBattleCards?.();
+    }
+    receiveQuick(view.quick);
+    delete view.quick; // message delivery alone never redraws the board
     const restored=roomView&&view.battle?.undoCount>(roomView.battle?.undoCount||0);
     if(restored){
       roomTransferCount=roomStrikeCount=roomActionCount=roomShuffleCounts=null;
       roomHandOrigins.length=0;window.clearBattleCards?.();
       roomUndoNotice(view.battle.publicHistory.findLast(e=>e.undo)?.text||'已撤回，盤面已同步');
     }else if(view.undoNotice&&roomView?.revision!==view.revision)roomUndoNotice(view.undoNotice);
+    const entering=view.battle&&!roomView?.battle;
     roomView=view;message.textContent='';
     renderOnlineRoom();
+    if(entering)document.getElementById('roomDialog').scrollTop=0;
   }catch(e){
     if(request!==roomRequest||roomSession!==session)return;
     // 讀取房間失敗後，舊盤面無法代表目前的操作權。恢復連線時即使版本相同也重新顯示。
@@ -1708,6 +1817,8 @@ function savedOnlineRoom(){
   return JSON.parse(sessionStorage.getItem('xtcg-pending-room')||sessionStorage.getItem('xtcg-room')||localStorage.getItem('xtcg-last-room')||'null');
 }
 function openOnlineRoom(invitation=null){
+  rematchChoice=null;
+  document.querySelector('#roomDialog .room-toast')?.remove();
   roomHandOrigins.length=0;
   const dialog=document.getElementById('roomDialog');
   roomRequest++;roomReading=false;roomBusy=false;
@@ -2114,7 +2225,7 @@ function renderOnlineRoom(){
   const choice=readRoomChoice(v.seat);
   if(choice&&(v.phase==='battle'||v.phase==='closed'))saveRoomChoice(null);
   const playerLabel=i=>'P'+(i+1)+(v.players[i]?.displayName?' '+v.players[i].displayName:'');
-  const pickKey='xtcg-mulligan-'+roomSession.code+'-'+v.seat;
+  const pickKey='xtcg-mulligan-'+roomSession.code+'-'+v.seat+(v.round>1?'-'+v.round:'');
   if(v.phase!=='mulligan'||me.mullDone)sessionStorage.removeItem(pickKey);
   const confirmation=document.getElementById('roomEndConfirm');
   if(confirmation.open&&(v.phase==='closed'||v.battle?.result||confirmation.dataset.battle!==String(v.phase==='battle')))confirmation.close();
@@ -2141,6 +2252,7 @@ function renderOnlineRoom(){
     }
     bar.append(toggle,roomEndButton(v));
   }
+  if(v.wins&&v.players.length===2)appendRoomSocial(bar,v);
   if(v.phase==='lobby'&&v.players.length===1){
     offerRoomLink(controls,roomSession.code);
   }
@@ -2327,6 +2439,7 @@ function renderOnlineRoom(){
       const heading=document.createElement('h3');heading.textContent=b.result.winner===v.seat+1?'對局結束 · 我方獲勝':'對局結束 · 對手獲勝';
       controls.insertBefore(heading,bar.nextSibling);
       line(b.result.reason+' · P1 '+b.result.scores[0]+' 分／P2 '+b.result.scores[1]+' 分',heading.parentNode);
+      if(v.rematch)appendRematch(controls,v);
       window.XtcgMatchBook?.roomButton(controls);
       if(v.learning){
         const box=document.createElement('div');
@@ -2344,6 +2457,7 @@ function renderOnlineRoom(){
         }
       }
       const exit=document.createElement('button');exit.textContent='結束對戰';
+      if(v.rematch)exit.textContent='離開房間';
       exit.onclick=leaveFinishedRoom;
       bar.appendChild(exit);document.getElementById('roomDialog').scrollTop=0;
     }
@@ -3023,6 +3137,11 @@ function selectDeckZone(zone){
     button.setAttribute('aria-pressed',String(button.dataset.deckZone===zone));
   }
 }
+function tributeCount(c){
+  if(c.name==='科學怪薑餅人')return 1;
+  const n=Number(printedTribute(c));
+  return Number.isFinite(n)&&n>=0?n:null;
+}
 function renderDeckUI(){
   document.getElementById('deckDropMessage').textContent='';
   renderDeckSelectors();
@@ -3057,13 +3176,11 @@ function renderDeckUI(){
   }
   document.getElementById('deckStats').innerHTML=
     zoneButton('main','主牌組 '+mc+'/20')+zoneButton('extra','額外牌組 '+ec)+' 法力 <b>'+ms+'/15</b>｜主牌神族 <b>'+gc+'/1</b>'+
-    (w.length?'<div class="warn">'+w.join(nl())+'</div>':'<div class="ok">[合格] 符合星靈王基本組牌規則</div>');
+    (w.length?'<div class="warn">'+w.join(nl())+'</div>':'<div class="ok">[合格] 符合星靈王基本組牌規則</div>')+
+    '<div class="deck-tools"><button id="deckLabOpen" type="button" aria-haspopup="dialog" onclick="window.XtcgDeckLab.open()">牌組分析・起手模擬・AI 試打</button>'+
+    '<button id="deckHistoryOpen" type="button" aria-haspopup="dialog" onclick="XtcgDeckTools.history()">歷史版本</button></div>';
 
-  function tributeCount(c){
-    if(c.name==='科學怪薑餅人')return 1;
-    const n=Number(printedTribute(c));
-    return Number.isFinite(n)&&n>=0?n:null;
-  }
+
   function sortDeckCards(arr){
     return arr.slice().sort(function(a,b){
       var au=a.c.card_type==='單位卡',bu=b.c.card_type==='單位卡';
@@ -3123,7 +3240,7 @@ function openDeckExchange(importing,text,apply){
     modes.onchange=()=>{
       const replace=document.getElementById('deckImportReplace').checked;
       hint.classList.toggle('overwrite',replace);
-      hint.textContent=replace?'將覆寫「'+name+'」的主牌組與額外牌組。':'選擇牌組圖片或貼上文字，新增至「我的牌組」，原牌組不變。';
+      hint.textContent=replace?'將覆寫「'+name+'」的主牌組與額外牌組。':'選擇圖片、貼上文字或分享連結，新增至「我的牌組」，原牌組不變。';
       button.textContent=replace?'確認取代':'確認新增';
     };
     modes.onchange();
@@ -3195,12 +3312,13 @@ function importedDeckName(name){
     if(!used.has(candidate))return candidate;
   }
 }
-function importDeck(){
+function importDeck(sharedText=''){
   const id=STORE.cur,original=curDeck();
-  openDeckExchange(true,'',(box,status,dialog)=>{
+  openDeckExchange(true,sharedText,(box,status,dialog)=>{
     try{
       if(id!==STORE.cur||original!==curDeck())throw Error('目前牌組已改變，請重新開啟匯入。');
       const replace=document.getElementById('deckImportReplace').checked;
+      if(window.XtcgDeckTools?.previewLink(box,status))return;
       const draft=parseDeckText(box.value,replace?original:{name:'匯入牌組',race:original.race});
       if(!replace)draft.name=importedDeckName(draft.name);
       const target=replace?id:crypto.randomUUID();
@@ -3208,6 +3326,7 @@ function importDeck(){
       catch(error){status.textContent=deckStorageError(error);return;}
       renderDeckUI();renderCards();
       dialog.close();
+      if(sharedText)setMode('build');
     }catch(error){
       status.textContent=error.name==='QuotaExceededError'?'儲存空間不足，已保留原牌組。':error.message;
     }
@@ -8888,15 +9007,18 @@ function xlw45ExpireMods(endedPlayer){
 // ================== 共用卡牌效果引擎結束 ==================
 
 function startDuel(options){
-  const training=options?.training;
+  const training=options?.training,trial=options?.deckTrial===true;
   const adventure=typeof options?.stageId==='string'&&options.stageId.length>0;
   if(adventure&&(DUEL||!options.player?.cards||!options.enemy?.cards))return;
-  if(training&&DUEL)return;
-  if(!training&&!DUEL&&window.XtcgCheckpoint?.offer(adventure?'adventure':'solo'))return;
+  if((training||trial)&&DUEL)return;
+  if(!trial&&!training&&!DUEL&&window.XtcgCheckpoint?.offer(adventure?'adventure':'solo'))return;
   EFFECT_TARGET_PICKER=null;
   EFFECT_ENGINE.queue=[];EFFECT_ENGINE.current=null;EFFECT_ENGINE.waiting=false;EFFECT_ENGINE.resolving=false;
   let player,enemy,rotating=false;
-  if(adventure||training){
+  if(trial){
+    player=curDeck();
+    enemy=options.enemy;
+  }else if(adventure||training){
     // Use the exact two chosen starters, even when a race has multiple stages.
     player=copyStarterDeck(options.player);
     enemy=copyStarterDeck(options.enemy);
@@ -8915,7 +9037,7 @@ function startDuel(options){
   }
   var e1=validateOfficialDeck(player),e2=validateOfficialDeck(enemy);
   if(e1.length||e2.length){alert('牌組不符合官方組牌規則：\n\nP1：\n'+(e1.length?e1.join('\n'):'合格')+'\n\nP2：\n'+(e2.length?e2.join('\n'):'合格'));return;}
-  if(adventure||training){AI_ENABLED[1]=false;AI_ENABLED[2]=true;}
+  if(adventure||training||trial){AI_ENABLED[1]=false;AI_ENABLED[2]=true;}
   DUEL={
     turn:1,active:1,phIdx:0,tacticMode:null,_xlw66TurnSerial:0,
     stdSummonDone:false,tacticDeployDone:false,
@@ -8923,7 +9045,8 @@ function startDuel(options){
     stars:[false,false,false,false,false],
     p1:{...buildPState(player),travelerArt:selectedTravelerArt()},
     p2:buildPState(enemy),
-    aiDifficulty:adventure||training?(['normal','hard'].includes(options.level)?options.level:'easy'):document.getElementById('aiDifficulty')?.value||'normal',
+    ...(trial?{deckTrial:true}:{}),
+    aiDifficulty:adventure||training||trial?(['normal','hard'].includes(options.level)?options.level:'easy'):document.getElementById('aiDifficulty')?.value||'normal',
     ...(adventure?{adventure:{stageId:options.stageId}}:{}),
     ...(training?{training}:{}),
     opening:rollOpeningRps(),logs:[]
@@ -8932,7 +9055,7 @@ function startDuel(options){
   if(DUEL.aiDifficulty==='easy'){
     rememberStarterProfile(DUEL.p1,player);
     rememberStarterProfile(DUEL.p2,enemy);
-    if(!training&&!adventure&&!AI_ENABLED[1]&&enemy.presetId){
+    if(!trial&&!training&&!adventure&&!AI_ENABLED[1]&&enemy.presetId){
       const starters=raceStarters(enemy.race);
       const index=starters.findIndex(d=>d.id===enemy.presetId);
       if(starters.length>1&&index>=0)nextEasyStarter.set(enemy.race,starters[(index+1)%starters.length].id);
@@ -8949,10 +9072,15 @@ function startDuel(options){
     try{localStorage.setItem('xtcg-ai-lines',enemy.aiLine!=null?'on':'off');}catch{}
   }
   if(training)return window.XtcgJourney.prepare(DUEL);
-  window.XtcgCheckpoint?.begin(DUEL);
-  window.XtcgMatchBook?.begin(DUEL);
+  if(trial){
+    showGameScreen('duel');
+    document.getElementById('duelArea').replaceChildren();
+  }else{
+    window.XtcgCheckpoint?.begin(DUEL);
+    window.XtcgMatchBook?.begin(DUEL);
+  }
   if(!AI_ENABLED[1]&&AI_ENABLED[2]&&!window.XLW_ROOM_SERVER)window.XtcgLearning?.start(DUEL);
-  window.XtcgAiReport?.begin();
+  if(!trial)window.XtcgAiReport?.begin();
   const r=DUEL.opening;
   if(AI_ENABLED[r.winner]){
     const first=Math.random()<.5?r.winner:3-r.winner;
@@ -8986,8 +9114,14 @@ function chooseLocalOrder(first){
 function resetDuelSetup(){
   if(!DUEL?.gameResult&&!confirm('結束目前對局？'))return;
   window.XtcgCheckpoint?.clear(DUEL);
-  const adventure=DUEL?.adventure,training=DUEL?.training;
+  const adventure=DUEL?.adventure,training=DUEL?.training,trial=DUEL?.deckTrial;
   window.clearBattleCards?.();DUEL=null;PENDING=null;EFFECT_TARGET_PICKER=null;
+  if(trial){
+    document.getElementById('modal').style.display='none';
+    document.getElementById('duelArea').replaceChildren();
+    setMode('build');
+    return;
+  }
   if(training)return window.XtcgJourney.leave(training);
   if(adventure){
     document.getElementById('modal').style.display='none';
@@ -9009,10 +9143,13 @@ function shufflePDeck(p){
 
 function openMull(p){MULL_SEL={};renderMull(p)}
 
-function exchangeHandCards(p,indices){
-  const side=getP(p),back=[];
+function replaceFromDeck(side,indices){
+  const back=[];
   for(const i of indices){back.push(side.hand[i]);side.hand[i]=side.deck.shift();}
   side.deck.push(...back);
+}
+function exchangeHandCards(p,indices){
+  replaceFromDeck(getP(p),indices);
   shufflePDeck(p);
 }
 registerCardEffect('時空賞金獵人 雪妮',{timing:'immediate',sourceOnly:true,actions:[{type:'CUSTOM',run(ctx){
@@ -17083,7 +17220,7 @@ function renderDuelBoard(){
     '<details id="localHistory"'+(historyOpen?' open':'')+'><summary>雙方行動紀錄</summary><div class="md-log">'+actionHistory(DUEL.publicHistory||[])+'</div></details></div>'+
     '<div class="md-arena"'+(DUEL.gameResult?'':' data-playing')+'><div class="battle-prompts">'+attackWarningMarkup(limits,1)+earlyBannerMarkup([DUEL.p1,DUEL.p2],1,DUEL.gameResult)+countdownBanner(DUEL)+(!DUEL.gameResult&&decisions?'<section class="battle-decisions">'+decisions+'</section>':'')+'</div>'+renderHud(2,manaTotals[1])+renderFanHand(2)+
     xlw36Tip+'<div class="md-stage"><div class="md-board-3d">'+render3DSide(2)+sh+render3DSide(1)+'</div></div>'+
-    (DUEL.gameResult?'<div class="md-phase-wheel"><div>對局結束 · '+(DUEL.gameResult.winner===1?'我方':'對手')+'獲勝<br>'+xlw71Escape(DUEL.gameResult.reason)+' · '+calcScore(1).total+' 比 '+calcScore(2).total+'</div>'+(window.XtcgMatchBook?.button(DUEL)||'')+(window.XtcgAiReport?.button()||'')+'<button onclick="resetDuelSetup()">結束對戰</button></div>':wh)+renderFanHand(1)+renderHud(1,manaTotals[0])+'</div>';
+    (DUEL.gameResult?'<div class="md-phase-wheel"><div>對局結束 · '+(DUEL.gameResult.winner===1?'我方':'對手')+'獲勝<br>'+xlw71Escape(DUEL.gameResult.reason)+' · '+calcScore(1).total+' 比 '+calcScore(2).total+'</div>'+(window.XtcgMatchBook?.button(DUEL)||'')+(window.XtcgAiReport?.button()||'')+'<button onclick="resetDuelSetup()">'+(DUEL.deckTrial?'試打結束，返回組牌':'結束對戰')+'</button></div>':wh)+renderFanHand(1)+renderHud(1,manaTotals[0])+'</div>';
 
   if(handScroll&&sameBattle)document.querySelector('#duelArea .xlw-hand-p1 .md-hand').scrollLeft=handScroll;
   positionLocalHistory();
