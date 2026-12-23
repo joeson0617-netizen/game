@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="zh-TW">
 <head>
-<meta name="xtcg-build" content="181">
-<meta name="xtcg-cache" content="xtcg-20261223-updates-187">
+<meta name="xtcg-build" content="182">
+<meta name="xtcg-cache" content="xtcg-20261224-updates-188">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>星靈王XTCG非官方線上版</title>
@@ -2938,7 +2938,7 @@ const printedConfinedNames=new Set(['樹根妖精','漏食球','傳送門','小�
 function isConfined(unit){return battleRun((function*(unit){
   if(!unit)return false;
   const granted=(yield unit.paMods?.some(m=>{return battleRun((function*(){return (m.lostTraveler||m.judgeConfine);}).call(this));}))||(yield equipmentCount(unit,'守護寶藏'))||
-    (yield unit.fairyEcho?.name)==='樹根妖精'||(yield equipmentCount(unit,'精釀啤酒'))||(yield unit.card.fusionMaterials?.some(m=>{return battleRun((function*(){return (m.card.name==='巨黏口香糖');}).call(this));}));
+    (yield unit.fairyEcho?.name)==='樹根妖精'||(yield equipmentCount(unit,'精釀啤酒'))||(yield fusionGrant(unit.card,'巨黏口香糖'));
   if(granted&&(yield window.replayingLegacyAudit?.()))return true;
   const name=unit.card.name;
   const intrinsic=!!granted||!!unit.confined||(yield unit.xlw46Enchantments?.some(e=>{return battleRun((function*(){return (e.name==='恐懼凝視');}).call(this));}))||(yield printedConfinedNames.has(name));
@@ -7029,7 +7029,7 @@ function emitCardEvent(timing, data){return battleRun((function*(timing,data){
     }
     if(timing==='end_phase'&&x.zone==='battlefield'&&x.p===event.player){
       const original=(yield getP(x.p)).slots[x.key];
-      if((yield x.card.fusionMaterials?.some(m=>{return battleRun((function*(){return (m.card.name==='嘔吐果凍');}).call(this));}))){
+      if((yield fusionGrant(x.card,'嘔吐果凍'))){
         (yield definitions.push({timing,actions:[{type:'CUSTOM',run(ctx){return battleRun((function*(ctx){
           if((yield getP(x.p)).slots[x.key]!==original)return;
           const choices=(yield battleIter((yield battleIter((yield paUnits(x.p)),"filter",([k,u])=>{return battleRun((function*(){return ((u===original||(yield paTraveler(u.card,u)))&&(yield isLegalEffectTarget(x.p,k,{owner:x.p,sourceCard:x.card})));}).call(this));})),"map",([k,u])=>{return battleRun((function*(){return ({name:k+' '+u.card.name,k,source:u===original});}).call(this));}));
@@ -10069,7 +10069,7 @@ function mainUnitOptions(p){return battleRun((function*(p){
     if((yield fieldUnitName(u))==='見習魔法師'&&u.apprenticeTurn===stamp&&(yield battleIter((yield getP(p)).extra,"some",c=>{return battleRun((function*(){return (c.name==='巫師勇者');}).call(this));})))
       (yield options.push({slot,label:'將見習魔法師升級為巫師勇者'}));
     (yield u.card.fusionMaterials?.forEach((part,index)=>{return battleRun((function*(){
-      if(part.card.name==='風之精靈 托比'&&part.owner===p&&part.parasiticTurn!==(DUEL._xlw66TurnSerial||0)&&(yield parasiticTargets(p,slot,part.card)).length)
+      if(part.card.name==='風之精靈 托比'&&part.owner===p&&part.parasiticTurn!==(DUEL._xlw66TurnSerial||0)&&(yield parasiticTargets(p,slot,part.card,part.owner)).length)
         (yield options.push({slot,part:index,label:'移動下方的托比並寄生合體'}));
     }).call(this));}));
     return options;
@@ -14021,7 +14021,7 @@ function decaySources(p,key,unit){return battleRun((function*(p,key,unit){
   const autumn=(yield battleIter((yield Object.values(enemies)),"some",u=>{return battleRun((function*(){return ((yield u?.irrigation)===3&&(yield fieldTextCount(3-p,u,'四季大天使 慕夏'))&&!(yield resistsTarget(p,key,{owner:3-p,sourceCard:u.card})));}).call(this));}));
   const pain=(yield unit.xlw46Enchantments?.find(e=>{return battleRun((function*(){return (e.name==='這個痛苦');}).call(this));}));
   const statue=(yield decayStatue(p,key));
-  if(!pain&&!(yield beerAim(unit))&&!frontAura&&!autumn&&!statue&&!(yield facesRottenGod(enemies,key))&&!(yield unit.card.fusionMaterials?.some(m=>{return battleRun((function*(){return (m.card.name==='蠕蟲病毒');}).call(this));}))&&!unit.revealDecay&&!(yield /(?:^|\s)衰退(?:\s|$)/.test(unit.card.effect||'')))return;
+  if(!pain&&!(yield beerAim(unit))&&!frontAura&&!autumn&&!statue&&!(yield facesRottenGod(enemies,key))&&!(yield fusionGrant(unit.card,'蠕蟲病毒'))&&!unit.revealDecay&&!(yield /(?:^|\s)衰退(?:\s|$)/.test(unit.card.effect||'')))return;
   return {frontAura,autumn,pain,statue,enemies};
 }).apply(this,arguments));}
 function resolveDecay(p,key,unit){return battleRun((function*(p,key,unit){
@@ -14032,7 +14032,7 @@ function resolveDecay(p,key,unit){return battleRun((function*(p,key,unit){
     (yield restUnit(unit));(yield addLog(unit.card.name+' 因衰退橫置。'));
   }else if(unit.state==='rest'){
     const beer=(yield unit.xlw46Enchantments?.find(e=>{return battleRun((function*(){return ((yield ['一札啤酒','精釀啤酒'].includes(e.name)));}).call(this));}));
-    const parasite=(yield unit.card.fusionMaterials?.find(m=>{return battleRun((function*(){return (m.card.name==='蠕蟲病毒');}).call(this));}));
+    const parasite=(yield fusionGrant(unit.card,'蠕蟲病毒'));
     const aura=frontAura&&(yield battleIter([3-p,p],"find",q=>{return battleRun((function*(){return ((yield unitAuraAllowed(p,key,q))&&(yield battleIter((yield paUnits(q)),"some",([k,u])=>{return battleRun((function*(){return (k[0]==='f'&&(yield fieldTextCount(q,u,'灌酒女客')));}).call(this));})));}).call(this));}));
     const effectOwner=(yield pain?.owner)||(yield beer?.owner)||(yield parasite?.owner)||aura||(yield statue?.owner)||(autumn||(yield facesRottenGod(enemies,key))?3-p:unit.cardOwner||p);
     (yield withEffectSource({effectOwner,card:(yield pain?.card)||(yield beer?.card)||(yield parasite?.card)||(yield statue?.card)||unit.card},()=>{return battleRun((function*(){return ((yield destroyUnit(p,key,'衰退')));}).call(this));}));
@@ -14765,7 +14765,7 @@ function emitBattleSuccess(seq,battle){return battleRun((function*(seq,battle){
   const hammers=(yield equipmentCount(winner,'阿庫瑪的戰錘'));
   if(hammers)(yield unitReward(owner,hammers*(1+(battle.win?(yield orcPrize(winner)):0)),owner,hammers));
   if(battle.win&&(yield ['野人慶典','野人狩獵慶典'].includes((yield getP(owner).fieldCard?.name)))&&(yield (yield fieldCardTypes(owner,battle.ak)).includes('野人')))(yield unitReward(owner,1));
-  if(battle.win&&(yield winner.card.fusionMaterials?.some(m=>{return battleRun((function*(){return (m.card.name==='背背獸人');}).call(this));})))(yield unitReward(owner,2));
+  if(battle.win&&(yield fusionGrant(winner.card,'背背獸人')))(yield unitReward(owner,2));
   const loser=battle.win?battle.defender:battle.attacker;
   const wanted=(yield equipmentCount(loser,'懸賞令'));
   if(wanted)(yield unitReward(3-owner,wanted,owner,wanted));
@@ -15041,7 +15041,7 @@ function resumeBattleSequence(){return battleRun((function*(){
 
 function canSneak(p,key,unit){return battleRun((function*(p,key,unit){
   if((yield battleIter((yield borrowedGoats(p,unit)),"some",c=>{return battleRun((function*(){return (c.name==='喵山羊');}).call(this));})))return true;
-  if((yield unit.card.fusionMaterials?.some(m=>{return battleRun((function*(){return (m.card.name==='布偶喵');}).call(this));})))return true;
+  if((yield fusionGrant(unit.card,'布偶喵')))return true;
   const text=(yield (unit.card.effect||'').replace(/【[^】]*】/g,''));
   if((yield /(?:^|\s|<)偷襲(?:\s|>|$)/.test(text)))return true;
   if((yield paTraveler(unit.card,unit)))return false;
@@ -15337,7 +15337,7 @@ function continueDestruction(p,key,u,reason,battleOpponent,afterDestruction,used
         if((yield destroyUnit(p,k,'保鑣旅人',null,null,usedReplacements)))return false;
       }
     }
-    const caramel=self&&(yield u.card.fusionMaterials?.find(m=>{return battleRun((function*(){return (m.card.name==='焦糖脆片');}).call(this));}));
+    const caramel=self&&(yield fusionGrant(u.card,'焦糖脆片'));
     if((!position||st.slots[position].card.name==='加命蘑菇')&&(yield paZeroTribute(u.card))&&(yield (yield fieldCardTypes(p,key)).includes('虛擬'))){
       const mushrooms=(yield battleIter(guards,"filter",([,v])=>{return battleRun((function*(){return (v!==u&&v.card.name==='加命蘑菇'&&!v.leavingByDestruction&&!(yield usedReplacements.has(v)));}).call(this));}));
       if(mushrooms.length){
@@ -15349,6 +15349,11 @@ function continueDestruction(p,key,u,reason,battleOpponent,afterDestruction,used
       }
     }
     if(caramel&&(yield paMay(p,'將焦糖脆片送墓代替本次破壞？'))){
+      if(caramel.top){
+        // 上方離開後，其餘素材一併送墓，不觸發破壞。
+        (yield discardParasiteRemainder(p,key,u));
+        return false;
+      }
       const others=(yield battleIter(u.card.fusionMaterials,"filter",m=>{return battleRun((function*(){return (m!==caramel);}).call(this));}));
       u.card=others.length?(yield makeFusionCard(u.card.fusionBase,others)):u.card.fusionBase;
       (yield sendBoardCardToGrave(p,caramel.owner,caramel.card));
@@ -15485,7 +15490,7 @@ function settleUnitDestruction(p,key,u,reason,battleOpponent,afterDestruction,st
       if(st.slots[key]===u&&u.card.fusionBase){
         const parts=u.card.fusionMaterials;
         const triggers=(yield battleIter(parts,"filter",m=>{return battleRun((function*(){return ((yield ['千面病毒','野人女孩 蹦拉卡'].includes(m.card.name)));}).call(this));}));
-        if(!u.card.taurusOriginal&&u.card.fusionBase.name==='野人女孩 蹦拉卡')(yield triggers.push({card:u.card.fusionBase,owner:u.cardOwner||p,top:true}));
+        if(!u.card.taurusOriginal&&(u.card.fusionBase.name==='野人女孩 蹦拉卡'||!(yield window.replayingLegacyParasite?.())&&u.card.fusionBase.name==='千面病毒'))(yield triggers.push({card:u.card.fusionBase,owner:u.cardOwner||p,top:true}));
         for(const part of triggers)if(u.card.fusionBase)(yield parasitize(p,key,part));
       }
       const saint=reason==='衰退'&&u.card.name==='聖女勇者'&&(yield battleIter(st.extra,"find",c=>{return battleRun((function*(){return (c.name==='聖女');}).call(this));}));
@@ -15985,7 +15990,13 @@ function makeFusionCard(top,materials){return battleRun((function*(top,materials
   }
   return card;
 }).apply(this,arguments));}
-function parasiticTargets(p,from,card){return battleRun((function*(p,from,card){
+// 「包含此卡」同時涵蓋上下方。下方沿用原素材物件，保留持有者與露出數值。
+function fusionGrant(card,name){return battleRun((function*(card,name){
+  if(!(yield card?.fusionBase)||card.taurusOriginal&&!(yield window.replayingLegacyParasite?.()))return;
+  if(card.name===name&&!(yield window.replayingLegacyParasite?.()))return {top:true,card:card.fusionBase};
+  return (yield battleIter(card.fusionMaterials,"find",m=>{return battleRun((function*(){return (m.card.name===name);}).call(this));}));
+}).apply(this,arguments));}
+function parasiticTargets(p,from,card,owner=getP(p).slots[from]?.cardOwner||p){return battleRun((function*(){
   const filter={
     '野人女孩 蹦拉卡':c=>{return battleRun((function*(){return ((yield c.sub_types?.includes('野人')));}).call(this));},
     '背背獸人':isOrcUnit,'布偶喵':(_c,u)=>{return battleRun((function*(){return (!(yield travelerWeight(u,p,(yield getP(p).slots[from]?.cardOwner)||p)));}).call(this));},
@@ -15993,14 +16004,22 @@ function parasiticTargets(p,from,card){return battleRun((function*(p,from,card){
   }[card.name];
   const controller=card.name==='背背小鬼'?'opponent':(yield card.name.endsWith('病毒'))?'any':'self';
   return (yield listLegalEffectTargets({owner:p,controller,sourceSlot:from,otherThanSource:true,sourceCard:card,
+    singleUnitSource:(yield window.replayingLegacyParasite?.())?null:{cardOwner:owner},
     filter:(c,u,owner,k)=>{return battleRun((function*(){return (!c.fusionBase&&(!filter||(yield filter({...c,sub_types:(yield fieldCardTypes(owner,k))},u))));}).call(this));}}));
+}).apply(this,arguments));}
+function discardParasiteRemainder(p,key,unit){return battleRun((function*(p,key,unit){
+  if((yield getP(p)).slots[key]===unit)delete (yield getP(p)).slots[key];
+  for(const e of unit.xlw46Enchantments||[])(yield sendBoardCardToGrave(p,e.owner,e.card,'attachment'));
+  (yield sendFieldUnitToGrave(p,unit));
+  (yield releaseCaptives(p,unit));
 }).apply(this,arguments));}
 function parasitize(p,from,under=null,requiredSlot=null){return battleRun((function*(){
   const side=(yield getP(p)),source=side.slots[from];if(!source)return false;
+  const legacy=(yield window.replayingLegacyParasite?.());
   const card=(yield under?.card)||source.card;
   if(!under&&(source.card.fusionBase||(yield xlwCannotMove(source))))return false;
   const viralTransfer=under&&card.name==='千面病毒';
-  const choices=(yield battleIter((yield battleIter((yield parasiticTargets(p,from,card)),"filter",t=>{return battleRun((function*(){return ((!requiredSlot||t.slot===requiredSlot)&&(!viralTransfer||t.player===p));}).call(this));})),"map",t=>{return battleRun((function*(){return ({...t,name:'P'+t.player+' '+(yield t.slot.toUpperCase())+' '+(yield getP(t.player)).slots[t.slot].card.name});}).call(this));}));
+  const choices=(yield battleIter((yield battleIter((yield parasiticTargets(p,from,card,(yield under?.owner)||source.cardOwner||p)),"filter",t=>{return battleRun((function*(){return ((!requiredSlot||t.slot===requiredSlot)&&(!viralTransfer||t.player===p));}).call(this));})),"map",t=>{return battleRun((function*(){return ({...t,name:'P'+t.player+' '+(yield t.slot.toUpperCase())+' '+(yield getP(t.player)).slots[t.slot].card.name});}).call(this));}));
   const i=(yield chooseZoneCard(p,choices,()=>{return battleRun((function*(){return (true);}).call(this));},'選擇「'+card.name+'」寄生合體的目標',!viralTransfer&&!requiredSlot&&!AI_ENABLED[p]));
   if(i<0)return false;
   const t=choices[i],slots=(yield getP(t.player)).slots,target=slots[t.slot],owner=(yield under?.owner)||source.cardOwner||p;
@@ -16012,36 +16031,58 @@ function parasitize(p,from,under=null,requiredSlot=null){return battleRun((funct
   }else if(under){
     const remaining=(yield battleIter(source.card.fusionMaterials,"filter",m=>{return battleRun((function*(){return (m!==under);}).call(this));}));
     source.card=remaining.length?(yield makeFusionCard(source.card.fusionBase,remaining)):source.card.fusionBase;
-  }else{
-    delete side.slots[from];for(const e of source.xlw46Enchantments||[])(yield sendBoardCardToGrave(p,e.owner,e.card,'attachment'));
-  }
-  for(const e of target.xlw46Enchantments||[])(yield sendBoardCardToGrave(t.player,e.owner,e.card,'attachment'));
-  const part={card,owner,stat:s?'star':'attack'};
-  if(card.name==='風之精靈 托比')part.parasiticTurn=DUEL._xlw66TurnSerial||0;
-  delete slots[t.slot];
-  const enter=()=>{return battleRun((function*(){
-    const fused=(yield makeFusionCard((yield printedDuelCard(target.card)),[part]));
-    if(slots[t.slot]||!(yield entryLaneAllowed(t.player,t.slot))){
-      (yield sendBoardCardToGrave(t.player,target.cardOwner||t.player,fused,'failed'));
+  }else delete side.slots[from];
+  const movingToby=under&&card.name==='風之精靈 托比'&&!legacy;
+  if(movingToby)(yield discardParasiteRemainder(p,from,source));
+  const afterFusion=[];
+  const merge=()=>{return battleRun((function*(){
+    // 合體時效果可能移走目標。v169 不得覆蓋原格或目標格的新單位。
+    if(slots[t.slot]!==target){
+      if(under)(yield sendBoardCardToGrave(p,owner,card,true));
+      else if(!side.slots[from]&&card.name!=='背背小鬼')side.slots[from]=source;
+      else (yield discardParasiteRemainder(p,from,source));
       return;
     }
-    const result=slots[t.slot]=(yield enteringUnit(fused,t.slot,false));
-    if(t.slot[0]==='f')(yield suppressOppositeText(t.slot[1]));
-    result.cardOwner=target.cardOwner||t.player;
-    if(card.name==='野人女孩 蹦拉卡'&&target.state==='atk'){result.state='atk';result.rangedSelection=target.rangedSelection;}
+    if(!under)for(const e of source.xlw46Enchantments||[])(yield sendBoardCardToGrave(p,e.owner,e.card,'attachment'));
+    for(const e of target.xlw46Enchantments||[])(yield sendBoardCardToGrave(t.player,e.owner,e.card,'attachment'));
+    const part={card,owner,stat:s?'star':'attack'};
+    if(card.name==='風之精靈 托比')part.parasiticTurn=DUEL._xlw66TurnSerial||0;
+    delete slots[t.slot];
+    const enter=()=>{return battleRun((function*(){
+      const fused=(yield makeFusionCard((yield printedDuelCard(target.card)),[part]));
+      if(slots[t.slot]||!(yield entryLaneAllowed(t.player,t.slot))){
+        (yield sendBoardCardToGrave(t.player,target.cardOwner||t.player,fused,'failed'));
+        return;
+      }
+      const result=slots[t.slot]=(yield enteringUnit(fused,t.slot,false));
+      if(t.slot[0]==='f')(yield suppressOppositeText(t.slot[1]));
+      result.cardOwner=target.cardOwner||t.player;
+      if(card.name==='野人女孩 蹦拉卡'&&target.state==='atk'){result.state='atk';result.rangedSelection=target.rangedSelection;}
+      if(!legacy&&target.card.name==='潤滑油齒輪')(yield splitFusion(t.player,t.slot));
+      for(const fn of afterFusion)(yield fn(result));
+    }).call(this));};
+    const releaseTarget=()=>{return battleRun((function*(){return ((yield releaseCaptives(t.player,target,enter)));}).call(this));};
+    if(under)(yield releaseTarget());else (yield releaseCaptives(p,source,releaseTarget));
   }).call(this));};
-  const releaseTarget=()=>{return battleRun((function*(){return ((yield releaseCaptives(t.player,target,enter)));}).call(this));};
-  if(under)(yield releaseTarget());else (yield releaseCaptives(p,source,releaseTarget));
+  // 只發動通用合體時／合體後卡文，不觸發機械合體或機甲合體專屬效果。
+  if(!legacy&&(yield /此(?:卡|單位)合體(?:時|後)/.test(target.card.effect))&&
+     (yield battleIter((yield effectDefinitions(target.card)),"some",d=>{return battleRun((function*(){return (d.timing==='fusion_participant');}).call(this));}))){
+    const participants=[{unit:under?{card,cardOwner:owner}:source,name:card.name,slot:from,controller:p},
+      {unit:target,name:target.card.name,slot:t.slot,controller:t.player}];
+    (yield emitCardEvent('fusion_participant',{player:t.player,slot:t.slot,card:target.card,
+      detail:{participants,to:t.slot,afterFusion,mecha:false},after:merge}));
+  }else (yield merge());
   return true;
 }).apply(this,arguments));}
 for(const name of ['風之精靈 托比','背背獸人']){
-  mainUnitAbilities[name]={label:'發動寄生合體',canUse:(p,u)=>{return battleRun((function*(){return (!u.card.fusionBase&&!(yield xlwCannotMove(u))&&(yield parasiticTargets(p,(yield battleIter((yield Object.keys((yield getP(p)).slots)),"find",k=>{return battleRun((function*(){return ((yield getP(p)).slots[k]===u);}).call(this));})),u.card)).length>0);}).call(this));},
-    run:(p,u)=>{return battleRun((function*(){return ((yield parasitize(p,(yield battleIter((yield Object.keys((yield getP(p)).slots)),"find",k=>{return battleRun((function*(){return ((yield getP(p)).slots[k]===u);}).call(this));})))));}).call(this));}};
+  mainUnitAbilities[name]={label:'發動寄生合體',canUse:(p,u)=>{return battleRun((function*(){return ((!u.card.fusionBase||name==='風之精靈 托比'&&!(yield window.replayingLegacyParasite?.()))&&!(yield xlwCannotMove(u))&&(yield parasiticTargets(p,(yield battleIter((yield Object.keys((yield getP(p)).slots)),"find",k=>{return battleRun((function*(){return ((yield getP(p)).slots[k]===u);}).call(this));})),u.card)).length>0);}).call(this));},
+    run:(p,u)=>{return battleRun((function*(){return ((yield parasitize(p,(yield battleIter((yield Object.keys((yield getP(p)).slots)),"find",k=>{return battleRun((function*(){return ((yield getP(p)).slots[k]===u);}).call(this));})),
+      u.card.fusionBase?{top:true,card:u.card.fusionBase,owner:u.cardOwner||p}:null)));}).call(this));}};
 }
 for(const [name,timing] of [['蠕蟲病毒','immediate'],['千面病毒','immediate'],['野人女孩 蹦拉卡','immediate'],['布偶喵','main_phase'],['背背小鬼','sacrifice']]){
   registerCardEffect(name,{timing,sourceOnly:timing!=='main_phase',
     condition:ctx=>{return battleRun((function*(){return (timing!=='main_phase'||ctx.owner===ctx.event.player&&ctx.event.detail.stage==='start');}).call(this));},
-    actions:[{type:'CUSTOM',run(ctx){return battleRun((function*(ctx){if((yield getP(ctx.owner).slots[ctx.slot]?.card)===ctx.card)(yield parasitize(ctx.owner,ctx.slot));}).apply(this,arguments));}}]});
+    actions:[{type:'CUSTOM',run(ctx){return battleRun((function*(ctx){if((yield getP(ctx.owner).slots[ctx.slot]?.card)===ctx.card&&((yield window.replayingLegacyParasite?.())||(yield getP(ctx.owner)).slots[ctx.slot]===ctx.sourceUnit))(yield parasitize(ctx.owner,ctx.slot));}).apply(this,arguments));}}]});
 }
 // 古代機神研究判例：三張以上組成的合體，必須有足夠空位才能分開。原格也會騰空。
 function canSplitFusion(p,key){return battleRun((function*(p,key){
@@ -20114,7 +20155,7 @@ function aiBattleReward(p,from,attacker,to,defender,win){return battleRun((funct
     if(name==='菜刀哥'&&!(yield hasDestructionResistance(defender,(yield getP(3-p)),'戰鬥破壞')))reward+=1+prize+boost;
     if(name==='爆破獸人')reward+=3+prize;
     if((yield ['雷哥','獸人血戰幫 士氣獸人'].includes(name)))reward+=1+prize;
-    if((yield winner.card.fusionMaterials?.some(m=>{return battleRun((function*(){return (m.card.name==='背背獸人');}).call(this));})))reward+=2;
+    if((yield fusionGrant(winner.card,'背背獸人')))reward+=2;
   }
   if(loser.card.name==='作弊獸人')reward-=3;
   return win?reward:-reward;
@@ -24012,7 +24053,7 @@ paOnPlay('伽椰美子',ctx=>{return battleRun((function*(){
     !(yield exileRemovedCard(p,(yield side.hand.splice(i,1))[0]))||(yield side.fieldCard?.name)!=='恐怖的井')return;
   const options=(yield battleIter((yield battleIter((yield paUnits(p)),"filter",([,u])=>{return battleRun((function*(){return ((yield fieldUnitName(u))==='貞美子');}).call(this));})),"map",([k,unit])=>{return battleRun((function*(){return ({name:k,k,unit});}).call(this));}));
   const choice=options[(yield chooseZoneCard(p,options,()=>{return battleRun((function*(){return (true);}).call(this));},'選擇寄生合體的貞美子'))];
-  if(choice)(yield parasitize(p,choice.k,null,ctx.slot));
+  if(choice&&((yield window.replayingLegacyParasite?.())||ctx.sourceUnit&&side.slots[ctx.slot]===ctx.sourceUnit&&ctx.sourceUnit.card===ctx.card))(yield parasitize(p,choice.k,null,ctx.slot));
 }).call(this));});
 function endGraveReady(p,card){return battleRun((function*(p,card){
   const grave=(yield getP(p)).grave;
@@ -36172,6 +36213,11 @@ document.addEventListener('DOMContentLoaded',()=>{
 document.addEventListener('DOMContentLoaded',()=>{
   // Add the newest entry first. The button, date groups and read marker all use this list.
   const releases=[
+    {version:182,date:'2026-12-24',title:"寄生合體與合體效果修正",items:[
+      "寄生合體會處理目標的合體時與合體後效果，並依卡文判斷上下方卡牌賦予的能力。",
+      "千面病毒位於上方時也能在合體單位被破壞後轉移。托比改寄生時，原合體的其餘卡牌進入墓地。",
+      "修正小旅人三兄弟的指定限制，並防止寄生效果誤用原位置的新單位。"
+    ]},
     {version:181,date:'2026-12-23',title:"AI 影片批次學習中心",items:[
       "管理員可批次匯入對戰分析包，在本機比對畫面與卡圖，確認戰術後交由普通與困難 AI 驗證。",
       "新增影片去重、缺包提示、待確認清單、各族戰術與新舊策略勝率對照。影片不計入真人勝率。"
@@ -36914,7 +36960,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 </style>
 <script>
 (()=>{
-  const build=/* LEARNING_BUILD */181;
+  const build=/* LEARNING_BUILD */182;
   const choice=document.getElementById('learnSolo'),status=document.getElementById('learnStatus');
   const key='xtcg-learning-opt-in-v1';
   const enabled=()=>{try{return localStorage.getItem(key)==='yes'}catch{return false}};
@@ -38435,7 +38481,7 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>xtcg-foil{scale:1.08}
 #starHome nav [data-resume]::after{grid-area:1/3/3/4;justify-self:start;margin-right:10px}
 #starHome [data-resume] small{display:block;grid-area:2/2;color:#a0f6ed;letter-spacing:normal;font:500 12px/1.55 system-ui}
 </style>
-<dialog id="checkpointDialog" data-build="181" aria-labelledby="checkpointTitle">
+<dialog id="checkpointDialog" data-build="182" aria-labelledby="checkpointTitle">
   <h2 id="checkpointTitle">繼續未完成的對戰</h2>
   <p id="checkpointInfo"></p>
   <small id="checkpointNote"></small>
@@ -38895,9 +38941,9 @@ document.addEventListener('DOMContentLoaded',()=>{
   function snapshot(b,lines){
     const d=b||DUEL,me=b?roomView.seat+1:1;
     const names=pile=>(pile||[]).map(c=>typeof c==='string'?c:c?.name).filter(n=>typeof n==='string');
-    const detail={format:'xtcg-public-1',build:181,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
+    const detail={format:'xtcg-public-1',build:182,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
       mode:b?'連線':d.adventure?'冒險':'單機',actions:lines.slice(-100),sides:[]};
-    const header=['v181 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
+    const header=['v182 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
     for(const p of [1,2]){
       const s=b?b.sides[p-1]:getP(p),field=b?s.field:s.fieldCard?.name;
       const side={race:s.race,score:b?s.score:calcScore(p).total,reward:s.reward,field:field||null,

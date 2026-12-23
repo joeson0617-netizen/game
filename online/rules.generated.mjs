@@ -7,7 +7,7 @@ export function rollOpeningRps(random=Math.random){
   }while(a===b);
   return {moves:[moves[a],moves[b]],winner:(a-b+3)%3===1?1:2,rounds};
 }
-export function runBattle(players,seed,commands,firstPlayer=1,legacyEndCommands=0,legacyEnvyCommands=0,legacyGraveCommands=0,legacyDeclarationCommands=0,legacyRulingCommands=0,legacyExtraChoiceCommands=0,legacyAttackResetCommands=0,legacySixDeclarationCommands=0,legacySixRulingCommands=0,legacyPrivateSearchCommands=0,legacyShowCommands=0,legacyRevealRulingCommands=0,legacyNorthSearchCommands=0,legacyWheelAttackCommands=0,legacyTributePlacementCommands=0,legacyAuditCommands=0,legacyDecisionCommands=0,legacyFlightCommands=0,legacyExileCommands=0,legacySneakCommands=0,legacyResolutionCommands=0,legacyTreasureCommands=0,legacySoulCommands=0,legacyFriendCommands=0,legacyWildCommands=0,legacyZoneReturnCommands=0,legacyCableCommands=0,legacyMoveCommands=0,legacyAxeCommands=0,legacyV76Commands=0,legacyDragonCommands=0,legacySniperCommands=0,legacyCatCommands=0,legacyDismantleCommands=0,legacyCircusCommands=0,legacyFairyScoreCommands=0,legacyEndOrderCommands=0,legacyBootSearchCommands=0,legacyMainStartCommands=0,legacyFusionOrderCommands=0,legacyFusionPositionCommands=0,legacySpiritCommands=0,legacyDestructionCommands=0,legacyWheelEntryCommands=0,legacyPushCommands=0,legacyStayCommands=0,legacyWheelBoostCommands=0,legacyMechaCommands=0,legacyPlantPoisonCommands=0,legacyReturnOrderCommands=0,legacyGoatAttackCommands=0){
+export function runBattle(players,seed,commands,firstPlayer=1,legacyEndCommands=0,legacyEnvyCommands=0,legacyGraveCommands=0,legacyDeclarationCommands=0,legacyRulingCommands=0,legacyExtraChoiceCommands=0,legacyAttackResetCommands=0,legacySixDeclarationCommands=0,legacySixRulingCommands=0,legacyPrivateSearchCommands=0,legacyShowCommands=0,legacyRevealRulingCommands=0,legacyNorthSearchCommands=0,legacyWheelAttackCommands=0,legacyTributePlacementCommands=0,legacyAuditCommands=0,legacyDecisionCommands=0,legacyFlightCommands=0,legacyExileCommands=0,legacySneakCommands=0,legacyResolutionCommands=0,legacyTreasureCommands=0,legacySoulCommands=0,legacyFriendCommands=0,legacyWildCommands=0,legacyZoneReturnCommands=0,legacyCableCommands=0,legacyMoveCommands=0,legacyAxeCommands=0,legacyV76Commands=0,legacyDragonCommands=0,legacySniperCommands=0,legacyCatCommands=0,legacyDismantleCommands=0,legacyCircusCommands=0,legacyFairyScoreCommands=0,legacyEndOrderCommands=0,legacyBootSearchCommands=0,legacyMainStartCommands=0,legacyFusionOrderCommands=0,legacyFusionPositionCommands=0,legacySpiritCommands=0,legacyDestructionCommands=0,legacyWheelEntryCommands=0,legacyPushCommands=0,legacyStayCommands=0,legacyWheelBoostCommands=0,legacyMechaCommands=0,legacyPlantPoisonCommands=0,legacyReturnOrderCommands=0,legacyGoatAttackCommands=0,legacyParasiteCommands=0){
 const {document,window,localStorage,Math,setTimeout,clearTimeout,alert,prompt,confirm,drain}=makeHost(seed);
 
 var MOBILE_IMAGES={};
@@ -909,7 +909,7 @@ const printedConfinedNames=new Set(['樹根妖精','漏食球','傳送門','小�
 function isConfined(unit){
   if(!unit)return false;
   const granted=unit.paMods?.some(m=>m.lostTraveler||m.judgeConfine)||equipmentCount(unit,'守護寶藏')||
-    unit.fairyEcho?.name==='樹根妖精'||equipmentCount(unit,'精釀啤酒')||unit.card.fusionMaterials?.some(m=>m.card.name==='巨黏口香糖');
+    unit.fairyEcho?.name==='樹根妖精'||equipmentCount(unit,'精釀啤酒')||fusionGrant(unit.card,'巨黏口香糖');
   if(granted&&window.replayingLegacyAudit?.())return true;
   const name=unit.card.name;
   const intrinsic=!!granted||!!unit.confined||unit.xlw46Enchantments?.some(e=>e.name==='恐懼凝視')||printedConfinedNames.has(name);
@@ -5005,7 +5005,7 @@ function emitCardEvent(timing, data){
     }
     if(timing==='end_phase'&&x.zone==='battlefield'&&x.p===event.player){
       const original=getP(x.p).slots[x.key];
-      if(x.card.fusionMaterials?.some(m=>m.card.name==='嘔吐果凍')){
+      if(fusionGrant(x.card,'嘔吐果凍')){
         definitions.push({timing,actions:[{type:'CUSTOM',run(ctx){
           if(getP(x.p).slots[x.key]!==original)return;
           const choices=paUnits(x.p).filter(([k,u])=>(u===original||paTraveler(u.card,u))&&isLegalEffectTarget(x.p,k,{owner:x.p,sourceCard:x.card}))
@@ -8049,7 +8049,7 @@ function mainUnitOptions(p){
     if(fieldUnitName(u)==='見習魔法師'&&u.apprenticeTurn===stamp&&getP(p).extra.some(c=>c.name==='巫師勇者'))
       options.push({slot,label:'將見習魔法師升級為巫師勇者'});
     u.card.fusionMaterials?.forEach((part,index)=>{
-      if(part.card.name==='風之精靈 托比'&&part.owner===p&&part.parasiticTurn!==(DUEL._xlw66TurnSerial||0)&&parasiticTargets(p,slot,part.card).length)
+      if(part.card.name==='風之精靈 托比'&&part.owner===p&&part.parasiticTurn!==(DUEL._xlw66TurnSerial||0)&&parasiticTargets(p,slot,part.card,part.owner).length)
         options.push({slot,part:index,label:'移動下方的托比並寄生合體'});
     });
     return options;
@@ -12021,7 +12021,7 @@ function decaySources(p,key,unit){
   const autumn=Object.values(enemies).some(u=>u?.irrigation===3&&fieldTextCount(3-p,u,'四季大天使 慕夏')&&!resistsTarget(p,key,{owner:3-p,sourceCard:u.card}));
   const pain=unit.xlw46Enchantments?.find(e=>e.name==='這個痛苦');
   const statue=decayStatue(p,key);
-  if(!pain&&!beerAim(unit)&&!frontAura&&!autumn&&!statue&&!facesRottenGod(enemies,key)&&!unit.card.fusionMaterials?.some(m=>m.card.name==='蠕蟲病毒')&&!unit.revealDecay&&!/(?:^|\s)衰退(?:\s|$)/.test(unit.card.effect||''))return;
+  if(!pain&&!beerAim(unit)&&!frontAura&&!autumn&&!statue&&!facesRottenGod(enemies,key)&&!fusionGrant(unit.card,'蠕蟲病毒')&&!unit.revealDecay&&!/(?:^|\s)衰退(?:\s|$)/.test(unit.card.effect||''))return;
   return {frontAura,autumn,pain,statue,enemies};
 }
 function resolveDecay(p,key,unit){
@@ -12032,7 +12032,7 @@ function resolveDecay(p,key,unit){
     restUnit(unit);addLog(unit.card.name+' 因衰退橫置。');
   }else if(unit.state==='rest'){
     const beer=unit.xlw46Enchantments?.find(e=>['一札啤酒','精釀啤酒'].includes(e.name));
-    const parasite=unit.card.fusionMaterials?.find(m=>m.card.name==='蠕蟲病毒');
+    const parasite=fusionGrant(unit.card,'蠕蟲病毒');
     const aura=frontAura&&[3-p,p].find(q=>unitAuraAllowed(p,key,q)&&paUnits(q).some(([k,u])=>k[0]==='f'&&fieldTextCount(q,u,'灌酒女客')));
     const effectOwner=pain?.owner||beer?.owner||parasite?.owner||aura||statue?.owner||(autumn||facesRottenGod(enemies,key)?3-p:unit.cardOwner||p);
     withEffectSource({effectOwner,card:pain?.card||beer?.card||parasite?.card||statue?.card||unit.card},()=>destroyUnit(p,key,'衰退'));
@@ -12765,7 +12765,7 @@ function emitBattleSuccess(seq,battle){
   const hammers=equipmentCount(winner,'阿庫瑪的戰錘');
   if(hammers)unitReward(owner,hammers*(1+(battle.win?orcPrize(winner):0)),owner,hammers);
   if(battle.win&&['野人慶典','野人狩獵慶典'].includes(getP(owner).fieldCard?.name)&&fieldCardTypes(owner,battle.ak).includes('野人'))unitReward(owner,1);
-  if(battle.win&&winner.card.fusionMaterials?.some(m=>m.card.name==='背背獸人'))unitReward(owner,2);
+  if(battle.win&&fusionGrant(winner.card,'背背獸人'))unitReward(owner,2);
   const loser=battle.win?battle.defender:battle.attacker;
   const wanted=equipmentCount(loser,'懸賞令');
   if(wanted)unitReward(3-owner,wanted,owner,wanted);
@@ -13041,7 +13041,7 @@ function resumeBattleSequence(){
 
 function canSneak(p,key,unit){
   if(borrowedGoats(p,unit).some(c=>c.name==='喵山羊'))return true;
-  if(unit.card.fusionMaterials?.some(m=>m.card.name==='布偶喵'))return true;
+  if(fusionGrant(unit.card,'布偶喵'))return true;
   const text=(unit.card.effect||'').replace(/【[^】]*】/g,'');
   if(/(?:^|\s|<)偷襲(?:\s|>|$)/.test(text))return true;
   if(paTraveler(unit.card,unit))return false;
@@ -13338,7 +13338,7 @@ function continueDestruction(p,key,u,reason,battleOpponent,afterDestruction,used
         if(destroyUnit(p,k,'保鑣旅人',null,null,usedReplacements))return false;
       }
     }
-    const caramel=self&&u.card.fusionMaterials?.find(m=>m.card.name==='焦糖脆片');
+    const caramel=self&&fusionGrant(u.card,'焦糖脆片');
     if((!position||st.slots[position].card.name==='加命蘑菇')&&paZeroTribute(u.card)&&fieldCardTypes(p,key).includes('虛擬')){
       const mushrooms=guards.filter(([,v])=>v!==u&&v.card.name==='加命蘑菇'&&!v.leavingByDestruction&&!usedReplacements.has(v));
       if(mushrooms.length){
@@ -13350,6 +13350,11 @@ function continueDestruction(p,key,u,reason,battleOpponent,afterDestruction,used
       }
     }
     if(caramel&&paMay(p,'將焦糖脆片送墓代替本次破壞？')){
+      if(caramel.top){
+        // 上方離開後，其餘素材一併送墓，不觸發破壞。
+        discardParasiteRemainder(p,key,u);
+        return false;
+      }
       const others=u.card.fusionMaterials.filter(m=>m!==caramel);
       u.card=others.length?makeFusionCard(u.card.fusionBase,others):u.card.fusionBase;
       sendBoardCardToGrave(p,caramel.owner,caramel.card);
@@ -13487,7 +13492,7 @@ function settleUnitDestruction(p,key,u,reason,battleOpponent,afterDestruction,st
       if(st.slots[key]===u&&u.card.fusionBase){
         const parts=u.card.fusionMaterials;
         const triggers=parts.filter(m=>['千面病毒','野人女孩 蹦拉卡'].includes(m.card.name));
-        if(!u.card.taurusOriginal&&u.card.fusionBase.name==='野人女孩 蹦拉卡')triggers.push({card:u.card.fusionBase,owner:u.cardOwner||p,top:true});
+        if(!u.card.taurusOriginal&&(u.card.fusionBase.name==='野人女孩 蹦拉卡'||!window.replayingLegacyParasite?.()&&u.card.fusionBase.name==='千面病毒'))triggers.push({card:u.card.fusionBase,owner:u.cardOwner||p,top:true});
         for(const part of triggers)if(u.card.fusionBase)parasitize(p,key,part);
       }
       const saint=reason==='衰退'&&u.card.name==='聖女勇者'&&st.extra.find(c=>c.name==='聖女');
@@ -13990,7 +13995,13 @@ function makeFusionCard(top,materials){
   }
   return card;
 }
-function parasiticTargets(p,from,card){
+// 「包含此卡」同時涵蓋上下方。下方沿用原素材物件，保留持有者與露出數值。
+function fusionGrant(card,name){
+  if(!card?.fusionBase||card.taurusOriginal&&!window.replayingLegacyParasite?.())return;
+  if(card.name===name&&!window.replayingLegacyParasite?.())return {top:true,card:card.fusionBase};
+  return card.fusionMaterials.find(m=>m.card.name===name);
+}
+function parasiticTargets(p,from,card,owner=getP(p).slots[from]?.cardOwner||p){
   const filter={
     '野人女孩 蹦拉卡':c=>c.sub_types?.includes('野人'),
     '背背獸人':isOrcUnit,'布偶喵':(_c,u)=>!travelerWeight(u,p,getP(p).slots[from]?.cardOwner||p),
@@ -13998,14 +14009,22 @@ function parasiticTargets(p,from,card){
   }[card.name];
   const controller=card.name==='背背小鬼'?'opponent':card.name.endsWith('病毒')?'any':'self';
   return listLegalEffectTargets({owner:p,controller,sourceSlot:from,otherThanSource:true,sourceCard:card,
+    singleUnitSource:window.replayingLegacyParasite?.()?null:{cardOwner:owner},
     filter:(c,u,owner,k)=>!c.fusionBase&&(!filter||filter({...c,sub_types:fieldCardTypes(owner,k)},u))});
+}
+function discardParasiteRemainder(p,key,unit){
+  if(getP(p).slots[key]===unit)delete getP(p).slots[key];
+  for(const e of unit.xlw46Enchantments||[])sendBoardCardToGrave(p,e.owner,e.card,'attachment');
+  sendFieldUnitToGrave(p,unit);
+  releaseCaptives(p,unit);
 }
 function parasitize(p,from,under=null,requiredSlot=null){
   const side=getP(p),source=side.slots[from];if(!source)return false;
+  const legacy=window.replayingLegacyParasite?.();
   const card=under?.card||source.card;
   if(!under&&(source.card.fusionBase||xlwCannotMove(source)))return false;
   const viralTransfer=under&&card.name==='千面病毒';
-  const choices=parasiticTargets(p,from,card).filter(t=>(!requiredSlot||t.slot===requiredSlot)&&(!viralTransfer||t.player===p)).map(t=>({...t,name:'P'+t.player+' '+t.slot.toUpperCase()+' '+getP(t.player).slots[t.slot].card.name}));
+  const choices=parasiticTargets(p,from,card,under?.owner||source.cardOwner||p).filter(t=>(!requiredSlot||t.slot===requiredSlot)&&(!viralTransfer||t.player===p)).map(t=>({...t,name:'P'+t.player+' '+t.slot.toUpperCase()+' '+getP(t.player).slots[t.slot].card.name}));
   const i=chooseZoneCard(p,choices,()=>true,'選擇「'+card.name+'」寄生合體的目標',!viralTransfer&&!requiredSlot&&!AI_ENABLED[p]);
   if(i<0)return false;
   const t=choices[i],slots=getP(t.player).slots,target=slots[t.slot],owner=under?.owner||source.cardOwner||p;
@@ -14017,36 +14036,58 @@ function parasitize(p,from,under=null,requiredSlot=null){
   }else if(under){
     const remaining=source.card.fusionMaterials.filter(m=>m!==under);
     source.card=remaining.length?makeFusionCard(source.card.fusionBase,remaining):source.card.fusionBase;
-  }else{
-    delete side.slots[from];for(const e of source.xlw46Enchantments||[])sendBoardCardToGrave(p,e.owner,e.card,'attachment');
-  }
-  for(const e of target.xlw46Enchantments||[])sendBoardCardToGrave(t.player,e.owner,e.card,'attachment');
-  const part={card,owner,stat:s?'star':'attack'};
-  if(card.name==='風之精靈 托比')part.parasiticTurn=DUEL._xlw66TurnSerial||0;
-  delete slots[t.slot];
-  const enter=()=>{
-    const fused=makeFusionCard(printedDuelCard(target.card),[part]);
-    if(slots[t.slot]||!entryLaneAllowed(t.player,t.slot)){
-      sendBoardCardToGrave(t.player,target.cardOwner||t.player,fused,'failed');
+  }else delete side.slots[from];
+  const movingToby=under&&card.name==='風之精靈 托比'&&!legacy;
+  if(movingToby)discardParasiteRemainder(p,from,source);
+  const afterFusion=[];
+  const merge=()=>{
+    // 合體時效果可能移走目標。v169 不得覆蓋原格或目標格的新單位。
+    if(slots[t.slot]!==target){
+      if(under)sendBoardCardToGrave(p,owner,card,true);
+      else if(!side.slots[from]&&card.name!=='背背小鬼')side.slots[from]=source;
+      else discardParasiteRemainder(p,from,source);
       return;
     }
-    const result=slots[t.slot]=enteringUnit(fused,t.slot,false);
-    if(t.slot[0]==='f')suppressOppositeText(t.slot[1]);
-    result.cardOwner=target.cardOwner||t.player;
-    if(card.name==='野人女孩 蹦拉卡'&&target.state==='atk'){result.state='atk';result.rangedSelection=target.rangedSelection;}
+    if(!under)for(const e of source.xlw46Enchantments||[])sendBoardCardToGrave(p,e.owner,e.card,'attachment');
+    for(const e of target.xlw46Enchantments||[])sendBoardCardToGrave(t.player,e.owner,e.card,'attachment');
+    const part={card,owner,stat:s?'star':'attack'};
+    if(card.name==='風之精靈 托比')part.parasiticTurn=DUEL._xlw66TurnSerial||0;
+    delete slots[t.slot];
+    const enter=()=>{
+      const fused=makeFusionCard(printedDuelCard(target.card),[part]);
+      if(slots[t.slot]||!entryLaneAllowed(t.player,t.slot)){
+        sendBoardCardToGrave(t.player,target.cardOwner||t.player,fused,'failed');
+        return;
+      }
+      const result=slots[t.slot]=enteringUnit(fused,t.slot,false);
+      if(t.slot[0]==='f')suppressOppositeText(t.slot[1]);
+      result.cardOwner=target.cardOwner||t.player;
+      if(card.name==='野人女孩 蹦拉卡'&&target.state==='atk'){result.state='atk';result.rangedSelection=target.rangedSelection;}
+      if(!legacy&&target.card.name==='潤滑油齒輪')splitFusion(t.player,t.slot);
+      for(const fn of afterFusion)fn(result);
+    };
+    const releaseTarget=()=>releaseCaptives(t.player,target,enter);
+    if(under)releaseTarget();else releaseCaptives(p,source,releaseTarget);
   };
-  const releaseTarget=()=>releaseCaptives(t.player,target,enter);
-  if(under)releaseTarget();else releaseCaptives(p,source,releaseTarget);
+  // 只發動通用合體時／合體後卡文，不觸發機械合體或機甲合體專屬效果。
+  if(!legacy&&/此(?:卡|單位)合體(?:時|後)/.test(target.card.effect)&&
+     effectDefinitions(target.card).some(d=>d.timing==='fusion_participant')){
+    const participants=[{unit:under?{card,cardOwner:owner}:source,name:card.name,slot:from,controller:p},
+      {unit:target,name:target.card.name,slot:t.slot,controller:t.player}];
+    emitCardEvent('fusion_participant',{player:t.player,slot:t.slot,card:target.card,
+      detail:{participants,to:t.slot,afterFusion,mecha:false},after:merge});
+  }else merge();
   return true;
 }
 for(const name of ['風之精靈 托比','背背獸人']){
-  mainUnitAbilities[name]={label:'發動寄生合體',canUse:(p,u)=>!u.card.fusionBase&&!xlwCannotMove(u)&&parasiticTargets(p,Object.keys(getP(p).slots).find(k=>getP(p).slots[k]===u),u.card).length>0,
-    run:(p,u)=>parasitize(p,Object.keys(getP(p).slots).find(k=>getP(p).slots[k]===u))};
+  mainUnitAbilities[name]={label:'發動寄生合體',canUse:(p,u)=>(!u.card.fusionBase||name==='風之精靈 托比'&&!window.replayingLegacyParasite?.())&&!xlwCannotMove(u)&&parasiticTargets(p,Object.keys(getP(p).slots).find(k=>getP(p).slots[k]===u),u.card).length>0,
+    run:(p,u)=>parasitize(p,Object.keys(getP(p).slots).find(k=>getP(p).slots[k]===u),
+      u.card.fusionBase?{top:true,card:u.card.fusionBase,owner:u.cardOwner||p}:null)};
 }
 for(const [name,timing] of [['蠕蟲病毒','immediate'],['千面病毒','immediate'],['野人女孩 蹦拉卡','immediate'],['布偶喵','main_phase'],['背背小鬼','sacrifice']]){
   registerCardEffect(name,{timing,sourceOnly:timing!=='main_phase',
     condition:ctx=>timing!=='main_phase'||ctx.owner===ctx.event.player&&ctx.event.detail.stage==='start',
-    actions:[{type:'CUSTOM',run(ctx){if(getP(ctx.owner).slots[ctx.slot]?.card===ctx.card)parasitize(ctx.owner,ctx.slot);}}]});
+    actions:[{type:'CUSTOM',run(ctx){if(getP(ctx.owner).slots[ctx.slot]?.card===ctx.card&&(window.replayingLegacyParasite?.()||getP(ctx.owner).slots[ctx.slot]===ctx.sourceUnit))parasitize(ctx.owner,ctx.slot);}}]});
 }
 // 古代機神研究判例：三張以上組成的合體，必須有足夠空位才能分開。原格也會騰空。
 function canSplitFusion(p,key){
@@ -18136,7 +18177,7 @@ function aiBattleReward(p,from,attacker,to,defender,win){
     if(name==='菜刀哥'&&!hasDestructionResistance(defender,getP(3-p),'戰鬥破壞'))reward+=1+prize+boost;
     if(name==='爆破獸人')reward+=3+prize;
     if(['雷哥','獸人血戰幫 士氣獸人'].includes(name))reward+=1+prize;
-    if(winner.card.fusionMaterials?.some(m=>m.card.name==='背背獸人'))reward+=2;
+    if(fusionGrant(winner.card,'背背獸人'))reward+=2;
   }
   if(loser.card.name==='作弊獸人')reward-=3;
   return win?reward:-reward;
@@ -21536,7 +21577,7 @@ paOnPlay('伽椰美子',ctx=>{
     !exileRemovedCard(p,side.hand.splice(i,1)[0])||side.fieldCard?.name!=='恐怖的井')return;
   const options=paUnits(p).filter(([,u])=>fieldUnitName(u)==='貞美子').map(([k,unit])=>({name:k,k,unit}));
   const choice=options[chooseZoneCard(p,options,()=>true,'選擇寄生合體的貞美子')];
-  if(choice)parasitize(p,choice.k,null,ctx.slot);
+  if(choice&&(window.replayingLegacyParasite?.()||ctx.sourceUnit&&side.slots[ctx.slot]===ctx.sourceUnit&&ctx.sourceUnit.card===ctx.card))parasitize(p,choice.k,null,ctx.slot);
 });
 function endGraveReady(p,card){
   const grave=getP(p).grave;
@@ -26587,6 +26628,7 @@ window.replayingLegacyFusionOrder=()=>readingFlightHistory&&legacyFusionOrderCom
 window.replayingWheelEntryBoost=()=>readingFlightHistory&&cursor>legacyWheelEntryCommands&&cursor<=legacyWheelBoostCommands;
 // 新增原地選項會改變玩家的取消索引，舊的效果仍依原選單重播。
 window.replayingLegacyPlantPoison=()=>readingFlightHistory&&legacyPlantPoisonCommands>0&&cursor<=legacyPlantPoisonCommands;
+window.replayingLegacyParasite=()=>readingFlightHistory&&legacyParasiteCommands>0&&cursor<=legacyParasiteCommands;
 window.replayingLegacyGoatAttack=()=>readingFlightHistory&&legacyGoatAttackCommands>0&&cursor<=legacyGoatAttackCommands;
 window.replayingLegacyReturnOrder=()=>readingFlightHistory&&legacyReturnOrderCommands>0&&cursor<=legacyReturnOrderCommands;
 window.replayingLegacyMecha=()=>readingFlightHistory&&legacyMechaCommands>0&&cursor<=legacyMechaCommands;
