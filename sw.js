@@ -1,4 +1,4 @@
-const CACHE = 'xtcg-20261224-updates-188';
+const CACHE = 'xtcg-20261224-updates-189';
 // Generated from the published card images, independent of the game build.
 const ART_CACHE = 'xtcg-art-b469a812837b7faf9c73db61';
 const PAGE = new URL('./', self.location.href).href;
@@ -47,6 +47,10 @@ async function install() {
   const page = await fetch(PAGE, {cache:'no-cache'});
   if (!isHTML(page) || page.redirected) throw Error('Game page unavailable');
   await cache.put(PAGE, page);
+  try{
+    const preview=await fetch('/vfx.html',{cache:'no-cache',signal:AbortSignal.timeout(4500)});
+    if(isHTML(preview)&&(await preview.clone().text()).includes('id="vfxPreview"'))await cache.put('/vfx.html',preview);
+  }catch{} // 預覽離線備份不影響主頁安裝。
   await Promise.all(EXTRAS.filter(path=>path!=='/race-drills.js').map(async path => {
     try {
       const response = await fetch(path, {signal:AbortSignal.timeout(4500)});
@@ -125,6 +129,8 @@ self.addEventListener('fetch', event => {
    event.respondWith(serveMusic(event.request));
  } else if (isCardPath(url.pathname)) {
    event.respondWith(serve(event, {name:ART_CACHE, valid:isImage}));
+ } else if (url.pathname==='/vfx'||url.pathname==='/vfx.html') {
+   event.respondWith(serve(event,{key:'/vfx.html',valid:isHTML}));
  } else if (isGamePage(url)) {
    event.respondWith(serve(event, {page:true, key:PAGE, valid:isHTML}));
  } else if (EXTRAS.includes(url.pathname)) {

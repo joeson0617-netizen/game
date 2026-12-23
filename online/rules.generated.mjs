@@ -986,6 +986,7 @@ function setMode(m){
   if(m==='duel')renderDuelSetup();
 }
 function showGameScreen(m){
+  window.XtcgVfx?.stop();
   window.clearBattleCards?.();document.body.dataset.screen=m;window.syncBattleMusic?.();
   if(m==='catalog')switchCatalogPane(false);
   const browse=m==='build'||m==='catalog';
@@ -1756,7 +1757,7 @@ async function roomAction(action,extra={}){
     if(extra.type==='cancelPlacement')roomHandOrigins.length=0;
     if(roomView&&view.round!==roomView.round){
       window.XtcgMatchBook?.leave();
-      roomTransferCount=roomStrikeCount=roomActionCount=roomShuffleCounts=null;
+      roomTransferCount=roomStrikeCount=roomActionCount=roomShuffleCounts=null;window.XtcgVfx?.stop();
       roomHandOrigins.length=0;roomSawOpening=false;roomPicks.clear();
       roomAttackPick=roomForestPick=rematchChoice=null;
       document.getElementById('roomDialog').scrollTop=0;
@@ -1767,7 +1768,7 @@ async function roomAction(action,extra={}){
     delete view.quick; // message delivery alone never redraws the board
     const restored=roomView&&view.battle?.undoCount>(roomView.battle?.undoCount||0);
     if(restored){
-      roomTransferCount=roomStrikeCount=roomActionCount=roomShuffleCounts=null;
+      roomTransferCount=roomStrikeCount=roomActionCount=roomShuffleCounts=null;window.XtcgVfx?.stop();
       roomHandOrigins.length=0;window.clearBattleCards?.();
       roomUndoNotice(view.battle.publicHistory.findLast(e=>e.undo)?.text||'已撤回，盤面已同步');
     }else if(view.undoNotice&&roomView?.revision!==view.revision)roomUndoNotice(view.undoNotice);
@@ -1942,6 +1943,12 @@ function animateBattleStrike(event,room,order=0){
   const root=room||document.getElementById('duelArea');
   const cell=(player,slot)=>room?root.querySelector('.room-grid[data-player="'+player+'"] [data-slot="'+slot+'"]'):
     root.querySelector('[data-player="'+player+'"][data-unit-slot="'+slot+'"]');
+  const parent=room?.closest('dialog')||document.body;
+  if(event.kind==='destroy'||event.kind==='resist'||event.kind==='block'){
+    const rect=cell(event.player,event.slot)?.getBoundingClientRect();
+    if(rect?.width)window.XtcgVfx?.play(event.kind,null,rect,parent);
+    return;
+  }
   const source=cell(event.attacker,event.from);
   const target=event.lane?root.querySelector('[data-star-lane="'+event.lane+'"]'):cell(3-event.attacker,event.to);
   const a=source?.getBoundingClientRect(),b=target?.getBoundingClientRect();
@@ -1949,7 +1956,8 @@ function animateBattleStrike(event,room,order=0){
   const x=a.left+a.width/2,y=a.top+a.height/2,tx=b.left+b.width/2,ty=b.top+b.height/2;
   const distance=Math.hypot(tx-x,ty-y);
   if(!distance)return;
-  const layer=room?.closest('dialog')||document.body,line=document.createElement('i'),impact=document.createElement('i');
+  window.XtcgVfx?.play(event.kind||'attack',a,b,parent);
+  const layer=parent,line=document.createElement('i'),impact=document.createElement('i');
   line.className='battle-strike';impact.className='battle-impact';
   for(const node of [line,impact]){node.setAttribute('aria-hidden','true');layer.appendChild(node);}
   line.style.left=x+'px';line.style.top=y+'px';line.style.width=distance+'px';
@@ -1967,7 +1975,19 @@ function notifyBattleStrike(seq,from,to,lane){
   if(window.XLW_ROOM_SERVER){
     (DUEL.strikes??=[]).push(event);DUEL.strikeCount=(DUEL.strikeCount||0)+1;
     if(DUEL.strikes.length>24)DUEL.strikes.shift();
-  }else if(document.body?.dataset?.screen==='duel')animateBattleStrike(event);
+  }
+  const battle=seq.pending;
+  notifyBattleVisual({...event,kind:!lane&&battle?.pierceFollowup?'pierce':'attack'});
+  if(!lane&&battle&&!battle.win&&isBlocking(battle.defender,getP(seq.defender).slots,to))
+    notifyBattleVisual({kind:'block',player:seq.defender,slot:to});
+}
+// 僅記公開位置、攻擊路徑與已結算的結果，保留原 strikes 的格式與計數。
+function notifyBattleVisual(event){
+  if(window.XLW_ROOM_SERVER){
+    const events=DUEL.battleCues??=[];
+    events.push(event);DUEL.battleCueCount=(DUEL.battleCueCount||0)+1;
+    if(events.length>32)events.shift();
+  }else if((event.attacker||window.XtcgVfx)&&document.body?.dataset?.screen==='duel')animateBattleStrike(event);
 }
 
 function roomPrintedCard(name,artId){
@@ -2770,10 +2790,14 @@ function renderOnlineRoom(){
       });
     }
     roomShuffleCounts=shuffles.slice();
-    const strikes=b.strikeCount||0;
+    const strikes=b.battleCueCount??b.strikeCount??0;
     if(roomStrikeCount!==null&&strikes>roomStrikeCount){
-      const events=b.strikes||[];
-      events.slice(-Math.min(strikes-roomStrikeCount,events.length)).forEach((event,i)=>animateBattleStrike(event,controls,i));
+      const events=b.battleCues||b.strikes||[];
+      let attackIndex=0;
+      for(const event of events.slice(-Math.min(strikes-roomStrikeCount,events.length))){
+        animateBattleStrike(event,controls,Math.min(attackIndex,3));
+        if(event.attacker)attackIndex++;
+      }
     }
     roomStrikeCount=strikes;
     if(!b.result&&b.effectSourceName&&(entrySide||b.targetChooser===v.seat+1)){
@@ -3736,6 +3760,9 @@ function refreshBlockedAttacks(){
       const blocked=targets.length&&targets.every(to=>enemy[to]&&isBlocking(enemy[to],enemy,to));
       if(!isBlocking(unit,slots,key)&&(!blocked||hasArmorPiercing(unit,slots,key)))continue;
       unit.state='up';
+      if(blocked&&!hasArmorPiercing(unit,slots,key)){
+        for(const slot of targets)notifyBattleVisual({kind:'block',player:3-p,slot});
+      }else notifyBattleVisual({kind:'block',player:p,slot:key});
       addLog('阻擋：'+fieldUnitName(unit)+' 轉正，結束此次進攻。');
     }
   }
@@ -13012,7 +13039,10 @@ function resumeBattleSequence(){
     }
     var dk=currentAttackPosition(seq.attacker,ak),du=dSt.slots[dk];
     if(au.multiTargets)au.multiTargets.shift();
-    if(!du||(!au.redirectedAttack&&selection&&!attackPositions(seq.attacker,ak).includes(dk))||!attackTarget(seq.attacker,ak,dk,'atk')){au.state='up';addLog('★'+n+'：已不符合進攻條件，進攻單位轉正。');continue;}
+    if(!du||(!au.redirectedAttack&&selection&&!attackPositions(seq.attacker,ak).includes(dk))||!attackTarget(seq.attacker,ak,dk,'atk')){
+      if(du&&blockedAgainst(seq.attacker,ak,dk))notifyBattleVisual({kind:'block',player:seq.defender,slot:dk});
+      au.state='up';addLog('★'+n+'：已不符合進攻條件，進攻單位轉正。');continue;
+    }
     addLog('★'+n+' 戰鬥開始：'+au.card.name+' 進攻 '+du.card.name+'。');
     var aA=orcBattleAttack(au,du);
     var dA=defendingStrength(du,seq.defender,dk);
@@ -13258,6 +13288,7 @@ function destroyUnit(p,key,reason,battleOpponent=null,afterDestruction=null,used
   }
 
   if(reason!=='獻祭'&&(hasDestructionResistance(u,st,reason)||protectedByBanana(p,key))){
+    notifyBattleVisual({kind:'resist',player:p,slot:key});
     addLog(u.card.name+' 具有破壞抗性，未被破壞。');
     return false;
   }
@@ -13461,6 +13492,7 @@ function settleUnitDestruction(p,key,u,reason,battleOpponent,afterDestruction,st
   const st=getP(p);
   if(reason==='獻祭')emitCardEvent('sacrifice',{player:p,slot:key,card:u.card,detail:{doubleSacrifice:!!u.clownTribute}});
   else{
+    notifyBattleVisual({kind:'destroy',player:p,slot:key});
     const legacyDestruction=!!window.replayingLegacyDestruction?.();
     if(legacyDestruction&&u.card.name==='森林發電獸')unitReward(p,Math.floor((u.irrigation||0)/2));
     u.leavingByDestruction=true;
@@ -16896,7 +16928,22 @@ function battleEffectsEnabled(){
 }
 function setBattleEffects(enabled){
   battleEffects=enabled;localStorage.setItem('xtcg-battle-effects',enabled?'on':'off');
-  if(!enabled)for(const effect of document.getAnimations()){
+  syncVfxControls();
+  if(!enabled)clearVfx();
+}
+function syncVfxControls(){
+  const q=document.getElementById('vfxQuality');
+  if(q)q.value=battleEffects?(window.XtcgVfx?.read().quality||'medium'):'off';
+  document.getElementById('battleEffects').checked=battleEffects;
+  document.getElementById('motionSpeed').value=motionSpeed;
+}
+function setVfxQuality(level){
+  window.XtcgVfx?.save(level,motionSpeed);
+  setBattleEffects(level!=='off');
+}
+function clearVfx(){
+  window.XtcgVfx?.stop();
+  for(const effect of document.getAnimations()){
     if(['battle-strike','battle-impact','summon-light','spell-light','wheel-arrival'].includes(effect.id))effect.cancel();
   }
 }
@@ -16944,11 +16991,13 @@ function openGameSettings(){
   updateFullscreenControl();
   document.getElementById('motionSpeed').value=motionSpeed;
   document.getElementById('battleEffects').checked=battleEffects;
+  syncVfxControls();
   document.getElementById('gameSettings').showModal();
 }
 function setMotionSpeed(value){
   if(!['normal','fast','off'].includes(value))return;
   motionSpeed=value;localStorage.setItem('xtcg-motion-speed',value);
+  if(value==='off')clearVfx();
   document.querySelector('.room-action-cue')?.classList.toggle('pulse',value!=='off');
   if(DUEL)renderDuelBoard();
 }
@@ -16956,6 +17005,13 @@ document.addEventListener('click',event=>{
   if(!event.target.closest?.('#duelArea [data-turning="true"]')||PENDING||EFFECT_TARGET_PICKER||DUEL?.enemyAim)return;
   event.preventDefault();event.stopImmediatePropagation();
 },true);
+window.addEventListener?.('storage',e=>{
+  if(!['xtcg-battle-effects','xtcg-motion-speed','xtcg-vfx-quality'].includes(e.key)||!window.XtcgVfx)return;
+  const prefs=window.XtcgVfx.read();
+  battleEffects=prefs.quality!=='off';motionSpeed=prefs.speed;
+  syncVfxControls();clearVfx();
+  document.querySelector('.room-action-cue')?.classList.toggle('pulse',motionSpeed!=='off');
+});
 function unitPose(state){
   return state==='atk'?'rotate(-45deg) scale(.82)':state==='rest'?'rotate(-90deg) scale(.82)':'rotate(0deg) scale(1)';
 }
@@ -27013,7 +27069,8 @@ const finalSeatViews=[1,2].map(p=>({
   ...(!waiting&&!PENDING&&!EFFECT_TARGET_PICKER&&p===DUEL.active&&DUEL.phIdx===3?{
     actionHints:Object.fromEntries(Object.keys(getP(p).slots).map(k=>[k,unitActionHint(p,k)]).filter(([,why])=>why))
   }:{}),
-  roomViewVersion:52,attackRestrictions:publicAttackRestrictions(),shuffleCounts:DUEL.shuffleCounts||[0,0],strikeCount:DUEL.strikeCount||0,strikes:DUEL.strikes||[],transferCount,transfers:visibleTransfers(p),publicHistory,cardActionCount:DUEL.publicCardActions?.length||0,cardActions:(DUEL.publicCardActions||[]).slice(-24),
+  roomViewVersion:52,attackRestrictions:publicAttackRestrictions(),shuffleCounts:DUEL.shuffleCounts||[0,0],strikeCount:DUEL.strikeCount||0,strikes:DUEL.strikes||[],
+  battleCueCount:DUEL.battleCueCount||0,battleCues:DUEL.battleCues||[],transferCount,transfers:visibleTransfers(p),publicHistory,cardActionCount:DUEL.publicCardActions?.length||0,cardActions:(DUEL.publicCardActions||[]).slice(-24),
   active:DUEL.active,turn:DUEL.turn,phase:PHASES[DUEL.phIdx],reveals,countdown:DUEL.countdown,stars:DUEL.stars.slice(),trophies:(DUEL.trophies||[]).map(({id,lane,owner,card,irrigation})=>({id,lane,owner,irrigation,...(alternateArt(card)?{artId:alternateArt(card)}:{})})),
   ...(waiting?{waitingFor:waiting.player,choice:waiting.player===p?{message:waiting.message,options:waiting.options,
     ...(waiting.boardDecision?{boardDecision:waiting.boardDecision}:{}),...(waiting.fusion?{fusion:waiting.fusion}:{}),...(waiting.shown?{shown:waiting.shown}:{}),

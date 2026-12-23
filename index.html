@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="zh-TW">
 <head>
-<meta name="xtcg-build" content="182">
-<meta name="xtcg-cache" content="xtcg-20261224-updates-188">
+<meta name="xtcg-build" content="183">
+<meta name="xtcg-cache" content="xtcg-20261224-updates-189">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>星靈王XTCG非官方線上版</title>
@@ -1336,6 +1336,7 @@ body[data-screen="duel"]:has(#duelArea .md-arena[data-playing]) #gameHeader #due
 <p><label><input type="checkbox" id="confirmPhase" onchange="setPhaseConfirmation(this.checked)"> 前往下一階段前詢問我</label></p>
 <p><label><input type="checkbox" id="holdAttachments" onchange="localStorage.setItem('xtcg-hold-attachments',this.checked?'on':'off')"> 允許觸控長按查看附加魔法</label></p>
 <p><label><input type="checkbox" id="battleEffects" onchange="setBattleEffects(this.checked)"> 戰鬥光效（召喚、施法、攻擊）</label></p>
+<p class="vfx-settings"><label>特效品質 <select id="vfxQuality" onchange="setVfxQuality(this.value)"><option value="auto">自動</option><option value="low">低</option><option value="medium">中</option><option value="high">高</option><option value="off">關閉</option></select></label> <a href="./vfx.html" target="_blank" rel="noopener" style="color:#96eaff;text-decoration:underline">特效預覽 ↗</a></p>
 <p><label>戰場動畫 <select id="motionSpeed" onchange="setMotionSpeed(this.value)"><option value="normal">正常</option><option value="fast">快速</option><option value="off">關閉</option></select></label></p>
 </div>
 </dialog>
@@ -3015,6 +3016,7 @@ function setMode(m){return battleRun((function*(m){
   if(m==='duel')(yield renderDuelSetup());
 }).apply(this,arguments));}
 function showGameScreen(m){return battleRun((function*(m){
+  (yield window.XtcgVfx?.stop());
   (yield window.clearBattleCards?.());document.body.dataset.screen=m;(yield window.syncBattleMusic?.());
   if(m==='catalog')(yield switchCatalogPane(false));
   const browse=m==='build'||m==='catalog';
@@ -3783,7 +3785,7 @@ async function roomAction(action,extra={}){
     if(extra.type==='cancelPlacement')roomHandOrigins.length=0;
     if(roomView&&view.round!==roomView.round){
       window.XtcgMatchBook?.leave();
-      roomTransferCount=roomStrikeCount=roomActionCount=roomShuffleCounts=null;
+      roomTransferCount=roomStrikeCount=roomActionCount=roomShuffleCounts=null;window.XtcgVfx?.stop();
       roomHandOrigins.length=0;roomSawOpening=false;roomPicks.clear();
       roomAttackPick=roomForestPick=rematchChoice=null;
       document.getElementById('roomDialog').scrollTop=0;
@@ -3794,7 +3796,7 @@ async function roomAction(action,extra={}){
     delete view.quick; // message delivery alone never redraws the board
     const restored=roomView&&view.battle?.undoCount>(roomView.battle?.undoCount||0);
     if(restored){
-      roomTransferCount=roomStrikeCount=roomActionCount=roomShuffleCounts=null;
+      roomTransferCount=roomStrikeCount=roomActionCount=roomShuffleCounts=null;window.XtcgVfx?.stop();
       roomHandOrigins.length=0;window.clearBattleCards?.();
       roomUndoNotice(view.battle.publicHistory.findLast(e=>e.undo)?.text||'已撤回，盤面已同步');
     }else if(view.undoNotice&&roomView?.revision!==view.revision)roomUndoNotice(view.undoNotice);
@@ -3969,6 +3971,12 @@ function animateBattleStrike(event,room,order=0){return battleRun((function*(){
   const root=room||(yield document.getElementById('duelArea'));
   const cell=(player,slot)=>{return battleRun((function*(){return (room?(yield root.querySelector('.room-grid[data-player="'+player+'"] [data-slot="'+slot+'"]')):
     (yield root.querySelector('[data-player="'+player+'"][data-unit-slot="'+slot+'"]')));}).call(this));};
+  const parent=(yield room?.closest('dialog'))||document.body;
+  if(event.kind==='destroy'||event.kind==='resist'||event.kind==='block'){
+    const rect=(yield cell(event.player,event.slot)?.getBoundingClientRect());
+    if((yield rect?.width))(yield window.XtcgVfx?.play(event.kind,null,rect,parent));
+    return;
+  }
   const source=(yield cell(event.attacker,event.from));
   const target=event.lane?(yield root.querySelector('[data-star-lane="'+event.lane+'"]')):(yield cell(3-event.attacker,event.to));
   const a=(yield source?.getBoundingClientRect()),b=(yield target?.getBoundingClientRect());
@@ -3976,7 +3984,8 @@ function animateBattleStrike(event,room,order=0){return battleRun((function*(){
   const x=a.left+a.width/2,y=a.top+a.height/2,tx=b.left+b.width/2,ty=b.top+b.height/2;
   const distance=(yield Math.hypot(tx-x,ty-y));
   if(!distance)return;
-  const layer=(yield room?.closest('dialog'))||document.body,line=(yield document.createElement('i')),impact=(yield document.createElement('i'));
+  (yield window.XtcgVfx?.play(event.kind||'attack',a,b,parent));
+  const layer=parent,line=(yield document.createElement('i')),impact=(yield document.createElement('i'));
   line.className='battle-strike';impact.className='battle-impact';
   for(const node of [line,impact]){(yield node.setAttribute('aria-hidden','true'));(yield layer.appendChild(node));}
   line.style.left=x+'px';line.style.top=y+'px';line.style.width=distance+'px';
@@ -3994,7 +4003,19 @@ function notifyBattleStrike(seq,from,to,lane){return battleRun((function*(seq,fr
   if(window.XLW_ROOM_SERVER){
     (yield (DUEL.strikes??=[]).push(event));DUEL.strikeCount=(DUEL.strikeCount||0)+1;
     if(DUEL.strikes.length>24)(yield DUEL.strikes.shift());
-  }else if((yield document.body?.dataset?.screen)==='duel')(yield animateBattleStrike(event));
+  }
+  const battle=seq.pending;
+  (yield notifyBattleVisual({...event,kind:!lane&&(yield battle?.pierceFollowup)?'pierce':'attack'}));
+  if(!lane&&battle&&!battle.win&&(yield isBlocking(battle.defender,(yield getP(seq.defender)).slots,to)))
+    (yield notifyBattleVisual({kind:'block',player:seq.defender,slot:to}));
+}).apply(this,arguments));}
+// 僅記公開位置、攻擊路徑與已結算的結果，保留原 strikes 的格式與計數。
+function notifyBattleVisual(event){return battleRun((function*(event){
+  if(window.XLW_ROOM_SERVER){
+    const events=DUEL.battleCues??=[];
+    (yield events.push(event));DUEL.battleCueCount=(DUEL.battleCueCount||0)+1;
+    if(events.length>32)(yield events.shift());
+  }else if((event.attacker||window.XtcgVfx)&&(yield document.body?.dataset?.screen)==='duel')(yield animateBattleStrike(event));
 }).apply(this,arguments));}
 
 function roomPrintedCard(name,artId){return battleRun((function*(name,artId){
@@ -4797,10 +4818,14 @@ function renderOnlineRoom(){return battleRun((function*(){
       }).call(this));}));
     }
     roomShuffleCounts=(yield shuffles.slice());
-    const strikes=b.strikeCount||0;
+    const strikes=b.battleCueCount??b.strikeCount??0;
     if(roomStrikeCount!==null&&strikes>roomStrikeCount){
-      const events=b.strikes||[];
-      (yield battleIter((yield events.slice(-(yield Math.min(strikes-roomStrikeCount,events.length)))),"forEach",(event,i)=>{return battleRun((function*(){return ((yield animateBattleStrike(event,controls,i)));}).call(this));}));
+      const events=b.battleCues||b.strikes||[];
+      let attackIndex=0;
+      for(const event of (yield events.slice(-(yield Math.min(strikes-roomStrikeCount,events.length))))){
+        (yield animateBattleStrike(event,controls,(yield Math.min(attackIndex,3))));
+        if(event.attacker)attackIndex++;
+      }
     }
     roomStrikeCount=strikes;
     if(!b.result&&b.effectSourceName&&(entrySide||b.targetChooser===v.seat+1)){
@@ -5761,6 +5786,9 @@ function refreshBlockedAttacks(){return battleRun((function*(){
       const blocked=targets.length&&(yield battleIter(targets,"every",to=>{return battleRun((function*(){return (enemy[to]&&(yield isBlocking(enemy[to],enemy,to)));}).call(this));}));
       if(!(yield isBlocking(unit,slots,key))&&(!blocked||(yield hasArmorPiercing(unit,slots,key))))continue;
       unit.state='up';
+      if(blocked&&!(yield hasArmorPiercing(unit,slots,key))){
+        for(const slot of targets)(yield notifyBattleVisual({kind:'block',player:3-p,slot}));
+      }else (yield notifyBattleVisual({kind:'block',player:p,slot:key}));
       (yield addLog('阻擋：'+(yield fieldUnitName(unit))+' 轉正，結束此次進攻。'));
     }
   }
@@ -15012,7 +15040,10 @@ function resumeBattleSequence(){return battleRun((function*(){
     }
     var dk=(yield currentAttackPosition(seq.attacker,ak)),du=dSt.slots[dk];
     if(au.multiTargets)(yield au.multiTargets.shift());
-    if(!du||(!au.redirectedAttack&&selection&&!(yield (yield attackPositions(seq.attacker,ak)).includes(dk)))||!(yield attackTarget(seq.attacker,ak,dk,'atk'))){au.state='up';(yield addLog('★'+n+'：已不符合進攻條件，進攻單位轉正。'));continue;}
+    if(!du||(!au.redirectedAttack&&selection&&!(yield (yield attackPositions(seq.attacker,ak)).includes(dk)))||!(yield attackTarget(seq.attacker,ak,dk,'atk'))){
+      if(du&&(yield blockedAgainst(seq.attacker,ak,dk)))(yield notifyBattleVisual({kind:'block',player:seq.defender,slot:dk}));
+      au.state='up';(yield addLog('★'+n+'：已不符合進攻條件，進攻單位轉正。'));continue;
+    }
     (yield addLog('★'+n+' 戰鬥開始：'+au.card.name+' 進攻 '+du.card.name+'。'));
     var aA=(yield orcBattleAttack(au,du));
     var dA=(yield defendingStrength(du,seq.defender,dk));
@@ -15257,6 +15288,7 @@ function destroyUnit(p,key,reason,battleOpponent=null,afterDestruction=null,used
   }
 
   if(reason!=='獻祭'&&((yield hasDestructionResistance(u,st,reason))||(yield protectedByBanana(p,key)))){
+    (yield notifyBattleVisual({kind:'resist',player:p,slot:key}));
     (yield addLog(u.card.name+' 具有破壞抗性，未被破壞。'));
     return false;
   }
@@ -15459,6 +15491,7 @@ function settleUnitDestruction(p,key,u,reason,battleOpponent,afterDestruction,st
   const st=(yield getP(p));
   if(reason==='獻祭')(yield emitCardEvent('sacrifice',{player:p,slot:key,card:u.card,detail:{doubleSacrifice:!!u.clownTribute}}));
   else{
+    (yield notifyBattleVisual({kind:'destroy',player:p,slot:key}));
     const legacyDestruction=!!(yield window.replayingLegacyDestruction?.());
     if(legacyDestruction&&u.card.name==='森林發電獸')(yield unitReward(p,(yield Math.floor((u.irrigation||0)/2))));
     u.leavingByDestruction=true;
@@ -18880,7 +18913,22 @@ function battleEffectsEnabled(){return battleRun((function*(){
 }).apply(this,arguments));}
 function setBattleEffects(enabled){return battleRun((function*(enabled){
   battleEffects=enabled;(yield localStorage.setItem('xtcg-battle-effects',enabled?'on':'off'));
-  if(!enabled)for(const effect of (yield document.getAnimations())){
+  (yield syncVfxControls());
+  if(!enabled)(yield clearVfx());
+}).apply(this,arguments));}
+function syncVfxControls(){return battleRun((function*(){
+  const q=(yield document.getElementById('vfxQuality'));
+  if(q)q.value=battleEffects?((yield window.XtcgVfx?.read().quality)||'medium'):'off';
+  (yield document.getElementById('battleEffects')).checked=battleEffects;
+  (yield document.getElementById('motionSpeed')).value=motionSpeed;
+}).apply(this,arguments));}
+function setVfxQuality(level){return battleRun((function*(level){
+  (yield window.XtcgVfx?.save(level,motionSpeed));
+  (yield setBattleEffects(level!=='off'));
+}).apply(this,arguments));}
+function clearVfx(){return battleRun((function*(){
+  (yield window.XtcgVfx?.stop());
+  for(const effect of (yield document.getAnimations())){
     if((yield ['battle-strike','battle-impact','summon-light','spell-light','wheel-arrival'].includes(effect.id)))(yield effect.cancel());
   }
 }).apply(this,arguments));}
@@ -18928,11 +18976,13 @@ function openGameSettings(){return battleRun((function*(){
   (yield updateFullscreenControl());
   (yield document.getElementById('motionSpeed')).value=motionSpeed;
   (yield document.getElementById('battleEffects')).checked=battleEffects;
+  (yield syncVfxControls());
   (yield (yield document.getElementById('gameSettings')).showModal());
 }).apply(this,arguments));}
 function setMotionSpeed(value){return battleRun((function*(value){
   if(!(yield ['normal','fast','off'].includes(value)))return;
   motionSpeed=value;(yield localStorage.setItem('xtcg-motion-speed',value));
+  if(value==='off')(yield clearVfx());
   (yield document.querySelector('.room-action-cue')?.classList.toggle('pulse',value!=='off'));
   if(DUEL)(yield renderDuelBoard());
 }).apply(this,arguments));}
@@ -18940,6 +18990,13 @@ document.addEventListener('click',event=>{return battleRun((function*(){
   if(!(yield event.target.closest?.('#duelArea [data-turning="true"]'))||PENDING||EFFECT_TARGET_PICKER||(yield DUEL?.enemyAim))return;
   (yield event.preventDefault());(yield event.stopImmediatePropagation());
 }).call(this));},true);
+window.addEventListener?.('storage',e=>{return battleRun((function*(){
+  if(!(yield ['xtcg-battle-effects','xtcg-motion-speed','xtcg-vfx-quality'].includes(e.key))||!window.XtcgVfx)return;
+  const prefs=(yield window.XtcgVfx.read());
+  battleEffects=prefs.quality!=='off';motionSpeed=prefs.speed;
+  (yield syncVfxControls());(yield clearVfx());
+  (yield document.querySelector('.room-action-cue')?.classList.toggle('pulse',motionSpeed!=='off'));
+}).call(this));});
 function unitPose(state){return battleRun((function*(state){
   return state==='atk'?'rotate(-45deg) scale(.82)':state==='rest'?'rotate(-90deg) scale(.82)':'rotate(0deg) scale(1)';
 }).apply(this,arguments));}
@@ -36213,6 +36270,10 @@ document.addEventListener('DOMContentLoaded',()=>{
 document.addEventListener('DOMContentLoaded',()=>{
   // Add the newest entry first. The button, date groups and read marker all use this list.
   const releases=[
+    {version:183,date:'2026-12-24',title:"戰鬥特效與預覽",items:[
+      "進攻、貫穿後排、破壞、成功阻擋及破壞抗性觸發時會顯示不同光效，單機與連線皆支援。",
+      "在遊戲設定開啟特效預覽，可試播五種演出並調整特效品質和動畫速度。"
+    ]},
     {version:182,date:'2026-12-24',title:"寄生合體與合體效果修正",items:[
       "寄生合體會處理目標的合體時與合體後效果，並依卡文判斷上下方卡牌賦予的能力。",
       "千面病毒位於上方時也能在合體單位被破壞後轉移。托比改寄生時，原合體的其餘卡牌進入墓地。",
@@ -36960,7 +37021,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 </style>
 <script>
 (()=>{
-  const build=/* LEARNING_BUILD */182;
+  const build=/* LEARNING_BUILD */183;
   const choice=document.getElementById('learnSolo'),status=document.getElementById('learnStatus');
   const key='xtcg-learning-opt-in-v1';
   const enabled=()=>{try{return localStorage.getItem(key)==='yes'}catch{return false}};
@@ -38481,7 +38542,7 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>xtcg-foil{scale:1.08}
 #starHome nav [data-resume]::after{grid-area:1/3/3/4;justify-self:start;margin-right:10px}
 #starHome [data-resume] small{display:block;grid-area:2/2;color:#a0f6ed;letter-spacing:normal;font:500 12px/1.55 system-ui}
 </style>
-<dialog id="checkpointDialog" data-build="182" aria-labelledby="checkpointTitle">
+<dialog id="checkpointDialog" data-build="183" aria-labelledby="checkpointTitle">
   <h2 id="checkpointTitle">繼續未完成的對戰</h2>
   <p id="checkpointInfo"></p>
   <small id="checkpointNote"></small>
@@ -38941,9 +39002,9 @@ document.addEventListener('DOMContentLoaded',()=>{
   function snapshot(b,lines){
     const d=b||DUEL,me=b?roomView.seat+1:1;
     const names=pile=>(pile||[]).map(c=>typeof c==='string'?c:c?.name).filter(n=>typeof n==='string');
-    const detail={format:'xtcg-public-1',build:182,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
+    const detail={format:'xtcg-public-1',build:183,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
       mode:b?'連線':d.adventure?'冒險':'單機',actions:lines.slice(-100),sides:[]};
-    const header=['v182 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
+    const header=['v183 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
     for(const p of [1,2]){
       const s=b?b.sides[p-1]:getP(p),field=b?s.field:s.fieldCard?.name;
       const side={race:s.race,score:b?s.score:calcScore(p).total,reward:s.reward,field:field||null,
@@ -40123,6 +40184,169 @@ document.addEventListener('DOMContentLoaded',()=>{
 });
 </script>
 <script>
+// The preview and the battlefield use the same transparent, non-interactive layer.
+// All variation is deterministic. Never consume duel RNG or wait for a frame to resolve a move.
+(()=>{
+  if(typeof window==='undefined'||typeof window.requestAnimationFrame!=='function')return;
+  const levels=['off','low','medium','high','auto'],speeds=['off','normal','fast'];
+  const keys=['xtcg-vfx-quality','xtcg-motion-speed','xtcg-battle-effects'];
+  const reduced=()=>window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  function read(){
+    const q=localStorage.getItem(keys[0]),s=localStorage.getItem(keys[1]);
+    return {quality:localStorage.getItem(keys[2])==='off'?'off':levels.includes(q)&&q!=='off'?q:'medium',
+      speed:speeds.includes(s)?s:'normal'};
+  }
+  function save(quality,speed){
+    if(!levels.includes(quality)||!speeds.includes(speed))return;
+    if(quality!=='off')localStorage.setItem(keys[0],quality);
+    localStorage.setItem(keys[2],quality==='off'?'off':'on');
+    localStorage.setItem(keys[1],speed);
+    stop();
+  }
+  let auto=(navigator.hardwareConcurrency||4)<=4||(navigator.deviceMemory||8)<=4?'low':'high';
+  const rank=q=>q==='auto'?auto:q;
+  const colors={attack:'#65dfff',pierce:'#7f9bff',destroy:'#ff9d42',block:'#40e2ee',resist:'#f5c559'};
+  const names={block:'阻擋',resist:'破壞抗性',pierce:'貫穿'};
+  let canvas,ctx,raf=0,list=[],last=0,slow=0,next=0,impact=0,dpr=1;
+  function stop(){
+    if(raf)cancelAnimationFrame(raf);
+    canvas?.remove();canvas=ctx=null;list=[];raf=next=impact=last=slow=0;
+  }
+  function layer(parent,level){
+    if(canvas&&canvas.parentNode!==parent)stop();
+    if(canvas)return true;
+    const c=document.createElement('canvas');
+    ctx=c.getContext('2d');
+    if(!ctx)return false;
+    dpr=Math.min(devicePixelRatio||1,level==='high'?2:level==='medium'?1.5:1,Math.sqrt(4000000/(innerWidth*innerHeight)));
+    c.width=Math.ceil(innerWidth*dpr);c.height=Math.ceil(innerHeight*dpr);
+    c.className='xtcg-battle-vfx';c.setAttribute('aria-hidden','true');
+    c.style.cssText='position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:93';
+    parent.appendChild(c);canvas=c;ctx.scale(dpr,dpr);return true;
+  }
+  const tau=2*Math.PI,clamp=n=>Math.max(0,Math.min(1,n));
+  function line(x,y,a,b,width,color){
+    ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(a,b);ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke();
+  }
+  function halo(x,y,r,color){
+    const grad=ctx.createRadialGradient(x,y,0,x,y,r);
+    grad.addColorStop(0,'#ffffffed');grad.addColorStop(.2,color+'d9');grad.addColorStop(1,color+'00');
+    ctx.fillStyle=grad;ctx.fillRect(x-r,y-r,2*r,2*r);
+  }
+  function ring(r,color,width=2){
+    ctx.beginPath();ctx.arc(0,0,r,0,tau);ctx.lineWidth=width;ctx.strokeStyle=color;ctx.stroke();
+  }
+  function draw(e,t){
+    const {kind,x,y,tx,ty,r,level}=e,col=colors[kind],low=level==='low',high=level==='high';
+    const angle=Math.atan2(ty-y,tx-x),dist=Math.hypot(tx-x,ty-y);
+    ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
+    if(dist&&kind!=='destroy'){
+      ctx.save();ctx.translate(x,y);ctx.rotate(angle);
+      const head=dist*clamp(t*3.6),tail=dist*clamp((t-.22)*2.2);
+      ctx.globalAlpha=clamp((.72-t)*4);
+      if(!low){
+        const strip=ctx.createLinearGradient(0,-9,0,9);
+        strip.addColorStop(0,col+'00');strip.addColorStop(.5,col);strip.addColorStop(1,col+'00');
+        ctx.fillStyle=strip;ctx.fillRect(tail,-9,head-tail,18);
+        if(kind==='pierce'){
+          for(let j=1;j<=3;j++){
+            const z=dist*j/4;
+            if(head>=z&&tail<z){
+              ctx.beginPath();ctx.ellipse(z,0,.13*r,.5*r,0,0,tau);
+              ctx.strokeStyle='#bdd6ff';ctx.lineWidth=2;ctx.stroke();
+            }
+          }
+        }
+      }
+      line(tail,0,head,0,kind==='pierce'?4:2,'#efffff');halo(head,0,r*.38,col);
+      ctx.restore();
+    }
+    const u=clamp((t-(dist ? .23:0))/(dist ? .77:1));
+    if(!u){ctx.restore();return;}
+    const fade=clamp((1-u)*2.1),grow=1-(1-u)**3;
+    ctx.translate(tx,ty);ctx.globalAlpha=fade;
+    const shield=kind==='block'||kind==='resist';
+    if(shield){
+      ctx.save();ctx.scale(.65+.35*grow,.65+.35*grow);
+      const hex=(cx,cy,size)=>{
+        ctx.beginPath();
+        for(let i=0;i<6;i++)ctx.lineTo(cx+Math.sin(i*tau/6)*size,cy+Math.cos(i*tau/6)*size);
+        ctx.closePath();ctx.strokeStyle=col;ctx.lineWidth=2;ctx.fillStyle=col+'34';ctx.fill();ctx.stroke();
+      };
+      hex(0,0,r*.86);
+      if(!low){
+        hex(0,0,r*.28);
+        for(let j=0;j<6;j++)hex(Math.cos(j*tau/6)*r*.48,Math.sin(j*tau/6)*r*.48,r*.26);
+      }
+      if(kind==='resist')ring(r*(.74+grow*.34),col,1.5);
+      ctx.restore();
+    }else if(kind==='attack'&&!low){
+      ctx.save();ctx.rotate(-.63);
+      const a=r*(.75+grow*.65),w=r*(.6-u*.4);
+      ctx.beginPath();ctx.moveTo(-a,w);ctx.quadraticCurveTo(0,-w*2,a,-w);
+      ctx.quadraticCurveTo(0,-w,-a,w);ctx.fillStyle='#ebffff';
+      ctx.shadowColor=col;ctx.shadowBlur=high?14:6;ctx.fill();ctx.restore();
+    }else{
+      ring((.22+grow)*r,col,low?2:3);
+      if(!low)ring((.12+grow*.65)*r,'#ffeeca',1.4);
+    }
+    if(!low){
+      const count=high?26:11;
+      for(let j=0;j<count;j++){
+        const a=j*2.39996+angle,rad=r*(.25+grow*(.42+(j%7)/6));
+        ctx.save();ctx.rotate(a);
+        ctx.fillStyle=j%3?col:'#fff5d4';
+        if(kind==='destroy'){
+          ctx.translate(rad,0);ctx.rotate(j+u*6);ctx.beginPath();
+          ctx.moveTo(-3,-2);ctx.lineTo(9+j%5,0);ctx.lineTo(1,5);ctx.fill();
+        }else line(rad,0,rad+r*(1-u)*.38,0,1+j%2,ctx.fillStyle);
+        ctx.restore();
+      }
+    }
+    ctx.globalAlpha=fade*(1-u);halo(0,0,r*(shield ? .48:.94),col);
+    if(names[kind]){
+      const label=names[kind];
+      ctx.globalAlpha=fade;ctx.textAlign='center';ctx.font='bold 14px system-ui,sans-serif';
+      ctx.lineWidth=4;ctx.strokeStyle='#07132b';ctx.fillStyle='#fffcea';
+      const top=ty<r+28?r+16:-r*grow-7;
+      ctx.strokeText(label,0,top);ctx.fillText(label,0,top);
+    }
+    ctx.restore();
+  }
+  function frame(now){
+    raf=0;
+    if(!canvas?.isConnected||document.hidden||reduced()||canvas.closest('dialog:not([open])'))return stop();
+    if(last&&now-last>32&&list.some(e=>e.auto)&&++slow>=4){
+      auto=auto==='high'?'medium':'low';slow=0;
+      for(const e of list)if(e.auto)e.level=auto;
+    }
+    last=now;
+    ctx.clearRect(0,0,canvas.width/dpr,canvas.height/dpr);
+    list=list.filter(e=>now<e.start+e.duration);
+    for(const e of list)if(now>=e.start)draw(e,(now-e.start)/e.duration);
+    if(list.length)raf=requestAnimationFrame(frame);else stop();
+  }
+  function play(kind,from,to,parent=document.body,settings=read()){
+    const {quality,speed}=settings;
+    if(!colors[kind]||!to?.width||!levels.includes(quality)||quality==='off'||speed==='off'||document.hidden||reduced())return;
+    const level=rank(quality),rate=speed==='fast' ? .5 : 1,now=performance.now();
+    if(!layer(parent,level))return;
+    const outcome=!from;
+    const start=outcome?Math.max(now,impact):Math.max(now,Math.min(next,now+640*rate));
+    if(!outcome){next=start+215*rate;impact=start+145*rate;}
+    from??=to;
+    const duration=(kind==='attack'?395:kind==='destroy'?400:490)*rate;
+    list.push({kind,level,auto:quality==='auto',start,duration,x:from.left+from.width/2,y:from.top+from.height/2,
+      tx:to.left+to.width/2,ty:to.top+to.height/2,r:Math.min(64,Math.max(18,to.width*.55))});
+    if(list.length>16)list.shift();
+    if(!raf)raf=requestAnimationFrame(frame);
+  }
+  window.XtcgVfx={read,save,play,stop,rank};
+  for(const evt of ['pagehide','resize','scroll'])window.addEventListener(evt,stop,{passive:true});
+  document.addEventListener('visibilitychange',stop);
+})();
+
+</script><script>
 // Deck sharing is local. Never serialize the source deck, art permissions,
 // hidden slots, account data or match state into the PNG.
 const deckPictureIO=(()=>{
