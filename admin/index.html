@@ -55,6 +55,13 @@
       <p id="studyMessage" role="status"></p>
       <p id="studyReceipt" role="status" hidden></p>
       <div id="studyLoaded" hidden>
+        <details class="release-panel">
+          <summary>發布檢查與驗證排程</summary>
+          <div id="releaseHealth"></div>
+          <p>台灣時間每日 11:37、23:37，GitHub 可能延後執行。程式連線只代表已向伺服器查詢工作，結案結果請查看歷次驗證。</p>
+          <button id="releaseCheck" type="button">檢查網站版本</button>
+          <p id="releaseResult" role="status"></p>
+        </details>
         <div id="studyImportBox" hidden>
           <div>
             <strong id="studyEligible"></strong>

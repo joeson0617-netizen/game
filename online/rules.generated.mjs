@@ -7,7 +7,7 @@ export function rollOpeningRps(random=Math.random){
   }while(a===b);
   return {moves:[moves[a],moves[b]],winner:(a-b+3)%3===1?1:2,rounds};
 }
-export function runBattle(players,seed,commands,firstPlayer=1,legacyEndCommands=0,legacyEnvyCommands=0,legacyGraveCommands=0,legacyDeclarationCommands=0,legacyRulingCommands=0,legacyExtraChoiceCommands=0,legacyAttackResetCommands=0,legacySixDeclarationCommands=0,legacySixRulingCommands=0,legacyPrivateSearchCommands=0,legacyShowCommands=0,legacyRevealRulingCommands=0,legacyNorthSearchCommands=0,legacyWheelAttackCommands=0,legacyTributePlacementCommands=0,legacyAuditCommands=0,legacyDecisionCommands=0,legacyFlightCommands=0,legacyExileCommands=0,legacySneakCommands=0,legacyResolutionCommands=0,legacyTreasureCommands=0,legacySoulCommands=0,legacyFriendCommands=0,legacyWildCommands=0,legacyZoneReturnCommands=0,legacyCableCommands=0,legacyMoveCommands=0,legacyAxeCommands=0,legacyV76Commands=0,legacyDragonCommands=0,legacySniperCommands=0,legacyCatCommands=0,legacyDismantleCommands=0,legacyCircusCommands=0,legacyFairyScoreCommands=0,legacyEndOrderCommands=0,legacyBootSearchCommands=0,legacyMainStartCommands=0,legacyFusionOrderCommands=0,legacyFusionPositionCommands=0,legacySpiritCommands=0,legacyDestructionCommands=0,legacyWheelEntryCommands=0,legacyPushCommands=0,legacyStayCommands=0,legacyWheelBoostCommands=0,legacyMechaCommands=0,legacyPlantPoisonCommands=0,legacyReturnOrderCommands=0){
+export function runBattle(players,seed,commands,firstPlayer=1,legacyEndCommands=0,legacyEnvyCommands=0,legacyGraveCommands=0,legacyDeclarationCommands=0,legacyRulingCommands=0,legacyExtraChoiceCommands=0,legacyAttackResetCommands=0,legacySixDeclarationCommands=0,legacySixRulingCommands=0,legacyPrivateSearchCommands=0,legacyShowCommands=0,legacyRevealRulingCommands=0,legacyNorthSearchCommands=0,legacyWheelAttackCommands=0,legacyTributePlacementCommands=0,legacyAuditCommands=0,legacyDecisionCommands=0,legacyFlightCommands=0,legacyExileCommands=0,legacySneakCommands=0,legacyResolutionCommands=0,legacyTreasureCommands=0,legacySoulCommands=0,legacyFriendCommands=0,legacyWildCommands=0,legacyZoneReturnCommands=0,legacyCableCommands=0,legacyMoveCommands=0,legacyAxeCommands=0,legacyV76Commands=0,legacyDragonCommands=0,legacySniperCommands=0,legacyCatCommands=0,legacyDismantleCommands=0,legacyCircusCommands=0,legacyFairyScoreCommands=0,legacyEndOrderCommands=0,legacyBootSearchCommands=0,legacyMainStartCommands=0,legacyFusionOrderCommands=0,legacyFusionPositionCommands=0,legacySpiritCommands=0,legacyDestructionCommands=0,legacyWheelEntryCommands=0,legacyPushCommands=0,legacyStayCommands=0,legacyWheelBoostCommands=0,legacyMechaCommands=0,legacyPlantPoisonCommands=0,legacyReturnOrderCommands=0,legacyGoatAttackCommands=0){
 const {document,window,localStorage,Math,setTimeout,clearTimeout,alert,prompt,confirm,drain}=makeHost(seed);
 
 var MOBILE_IMAGES={};
@@ -1650,10 +1650,11 @@ function receiveQuick(quick){
   lastRoomQuick=key;
   if(!localStorage.getItem('xtcg-quick-muted'))quickNotice('對手　'+roomPhrases[quick.index]);
 }
+const roomFormats=['自由再戰','單場對戰',null,'三戰兩勝',null,'五戰三勝'];
 function appendRoomSocial(bar,v){
   const group=document.createElement('div'),score=document.createElement('span');
   group.className='room-social';
-  score.textContent='第 '+v.round+' 局 · 本房 '+v.wins[v.seat]+' 勝 '+v.wins[1-v.seat]+' 敗';
+  score.textContent=(v.bestOf?roomFormats[v.bestOf]+' · ':'第 '+v.round+' 局 · 本房 ')+v.wins[v.seat]+' 勝 '+v.wins[1-v.seat]+' 敗';
   group.append(score);bar.append(group);
   if(v.left)return;
   const select=document.createElement('select');
@@ -1694,7 +1695,13 @@ function appendRematch(host,v){
   status.textContent=v.left?'對手已離開房間。':mine?'已準備再戰，等待對手確認。':
     other?'對手邀請再戰。選好牌組即可開始。':'雙方確認後重新猜拳、洗牌。分享戰況的同意僅限本局。';
   panel.append(status);host.append(panel);
+  if(v.seriesWinner){
+    status.textContent=roomFormats[v.bestOf]+'結束 · '+(v.seriesWinner===v.seat+1?'我方':'對手')+'獲勝　'+v.wins[v.seat]+' 比 '+v.wins[1-v.seat];
+    return;
+  }
   if(v.left)return;
+  if(v.bestOf&&!mine)status.textContent=(other?'對手已準備。':'')+'先取得 '+Math.ceil(v.bestOf/2)+' 勝獲勝，雙方確認後開始第 '+(v.round+1)+' 局。';
+  if(v.lockDecks)status.textContent+=' 本房沿用原牌組。';
   function button(label,fn){
     const el=document.createElement('button');
     el.textContent=label;el.onclick=fn;panel.append(el);return el;
@@ -1705,6 +1712,7 @@ function appendRematch(host,v){
     return;
   }
   button('原牌組再戰',()=>roomAction('rematch',{revision}));
+  if(v.lockDecks)return;
   const select=document.createElement('select');
   select.setAttribute('aria-label','再戰牌組');
   select.add(new Option('選擇其他牌組',''));
@@ -1804,13 +1812,14 @@ function enterOnlineRoom(create){
   if(create||!localStorage.getItem('xtcg-room-seat-'+code))saveRoomChoice(null);
   localStorage.setItem('xtcg-room-seat-'+code,roomSession.token);
   const undoMode=create?document.getElementById('roomUndoMode').value:undefined;
-  sessionStorage.setItem('xtcg-pending-room',JSON.stringify({...roomSession,action,displayName,undoMode}));
-  roomAction(action,{displayName,undoMode});
+  const settings=create?{bestOf:Number(document.getElementById('roomBestOf').value),lockDecks:document.getElementById('roomLock').checked}:{};
+  sessionStorage.setItem('xtcg-pending-room',JSON.stringify({...roomSession,action,displayName,undoMode,...settings}));
+  roomAction(action,{displayName,undoMode,...settings});
 }
 function restoreOnlineRoom(){
   const pending=JSON.parse(sessionStorage.getItem('xtcg-pending-room')||'null');
   const same=pending&&pending.code===roomSession.code&&pending.token===roomSession.token;
-  if(same&&['join','create'].includes(pending.action))return roomAction(pending.action,{displayName:pending.displayName||'',undoMode:pending.undoMode});
+  if(same&&['join','create'].includes(pending.action))return roomAction(pending.action,{displayName:pending.displayName||'',undoMode:pending.undoMode,bestOf:pending.bestOf,lockDecks:pending.lockDecks});
   return roomAction('state');
 }
 function savedOnlineRoom(){
@@ -2174,7 +2183,10 @@ function renderOnlineRoom(){
   window.syncBattleMusic?.();
   const controls=document.getElementById('roomControls'),v=roomView;
   if(!v){
-    controls.innerHTML='<p>與朋友開啟同一個遊戲網址。一人建立房間，另一人輸入八碼房號加入。</p><p><label>房間暱稱 <input id="roomNickname" maxlength="24" autocomplete="off" placeholder="選填，其他玩家可見" aria-describedby="roomNicknameHint"></label><small id="roomNicknameHint">對手可見。在這裡更改只用於本房間。</small></p><div class="undo-settings"><label for="roomUndoMode">建立房間的撤回規則</label><select id="roomUndoMode" aria-describedby="roomUndoHint"></select><small id="roomUndoHint"></small></div><button onclick="enterOnlineRoom(true)">建立房間</button><p><input id="joinCode" aria-label="房間代碼" maxlength="8" placeholder="八碼房間代碼"> <button onclick="enterOnlineRoom(false)">加入房間</button></p>';
+    controls.innerHTML='<p>與朋友開啟同一個遊戲網址。一人建立房間，另一人輸入八碼房號加入。</p><p><label>房間暱稱 <input id="roomNickname" maxlength="24" autocomplete="off" placeholder="選填，其他玩家可見" aria-describedby="roomNicknameHint"></label><small id="roomNicknameHint">對手可見。在這裡更改只用於本房間。</small></p><div class="undo-settings"><label for="roomUndoMode">建立房間的撤回規則</label><select id="roomUndoMode" aria-describedby="roomUndoHint"></select><small id="roomUndoHint"></small><label for="roomBestOf">對戰場數</label><select id="roomBestOf"></select><label><input id="roomLock" type="checkbox"> 局間鎖定原牌組</label></div><button onclick="enterOnlineRoom(true)">建立房間</button><p><input id="joinCode" aria-label="房間代碼" maxlength="8" placeholder="八碼房間代碼"> <button onclick="enterOnlineRoom(false)">加入房間</button></p>';
+    const format=document.getElementById('roomBestOf');
+    roomFormats.forEach((name,n)=>{if(name)format.add(new Option(name,String(n)))});
+    format.onchange=()=>document.getElementById('roomLock').parentElement.hidden=format.value==='1';
     const modes=document.getElementById('roomUndoMode');
     for(const [id,[name]] of Object.entries(roomUndoRules))modes.add(new Option(name,id));
     modes.value='casual';
@@ -2248,7 +2260,7 @@ function renderOnlineRoom(){
     else{
       const rules=document.createElement('p'),mode=document.createElement('strong');
       const [name,detail]=roomUndoRules[v.undoMode||'casual'];
-      mode.textContent=name;rules.className='undo-rules';rules.append(mode,' · ',detail);controls.append(rules);
+      mode.textContent=roomFormats[v.bestOf||0]+(v.bestOf===1?'':v.lockDecks?' · 鎖定牌組':' · 可換牌')+' · '+name;rules.className='undo-rules';rules.append(mode,' · ',detail);controls.append(rules);
     }
     bar.append(toggle,roomEndButton(v));
   }
@@ -9077,6 +9089,10 @@ function startDuel(options){
     document.getElementById('duelArea').replaceChildren();
   }else{
     window.XtcgCheckpoint?.begin(DUEL);
+    if(!adventure&&typeof player==='string'&&!AI_ENABLED[1]&&AI_ENABLED[2]&&!window.XLW_ROOM_SERVER){
+      const deck=STORE.list[player];
+      DUEL.soloDeck={id:player,name:deck.name,version:JSON.stringify([deck.race,Object.entries(deck.cards).sort()])};
+    }
     window.XtcgMatchBook?.begin(DUEL);
   }
   if(!AI_ENABLED[1]&&AI_ENABLED[2]&&!window.XLW_ROOM_SERVER)window.XtcgLearning?.start(DUEL);
@@ -12282,6 +12298,15 @@ for(const name of ['山羊術','魔王山羊術'])registerCardEffect(name,{timin
     if(old.state==='atk'&&old.rangedSelection&&!old.trophyAim&&isRanged(old))
       unit.rangedSelection={...old.rangedSelection,goatAim:true};
     unit.cardOwner=ctx.owner;board.slots[t.slot]=unit;ctx.event.onBattlefield=true;
+    // 已開啟的貫穿戰鬥由變身後的單位接續。只移交這一次，不能讓同格新出場的單位接手。
+    const seq=DUEL._battleSequence,w=seq?.pierceWindow;
+    if(w&&(!w.betweenBattles||w.afterTrophy)&&seq.attacker===t.player&&w.attackerSlot===t.slot&&
+       w.attackerUnit===old&&old.state==='atk'&&!window.replayingLegacyGoatAttack?.()){
+      unit.attackDeclaration=old.attackDeclaration;
+      unit.attackStamp=old.attackStamp;
+      w.attackerUnit=unit;
+      w.goatContinuation=true;
+    }
     if(getP(ctx.owner).fieldCard?.name==='山羊學院'){
       recordFieldEffect(getP(ctx.owner));
       gainReward(getP(ctx.owner),1);
@@ -12654,7 +12679,7 @@ function xlw49FinishPierceWindow(){
     const u=getP(seq.attacker).slots[w.attackerSlot];
     if(u===w.attackerUnit&&u.attackDeclaration===w.attackDeclaration&&u.state==='atk'){
       const target=currentAttackPosition(seq.attacker,w.attackerSlot);
-      if(!u.leavingByDestruction&&xlw46HasEffect(u,'貫穿')&&target&&attackTarget(seq.attacker,w.attackerSlot,target,'atk')){
+      if(!u.leavingByDestruction&&(w.goatContinuation||xlw46HasEffect(u,'貫穿'))&&target&&attackTarget(seq.attacker,w.attackerSlot,target,'atk')){
         seq.lanes.splice(seq.index,0,w.attackerSlot);
       }else{
         restUnit(u);
@@ -12664,7 +12689,7 @@ function xlw49FinishPierceWindow(){
   }
   if(w.betweenBattles){setTimeout(resumeBattleSequence,0);return;}
   var au=getP(seq.attacker).slots[w.attackerSlot],du=getP(seq.defender).slots[w.backSlot];
-  if(!au||au!==w.attackerUnit||!xlw46HasEffect(au,'貫穿')||!du||!attackTarget(seq.attacker,w.attackerSlot,w.backSlot,'atk')){
+  if(!au||au!==w.attackerUnit||(!w.goatContinuation&&!xlw46HasEffect(au,'貫穿'))||!du||!attackTarget(seq.attacker,w.attackerSlot,w.backSlot,'atk')){
     addLog('貫穿後續戰鬥條件已改變，取消後續戰鬥。');
     if(au===w.attackerUnit&&au.state==='atk')restUnit(au);
     renderDuelBoard();setTimeout(resumeBattleSequence,0);return;
@@ -26562,6 +26587,7 @@ window.replayingLegacyFusionOrder=()=>readingFlightHistory&&legacyFusionOrderCom
 window.replayingWheelEntryBoost=()=>readingFlightHistory&&cursor>legacyWheelEntryCommands&&cursor<=legacyWheelBoostCommands;
 // 新增原地選項會改變玩家的取消索引，舊的效果仍依原選單重播。
 window.replayingLegacyPlantPoison=()=>readingFlightHistory&&legacyPlantPoisonCommands>0&&cursor<=legacyPlantPoisonCommands;
+window.replayingLegacyGoatAttack=()=>readingFlightHistory&&legacyGoatAttackCommands>0&&cursor<=legacyGoatAttackCommands;
 window.replayingLegacyReturnOrder=()=>readingFlightHistory&&legacyReturnOrderCommands>0&&cursor<=legacyReturnOrderCommands;
 window.replayingLegacyMecha=()=>readingFlightHistory&&legacyMechaCommands>0&&cursor<=legacyMechaCommands;
 window.replayingLegacyStay=()=>readingFlightHistory&&legacyStayCommands>0&&cursor<=legacyStayCommands;

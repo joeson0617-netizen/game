@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <html lang="zh-TW">
 <head>
+<meta name="xtcg-build" content="180">
+<meta name="xtcg-cache" content="xtcg-20261223-updates-186">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>星靈王XTCG非官方線上版</title>
@@ -1150,6 +1152,7 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>img{scale:1.08}
 <button id="trainingOpen" type="button">殘局挑戰</button>
 <button onclick="setMode('build')">牌組構成</button>
 <button onclick="setMode('catalog')">全卡牌圖鑑</button>
+<div id="homeDeck" class="home-deck"><div><small>目前牌組</small><strong></strong></div><button type="button">快速試打</button></div>
 <button onclick="document.getElementById('playGuide').showModal()">遊戲規則與教學</button>
 <button type="button" id="matchBookOpen" aria-haspopup="dialog" aria-controls="matchBook">個人戰績</button>
 <button onclick="openGameSettings()">遊戲設定</button>
@@ -1172,6 +1175,7 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>img{scale:1.08}
 <li>第一次玩，先跟著「新手教學」練習。結業後會進入「冒險模式」，可以試玩各族預組、跟著種族教學練習。想指定電腦種族和難度，可選「單機對戰 AI」。想自己組牌，可在「牌組構成」查看合法性。</li>
 <li>選「線上對戰 · 與朋友玩」，一人建立房間，另一人開啟邀請連結並確認加入，或輸入八碼房號。暫時離開可按「返回主頁」，之後用同一瀏覽器開啟線上房間會回到原座位。要結束對戰則按「認輸並結束對戰」。</li>
 <li>完成對戰後可在「個人戰績」查看最近 20 場的比分、公開行動及關鍵回合。紀錄只留在本機，和匿名回報分開。</li>
+<li>建立房間時可選自由再戰、單場、三戰兩勝或五戰三勝，也可鎖定原牌組。系列賽達到所需勝場即結束，提早離房不補算未打的局數。</li>
 <li>房號旁顯示本房勝負。快捷訊息每 4 秒可發一次，也可關閉對手訊息。結算後可沿用原牌組或選其他牌組再戰，雙方確認後才公開宣告種族。認輸計入勝負，開局前結束房間不計。</li>
 <li>雙方準備好後顯示對手的宣告種族，並自動猜拳，平手重猜。勝者選先手或後手，再由先手先確認四張起始手牌的調度。</li>
 <li>輪到你召喚時，點手牌單位或森林的小旅人，再點黃色框框入場。手機連點同一張卡牌或附加魔法兩下可查看詳情，電腦可按右鍵查看。</li>
@@ -3673,10 +3677,11 @@ function receiveQuick(quick){return battleRun((function*(quick){
   lastRoomQuick=key;
   if(!(yield localStorage.getItem('xtcg-quick-muted')))(yield quickNotice('對手　'+roomPhrases[quick.index]));
 }).apply(this,arguments));}
+const roomFormats=['自由再戰','單場對戰',null,'三戰兩勝',null,'五戰三勝'];
 function appendRoomSocial(bar,v){return battleRun((function*(bar,v){
   const group=(yield document.createElement('div')),score=(yield document.createElement('span'));
   group.className='room-social';
-  score.textContent='第 '+v.round+' 局 · 本房 '+v.wins[v.seat]+' 勝 '+v.wins[1-v.seat]+' 敗';
+  score.textContent=(v.bestOf?roomFormats[v.bestOf]+' · ':'第 '+v.round+' 局 · 本房 ')+v.wins[v.seat]+' 勝 '+v.wins[1-v.seat]+' 敗';
   (yield group.append(score));(yield bar.append(group));
   if(v.left)return;
   const select=(yield document.createElement('select'));
@@ -3717,7 +3722,13 @@ function appendRematch(host,v){return battleRun((function*(host,v){
   status.textContent=v.left?'對手已離開房間。':mine?'已準備再戰，等待對手確認。':
     other?'對手邀請再戰。選好牌組即可開始。':'雙方確認後重新猜拳、洗牌。分享戰況的同意僅限本局。';
   (yield panel.append(status));(yield host.append(panel));
+  if(v.seriesWinner){
+    status.textContent=roomFormats[v.bestOf]+'結束 · '+(v.seriesWinner===v.seat+1?'我方':'對手')+'獲勝　'+v.wins[v.seat]+' 比 '+v.wins[1-v.seat];
+    return;
+  }
   if(v.left)return;
+  if(v.bestOf&&!mine)status.textContent=(other?'對手已準備。':'')+'先取得 '+(yield Math.ceil(v.bestOf/2))+' 勝獲勝，雙方確認後開始第 '+(v.round+1)+' 局。';
+  if(v.lockDecks)status.textContent+=' 本房沿用原牌組。';
   function button(label,fn){return battleRun((function*(label,fn){
     const el=(yield document.createElement('button'));
     el.textContent=label;el.onclick=fn;(yield panel.append(el));return el;
@@ -3728,6 +3739,7 @@ function appendRematch(host,v){return battleRun((function*(host,v){
     return;
   }
   (yield button('原牌組再戰',()=>{return battleRun((function*(){return ((yield roomAction('rematch',{revision})));}).call(this));}));
+  if(v.lockDecks)return;
   const select=(yield document.createElement('select'));
   (yield select.setAttribute('aria-label','再戰牌組'));
   (yield select.add(new Option('選擇其他牌組','')));
@@ -3827,13 +3839,14 @@ function enterOnlineRoom(create){return battleRun((function*(create){
   if(create||!(yield localStorage.getItem('xtcg-room-seat-'+code)))(yield saveRoomChoice(null));
   (yield localStorage.setItem('xtcg-room-seat-'+code,roomSession.token));
   const undoMode=create?(yield document.getElementById('roomUndoMode')).value:undefined;
-  (yield sessionStorage.setItem('xtcg-pending-room',(yield JSON.stringify({...roomSession,action,displayName,undoMode}))));
-  (yield roomAction(action,{displayName,undoMode}));
+  const settings=create?{bestOf:(yield Number((yield document.getElementById('roomBestOf')).value)),lockDecks:(yield document.getElementById('roomLock')).checked}:{};
+  (yield sessionStorage.setItem('xtcg-pending-room',(yield JSON.stringify({...roomSession,action,displayName,undoMode,...settings}))));
+  (yield roomAction(action,{displayName,undoMode,...settings}));
 }).apply(this,arguments));}
 function restoreOnlineRoom(){return battleRun((function*(){
   const pending=(yield JSON.parse((yield sessionStorage.getItem('xtcg-pending-room'))||'null'));
   const same=pending&&pending.code===roomSession.code&&pending.token===roomSession.token;
-  if(same&&(yield ['join','create'].includes(pending.action)))return (yield roomAction(pending.action,{displayName:pending.displayName||'',undoMode:pending.undoMode}));
+  if(same&&(yield ['join','create'].includes(pending.action)))return (yield roomAction(pending.action,{displayName:pending.displayName||'',undoMode:pending.undoMode,bestOf:pending.bestOf,lockDecks:pending.lockDecks}));
   return (yield roomAction('state'));
 }).apply(this,arguments));}
 function savedOnlineRoom(){return battleRun((function*(){
@@ -4197,7 +4210,10 @@ function renderOnlineRoom(){return battleRun((function*(){
   (yield window.syncBattleMusic?.());
   const controls=(yield document.getElementById('roomControls')),v=roomView;
   if(!v){
-    controls.innerHTML='<p>與朋友開啟同一個遊戲網址。一人建立房間，另一人輸入八碼房號加入。</p><p><label>房間暱稱 <input id="roomNickname" maxlength="24" autocomplete="off" placeholder="選填，其他玩家可見" aria-describedby="roomNicknameHint"></label><small id="roomNicknameHint">對手可見。在這裡更改只用於本房間。</small></p><div class="undo-settings"><label for="roomUndoMode">建立房間的撤回規則</label><select id="roomUndoMode" aria-describedby="roomUndoHint"></select><small id="roomUndoHint"></small></div><button onclick="enterOnlineRoom(true)">建立房間</button><p><input id="joinCode" aria-label="房間代碼" maxlength="8" placeholder="八碼房間代碼"> <button onclick="enterOnlineRoom(false)">加入房間</button></p>';
+    controls.innerHTML='<p>與朋友開啟同一個遊戲網址。一人建立房間，另一人輸入八碼房號加入。</p><p><label>房間暱稱 <input id="roomNickname" maxlength="24" autocomplete="off" placeholder="選填，其他玩家可見" aria-describedby="roomNicknameHint"></label><small id="roomNicknameHint">對手可見。在這裡更改只用於本房間。</small></p><div class="undo-settings"><label for="roomUndoMode">建立房間的撤回規則</label><select id="roomUndoMode" aria-describedby="roomUndoHint"></select><small id="roomUndoHint"></small><label for="roomBestOf">對戰場數</label><select id="roomBestOf"></select><label><input id="roomLock" type="checkbox"> 局間鎖定原牌組</label></div><button onclick="enterOnlineRoom(true)">建立房間</button><p><input id="joinCode" aria-label="房間代碼" maxlength="8" placeholder="八碼房間代碼"> <button onclick="enterOnlineRoom(false)">加入房間</button></p>';
+    const format=(yield document.getElementById('roomBestOf'));
+    (yield battleIter(roomFormats,"forEach",(name,n)=>{return battleRun((function*(){if(name)(yield format.add(new Option(name,(yield String(n)))))}).call(this));}));
+    format.onchange=()=>{return battleRun((function*(){return ((yield document.getElementById('roomLock')).parentElement.hidden=format.value==='1');}).call(this));};
     const modes=(yield document.getElementById('roomUndoMode'));
     for(const [id,[name]] of (yield Object.entries(roomUndoRules)))(yield modes.add(new Option(name,id)));
     modes.value='casual';
@@ -4271,7 +4287,7 @@ function renderOnlineRoom(){return battleRun((function*(){
     else{
       const rules=(yield document.createElement('p')),mode=(yield document.createElement('strong'));
       const [name,detail]=roomUndoRules[v.undoMode||'casual'];
-      mode.textContent=name;rules.className='undo-rules';(yield rules.append(mode,' · ',detail));(yield controls.append(rules));
+      mode.textContent=roomFormats[v.bestOf||0]+(v.bestOf===1?'':v.lockDecks?' · 鎖定牌組':' · 可換牌')+' · '+name;rules.className='undo-rules';(yield rules.append(mode,' · ',detail));(yield controls.append(rules));
     }
     (yield bar.append(toggle,(yield roomEndButton(v))));
   }
@@ -11091,6 +11107,10 @@ function startDuel(options){return battleRun((function*(options){
     (yield (yield document.getElementById('duelArea')).replaceChildren());
   }else{
     (yield window.XtcgCheckpoint?.begin(DUEL));
+    if(!adventure&&typeof player==='string'&&!AI_ENABLED[1]&&AI_ENABLED[2]&&!window.XLW_ROOM_SERVER){
+      const deck=STORE.list[player];
+      DUEL.soloDeck={id:player,name:deck.name,version:(yield JSON.stringify([deck.race,(yield (yield Object.entries(deck.cards)).sort())]))};
+    }
     (yield window.XtcgMatchBook?.begin(DUEL));
   }
   if(!AI_ENABLED[1]&&AI_ENABLED[2]&&!window.XLW_ROOM_SERVER)(yield window.XtcgLearning?.start(DUEL));
@@ -14278,6 +14298,15 @@ for(const name of ['山羊術','魔王山羊術'])registerCardEffect(name,{timin
     if(old.state==='atk'&&old.rangedSelection&&!old.trophyAim&&(yield isRanged(old)))
       unit.rangedSelection={...old.rangedSelection,goatAim:true};
     unit.cardOwner=ctx.owner;board.slots[t.slot]=unit;ctx.event.onBattlefield=true;
+    // 已開啟的貫穿戰鬥由變身後的單位接續。只移交這一次，不能讓同格新出場的單位接手。
+    const seq=DUEL._battleSequence,w=(yield seq?.pierceWindow);
+    if(w&&(!w.betweenBattles||w.afterTrophy)&&seq.attacker===t.player&&w.attackerSlot===t.slot&&
+       w.attackerUnit===old&&old.state==='atk'&&!(yield window.replayingLegacyGoatAttack?.())){
+      unit.attackDeclaration=old.attackDeclaration;
+      unit.attackStamp=old.attackStamp;
+      w.attackerUnit=unit;
+      w.goatContinuation=true;
+    }
     if((yield getP(ctx.owner).fieldCard?.name)==='山羊學院'){
       (yield recordFieldEffect((yield getP(ctx.owner))));
       (yield gainReward((yield getP(ctx.owner)),1));
@@ -14650,7 +14679,7 @@ function xlw49FinishPierceWindow(){return battleRun((function*(){
     const u=(yield getP(seq.attacker)).slots[w.attackerSlot];
     if(u===w.attackerUnit&&u.attackDeclaration===w.attackDeclaration&&u.state==='atk'){
       const target=(yield currentAttackPosition(seq.attacker,w.attackerSlot));
-      if(!u.leavingByDestruction&&(yield xlw46HasEffect(u,'貫穿'))&&target&&(yield attackTarget(seq.attacker,w.attackerSlot,target,'atk'))){
+      if(!u.leavingByDestruction&&(w.goatContinuation||(yield xlw46HasEffect(u,'貫穿')))&&target&&(yield attackTarget(seq.attacker,w.attackerSlot,target,'atk'))){
         (yield seq.lanes.splice(seq.index,0,w.attackerSlot));
       }else{
         (yield restUnit(u));
@@ -14660,7 +14689,7 @@ function xlw49FinishPierceWindow(){return battleRun((function*(){
   }
   if(w.betweenBattles){(yield setTimeout(resumeBattleSequence,0));return;}
   var au=(yield getP(seq.attacker)).slots[w.attackerSlot],du=(yield getP(seq.defender)).slots[w.backSlot];
-  if(!au||au!==w.attackerUnit||!(yield xlw46HasEffect(au,'貫穿'))||!du||!(yield attackTarget(seq.attacker,w.attackerSlot,w.backSlot,'atk'))){
+  if(!au||au!==w.attackerUnit||(!w.goatContinuation&&!(yield xlw46HasEffect(au,'貫穿')))||!du||!(yield attackTarget(seq.attacker,w.attackerSlot,w.backSlot,'atk'))){
     (yield addLog('貫穿後續戰鬥條件已改變，取消後續戰鬥。'));
     if(au===w.attackerUnit&&au.state==='atk')(yield restUnit(au));
     (yield renderDuelBoard());(yield setTimeout(resumeBattleSequence,0));return;
@@ -35888,15 +35917,82 @@ document.addEventListener('DOMContentLoaded',()=>{
   }
   function retry(game,turn){
     if(!available(game,turn))return false;
-    const run=attempts.get(DUEL),frame=run.turns.get(turn);
+    return launch(game,turn,attempts.get(DUEL));
+  }
+  function launch(game,turn,run){
+    const frame=run.turns.get(turn);
     const next=capture(frame.duel,frame.engine,frame.inspector,false);
     next.duel.practice={turn,score:game.rows.at(-1).score.slice(),won:game.won};
     attempts.set(next.duel,run);
     document.getElementById('matchBook').close();
+    if(!DUEL)showGameScreen('duel');
     restore(next);
     return true;
   }
-  window.XtcgRetry=Object.freeze({available,retry,original:d=>attempts.get(d)?.id});
+  // Local only. Never add private solo frames to the synced public match book.
+  const storageKey=()=>JSON.stringify(['solo',window.XtcgProfile?.state?.username||'']);
+  let opening;
+  function database(){
+    if(!opening)opening=new Promise((resolve,reject)=>{
+      const req=indexedDB.open('xtcg-solo-retry-v1',1);
+      req.onupgradeneeded=()=>req.result.createObjectStore('positions');
+      req.onerror=()=>reject(req.error);
+      req.onsuccess=()=>resolve(req.result);
+    });
+    return opening;
+  }
+  const frameKey=(who,id)=>who+'|'+id;
+  async function trim(items){
+    const who=storageKey();
+    try{
+      const db=await database(),tx=db.transaction('positions','readwrite'),table=tx.objectStore('positions');
+      const keep=new Set(items.filter(g=>g.mode==='solo').slice(0,3).map(g=>frameKey(who,g.id)));
+      const req=table.getAllKeys();
+      req.onsuccess=()=>{for(const k of req.result)if(k.startsWith(who+'|')&&!keep.has(k))table.delete(k)};
+    }catch{} // Storage may be disabled. In-memory retries still work.
+  }
+  async function archive(d,game){
+    const run=attempts.get(d),who=storageKey();
+    if(!run||run.id!==game.id||game.mode!=='solo'||d.practice||d.deckTrial)return;
+    try{
+      const rows=[];
+      for(const [turn,frame] of run.turns){
+        try{rows.push([turn,XtcgCheckpoint.packRetry(frame)])}catch{}
+      }
+      if(!rows.length)return;
+      const db=await database();
+      db.transaction('positions','readwrite').objectStore('positions').put(rows,frameKey(who,game.id));
+    }catch{}
+  }
+  const idle=()=>!DUEL&&!room.open&&!window.xlwRoomChoice&&!window.XLW_ROOM_SERVER&&
+    !AI_ENABLED[1]&&AI_ENABLED[2]&&!window.XLW_AUTOTEST?.running&&!window.XLW_BATCH?.running;
+  async function load(game){
+    if(game.mode!=='solo'||!idle())return null;
+    const who=storageKey();
+    try{
+      const db=await database();
+      const rows=await new Promise((resolve,reject)=>{
+        const req=db.transaction('positions').objectStore('positions').get(frameKey(who,game.id));
+        req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
+      });
+      if(!rows||who!==storageKey()||!idle())return null;
+      const turns=new Map(rows.filter(([turn,v])=>Number.isInteger(turn)&&XtcgCheckpoint.canRetry(v)));
+      if(!turns.size)return null;
+      return {turns:[...turns.keys()],start(turn){
+        if(!idle()||who!==storageKey()||!turns.has(turn)||!XtcgMatchBook.recent().some(g=>g.id===game.id))return false;
+        const frames=new Map();
+        for(const [n,entry] of turns){
+          try{
+            const frame=XtcgCheckpoint.unpackRetry(entry);
+            if(frame.duel.turn===n)frames.set(n,frame);
+          }catch{}
+        }
+        if(!frames.has(turn))return false;
+        return launch(game,turn,{id:game.id,turns:frames});
+      }};
+    }catch{return null}
+  }
+  window.XtcgRetry=Object.freeze({available,retry,archive,load,trim,original:d=>attempts.get(d)?.id});
 
   // Redraws, inspecting a card and cancelling a highlighted cell aren't moves.
   // Keep only one comparison string, never put hidden game data in storage or the DOM.
@@ -36076,6 +36172,19 @@ document.addEventListener('DOMContentLoaded',()=>{
 document.addEventListener('DOMContentLoaded',()=>{
   // Add the newest entry first. The button, date groups and read marker all use this list.
   const releases=[
+    {version:180,date:'2026-12-23',title:"首頁快捷操作與發布檢查",items:[
+      "首頁顯示目前牌組，合格時可直接準備試打。改善手機組牌、調度與歷史版本操作。",
+      "管理員可檢查網站及學習服務版本，查看最近驗證連線、結案及下次預定排程。",
+      "修正貫穿準備期間變成山羊術後停在斜放的問題。山羊會以變身後的攻擊力接續已開始的進攻。"
+    ]},
+    {version:179,date:'2026-12-23',title:"戰局重新挑戰與牌組戰績",items:[
+      "個人戰績可從本機同版本最近 3 場單機對戰，選擇保留的我方回合重新挑戰。練習不計入戰績、存檔及 AI 學習。",
+      "新增本機牌組戰績，依實際牌表、對手種族及難度計算近期勝率。"
+    ]},
+    {version:178,date:'2026-12-23',title:"連線系列賽",items:[
+      "房主可選自由再戰、單場、三戰兩勝或五戰三勝，並設定局間是否鎖定牌組。",
+      "雙方可見賽制與比分，取得足夠勝場即結算，重連保留進度。"
+    ]},
     {version:177,date:'2026-12-23',title:"牌組歷史、分享連結與 QR Code",items:[
       "在牌組構成查看最近 10 次修改前的版本及差異，可復原或另存新牌組。每個帳號的歷史分開保留在本機。",
       "匯出可複製分享連結或下載 QR Code，取消勾選即可隱藏額外牌組。",
@@ -36801,7 +36910,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 </style>
 <script>
 (()=>{
-  const build=/* LEARNING_BUILD */177;
+  const build=/* LEARNING_BUILD */180;
   const choice=document.getElementById('learnSolo'),status=document.getElementById('learnStatus');
   const key='xtcg-learning-opt-in-v1';
   const enabled=()=>{try{return localStorage.getItem(key)==='yes'}catch{return false}};
@@ -37702,6 +37811,12 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>xtcg-foil{scale:1.08}
   #matchBook .mb-scoreline{gap:5px;font-size:14px}
   #matchBook .mb-scoreline strong{font-size:22px}
 }
+#matchBook .mb-decks,#matchBook .mb-practice{padding:10px;background:#10263c;border:1px solid #396074;border-radius:10px;line-height:1.6;font-size:14px;margin:6px 0;overflow-wrap:anywhere}
+#matchBook .mb-decks summary{color:#ffe2a5;cursor:pointer;padding:5px 0}
+#matchBook .mb-config{padding:5px;border-top:1px solid #537087}
+#matchBook .mb-config p{margin:4px 0}
+#matchBook .mb-practice select{color:#ecf8ff;background:#182943;border:1px solid #597b97;min-height:40px;margin:4px;border-radius:6px;padding:6px}
+#matchBook .mb-practice button{color:#ffe7a9;min-height:40px}
 </style>
 <dialog id="matchBook" aria-labelledby="mbTitle">
  <div class="mb-head"><button id="mbBack">‹ 列表</button><h2 id="mbTitle">個人戰績</h2><span id="mbCount"></span><button id="mbClose">關閉</button></div>
@@ -37713,7 +37828,7 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>xtcg-foil{scale:1.08}
   </section>
   <section id="mbReview" aria-label="對局回顧"></section>
  </div>
- <div class="mb-foot"><span><strong id="mbSyncStatus" role="status">訪客戰績僅存於本機 · 最近 20 場</strong>只記錄公開行動與比分，與匿名回報分開。</span><button id="mbClear" class="mb-danger">清空戰績</button></div>
+ <div class="mb-foot"><span><strong id="mbSyncStatus" role="status">訪客戰績僅存於本機 · 最近 20 場</strong>同步僅含公開戰績。牌組分析及單機重試盤面僅留在本機。</span><button id="mbClear" class="mb-danger">清空戰績</button></div>
 </dialog>
 <script>
 (()=>{
@@ -37741,7 +37856,7 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>xtcg-foil{scale:1.08}
     try{
       if(items.length)localStorage.setItem(key(),JSON.stringify(items));
       else localStorage.removeItem(key());
-      window.XtcgJourney?.trim(items);failure='';return true;
+      window.XtcgJourney?.trim(items);window.XtcgRetry?.trim(items);updateDeckIndex(items);failure='';return true;
     }catch{failure='無法更新本機戰績，請確認瀏覽器的儲存空間及權限。';return false}
   }
     // Inlined in match-book.html. Keep the v118 list intact and remember only
@@ -37933,6 +38048,13 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>xtcg-foil{scale:1.08}
     if(!g||g.at||!d.gameResult)return;
     row(g,d.turn).score=[a,b];window.XtcgJourney?.capture(g,d);
     archive(g,d.gameResult.winner,d.gameResult.reason,d.firstPlayer,[d.p1.race,d.p2.race]);
+    if(g.mode==='solo'){
+      const games=read();
+      if(games.some(h=>h.id===g.id)){
+        updateDeckIndex(games,g,d.soloDeck);
+        window.XtcgRetry?.archive(d,g);
+      }
+    }
   }
   // Undo uses a new duel identity. A turn restored after a reload also has its own log.
   const copy=(d,next)=>{
@@ -38038,6 +38160,71 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>xtcg-foil{scale:1.08}
   const formatDate=new Intl.DateTimeFormat('zh-TW',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false});
   const mobile=()=>matchMedia('(max-width:690px)').matches;
   function notice(){id('mbAlert').textContent=failure}
+  // Deck identities and exact lists stay on this device. Only public rows sync.
+  function deckIndex(){
+    try{return new Map(JSON.parse(localStorage.getItem(key()+'_decks')||'[]'))}catch{return new Map()}
+  }
+  function updateDeckIndex(items,game,deck){
+    try{
+      const index=deckIndex();
+      if(deck&&game?.mode==='solo')index.set(game.id,deck);
+      const rows=items.filter(g=>g.mode==='solo'&&index.has(g.id)).map(g=>[g.id,index.get(g.id)]);
+      if(rows.length)localStorage.setItem(key()+'_decks',JSON.stringify(rows));
+      else localStorage.removeItem(key()+'_decks');
+    }catch{}
+  }
+  function showDeckStats(games){
+    const index=deckIndex(),grouped=new Map();
+    for(const g of games){
+      const deck=index.get(g.id);
+      if(!deck||g.mode!=='solo')continue;
+      const id=JSON.stringify([deck.id,deck.version]);
+      if(!grouped.has(id))grouped.set(id,{deck,results:[]});
+      grouped.get(id).results.push(g);
+    }
+    const panel=item(list,'details','mb-decks');
+    item(panel,'summary','','牌組戰績 · '+grouped.size+' 種配置');
+    item(panel,'p','mb-hint','只統計最近 20 場內、本機有牌表的單機 AI 對戰。換牌後分開統計，試打與重試不計。');
+    if(!grouped.size)item(panel,'p','','完成一場新的單機對戰後，即可查看牌組勝率。');
+    function tally(rows){
+      const n=rows.filter(g=>g.won).length;
+      return n+' 勝 '+(rows.length-n)+' 敗 · '+Math.round(n/rows.length*100)+'%';
+    }
+    for(const {deck,results} of grouped.values()){
+      const block=item(panel,'details','mb-config');
+      item(block,'summary','',deck.name+' · '+tally(results));
+      item(block,'p','mb-hint','最近使用 '+formatDate.format(results[0].at)+' · '+results.length+' 場');
+      const rivals=new Map();
+      for(const g of results){
+        const name=g.races[1]+' · '+levels[g.level];
+        if(!rivals.has(name))rivals.set(name,[]);
+        rivals.get(name).push(g);
+      }
+      for(const [name,rows] of rivals)item(block,'p','',name+'　'+tally(rows));
+      try{
+        const [race,cards]=JSON.parse(deck.version);
+        item(block,'p','mb-hint',race+'　'+cards.map(([n,c])=>n+' ×'+c).join('、'));
+      }catch{}
+    }
+  }
+  function practiceMenu(host,g){
+    const panel=item(host,'section','mb-practice');
+    const note=item(panel,'p','mb-hint','正在查詢本機重試紀錄…');
+    window.XtcgRetry?.load(g).then(run=>{
+      if(!panel.isConnected)return;
+      if(!run){
+        note.textContent=DUEL?'請先結束目前對局，再從個人戰績重試。':'這場沒有可用的本機重試紀錄。只保留同版本最近 3 場單機的我方操作回合。';
+        return;
+      }
+      note.textContent='從我方首個可操作畫面重試，保留當時手牌與牌序。練習不計戰績、不存檔、不送交 AI 學習。';
+      const select=item(panel,'select');select.setAttribute('aria-label','重試回合');
+      for(const turn of run.turns)select.add(new Option('第 '+turn+' 回合',String(turn)));
+      const start=item(panel,'button','mb-action','重新挑戰');
+      start.onclick=()=>{
+        if(!run.start(Number(select.value)))note.textContent='無法載入此回合，請重新開啟戰績或選擇其他回合。';
+      };
+    });
+  }
   function refresh(preferred,detail=false){
     const all=read(),filtered=all.filter(g=>scope==='all'||g.mode===scope);
     selection=filtered.find(g=>g.id===preferred?.id)||preferred||filtered[0];
@@ -38049,6 +38236,7 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>xtcg-foil{scale:1.08}
     if(filtered.length&&window.XtcgJourney){
       const stats=item(list,'button','mb-action','戰績分析');stats.id='mbStats';stats.onclick=()=>XtcgJourney.stats(filtered);
     }
+    if(scope==='all'||scope==='solo')showDeckStats(filtered);
     dialog.toggleAttribute('data-detail',!!(selection&&detail));
     if(!selection){
       item(list,'p','mb-empty',all.length?'這個模式還沒有戰績。':'完成第一場對戰後，就能在這裡回顧。');
@@ -38125,7 +38313,7 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>xtcg-foil{scale:1.08}
         if(!XtcgRetry.retry(g,r.turn))retry.disabled=true;
       };
       item(box,'small','','從該回合我方首個可操作畫面開始。練習不存檔、不計戰績或 AI 學習。');
-    }else item(box,'small','','僅在原局結束畫面可重試最近 12 個保留的我方回合。');
+    }else item(box,'small','','原局結束時可重試最近 12 個我方回合。離開後可從本機戰績選擇保留的回合。');
     item(box,'small','','依公開紀錄推測，未驗證其他打法的勝負。');
   }
   function review(g){
@@ -38144,6 +38332,7 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>xtcg-foil{scale:1.08}
     const title=g.stage&&window.XtcgAdventure?.stages.find(s=>s.id===g.stage)?.name;
     item(pane,'p','mb-hint',formatDate.format(g.at)+' · '+(title?title+' · ':'')+g.reason);
     if(window.XtcgJourney){const play=item(pane,'button','mb-action','戰場重播');play.dataset.replay='';play.onclick=()=>XtcgJourney.replayGame(g)}
+    if(g.mode==='solo'&&!DUEL&&window.XtcgRetry?.load)practiceMenu(pane,g);
     const scored=g.rows.map((r,i)=>{
       const diff=s=>s?s[0]-s[1]:null,margin=diff(r.score);
       const before=i===0&&r.turn===1?0:g.rows[i-1]?.turn===r.turn-1?diff(g.rows[i-1].score):null;
@@ -38242,7 +38431,7 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>xtcg-foil{scale:1.08}
 #starHome nav [data-resume]::after{grid-area:1/3/3/4;justify-self:start;margin-right:10px}
 #starHome [data-resume] small{display:block;grid-area:2/2;color:#a0f6ed;letter-spacing:normal;font:500 12px/1.55 system-ui}
 </style>
-<dialog id="checkpointDialog" data-build="177" aria-labelledby="checkpointTitle">
+<dialog id="checkpointDialog" data-build="180" aria-labelledby="checkpointTitle">
   <h2 id="checkpointTitle">繼續未完成的對戰</h2>
   <p id="checkpointInfo"></p>
   <small id="checkpointNote"></small>
@@ -38280,7 +38469,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   }
   // Intern objects once. Unit state is an accessor, and card identity is used
   // for pending turn effects, passengers, and the AI's public decision record.
-  function encode(d){
+  function encode(d,retry){
     const seen=new Map(),nodes=[],weak=[];
     function ref(x){
       if(x===undefined)return [];
@@ -38300,8 +38489,8 @@ document.addEventListener('DOMContentLoaded',()=>{
       else for(const k of Object.keys(x))if(!unit||k!=='state')entries.push([k,ref(x[k])]);
       return [index];
     }
-    ref({duel:d,engine:EFFECT_ENGINE,inspector:INSP_CARD,
-      history:Object.fromEntries(Object.entries(modules).map(([name,m])=>[name,m?.checkpoint?.(d)])),
+    ref({duel:d,engine:retry?retry.engine:EFFECT_ENGINE,inspector:retry?retry.inspector:INSP_CARD,
+      history:retry?{}:Object.fromEntries(Object.entries(modules).map(([name,m])=>[name,m?.checkpoint?.(d)])),
       starters:[aiStarterProfiles.get(d.p1),aiStarterProfiles.get(d.p2)]});
     const sources=[],front=[];
     // Weak references matter only for keys still reachable in this game.
@@ -38314,7 +38503,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     return {nodes,sources,front};
   }
   function check(ok){if(!ok)throw Error('invalid checkpoint')}
-  function decode(graph,h){
+  function decode(graph,h,retry=false){
     const {nodes,sources,front}=graph;
     check(Array.isArray(nodes)&&nodes.length>0&&nodes.length<=100000&&Array.isArray(sources)&&Array.isArray(front));
     const objects=nodes.map(([kind,entries,extra])=>{
@@ -38370,7 +38559,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     });
     for(const key of sources)publicEffectSources.set(value(key),d);
     for(const [k,v] of front)shockFrontAtPlay.set(value(k),value(v));
-    for(const [name,m] of Object.entries(modules))m?.restore?.(d,frame.history[name]);
+    if(!retry)for(const [name,m] of Object.entries(modules))m?.restore?.(d,frame.history[name]);
     return frame;
   }
   function heading(raw){
@@ -38514,7 +38703,18 @@ document.addEventListener('DOMContentLoaded',()=>{
   };
   id('checkpointCancel').onclick=()=>box.close();
   box.addEventListener('close',()=>{if(!box.open)offered=null});
-  window.XtcgCheckpoint=Object.freeze({begin,clear,offer,replace(from,to){if(owner===from)owner=to}});
+  const canRetry=v=>v?.info?.build===build&&!v.info.adventure&&v.info.schema===schema;
+  function packRetry(frame){
+    return {info:infoFor(frame.duel),graph:encode(frame.duel,frame)};
+  }
+  function unpackRetry(v){
+    check(canRetry(v));
+    const frame=decode(v.graph,v.info,true);
+    check(!frame.duel.adventure&&!frame.duel.training&&!frame.duel.deckTrial);
+    delete frame.duel.shareStudy;
+    return frame;
+  }
+  window.XtcgCheckpoint=Object.freeze({begin,clear,offer,packRetry,canRetry,unpackRetry,replace(from,to){if(owner===from)owner=to}});
   const watcher=new MutationObserver(schedule);
   watcher.observe(id('duelArea'),{childList:true});
   watcher.observe(id('modal'),{attributes:true,attributeFilter:['style']});
@@ -38691,9 +38891,9 @@ document.addEventListener('DOMContentLoaded',()=>{
   function snapshot(b,lines){
     const d=b||DUEL,me=b?roomView.seat+1:1;
     const names=pile=>(pile||[]).map(c=>typeof c==='string'?c:c?.name).filter(n=>typeof n==='string');
-    const detail={format:'xtcg-public-1',build:177,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
+    const detail={format:'xtcg-public-1',build:180,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
       mode:b?'連線':d.adventure?'冒險':'單機',actions:lines.slice(-100),sides:[]};
-    const header=['v177 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
+    const header=['v180 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
     for(const p of [1,2]){
       const s=b?b.sides[p-1]:getP(p),field=b?s.field:s.fieldCard?.name;
       const side={race:s.race,score:b?s.score:calcScore(p).total,reward:s.reward,field:field||null,
@@ -39826,6 +40026,51 @@ document.addEventListener('DOMContentLoaded',()=>{
   }
   window.XtcgDeckLab=Object.freeze({open});
 })();
+</script>
+<style>
+#starHome nav{margin-block:clamp(12px,2.5dvh,26px) 16px;gap:9px}
+#starHome nav .home-deck{display:flex;grid-column:1/-1;align-items:center;justify-content:space-between;min-width:0;background:linear-gradient(108deg,#143a4e,#102639);border:1px solid #41737e;text-align:left;padding:9px 12px;gap:10px;letter-spacing:normal}
+#starHome .home-deck div{flex:1;min-width:0}
+#starHome .home-deck strong{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#fff2d4}
+#starHome .home-deck small{display:block;font-size:12px;color:#9edbd5;margin-bottom:3px}
+#starHome .home-deck button{min-height:40px;min-width:86px;color:#cef9ec;background:#143f46;border:1px solid #6dbfb1;padding:6px 10px;font-size:14px}
+#starHome nav>:is(#feedbackOpen,#accountOpen,[onclick="openGameSettings()"],#matchBookOpen){font-size:14px;min-height:42px;padding:8px 4px;background:#0b192baa;color:#c9dbf4;border-color:#446081}
+#starHome nav>[onclick="setMode('build')"]{border-color:#66b6b4;color:#b6f0e2}
+@media(max-width:800px){
+  body[data-screen="home"] #starHome{padding-inline:max(12px,env(safe-area-inset-left)) max(12px,env(safe-area-inset-right));padding-bottom:calc(14px + env(safe-area-inset-bottom))}
+  #starHome nav{gap:7px}
+  #starHome nav .home-deck{padding:8px}
+  #starHome nav>button,#starHome nav>:is(#feedbackOpen,#accountOpen,[onclick="openGameSettings()"],#matchBookOpen){min-height:44px}
+  #deckStats .deck-tools button,#deckFileTools button,#deckHistory button,#deckLab .labControls button,#deckLab #labPlay{min-height:44px}
+  #deckLab .labControls{position:sticky;bottom:0;padding:5px 0;background:#101e32}
+  #deckHistory .dh-head{position:sticky;top:-14px;background:#141e34;padding-block:5px}
+}
+</style>
+<script>
+document.addEventListener('DOMContentLoaded',()=>{
+  const home=document.getElementById('starHome'),panel=document.getElementById('homeDeck');
+  if(!panel||!home||typeof MutationObserver==='undefined')return;
+  function refresh(){
+    const deck=curDeck();
+    if(!deck)return;
+    const valid=!validateOfficialDeck(deck).length;
+    panel.querySelector('strong').textContent=deck.name;
+    panel.querySelector('strong').title=deck.name;
+    panel.querySelector('small').textContent='目前牌組 · '+deck.race+' · '+(valid?'合格':'待調整');
+    const button=panel.querySelector('button');
+    button.textContent=valid&&!DUEL?'快速試打':'編輯牌組';
+    button.onclick=()=>{
+      if(DUEL||validateOfficialDeck(curDeck()).length){setMode('build');return}
+      XtcgDeckLab.open();
+      const play=document.getElementById('labPlay');
+      play.scrollIntoView({block:'center'});play.focus({preventScroll:true});
+    };
+  }
+  refresh();
+  const observer=new MutationObserver(refresh);
+  observer.observe(document.body,{attributes:true,attributeFilter:['data-screen']});
+  observer.observe(document.getElementById('deckStats'),{childList:true});
+});
 </script>
 <script>
 // Deck sharing is local. Never serialize the source deck, art permissions,

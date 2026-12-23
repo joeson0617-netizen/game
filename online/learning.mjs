@@ -399,7 +399,7 @@ export function createLearningInbox(sql,atomic){
   const active=s=>jobs(s).map(j=>({level:j.level,race:j.race,track:j.track,options:jobOptions(j),
     focus:j.focus,direct:j.direct,screenPairs:j.screenPairs,pairs:j.pairs,issued:j.issued,progress:j.progress}));
   // Exclude heartbeat ticks from the stamp so a live refresh reads only counters.
-  const stamp=s=>[BUILD,s.revision,Math.floor(Date.now()/86400000),s.scans||0,s.deferred?.at||0,sql('SELECT max(seq) n FROM studies')[0].n||0].join('.');
+  const stamp=s=>[BUILD,s.revision,Math.floor(Date.now()/86400000),s.scans||0,s.deferred?.at||0,s.lastRunner?.at||0,sql('SELECT max(seq) n FROM studies')[0].n||0].join('.');
   function progress(s){
     const network=model();
     const archive=new Map(sql('SELECT slot,body FROM latest_trials').map(row=>[row.slot,JSON.parse(row.body)]));
@@ -735,7 +735,7 @@ export function createLearningInbox(sql,atomic){
       const tick={stamp:stamp(s),active:active(s)};
       if(b.stamp===tick.stamp)return ok(tick);
       return ok({...tick,...current(s),overview:overview(s),lineStats:lineStats(s),progress:progress(s),videos:videoStudies(s),history:s.history,paused:s.paused,
-        canRollback:!!s.previous,training:summary(),deferred:s.deferred||null});
+        canRollback:!!s.previous,training:summary(),lastRunner:s.lastRunner||null,deferred:s.deferred||null});
     }
     if(path==='dashboard'){
       const before=b.before??Number.MAX_SAFE_INTEGER;
@@ -745,7 +745,7 @@ export function createLearningInbox(sql,atomic){
       const total=sql('SELECT count(*) n FROM studies')[0].n;
       reindex(s);backfill(s);
       const pendingJobs=jobs(s).map(({race,level})=>({race,level}));
-      return ok({...current(s),...(b.before==null?{lineNames:LINE_NAMES,overview:overview(s),lineStats:lineStats(s),progress:progress(s),videos:videoStudies(s),deferred:s.deferred||null,training:summary(),stamp:stamp(s),active:active(s)}:{}),manualHistory:b.manualHistory===true,total,paused:s.paused,canRollback:!!s.previous,history:s.history,pendingJobs,pending:pendingJobs[0]||null,next,
+      return ok({...current(s),...(b.before==null?{lineNames:LINE_NAMES,overview:overview(s),lineStats:lineStats(s),progress:progress(s),videos:videoStudies(s),lastRunner:s.lastRunner||null,deferred:s.deferred||null,training:summary(),stamp:stamp(s),active:active(s)}:{}),manualHistory:b.manualHistory===true,total,paused:s.paused,canRollback:!!s.previous,history:s.history,pendingJobs,pending:pendingJobs[0]||null,next,
         ...pageReviews(rows.slice(0,30))});
     }
     if(path==='trial'){
@@ -756,7 +756,9 @@ export function createLearningInbox(sql,atomic){
         s.deferred={at:Date.now(),runnerBuild:Number.isSafeInteger(b.build)?b.build:null,workerBuild:BUILD};
         save(s);return ok({job:null,deferred:true,workerBuild:BUILD});
       }
-      if(s.deferred){delete s.deferred;save(s)}
+      if(s.deferred)delete s.deferred;
+      s.lastRunner={at:Date.now(),build:b.build};
+      save(s);
       const slot=b.research===true?(b.slot??0):null;
       if(slot!==null&&(!Number.isInteger(slot)||slot<0||slot>=10))return fail('研究輪次無效');
       const job=nextJob(s,b.level,b.exclude,b.videos===true,slot,b.league===true);

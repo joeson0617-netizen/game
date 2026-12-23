@@ -650,7 +650,57 @@ function renderLearningOverview(data){
   if(alerts.length)root.append(elStudy('strong','複查提醒 · '+alerts.map(([k])=>{const [level,race]=k.split('|');return label({level,race})}).join('、')));
   root.append(elStudy('h3','待複驗清單'),studyTable(['對戰組合','入選方案','首輪提升','進度'],rows,'目前沒有待複驗的策略。'),more);
 }
+function releasePanel(data){
+  const root=$('releaseHealth');
+  if(!root)return;
+  const last=data.history?.find(h=>h.at),runner=data.lastRunner;
+  const next=new Date();
+  next.setUTCMinutes(37,0,0);
+  next.setUTCHours(3);
+  while(next.getTime()<=Date.now())next.setUTCHours(next.getUTCHours()+12);
+  const jobs=data.pendingJobs||[];
+  const state=data.deferred?'驗證延後，請核對版本':data.paused?'已暫停':data.active?'正在驗證':jobs.length?'等待驗證':'目前無待驗證項目';
+  const cards=elStudy('div');cards.className='release-grid';
+  const add=(name,value)=>{
+    const box=elStudy('div');box.append(elStudy('small',name),elStudy('strong',value));cards.append(box);
+  };
+  add('房間 Worker','v'+data.build+' · 策略 '+data.revision);
+  add('驗證狀態',state);
+  add('最近驗證程式連線',runner?full.format(runner.at)+' · v'+runner.build:'尚無連線紀錄');
+  add('最近結案',last?full.format(last.at)+' · '+(last.errors?last.errors+' 次錯誤':last.race||'已完成'):'尚無結案紀錄');
+  add('下次預定排程',full.format(next));
+  add('待驗證組合',String(jobs.length));
+  root.replaceChildren(cards);
+}
+async function checkReleaseHealth(){
+  const data=studyData,button=$('releaseCheck'),result=$('releaseResult');
+  if(!data||!button)return;
+  button.disabled=true;
+  result.textContent='正在讀取首頁、快取版本及公開學習服務…';
+  const get=async path=>{
+    const res=await fetch(path,{cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(20000)});
+    if(!res.ok)throw Error(path+' 讀取失敗（'+res.status+'）');
+    return path==='/'?res.text():path==='/sw.js'?res.text():res.json();
+  };
+  try{
+    const [html,sw,policy]=await Promise.all([get('/'),get('/sw.js'),get('/api/learning')]);
+    if(studyData!==data)return;
+    const version=Number(html.match(/<meta name="xtcg-build" content="(\d+)"/)?.[1]);
+    const cache=html.match(/<meta name="xtcg-cache" content="([\w-]+)"/)?.[1];
+    const workerCache=sw.match(/const CACHE = '([\w-]+)'/)?.[1];
+    const ok=version===data.build&&policy.build===version&&!!cache&&cache===workerCache;
+    const runner=data.lastRunner;
+    const detail=runner?.build===version?'最近連線的驗證程式版本一致。':'尚未確認這一版的驗證程式連線。';
+    result.textContent=(ok?'網站版本一致。':'請核對發布檔。')+'首頁 '+(version?'v'+version:'版本不明')+' · 快取 '+(cache&&cache===workerCache?'一致':'待確認')+
+      ' · 學習服務 v'+policy.build+' · Worker v'+data.build+'。'+detail;
+    result.dataset.state=ok?'ok':'warn';
+  }catch(error){
+    if(studyData===data){result.dataset.state='warn';result.textContent='無法完成檢查。'+error.message}
+  }finally{button.disabled=false}
+}
+if($('releaseCheck'))$('releaseCheck').onclick=checkReleaseHealth;
 function renderStudyStatus(data){
+    releasePanel(data);
     renderLearningOverview(data);
     renderLineStats(data);
     const jobs=data.pendingJobs??(data.pending?[data.pending]:[]);
@@ -711,6 +761,7 @@ async function loadStudy(action){
     if(ctl!==studyRequest)return;
     data.coaching=byReport;
     studyData=data;
+    if($('releaseResult'))text('releaseResult','');
     renderStudyStatus(data);
     const legacy=data.reports.filter(r=>r.source==='legacy').length;
     text('studyMessage','學習資料 '+data.reports.length+' 場（匿名 '+(data.reports.length-legacy)+'、舊版手動 '+legacy+'）。'+

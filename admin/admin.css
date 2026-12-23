@@ -510,3 +510,13 @@ h4{color:var(--gold);font-size:14px;font-weight:650;margin:22px 0 6px}
 .studyMetric strong{display:block;color:var(--teal);font-size:clamp(18px,2vw,25px);font-variant-numeric:tabular-nums}
 .studyMetric:last-child strong{color:var(--gold)}
 @media(max-width:680px){.studyMetrics{grid-template-columns:repeat(2,minmax(0,1fr))}.studyMetric{padding:10px}}
+
+.release-panel{border:1px solid #496480;padding:14px;background:#101e34;border-radius:12px;margin:12px 0 18px}
+.release-panel summary{font-weight:700;cursor:pointer;color:#ffdfa0}
+.release-panel p{font-size:14px;line-height:1.6;overflow-wrap:anywhere}
+.release-grid{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));margin-top:14px}
+.release-grid>div{background:#091329;border-radius:9px;padding:12px;display:grid;gap:6px}
+.release-grid small{color:#a8c8e9}
+.release-grid strong{font-size:15px;color:#edf5ff;overflow-wrap:anywhere}
+#releaseResult[data-state=ok]{color:#88edcd}
+#releaseResult[data-state=warn]{color:#ffd39e}
