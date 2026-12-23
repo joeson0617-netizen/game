@@ -986,7 +986,7 @@ function setMode(m){
   if(m==='duel')renderDuelSetup();
 }
 function showGameScreen(m){
-  window.XtcgVfx?.stop();
+  window.XtcgVfx?.stop();window.XtcgSfx?.stop();
   window.clearBattleCards?.();document.body.dataset.screen=m;window.syncBattleMusic?.();
   if(m==='catalog')switchCatalogPane(false);
   const browse=m==='build'||m==='catalog';
@@ -1757,7 +1757,7 @@ async function roomAction(action,extra={}){
     if(extra.type==='cancelPlacement')roomHandOrigins.length=0;
     if(roomView&&view.round!==roomView.round){
       window.XtcgMatchBook?.leave();
-      roomTransferCount=roomStrikeCount=roomActionCount=roomShuffleCounts=null;window.XtcgVfx?.stop();
+      roomTransferCount=roomStrikeCount=roomActionCount=roomShuffleCounts=null;window.XtcgVfx?.stop();window.XtcgSfx?.stop();
       roomHandOrigins.length=0;roomSawOpening=false;roomPicks.clear();
       roomAttackPick=roomForestPick=rematchChoice=null;
       document.getElementById('roomDialog').scrollTop=0;
@@ -1768,7 +1768,7 @@ async function roomAction(action,extra={}){
     delete view.quick; // message delivery alone never redraws the board
     const restored=roomView&&view.battle?.undoCount>(roomView.battle?.undoCount||0);
     if(restored){
-      roomTransferCount=roomStrikeCount=roomActionCount=roomShuffleCounts=null;window.XtcgVfx?.stop();
+      roomTransferCount=roomStrikeCount=roomActionCount=roomShuffleCounts=null;window.XtcgVfx?.stop();window.XtcgSfx?.stop();
       roomHandOrigins.length=0;window.clearBattleCards?.();
       roomUndoNotice(view.battle.publicHistory.findLast(e=>e.undo)?.text||'已撤回，盤面已同步');
     }else if(view.undoNotice&&roomView?.revision!==view.revision)roomUndoNotice(view.undoNotice);
@@ -1939,12 +1939,28 @@ function choiceContents(panel,message,labels,names,select,declaration='',sourceN
 let roomTransferCount=null,roomStrikeCount=null,roomShuffleCounts=null;
 const roomHandOrigins=[];
 function animateBattleStrike(event,room,order=0){
-  if(!battleEffectsEnabled())return;
+  if(!battleEffectsEnabled()){
+    window.XtcgSfx?.play(event.kind||'attack',motionSpeed,order*(motionSpeed==='fast'?85:170));
+    return;
+  }
   const root=room||document.getElementById('duelArea');
   const cell=(player,slot)=>room?root.querySelector('.room-grid[data-player="'+player+'"] [data-slot="'+slot+'"]'):
     root.querySelector('[data-player="'+player+'"][data-unit-slot="'+slot+'"]');
   const parent=room?.closest('dialog')||document.body;
-  if(event.kind==='destroy'||event.kind==='resist'||event.kind==='block'){
+  if(event.kind==='soul'){
+    const grave=room?root.querySelector('[data-room-zone="'+(event.player-1)+'-grave"]'):
+      root.querySelector('[data-player="'+event.player+'"][data-zone="grave"]');
+    const rect=(grave?.querySelector('summary')||grave)?.getBoundingClientRect();
+    if(rect?.width)window.XtcgVfx?.play('soul',null,rect,parent);
+    return;
+  }
+  if(['parasite','machine','mecha','slide','push'].includes(event.kind)){
+    const origin=k=>k?cell(event.sourcePlayer??event.player,k)?.getBoundingClientRect():null;
+    const to=cell(event.player,event.slot)?.getBoundingClientRect();
+    if(to?.width)window.XtcgVfx?.play(event.kind,origin(event.from),to,parent,undefined,origin(event.extra));
+    return;
+  }
+  if(['summon','destroy','resist','block','goat','tribute','shatter'].includes(event.kind)){
     const rect=cell(event.player,event.slot)?.getBoundingClientRect();
     if(rect?.width)window.XtcgVfx?.play(event.kind,null,rect,parent);
     return;
@@ -3586,6 +3602,7 @@ function slideAndAttack(p,from,to,target){
   if(!slideAttacks(p,from).some(o=>o.to===to&&(o.target===target||delegated&&target===null)))return false;
   const slots=getP(p).slots,unit=slots[from];
   if(!paMoveUnit(p,from,to))return false;
+  notifyBattleVisual({kind:'slide',player:p,from,slot:to});
   const slide={slider:unit,sliderPlayer:p,slideTarget:target};
   const first=Number(from.slice(1)),last=Number(to.slice(1)),step=first<=last?1:-1,contacts=[];
   for(let lane=first;;lane+=step){
@@ -7894,6 +7911,7 @@ function returnSouls(ctx,goals,after=[]){
     side.grave.splice(i,1);
   }
   side.hand.push(...recovered.map(e=>e.card));
+  notifyBattleVisual({kind:'soul',player:p});
   for(const entry of recovered)if(entry.card.name==='幽靈骨灰妹妹')gainReward(side,2);
   const waiting=selected.filter(e=>!recovered.includes(e));
   const summonContext={...ctx,graveBatch:new Set(waiting.map(e=>e.card))};
@@ -12325,6 +12343,7 @@ for(const name of ['山羊術','魔王山羊術'])registerCardEffect(name,{timin
     if(old.state==='atk'&&old.rangedSelection&&!old.trophyAim&&isRanged(old))
       unit.rangedSelection={...old.rangedSelection,goatAim:true};
     unit.cardOwner=ctx.owner;board.slots[t.slot]=unit;ctx.event.onBattlefield=true;
+    notifyBattleVisual({kind:'goat',player:t.player,slot:t.slot});
     // 已開啟的貫穿戰鬥由變身後的單位接續。只移交這一次，不能讓同格新出場的單位接手。
     const seq=DUEL._battleSequence,w=seq?.pierceWindow;
     if(w&&(!w.betweenBattles||w.afterTrophy)&&seq.attacker===t.player&&w.attackerSlot===t.slot&&
@@ -13490,9 +13509,11 @@ function continueDestruction(p,key,u,reason,battleOpponent,afterDestruction,used
 }
 function settleUnitDestruction(p,key,u,reason,battleOpponent,afterDestruction,storeInForest){
   const st=getP(p);
-  if(reason==='獻祭')emitCardEvent('sacrifice',{player:p,slot:key,card:u.card,detail:{doubleSacrifice:!!u.clownTribute}});
-  else{
-    notifyBattleVisual({kind:'destroy',player:p,slot:key});
+  if(reason==='獻祭'){
+    notifyBattleVisual({kind:'tribute',player:p,slot:key});
+    emitCardEvent('sacrifice',{player:p,slot:key,card:u.card,detail:{doubleSacrifice:!!u.clownTribute}});
+  }else{
+    notifyBattleVisual({kind:reason==='戰鬥破壞'?'destroy':'shatter',player:p,slot:key});
     const legacyDestruction=!!window.replayingLegacyDestruction?.();
     if(legacyDestruction&&u.card.name==='森林發電獸')unitReward(p,Math.floor((u.irrigation||0)/2));
     u.leavingByDestruction=true;
@@ -13735,6 +13756,7 @@ function foodFusionMaterial(p,key,forcedStat=null){
   const options=[{name:'露出攻擊力 '+printedAttackLabel(card),stat:'attack'},{name:'露出星數 '+card.star,stat:'star'}];
   const index=forcedStat?Number(forcedStat==='star'):AI_ENABLED[p]?Number(Number(card.star)>Number(card.attack)):
     chooseZoneCard(p,options,()=>true,'決定「'+card.name+'」吞食合體露出的數值');
+  notifyBattleVisual({kind:'tribute',player:p,slot:key});
   emitCardEvent('sacrifice',{player:p,slot:key,card:unit.card});
   delete side.slots[key];
   releaseCaptives(p,unit);
@@ -14095,6 +14117,7 @@ function parasitize(p,from,under=null,requiredSlot=null){
       if(t.slot[0]==='f')suppressOppositeText(t.slot[1]);
       result.cardOwner=target.cardOwner||t.player;
       if(card.name==='野人女孩 蹦拉卡'&&target.state==='atk'){result.state='atk';result.rangedSelection=target.rangedSelection;}
+      notifyBattleVisual({kind:'parasite',sourcePlayer:p,from,player:t.player,slot:t.slot});
       if(!legacy&&target.card.name==='潤滑油齒輪')splitFusion(t.player,t.slot);
       for(const fn of afterFusion)fn(result);
     };
@@ -14406,6 +14429,9 @@ function runMachineFusionPhase(p,entrants=null,settings={}){
           merged.cardOwner=top.cardOwner||participants[idx].controller;
           if(to[0]==='f')suppressOppositeText(to[1]);
           if(extra){merged.mechaFusion=true;kidnapUnit(merged,p,extra);}
+          // 手牌直接合體不傳手牌位置。機甲合體的第三張卡是原場上的公開格位。
+          notifyBattleVisual({kind:extra?'mecha':'machine',sourcePlayer:p,player:dest,slot:to,
+            ...(from?{from}:{}),...(extra?{extra}:{})});
           addLog(top.card.name+' 與 '+bottom.card.name+' 在 '+to.toUpperCase()+' 合體。');
           if(participants.some(t=>t.name==='潤滑油齒輪'))splitFusion(dest,to);
           for(const fn of afterFusion)fn(merged);
@@ -15682,6 +15708,8 @@ function xlw53OnSummon(p,key,unit,isHandPlay,playedBy=p,afterUnitEntry=null){
   var stamp=String(DUEL.turn)+'|'+String(DUEL.active);
   if(DUEL._xlw53CountStamp!==stamp){DUEL._xlw53CountStamp=stamp;DUEL._xlw53Counts={1:0,2:0};}
   unit.entryPlayer=playedBy;
+  // 打出與召喚共用入場演出，規則及行動紀錄仍區分兩者。
+  if(getP(p).slots[key]===unit)notifyBattleVisual({kind:'summon',player:p,slot:key});
   watchEnvy(playedBy,unit.card,isHandPlay?'打出單位':'召喚單位');
   if(!DUEL._afterEndOwner){
     DUEL._xlw53Counts[playedBy]=(DUEL._xlw53Counts[playedBy]||0)+1;
@@ -16942,7 +16970,7 @@ function setVfxQuality(level){
   setBattleEffects(level!=='off');
 }
 function clearVfx(){
-  window.XtcgVfx?.stop();
+  window.XtcgVfx?.stop();window.XtcgSfx?.stop();
   for(const effect of document.getAnimations()){
     if(['battle-strike','battle-impact','summon-light','spell-light','wheel-arrival'].includes(effect.id))effect.cancel();
   }
@@ -21228,6 +21256,7 @@ function pushUnit(ctx,p,key,direction,zone,onVacated){
   if(next!==key&&LANES_LR.includes(next.slice(1))&&(!slots[next]||movable(next))){
     const advance=()=>{
       if(slots[next]||slots[key]!==unit||!paMoveUnit(p,key,next,ctx.owner))return false;
+      notifyBattleVisual({kind:'push',player:p,from:key,slot:next});
       onVacated?.();return true;
     };
     return slots[next]?pushUnit(ctx,p,next,direction,zone,advance):advance();

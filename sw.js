@@ -1,4 +1,4 @@
-const CACHE = 'xtcg-20261224-updates-189';
+const CACHE = 'xtcg-20261224-updates-193';
 // Generated from the published card images, independent of the game build.
 const ART_CACHE = 'xtcg-art-b469a812837b7faf9c73db61';
 const PAGE = new URL('./', self.location.href).href;
@@ -40,6 +40,34 @@ const isHTML = response => response.status === 200 && response.headers.get('cont
 const isImage = response => response.status === 200 && response.headers.get('content-type')?.startsWith('image/');
 const isCardPath = path => /^\/images\/(?:card|official)_\d+\.(?:jpg|webp|png)$/.test(path);
 const isExtra = response => isImage(response) || (response.status===200 && response.headers.get('content-type')?.includes('javascript')) || (response.status === 200 && /^(application\/(manifest\+)?json)/.test(response.headers.get('content-type')));
+const PREVIEW = '/vfx.html';
+const isPreviewPath = path => path === PREVIEW || path === '/vfx';
+async function loadPreview(cache, install=false) {
+  try {
+    const saved = !install && await cache?.match(PREVIEW).catch(() => null);
+    // Pages redirects /vfx.html to /vfx. A redirected response cannot answer
+    // a navigation with redirect mode "manual", even from Cache Storage.
+    const response = saved || await fetch(PREVIEW, {cache:'no-cache',signal:AbortSignal.timeout(4500)});
+    if (isHTML(response)) {
+      if (saved && !saved.redirected) return saved;
+      const url = new URL(response.url);
+      if (url.origin === self.location.origin && isPreviewPath(url.pathname)) {
+        const html = await response.text();
+        if (html.includes('id="vfxPreview"')) {
+          const headers = new Headers(response.headers);
+          headers.delete('content-encoding');
+          headers.delete('content-length');
+          const page = new Response(html, {headers});
+          if (cache) await cache.put(PREVIEW, page.clone()).catch(() => {});
+          return page;
+        }
+      }
+    }
+  } catch {} // Optional preview must never prevent installation of the game.
+  return new Response('特效預覽暫時無法載入，請確認網路連線後重新整理。', {
+    status:503, headers:{'content-type':'text/plain; charset=utf-8'}
+  });
+}
 async function install() {
   // The only indispensable asset is the self-contained game page. A failed
   // upgrade leaves the previous worker and its working game page intact.
@@ -47,10 +75,7 @@ async function install() {
   const page = await fetch(PAGE, {cache:'no-cache'});
   if (!isHTML(page) || page.redirected) throw Error('Game page unavailable');
   await cache.put(PAGE, page);
-  try{
-    const preview=await fetch('/vfx.html',{cache:'no-cache',signal:AbortSignal.timeout(4500)});
-    if(isHTML(preview)&&(await preview.clone().text()).includes('id="vfxPreview"'))await cache.put('/vfx.html',preview);
-  }catch{} // 預覽離線備份不影響主頁安裝。
+  await loadPreview(cache, true);
   await Promise.all(EXTRAS.filter(path=>path!=='/race-drills.js').map(async path => {
     try {
       const response = await fetch(path, {signal:AbortSignal.timeout(4500)});
@@ -129,8 +154,8 @@ self.addEventListener('fetch', event => {
    event.respondWith(serveMusic(event.request));
  } else if (isCardPath(url.pathname)) {
    event.respondWith(serve(event, {name:ART_CACHE, valid:isImage}));
- } else if (url.pathname==='/vfx'||url.pathname==='/vfx.html') {
-   event.respondWith(serve(event,{key:'/vfx.html',valid:isHTML}));
+ } else if (isPreviewPath(url.pathname)) {
+   event.respondWith(caches.open(CACHE).catch(() => null).then(cache => loadPreview(cache)));
  } else if (isGamePage(url)) {
    event.respondWith(serve(event, {page:true, key:PAGE, valid:isHTML}));
  } else if (EXTRAS.includes(url.pathname)) {
