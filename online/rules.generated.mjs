@@ -3121,6 +3121,7 @@ function openDeckExchange(importing,text,apply){
   status.textContent='';box.readOnly=!importing;box.value=text;
   button.textContent=importing?'確認取代':'複製文字';
   button.onclick=()=>apply(box,status,dialog);
+  setupDeckPicture(importing,box,status,button);
   dialog.showModal();
   if(!importing)box.select();
 }

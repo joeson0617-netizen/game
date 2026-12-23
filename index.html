@@ -376,6 +376,14 @@ button.sec{background:linear-gradient(180deg,#342638,#17121e);border-color:#7550
 #deckStats [data-deck-zone][aria-pressed="true"]{border-color:#e0bf76;background:#45361e;color:#ffeab2}
 #deckList section[hidden]{display:none}
 #deckExchange{width:min(92vw,510px);color:#e9efff;line-height:1.55;overflow-wrap:anywhere}
+#deckExchange [hidden],#deckPreview:not([src]){display:none}
+#deckFormats:not([hidden]){display:flex;gap:6px;margin:10px 0}
+#deckFormats button{flex:1;padding:6px}
+#deckFormats button[aria-pressed=true]{background:#ffdf9e;color:#131c30}
+#deckPicture label{display:flex;align-items:center;gap:8px;min-height:42px;cursor:pointer}
+#deckShowExtra{width:20px;height:20px;accent-color:#ffdf9e}
+#deckPicture>div{max-height:34dvh;overflow:auto;margin-bottom:10px}
+#deckPreview{display:block;width:100%;-webkit-touch-callout:default}
 #deckExchange h3{color:#ffdf9e}
 #deckExchange textarea{display:block;width:100%;margin:10px 0;height:clamp(110px,30dvh,260px);padding:10px;background:#080f20;color:#f5f7ff;border:1px solid #556888;border-radius:6px;font:16px/1.55 system-ui;resize:vertical;user-select:text;-webkit-user-select:text;-webkit-touch-callout:default}
 #deckExchange .deck-exchange-actions{display:flex;gap:10px;justify-content:flex-end}
@@ -1744,6 +1752,14 @@ body[data-screen="duel"]:has(#duelArea .md-arena[data-playing]) #gameHeader:has(
 <dialog class="card-choice" id="deckExchange" aria-labelledby="deckExchangeTitle">
 <h3 id="deckExchangeTitle"></h3>
 <p id="deckExchangeHint"></p>
+<div id="deckFormats" role="group" aria-label="匯出格式" hidden>
+<button type="button" class="sec" id="deckTextMode">牌組文字</button>
+<button type="button" class="sec" id="deckImageMode">卡牌圖片</button>
+</div>
+<div id="deckPicture" hidden>
+<label><input type="checkbox" id="deckShowExtra" checked> 顯示額外牌組</label>
+<div><img id="deckPreview" alt="牌組圖片預覽"></div>
+</div>
 <textarea id="deckExchangeText" aria-label="牌組文字" aria-describedby="deckExchangeHint deckExchangeStatus" spellcheck="false" autocapitalize="off" oninput="document.getElementById('deckExchangeStatus').textContent=''"></textarea>
 <p id="deckExchangeStatus" role="status"></p>
 <div class="deck-exchange-actions">
@@ -5060,6 +5076,7 @@ function openDeckExchange(importing,text,apply){return battleRun((function*(impo
   status.textContent='';box.readOnly=!importing;box.value=text;
   button.textContent=importing?'確認取代':'複製文字';
   button.onclick=()=>{return battleRun((function*(){return ((yield apply(box,status,dialog)));}).call(this));};
+  (yield setupDeckPicture(importing,box,status,button));
   (yield dialog.showModal());
   if(!importing)(yield box.select());
 }).apply(this,arguments));}
@@ -22188,6 +22205,127 @@ xlwBatchRender=function(){return battleRun((function*(){
 /* ===== 第十四階段結束 ===== */
 
 
+function setupDeckPicture(importing,box,status,apply){return battleRun((function*(importing,box,status,apply){
+  const get=id=>{return battleRun((function*(){return ((yield document.getElementById(id)));}).call(this));};
+  const panel=(yield get('deckPicture')),preview=(yield get('deckPreview')),extra=(yield get('deckShowExtra'));
+  const formats=(yield get('deckFormats')),picture=(yield get('deckImageMode')),text=(yield get('deckTextMode'));
+  const hint=(yield get('deckExchangeHint')),originalHint=hint.textContent,copy=apply.onclick;
+  const dialog=(yield get('deckExchange'));
+  // A queued close event can arrive after the next export has opened.
+  (yield dialog.releasePicture?.());
+  formats.hidden=importing;
+  panel.hidden=true;
+  box.hidden=false;
+  if(importing)return;
+  const deck=(yield curDeck()),cards=new Map((yield battleIter(CARDS,"map",c=>{return battleRun((function*(){return ([c.name,c]);}).call(this));})));
+  const entries=(yield battleIter((yield Object.entries(deck.cards)),"map",([name,count])=>{return battleRun((function*(){return ({card:(yield cards.get(name)),count});}).call(this));}));
+  extra.checked=true;
+  extra.parentElement.hidden=!(yield battleIter(entries,"some",e=>{return battleRun((function*(){return ((yield e.card?.is_extra_card));}).call(this));}));
+  let generation=0,url;
+  function clear(){return battleRun((function*(){
+    generation++;
+    (yield preview.removeAttribute('src'));
+    if(url)(yield URL.revokeObjectURL(url));
+    url=null;
+    apply.disabled=false;
+    status.textContent='';
+  }).apply(this,arguments));}
+  dialog.releasePicture=()=>{return battleRun((function*(){
+    (yield clear());
+    dialog.releasePicture=null;
+    dialog.onclose=null;
+  }).call(this));};
+  dialog.onclose=()=>{return battleRun((function*(){if(!dialog.open)(yield dialog.releasePicture?.())}).call(this));};
+  async function render(){
+    clear();
+    const current=generation;
+    apply.disabled=true;
+    status.textContent='正在製作圖片…';
+    try{
+      const blob=await drawDeckPicture(deck,entries,extra.checked,()=>current===generation);
+      if(current!==generation)return;
+      url=URL.createObjectURL(blob);
+      preview.src=url;
+      status.textContent='';
+      apply.disabled=false;
+    }catch(error){
+      if(current===generation)status.textContent=error.message;
+    }
+  }
+  function select(image){return battleRun((function*(image){
+    (yield clear());
+    (yield text.setAttribute('aria-pressed',(yield String(!image))));
+    (yield picture.setAttribute('aria-pressed',(yield String(image))));
+    panel.hidden=!image;
+    box.hidden=image;
+    hint.textContent=image?'可下載 PNG 分享。顯示選項只影響圖片。':originalHint;
+    apply.textContent=image?'下載圖片': '複製文字';
+    apply.onclick=image?()=>{return battleRun((function*(){
+      if(!url)return;
+      const link=(yield document.createElement('a'));
+      link.download=(yield deck.name.replace(/[\\/:*?"<>|]/g,'_'))+'.png';
+      link.href=url;
+      (yield link.click());
+    }).call(this));}:copy;
+    if(image)(yield render());
+    else (yield box.select());
+  }).apply(this,arguments));}
+  extra.onchange=render;
+  text.onclick=()=>{return battleRun((function*(){return ((yield select(false)));}).call(this));};
+  picture.onclick=()=>{return battleRun((function*(){return ((yield select(true)));}).call(this));};
+  (yield select(false));
+}).apply(this,arguments));}
+
+async function drawDeckPicture(deck,entries,showExtra,active){
+  if(entries.some(e=>!e.card))throw Error('牌組含有未知卡牌，請先確認牌組。');
+  const groups=[false,true].filter(x=>!x||showExtra).map(extra=>({
+    title:extra?'額外牌組':'主牌組',
+    items:entries.filter(e=>!!e.card.is_extra_card===extra)
+  })).filter(g=>g.items.length);
+  if(!groups.length)throw Error('沒有可顯示的卡牌。');
+  const columns=Math.min(5,Math.max(...groups.map(g=>g.items.length),3));
+  const w=columns*224+48,h=156+groups.reduce((n,g)=>n+78+Math.ceil(g.items.length/columns)*352,0);
+  const canvas=document.createElement('canvas'),scale=Math.min(1,8000/h);
+  canvas.width=Math.ceil(w*scale);
+  canvas.height=Math.ceil(h*scale);
+  const ctx=canvas.getContext('2d');
+  ctx.scale(scale,scale);
+  ctx.fillStyle='#101a30';
+  ctx.fillRect(0,0,w,h);
+  function label(value,x,y,size,width,color='#f5f7ff'){
+    ctx.fillStyle=color;
+    ctx.font='bold '+size+'px system-ui, sans-serif';
+    ctx.fillText(value,x,y,width);
+  }
+  const gold='#ffda95';
+  label('星靈王  /  XTCG',36,50,26,255,gold);
+  label('宣告種族  '+deck.race,310,50,26,w-346,'#a8cef7');
+  label(deck.name,36,112,44,w-72);
+  let y=136;
+  for(const {title,items} of groups){
+    ctx.fillStyle='#223455';
+    ctx.fillRect(36,y,w-72,56);
+    label(title+'   '+items.reduce((n,e)=>n+e.count,0)+' 張',54,y+39,30,w-108,gold);
+    y+=78;
+    for(let i=0;i<items.length;i++){
+      if(!active())return;
+      const {card,count}=items[i],x=36+i%columns*224,top=y+Math.floor(i/columns)*352;
+      const img=new Image();
+      img.src=mobileImg(xlw43Variant(card).local_image);
+      try{await img.decode()}catch{throw Error('「'+card.name+'」卡圖載入失敗，請重新選取卡牌圖片。')}
+      ctx.drawImage(img,x,top,200,280);
+      label(card.name,x,top+316,24,150);
+      label('×'+count,x+158,top+316,26,42,gold);
+    }
+    y+=Math.ceil(items.length/columns)*352;
+  }
+  return new Promise((resolve,reject)=>{
+    const failed=()=>reject(Error('無法建立圖片，請從遊戲網站開啟後重試。'));
+    try{canvas.toBlob(blob=>blob?resolve(blob):failed(),'image/png')}catch{failed()}
+  });
+}
+
+
 </script>
 <script>
 
@@ -35598,6 +35736,9 @@ document.addEventListener('DOMContentLoaded',()=>{
 document.addEventListener('DOMContentLoaded',()=>{
   // Add the newest entry first. The button, date groups and read marker all use this list.
   const releases=[
+    {version:170,date:'2026-12-23',title:"牌組圖片分享",items:[
+      "組牌時選擇「匯出 → 卡牌圖片」，即可預覽並下載含卡圖、卡名和張數的 PNG。取消勾選「顯示額外牌組」就能只分享主牌組，原牌組和文字匯出保持完整。"
+    ]},
     {version:169,date:'2026-12-23',title:"連線上一步與主要階段效果選序",items:[
       "房主可選競技、一般、休閒或教學模式。預設休閒，安全操作可直接撤回，其餘操作須對方同意。",
       "按房號旁的「上一步」即可撤回或申請，雙方盤面與行動紀錄同步。對戰結束後不能撤回。",
@@ -36287,7 +36428,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 </style>
 <script>
 (()=>{
-  const build=/* LEARNING_BUILD */169;
+  const build=/* LEARNING_BUILD */170;
   const choice=document.getElementById('learnSolo'),status=document.getElementById('learnStatus');
   const key='xtcg-learning-opt-in-v1';
   const enabled=()=>{try{return localStorage.getItem(key)==='yes'}catch{return false}};
@@ -37727,7 +37868,7 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>xtcg-foil{scale:1.08}
 #starHome nav [data-resume]::after{grid-area:1/3/3/4;justify-self:start;margin-right:10px}
 #starHome [data-resume] small{display:block;grid-area:2/2;color:#a0f6ed;letter-spacing:normal;font:500 12px/1.55 system-ui}
 </style>
-<dialog id="checkpointDialog" data-build="169" aria-labelledby="checkpointTitle">
+<dialog id="checkpointDialog" data-build="170" aria-labelledby="checkpointTitle">
   <h2 id="checkpointTitle">繼續未完成的對戰</h2>
   <p id="checkpointInfo"></p>
   <small id="checkpointNote"></small>
@@ -38176,9 +38317,9 @@ document.addEventListener('DOMContentLoaded',()=>{
   function snapshot(b,lines){
     const d=b||DUEL,me=b?roomView.seat+1:1;
     const names=pile=>(pile||[]).map(c=>typeof c==='string'?c:c?.name).filter(n=>typeof n==='string');
-    const detail={format:'xtcg-public-1',build:169,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
+    const detail={format:'xtcg-public-1',build:170,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
       mode:b?'連線':d.adventure?'冒險':'單機',actions:lines.slice(-100),sides:[]};
-    const header=['v169 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
+    const header=['v170 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
     for(const p of [1,2]){
       const s=b?b.sides[p-1]:getP(p),field=b?s.field:s.fieldCard?.name;
       const side={race:s.race,score:b?s.score:calcScore(p).total,reward:s.reward,field:field||null,
