@@ -6474,10 +6474,21 @@ function emitCardEvent(timing, data){return battleRun((function*(timing,data){
     var st=(yield getP(p));
     if(event.orderedMain){
       for(const zone of ['extra','field'])(yield candidates.push({p,zone,index:seq++}));
-      if(p===event.player)for(const delayed of (yield st.nextMainReturns?.splice(0))||[])
-        (yield candidates.push({p,zone:'delayed',card:delayed.source,delayed,index:seq++}));
+      const due=p===event.player?(yield st.nextMainReturns?.splice(0))||[]:[];
+      const graveReturns=[],returns=[];
+      const legacyOrder=(yield window.replayingLegacyReturnOrder?.());
+      for(const delayed of due){
+        const item={p,zone:'delayed',card:delayed.source,delayed,index:seq++};
+        if(legacyOrder)(yield candidates.push(item));
+        else if(item.card.name==='利息能量瓶')(yield graveReturns.push(item));
+        else (yield returns.push(item));
+      }
+      if(returns.length)(yield candidates.push({p,zone:'delayed',returns,index:seq++}));
       for(const key of endPhaseSlots)(yield candidates.push({p,key,zone:'battlefield',index:seq++}));
-      if(p===event.player)for(const zone of ['grave','hand'])(yield candidates.push({p,zone,index:seq++}));
+      if(p===event.player){
+        (yield candidates.push({p,zone:'grave',returns:graveReturns,index:seq++}));
+        (yield candidates.push({p,zone:'hand',index:seq++}));
+      }
       return;
     }
     const extraNames=new Set();
@@ -6724,14 +6735,17 @@ function emitCardEvent(timing, data){return battleRun((function*(timing,data){
           (yield collectCandidate({...x,card:unit.card}));
         }else if(zone==='field'){
           if(side.fieldCard)(yield collectCandidate({...x,card:side.fieldCard}));
-        }else if(zone==='grave'||zone==='hand'){
-          const cards=[];
-          (yield collectZone(p,zone,item=>{return battleRun((function*(){return ((yield cards.push(item)));}).call(this));}));
+        }else if(zone==='delayed'&&x.returns||zone==='grave'||zone==='hand'){
+          // 保留延遲效果來源與入墓次數，和同順位的其他效果一起選序。
+          const cards=x.returns||[];
+          if(zone!=='delayed')(yield collectZone(p,zone,item=>{return battleRun((function*(){return ((yield cards.push(item)));}).call(this));}));
           function nextInZone(){return battleRun((function*(){
-            const ready=(yield battleIter(cards,"filter",item=>{return battleRun((function*(){return ((yield side[zone].includes(item.card))&&(yield mainStartReady(p,item.card)));}).call(this));}));
+            const ready=(yield battleIter(cards,"filter",item=>{return battleRun((function*(){return (zone==='delayed'||(yield side[zone].includes(item.card))&&
+              (!item.delayed||(yield side.graveVisits?.get(item.card))===item.delayed.visit)&&(yield mainStartReady(p,item.card)));}).call(this));}));
             if(!ready.length)return;
-            const pick=!AI_ENABLED[p]&&(yield battleIter(ready,"some",item=>{return battleRun((function*(){return (item.card.name!==ready[0].card.name);}).call(this));}))?
-              (yield chooseZoneCard(p,(yield battleIter(ready,"map",item=>{return battleRun((function*(){return (item.card);}).call(this));})),()=>{return battleRun((function*(){return (true);}).call(this));},'主要階段開始，選擇下一張要處理的'+(zone==='grave'?'墓地卡':'手牌'))):0;
+            const chooseOrder=zone==='delayed'||(yield battleIter(ready,"some",item=>{return battleRun((function*(){return (item.card.name!==ready[0].card.name);}).call(this));}));
+            const pick=!AI_ENABLED[p]&&ready.length>1&&chooseOrder?
+              (yield chooseZoneCard(p,(yield battleIter(ready,"map",item=>{return battleRun((function*(){return (item.card);}).call(this));})),()=>{return battleRun((function*(){return (true);}).call(this));},'主要階段開始，選擇下一張要處理的'+(zone==='delayed'?'延遲效果':zone==='grave'?'墓地卡':'手牌'))):0;
             const selected=ready[pick];
             if(!selected)return;
             (yield cards.splice((yield cards.indexOf(selected)),1));
@@ -35478,6 +35492,10 @@ document.addEventListener('DOMContentLoaded',()=>{
 document.addEventListener('DOMContentLoaded',()=>{
   // Add the newest entry first. The button, date groups and read marker all use this list.
   const releases=[
+    {version:169,date:'2026-12-23',title:"主要階段開始時可選擇效果順序",items:[
+      "山區迷霧與時空小山羊在場地後、場上單位前結算，同時到期時可自行選擇順序。",
+      "利息能量瓶改在墓地效果順位處理，成功回手才充能 4。"
+    ]},
     {version:168,date:'2026-12-23',title:"連線對戰顯示目前輪到誰操作",items:[
       "戰場中央會顯示「對方思考中」或提醒你操作、回應及選擇目標。下方階段列顯示回合歸屬。"
     ]},
@@ -36161,7 +36179,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 </style>
 <script>
 (()=>{
-  const build=/* LEARNING_BUILD */168;
+  const build=/* LEARNING_BUILD */169;
   const choice=document.getElementById('learnSolo'),status=document.getElementById('learnStatus');
   const key='xtcg-learning-opt-in-v1';
   const enabled=()=>{try{return localStorage.getItem(key)==='yes'}catch{return false}};
@@ -37589,7 +37607,7 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>xtcg-foil{scale:1.08}
 #starHome nav [data-resume]::after{grid-area:1/3/3/4;justify-self:start;margin-right:10px}
 #starHome [data-resume] small{display:block;grid-area:2/2;color:#a0f6ed;letter-spacing:normal;font:500 12px/1.55 system-ui}
 </style>
-<dialog id="checkpointDialog" data-build="168" aria-labelledby="checkpointTitle">
+<dialog id="checkpointDialog" data-build="169" aria-labelledby="checkpointTitle">
   <h2 id="checkpointTitle">繼續未完成的對戰</h2>
   <p id="checkpointInfo"></p>
   <small id="checkpointNote"></small>
@@ -38038,9 +38056,9 @@ document.addEventListener('DOMContentLoaded',()=>{
   function snapshot(b,lines){
     const d=b||DUEL,me=b?roomView.seat+1:1;
     const names=pile=>(pile||[]).map(c=>typeof c==='string'?c:c?.name).filter(n=>typeof n==='string');
-    const detail={format:'xtcg-public-1',build:168,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
+    const detail={format:'xtcg-public-1',build:169,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
       mode:b?'連線':d.adventure?'冒險':'單機',actions:lines.slice(-100),sides:[]};
-    const header=['v168 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
+    const header=['v169 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
     for(const p of [1,2]){
       const s=b?b.sides[p-1]:getP(p),field=b?s.field:s.fieldCard?.name;
       const side={race:s.race,score:b?s.score:calcScore(p).total,reward:s.reward,field:field||null,

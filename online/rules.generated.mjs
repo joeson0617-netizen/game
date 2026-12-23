@@ -7,7 +7,7 @@ export function rollOpeningRps(random=Math.random){
   }while(a===b);
   return {moves:[moves[a],moves[b]],winner:(a-b+3)%3===1?1:2,rounds};
 }
-export function runBattle(players,seed,commands,firstPlayer=1,legacyEndCommands=0,legacyEnvyCommands=0,legacyGraveCommands=0,legacyDeclarationCommands=0,legacyRulingCommands=0,legacyExtraChoiceCommands=0,legacyAttackResetCommands=0,legacySixDeclarationCommands=0,legacySixRulingCommands=0,legacyPrivateSearchCommands=0,legacyShowCommands=0,legacyRevealRulingCommands=0,legacyNorthSearchCommands=0,legacyWheelAttackCommands=0,legacyTributePlacementCommands=0,legacyAuditCommands=0,legacyDecisionCommands=0,legacyFlightCommands=0,legacyExileCommands=0,legacySneakCommands=0,legacyResolutionCommands=0,legacyTreasureCommands=0,legacySoulCommands=0,legacyFriendCommands=0,legacyWildCommands=0,legacyZoneReturnCommands=0,legacyCableCommands=0,legacyMoveCommands=0,legacyAxeCommands=0,legacyV76Commands=0,legacyDragonCommands=0,legacySniperCommands=0,legacyCatCommands=0,legacyDismantleCommands=0,legacyCircusCommands=0,legacyFairyScoreCommands=0,legacyEndOrderCommands=0,legacyBootSearchCommands=0,legacyMainStartCommands=0,legacyFusionOrderCommands=0,legacyFusionPositionCommands=0,legacySpiritCommands=0,legacyDestructionCommands=0,legacyWheelEntryCommands=0,legacyPushCommands=0,legacyStayCommands=0,legacyWheelBoostCommands=0,legacyMechaCommands=0,legacyPlantPoisonCommands=0){
+export function runBattle(players,seed,commands,firstPlayer=1,legacyEndCommands=0,legacyEnvyCommands=0,legacyGraveCommands=0,legacyDeclarationCommands=0,legacyRulingCommands=0,legacyExtraChoiceCommands=0,legacyAttackResetCommands=0,legacySixDeclarationCommands=0,legacySixRulingCommands=0,legacyPrivateSearchCommands=0,legacyShowCommands=0,legacyRevealRulingCommands=0,legacyNorthSearchCommands=0,legacyWheelAttackCommands=0,legacyTributePlacementCommands=0,legacyAuditCommands=0,legacyDecisionCommands=0,legacyFlightCommands=0,legacyExileCommands=0,legacySneakCommands=0,legacyResolutionCommands=0,legacyTreasureCommands=0,legacySoulCommands=0,legacyFriendCommands=0,legacyWildCommands=0,legacyZoneReturnCommands=0,legacyCableCommands=0,legacyMoveCommands=0,legacyAxeCommands=0,legacyV76Commands=0,legacyDragonCommands=0,legacySniperCommands=0,legacyCatCommands=0,legacyDismantleCommands=0,legacyCircusCommands=0,legacyFairyScoreCommands=0,legacyEndOrderCommands=0,legacyBootSearchCommands=0,legacyMainStartCommands=0,legacyFusionOrderCommands=0,legacyFusionPositionCommands=0,legacySpiritCommands=0,legacyDestructionCommands=0,legacyWheelEntryCommands=0,legacyPushCommands=0,legacyStayCommands=0,legacyWheelBoostCommands=0,legacyMechaCommands=0,legacyPlantPoisonCommands=0,legacyReturnOrderCommands=0){
 const {document,window,localStorage,Math,setTimeout,clearTimeout,alert,prompt,confirm,drain}=makeHost(seed);
 
 var MOBILE_IMAGES={};
@@ -4560,10 +4560,21 @@ function emitCardEvent(timing, data){
     var st=getP(p);
     if(event.orderedMain){
       for(const zone of ['extra','field'])candidates.push({p,zone,index:seq++});
-      if(p===event.player)for(const delayed of st.nextMainReturns?.splice(0)||[])
-        candidates.push({p,zone:'delayed',card:delayed.source,delayed,index:seq++});
+      const due=p===event.player?st.nextMainReturns?.splice(0)||[]:[];
+      const graveReturns=[],returns=[];
+      const legacyOrder=window.replayingLegacyReturnOrder?.();
+      for(const delayed of due){
+        const item={p,zone:'delayed',card:delayed.source,delayed,index:seq++};
+        if(legacyOrder)candidates.push(item);
+        else if(item.card.name==='利息能量瓶')graveReturns.push(item);
+        else returns.push(item);
+      }
+      if(returns.length)candidates.push({p,zone:'delayed',returns,index:seq++});
       for(const key of endPhaseSlots)candidates.push({p,key,zone:'battlefield',index:seq++});
-      if(p===event.player)for(const zone of ['grave','hand'])candidates.push({p,zone,index:seq++});
+      if(p===event.player){
+        candidates.push({p,zone:'grave',returns:graveReturns,index:seq++});
+        candidates.push({p,zone:'hand',index:seq++});
+      }
       return;
     }
     const extraNames=new Set();
@@ -4811,14 +4822,17 @@ function emitCardEvent(timing, data){
           collectCandidate({...x,card:unit.card});
         }else if(zone==='field'){
           if(side.fieldCard)collectCandidate({...x,card:side.fieldCard});
-        }else if(zone==='grave'||zone==='hand'){
-          const cards=[];
-          collectZone(p,zone,item=>cards.push(item));
+        }else if(zone==='delayed'&&x.returns||zone==='grave'||zone==='hand'){
+          // 保留延遲效果來源與入墓次數，和同順位的其他效果一起選序。
+          const cards=x.returns||[];
+          if(zone!=='delayed')collectZone(p,zone,item=>cards.push(item));
           function nextInZone(){
-            const ready=cards.filter(item=>side[zone].includes(item.card)&&mainStartReady(p,item.card));
+            const ready=cards.filter(item=>zone==='delayed'||side[zone].includes(item.card)&&
+              (!item.delayed||side.graveVisits?.get(item.card)===item.delayed.visit)&&mainStartReady(p,item.card));
             if(!ready.length)return;
-            const pick=!AI_ENABLED[p]&&ready.some(item=>item.card.name!==ready[0].card.name)?
-              chooseZoneCard(p,ready.map(item=>item.card),()=>true,'主要階段開始，選擇下一張要處理的'+(zone==='grave'?'墓地卡':'手牌')):0;
+            const chooseOrder=zone==='delayed'||ready.some(item=>item.card.name!==ready[0].card.name);
+            const pick=!AI_ENABLED[p]&&ready.length>1&&chooseOrder?
+              chooseZoneCard(p,ready.map(item=>item.card),()=>true,'主要階段開始，選擇下一張要處理的'+(zone==='delayed'?'延遲效果':zone==='grave'?'墓地卡':'手牌')):0;
             const selected=ready[pick];
             if(!selected)return;
             cards.splice(cards.indexOf(selected),1);
@@ -26210,6 +26224,7 @@ window.replayingLegacyFusionOrder=()=>readingFlightHistory&&legacyFusionOrderCom
 window.replayingWheelEntryBoost=()=>readingFlightHistory&&cursor>legacyWheelEntryCommands&&cursor<=legacyWheelBoostCommands;
 // 新增原地選項會改變玩家的取消索引，舊的效果仍依原選單重播。
 window.replayingLegacyPlantPoison=()=>readingFlightHistory&&legacyPlantPoisonCommands>0&&cursor<=legacyPlantPoisonCommands;
+window.replayingLegacyReturnOrder=()=>readingFlightHistory&&legacyReturnOrderCommands>0&&cursor<=legacyReturnOrderCommands;
 window.replayingLegacyMecha=()=>readingFlightHistory&&legacyMechaCommands>0&&cursor<=legacyMechaCommands;
 window.replayingLegacyStay=()=>readingFlightHistory&&legacyStayCommands>0&&cursor<=legacyStayCommands;
 // 舊房間已記錄的水晶、召喚選擇和回手索引不能套用新破圖流程。
