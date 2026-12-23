@@ -500,3 +500,13 @@ h4{color:var(--gold);font-size:14px;font-weight:650;margin:22px 0 6px}
 @media(max-width:650px){
   .videoHeader,.videoStudy,.videoResults{grid-template-columns:minmax(0,1fr)}
 }
+
+#studyOverview{display:grid;gap:12px;min-width:0;grid-template-columns:minmax(0,1fr)}
+#studyOverview>strong{color:#ffa998}
+#studyOverview details{min-width:0}
+#studyOverview summary{color:var(--blue);cursor:pointer;padding:12px 0}
+.studyMetrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.studyMetric{background:var(--base);border:1px solid var(--line);padding:14px;border-radius:12px;color:var(--muted);font-size:14px}
+.studyMetric strong{display:block;color:var(--teal);font-size:clamp(18px,2vw,25px);font-variant-numeric:tabular-nums}
+.studyMetric:last-child strong{color:var(--gold)}
+@media(max-width:680px){.studyMetrics{grid-template-columns:repeat(2,minmax(0,1fr))}.studyMetric{padding:10px}}

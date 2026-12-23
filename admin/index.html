@@ -68,6 +68,7 @@
         </div>
         <p>學習資料包含匿名學習與已補入的舊版手動戰況。僅供分析的手動回報不參與訓練，也不匯出。</p>
         <nav class="studyNav" aria-label="學習中心導覽">
+          <a href="#studyOverviewTitle">成效總覽</a>
           <a href="#studyProgressTitle">學習進度</a>
           <a href="#studyMatchupsTitle">流派勝率</a>
           <a href="#studyVideosTitle">影片與攻略</a>
@@ -76,6 +77,8 @@
           <a href="#studyPolicyTitle">採用策略</a>
           <a href="#studyHistoryTitle">驗證紀錄</a>
         </nav>
+        <h2 id="studyOverviewTitle">學習成效總覽</h2>
+        <div id="studyOverview"></div>
         <h2 id="studyProgressTitle">學習進度</h2>
         <div id="studyProgress"></div>
         <h2 id="studyMatchupsTitle">流派勝率</h2>
@@ -105,7 +108,8 @@
         <p>只有通過自我對戰驗證的策略才會套用。暫停驗證期間會保留現行策略與戰況收集。</p>
         <div id="studyPolicy"></div>
         <h2 id="studyHistoryTitle">自我對戰驗證</h2>
-        <p>初選會比對組牌與實際操作，並依對手種族分別看勝場增減。同一族的轉勝與轉敗會互相抵銷。入選後改用另一批對局正式驗證。須完成 512 組、零錯誤、勝率至少增加 2 個百分點，且配對檢定單尾 p 值不超過 0.025 才會採用。</p>
+        <p>一般初選以 152 組涵蓋 19 族、兩種流派組合與先後手。種族專項聚焦單一對手，另以 144 組檢查其他 18 族的組牌和操作不變。</p>
+        <p>正式驗證須零錯誤且勝率提升至少 2 個百分點。首輪 512 組的單尾配對檢定須達 p ≤ 0.020。提升達標但證據不足時，另加 512 組，合計 1,024 組須達 p ≤ 0.005。提升 1 至未滿 2 個百分點列入觀察。</p>
         <div id="studyHistory"></div>
       </div>
     </section>

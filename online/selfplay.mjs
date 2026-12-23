@@ -112,6 +112,8 @@ function createArena(job){
     if(actor===seat&&d&&!d.gameResult)trace.push([d.turn,d.active,d.phIdx,...decision]);
   });
   const races=g.playableRaces(),cache=new Map();
+  const opponents=job.focus?races.filter(r=>job.control?r!==job.focus:r===job.focus):races;
+  assert.ok(!job.focus||races.includes(job.focus));
   function deck(race,level,rival,round,rule){
     const scout=level==='hard'?rival:level==='normal'?{race:rival?.race}:null;
     const key=JSON.stringify([race,level,scout?.race,scout?.cards,round,rule]);
@@ -128,7 +130,7 @@ function createArena(job){
   }
   const {level,race,base,seed}=job;
   return function match(i,policy){
-    const setup=fixture(seed>>>0,i,races);
+    const setup=fixture(seed>>>0,i,opponents);
     const {other,ownRound,enemyRound}=setup;
     ({seat,first}=setup);
     const enemyRule=base[level]?.[other]||null,ownRule=policy[level]?.[race]||null;
@@ -275,7 +277,7 @@ export async function simulateVariants(job,variants,progress){
   const measureCoverage=measureChanges===true&&job.measureCoverage===true;
   const batch=await Promise.all(Array.from({length:stride},(_,start)=>new Promise((resolve,reject)=>{
     const w=new Worker(new URL(import.meta.url),{env:{},execArgv:[],workerData:{
-      xtcgTrial:true,observe:!!progress,job:{race,level,build,base,pairs,seed,diagnostics,measureLines,measureChanges,measureCoverage},variants,start,stride}});
+      xtcgTrial:true,observe:!!progress,job:{focus:job.focus,control:job.control,race,level,build,base,pairs,seed,diagnostics,measureLines,measureChanges,measureCoverage},variants,start,stride}});
     const timeout=setTimeout(()=>{w.terminate();reject(Error('超過驗證時間'))},25*60*1000);
     w.on('message',row=>{
       if(row.step===1)progress(++completed);

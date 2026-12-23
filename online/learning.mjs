@@ -1,6 +1,6 @@
 import {coach} from './coach.mjs';
 import {studyLessons} from './video-lessons.mjs';
-import {plan,videoPlan,screenPairs} from './plans.mjs';
+import {plan,videoPlan,screenPairs,targetedRule} from './plans.mjs';
 import {chooseVariant,validScreen,fixture} from './screen.mjs';
 import {newModel,trainingRows,trainMatch} from './study-model.mjs';
 import catalog from './catalog.json' with {type:'json'};
@@ -357,7 +357,7 @@ export function createLearningInbox(sql,atomic){
   const unmeasured=h=>h?.build===114&&h.track&&!h.errors&&h.same===TRIAL_PAIRS&&!h.passed;
   const jobs=s=>[s.job,...Object.values(s.lanes||{})].filter(Boolean);
   function cancelTrials(s){
-    for(const job of jobs(s))if(!job.videoKey)delete s.seen[job.level+'|'+job.race];
+    for(const job of jobs(s))if(!job.videoKey&&!job.direct&&!job.focus)delete s.seen[job.level+'|'+job.race];
     s.job=null;s.lanes={};
   }
   // Keep one record per combination after it leaves the rolling 60-item list.
@@ -392,11 +392,11 @@ export function createLearningInbox(sql,atomic){
       return {...lesson,status};
     });
   }
-  const jobOptions=j=>j.variants.map(v=>preview(v.key,v.candidate[j.level][j.race],j.base[j.level][j.race]));
+  const jobOptions=j=>j.track==='audit'?[{label:'現行策略對照內建打法',notes:['只標記退步，不自動停用']}]:j.variants.map(v=>preview(v.key,v.candidate[j.level][j.race],j.base[j.level][j.race]));
   const active=s=>jobs(s).map(j=>({level:j.level,race:j.race,track:j.track,options:jobOptions(j),
-    screenPairs:j.screenPairs,pairs:j.pairs,issued:j.issued,progress:j.progress}));
+    focus:j.focus,direct:j.direct,screenPairs:j.screenPairs,pairs:j.pairs,issued:j.issued,progress:j.progress}));
   // Exclude heartbeat ticks from the stamp so a live refresh reads only counters.
-  const stamp=s=>[BUILD,s.revision,s.scans||0,s.deferred?.at||0,sql('SELECT max(seq) n FROM studies')[0].n||0].join('.');
+  const stamp=s=>[BUILD,s.revision,Math.floor(Date.now()/86400000),s.scans||0,s.deferred?.at||0,sql('SELECT max(seq) n FROM studies')[0].n||0].join('.');
   function progress(s){
     const network=model();
     const archive=new Map(sql('SELECT slot,body FROM latest_trials').map(row=>[row.slot,JSON.parse(row.body)]));
@@ -476,6 +476,14 @@ export function createLearningInbox(sql,atomic){
           latest.add(key);
         }
       }
+      // Reuse accepted data, never pool holdouts from different simulators.
+      if(s.build<173)s.scopeScan=Object.keys(s.seen);
+      for(const [key,item] of Object.entries(s.retests||{})){
+        if(item.simulator===SIMULATOR)continue;
+        if(item.videoKey)delete s.videoResults[item.videoKey];
+        else delete s.seen[key];
+        delete s.retests[key];
+      }
       s.job=null;s.lanes={};s.build=BUILD;
       save(s);
     }
@@ -522,6 +530,62 @@ export function createLearningInbox(sql,atomic){
       return ok();
     });
   }
+  // Checks share the existing authenticated job, heartbeat and revision protocol.
+  // Only the server holds first-stage counts. A runner cannot nominate its own retry.
+  const auditInterval=30*86400000;
+  function checks(s){
+    const rows=[];
+    for(const [key,x] of Object.entries(s.retests||{})){
+      const [level,race]=key.split('|');
+      if(x.simulator===SIMULATOR&&JSON.stringify(x.baseline[race])===JSON.stringify(s.policy[level][race]))
+        rows.push({key,level,race,track:'repeat',focus:x.focus,first:x.first,at:x.at,label:x.label});
+    }
+    for(const level of levels)for(const race of Object.keys(s.policy[level])){
+      const key=level+'|'+race,prior=s.audits?.[key];
+      if(!prior||Date.now()-prior.at>=auditInterval)
+        rows.push({key,level,race,track:'audit',at:prior?.at||0,label:'現行策略對照內建打法'});
+    }
+    for(const [slot,entry] of Object.entries(s.targets||{})){
+      const [level,race,focus]=slot.split('|');
+      rows.push({slot,key:level+'|'+race,level,race,focus,track:'focus',label:'專屬對策 · '+focus,at:entry.at});
+    }
+    return rows;
+  }
+  function overview(s){
+    const active=new Set(jobs(s).map(j=>[j.track,j.level,j.race,j.focus].join('|')));
+    const queue=checks(s).map(row=>({...row,running:active.has([row.track,row.level,row.race,row.focus].join('|'))}));
+    return {queue,audits:s.audits||{},intervalDays:auditInterval/86400000};
+  }
+  function scheduleCheck(s,task,lane){
+    const {level,race,track,key,focus,label}=task;
+    const prior=s.policy[level][race],retry=s.retests?.[key];
+    // Another race in the same difficulty may have changed during a manual round.
+    const base=track==='repeat'?{[level]:retry.baseline}:lane?{[level]:s.policy[level]}:s.policy;
+    const rule=track==='audit'?null:track==='repeat'?retry.rule:targetedRule(prior,s.targets[task.slot].entry);
+    const candidate={...base,[level]:{...base[level],[race]:rule}};
+    let [seed,screenSeed]=crypto.getRandomValues(new Uint32Array(2));
+    while(seed===screenSeed||track==='repeat'&&[retry.seed,retry.screenSeed].includes(seed))seed=(seed+1)>>>0;
+    const job={id:crypto.randomUUID(),reportProgress:true,issued:Date.now(),build:BUILD,revision:s.revision,
+      level,race,base,track,focus,direct:track!=='focus',variants:[{key:label,candidate}],candidate,
+      screenPairs:track==='focus'?screenPairs:0,screenSeed,pairs:TRIAL_PAIRS,seed};
+    if(track==='repeat'&&retry.videoKey)job.videoKey=retry.videoKey;
+    if(lane)(s.lanes??={})[lane]=job;
+    else s.job=job;
+    s.scans=(s.scans||0)+1;
+    save(s);
+    return job;
+  }
+  function enqueueTargets(s,key,targets,latest){
+    // Retrying an interrupted general trial must not re-nominate completed
+    // specialist checks based on exactly the same reports.
+    if(!targets?.length||s.targetSeen?.[key]>=latest)return;
+    (s.targetSeen??={})[key]=latest;
+    for(const entry of targets||[]){
+      if(!catalog.races.includes(entry.race))continue;
+      const slot=key+'|'+entry.race;
+      (s.targets??={})[slot]={entry,at:s.targets[slot]?.at??Date.now()};
+    }
+  }
   function nextJob(s,lane,exclude=[],videos=false){
     if(s.paused)return null;
     // Only distinct difficulties may run in parallel. A regular runner can
@@ -529,7 +593,20 @@ export function createLearningInbox(sql,atomic){
     const held=jobs(s).find(j=>!lane||lane===j.level);
     if(held)return held;
     if(!reindex(s)||!backfill(s))return null;
-    const tasks=evidence().flatMap(r=>{
+    const cohorts=evidence();
+    // Upgrade covered races in small batches without replaying their model updates.
+    if(s.scopeScan?.length){
+      const network=model();
+      for(const key of s.scopeScan.splice(0,3)){
+        const [level,race]=key.split('|'),cohort=cohorts.find(r=>r.race===race);
+        if(!cohort||!levels.includes(level)||latestFor(cohort,level)>s.seen[key])continue;
+        const {targets}=plan({race,level,games:cohort.games,samples:recent(race),negative:negative(race,level),
+          rows:recentLessons(race,level),model:network,catalog,current:s.policy[level][race]});
+        enqueueTargets(s,key,targets,latestFor(cohort,level));
+      }
+      s.scans=(s.scans||0)+1;
+    }
+    const tasks=cohorts.flatMap(r=>{
       const done=levels.filter(l=>s.seen[l+'|'+r.race]).length;
       return levels.map((level,i)=>({race:r.race,level,key:level+'|'+r.race,latest:latestFor(r,level),
         n:r.games,ai:r.aiGames[level],done,i}));
@@ -560,10 +637,17 @@ export function createLearningInbox(sql,atomic){
       if(s.history.length&&s.history[0].track!=='video')tasks.unshift(...queue);
       else tasks.push(...queue);
     }
+    const waiting=checks(s).filter(t=>(!lane||lane===t.level)&&!exclude.includes(t.race));
+    const repeat=waiting.find(t=>t.track==='repeat');
+    if(repeat)return scheduleCheck(s,repeat,lane);
+    // Alternate new studies and checks; rotate targeted trials oldest first.
+    waiting.sort((a,b)=>a.at-b.at);
+    if(waiting.length&&(!tasks.length||!['audit','repeat','focus'].includes(s.history[0]?.track)))
+      return scheduleCheck(s,waiting[0],lane);
     const network=model();
     for(const {race,level,key,latest,n,lesson} of tasks){
       const current=s.policy[level][race];
-      const {track,variants}=lesson?{track:'video',variants:videoPlan(lesson,level,catalog,current)}:
+      const {track,variants,targets}=lesson?{track:'video',variants:videoPlan(lesson,level,catalog,current)}:
         plan({race,level,games:n,samples:recent(race),negative:negative(race,level),
           rows:recentLessons(race,level),model:network,catalog,current});
       s.scans=(s.scans||0)+1;
@@ -573,6 +657,7 @@ export function createLearningInbox(sql,atomic){
           continue;
         }
       }else{
+        enqueueTargets(s,key,targets,latest);
         s.seen[key]=latest;s.review??={};
         if(!variants.length){
           s.review[key]='未找到可重複且適用於此難度的新打法';
@@ -591,6 +676,10 @@ export function createLearningInbox(sql,atomic){
       else s.job=trial;
       break;
     }
+    if(!jobs(s).some(j=>!lane||j.level===lane)){
+      const next=checks(s).find(t=>(!lane||lane===t.level)&&!exclude.includes(t.race));
+      if(next)return scheduleCheck(s,next,lane);
+    }
     save(s);
     return lane?s.lanes?.[lane]||null:s.job;
   }
@@ -600,7 +689,7 @@ export function createLearningInbox(sql,atomic){
     if(path==='watch'){
       const tick={stamp:stamp(s),active:active(s)};
       if(b.stamp===tick.stamp)return ok(tick);
-      return ok({...tick,...current(s),lineStats:lineStats(s),progress:progress(s),videos:videoStudies(s),history:s.history,paused:s.paused,
+      return ok({...tick,...current(s),overview:overview(s),lineStats:lineStats(s),progress:progress(s),videos:videoStudies(s),history:s.history,paused:s.paused,
         canRollback:!!s.previous,training:summary(),deferred:s.deferred||null});
     }
     if(path==='dashboard'){
@@ -611,7 +700,7 @@ export function createLearningInbox(sql,atomic){
       const total=sql('SELECT count(*) n FROM studies')[0].n;
       reindex(s);backfill(s);
       const pendingJobs=jobs(s).map(({race,level})=>({race,level}));
-      return ok({...current(s),...(b.before==null?{lineNames:LINE_NAMES,lineStats:lineStats(s),progress:progress(s),videos:videoStudies(s),deferred:s.deferred||null,training:summary(),stamp:stamp(s),active:active(s)}:{}),manualHistory:b.manualHistory===true,total,paused:s.paused,canRollback:!!s.previous,history:s.history,pendingJobs,pending:pendingJobs[0]||null,next,
+      return ok({...current(s),...(b.before==null?{lineNames:LINE_NAMES,overview:overview(s),lineStats:lineStats(s),progress:progress(s),videos:videoStudies(s),deferred:s.deferred||null,training:summary(),stamp:stamp(s),active:active(s)}:{}),manualHistory:b.manualHistory===true,total,paused:s.paused,canRollback:!!s.previous,history:s.history,pendingJobs,pending:pendingJobs[0]||null,next,
         ...pageReviews(rows.slice(0,30))});
     }
     if(path==='trial'){
@@ -632,7 +721,7 @@ export function createLearningInbox(sql,atomic){
       const job=jobs(s).find(j=>j.id===b.id);
       if(!job||!compatibleRunner(b)||s.paused||job.revision!==b.revision)return conflict();
       const {stage,done,variant}=b,formal=stage==='trial',old=job.progress;
-      if(!['screen','trial'].includes(stage)||!Number.isSafeInteger(done)||done<0||done>(formal?job.pairs:job.screenPairs)||
+      if(job.direct&&!formal||!['screen','trial'].includes(stage)||!Number.isSafeInteger(done)||done<0||done>(formal?job.pairs:job.screenPairs)||
         (formal?(!Number.isSafeInteger(variant)||variant<0||variant>=job.variants.length):variant!==undefined))
         return fail('進度範圍無效');
       if(old&&(old.stage==='trial'&&(!formal||variant!==old.variant)||old.stage===stage&&done<old.done))return conflict();
@@ -642,14 +731,62 @@ export function createLearningInbox(sql,atomic){
     if(path==='submit'){
       const job=jobs(s).find(j=>j.id===b.id);
       if(!job||!compatibleRunner(b)||s.paused||job.revision!==b.revision||
-         JSON.stringify(s.policy[job.level])!==JSON.stringify(job.base[job.level]))return conflict();
+         (job.track==='repeat'
+           ?JSON.stringify(s.policy[job.level][job.race])!==JSON.stringify(job.base[job.level][job.race])
+           :JSON.stringify(s.policy[job.level])!==JSON.stringify(job.base[job.level])))return conflict();
       const invalid=()=>fail('初選資料或入選方案不符');
-      if(!validScreen(b.screen,job.screenPairs,job.variants?.length,{allowErrors:true,requireCoverage:true}))return invalid();
-      const index=chooseVariant(b.screen,job.screenPairs);
+      const key=job.level+'|'+job.race,repeat=job.track==='repeat',audit=job.track==='audit';
+      if(job.direct){
+        if(!Array.isArray(b.screen)||b.screen.length||b.variant!==0)return invalid();
+      }else if(!validScreen(b.screen,job.screenPairs,job.variants?.length,{allowErrors:true,requireCoverage:true}))return invalid();
+      const index=job.direct?0:chooseVariant(b.screen,job.screenPairs);
       const skipped=index<0&&b.screen.every(r=>!r.errors);
       if(index!==b.variant||(skipped&&b.result!==null))return invalid();
-      const decision=skipped?{passed:false,skipped:true,reason:'初選未觀察到組牌或操作變化，略過正式驗證'}:gate(b.result);
+      // Pre-specified two-look test: spend .020 now and .005 on the
+      // cumulative 1024 pairs. No third look and no reuse of screening games.
+      let decision=skipped?{passed:false,skipped:true,reason:'初選未觀察到組牌或操作變化，略過正式驗證'}:
+        gate(b.result,TRIAL_PAIRS,audit ? .025 : .020);
       if(!decision||(!skipped&&index<0&&b.result.errors!==TRIAL_PAIRS))return invalid();
+      if((job.direct||job.focus)&&b.lineWins!==undefined)return invalid();
+      const complete=!skipped&&!b.result.errors;
+      const spill=job.track==='focus'&&b.control&&validScreen([b.control],144,1,{requireCoverage:true})&&
+        (b.control.changedDeck>0||b.control.changedActions>0);
+      if(spill&&b.result?.errors===TRIAL_PAIRS)decision={passed:false,reason:'影響其他種族的組牌或操作，停止專項驗證',blocked:true};
+      if(job.track==='focus'&&complete){
+        if(!validScreen([b.control],144,1,{requireCoverage:true})||b.control.changedDeck||b.control.changedActions)return invalid();
+      }
+      let outcome=skipped?{pairs:0,errors:0}:b.result;
+      const extra=job.focus?{focus:job.focus}:{};
+      if(complete&&repeat){
+        const first=s.retests?.[key];
+        if(!first||first.simulator!==SIMULATOR||JSON.stringify(first.baseline)!==JSON.stringify(job.base[job.level]))return conflict();
+        outcome=Object.fromEntries(Object.keys(first.first).map(k=>[k,first.first[k]+b.result[k]]));
+        decision=gate(outcome,2*TRIAL_PAIRS,.005);
+        if(!decision)return invalid();
+        extra.firstId=first.id;
+        extra.second=b.result;
+        delete s.retests[key];
+      }else if(complete&&audit){
+        // The challenger is the built-in AI. Regressions are warnings only.
+        extra.alert=decision.passed;
+        decision={passed:false,reason:extra.alert?'內建打法顯著較佳，建議檢視，保留現行策略':'未發現顯著退步，保留現行策略'};
+        (s.audits??={})[key]={at:Date.now(),build:BUILD,alert:extra.alert,net:b.result.baseWins-b.result.candidateWins};
+      }else if(complete&&!decision.passed){
+        const gain=(b.result.better-b.result.worse)/TRIAL_PAIRS;
+        if(gain>=.02){
+          extra.queued=true;
+          decision.reason='改善證據不足，待新一批 512 組複驗';
+          (s.retests??={})[key]={first:b.result,id:s.revision+1,seed:job.seed,screenSeed:job.screenSeed,
+            baseline:job.base[job.level],simulator:SIMULATOR,at:Date.now(),
+            label:job.variants[index].key,rule:job.variants[index].candidate[job.level][job.race],
+            focus:job.focus,videoKey:job.videoKey};
+        }else if(gain>=.01){
+          extra.observe=true;
+          decision.reason='勝率提升未達 2 個百分點，列入觀察';
+        }
+      }
+      if(job.track==='focus'&&(skipped||complete||decision.blocked))delete s.targets[key+'|'+job.focus];
+      if(job.track==='focus'&&complete)extra.controlPairs=144;
       if(b.lineWins!==undefined){
         const rows=trialLines(job,b.lineWins,b.result);
         if(!rows)return invalid();
@@ -659,21 +796,22 @@ export function createLearningInbox(sql,atomic){
       const metadata={track:job.track,variant:skipped?'全數略過':job.variants[index]?.key||'初選中斷',
         screen:b.screen.map(({pairs,baseWins,candidateWins,errors,changedDeck,changedActions,aliasOf,improvedRaces,regressedRaces,affectedRaces,better,worse},i)=>
           ({...options[i],pairs,baseWins,candidateWins,errors,changedDeck,changedActions,aliasOf,improvedRaces,regressedRaces,affectedRaces,better,worse}))};
-      const key=job.level+'|'+job.race;
       if(decision.passed){
+        (s.audits??={})[key]={at:Date.now(),build:BUILD,adopted:true};
         s.previous=s.policy;
-        s.policy={...s.policy,[job.level]:job.variants[index].candidate[job.level]};
+        s.policy={...s.policy,[job.level]:{...s.policy[job.level],[job.race]:job.variants[index].candidate[job.level][job.race]}};
       }
       if(job.videoKey){
         metadata.videoKey=job.videoKey;
         // On an interruption, let the next scheduled run retry just this lesson.
         if(!b.result?.errors)(s.videoResults??={})[job.videoKey]={
-          state:skipped?'skipped':decision.passed?'passed':'rejected',
+          state:extra.queued?'retest':skipped?'skipped':decision.passed?'passed':'rejected',
           build:BUILD,variant:metadata.variant,reason:decision.reason,id:s.revision+1};
-      }else if(skipped)s.review[key]='等待新戰況';
-      else if(b.result.errors)delete s.seen[key];
-      const outcome=skipped?{pairs:0,errors:0}:b.result;
-      s.history.unshift({at:Date.now(),id:s.revision+1,build:BUILD,runnerBuild:b.build,level:job.level,race:job.race,...metadata,...outcome,...decision});
+      }else if(!job.direct&&!job.focus){
+        if(skipped)s.review[key]='等待新戰況';
+        else if(b.result.errors)delete s.seen[key];
+      }
+      s.history.unshift({at:Date.now(),id:s.revision+1,build:BUILD,runnerBuild:b.build,level:job.level,race:job.race,...metadata,...extra,...outcome,...decision});
       if(s.history.length>60){
         const old=s.history[60];
         sql('INSERT OR REPLACE INTO latest_trials VALUES(?,?)',old.level+'|'+old.race,JSON.stringify(old));
@@ -690,6 +828,10 @@ export function createLearningInbox(sql,atomic){
     }else if(path==='disable'){
       s.previous=s.policy;s.policy=empty();s.paused=true;
     }else return conflict();
+    if(path==='rollback'||path==='disable'){
+      // Do not reapply a previously queued challenger after an explicit reset.
+      s.retests={};s.targets={};s.audits={};s.scopeScan=[];
+    }
     cancelTrials(s);s.revision++;save(s);
     return ok();
   }

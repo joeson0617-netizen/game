@@ -2,7 +2,7 @@
 // examples separate from the AI's own setbacks, including in small cohorts.
 import {propose,risks} from './strategy.mjs';
 import {tune} from './study-model.mjs';
-export const screenPairs=76; // 19 opponents, both seats and both starting orders.
+export const screenPairs=152; // 19 opponents × four line combinations × two starting orders.
 const blank=()=>({attack:0,play:[],keep:[],include:[],spells:[],counters:[],pairs:[],protect:[],chains:[],avoid:[],caution:[],matchups:[]});
 const uniq=(xs,limit)=>[...new Map(xs.map(x=>[JSON.stringify(x),x])).values()].slice(0,limit);
 const has=rule=>!!rule&&(rule.attack!==0||Object.values(rule).some(x=>Array.isArray(x)&&x.length));
@@ -133,7 +133,20 @@ export function plan({race,level,games,samples,negative,rows,model,catalog,curre
   }
   if(variants.length<4&&reserve)add('防守與反制',reserve);
   if(level!=='easy'&&variants.length<4&&reserve)add('防守時機',{...reserve,contextual:true});
-  return {track,variants:variants.slice(0,4)};
+  // Test new matchup entries separately. A general change may not replace
+  // an approved opponent-specific response without a targeted comparison.
+  const targets=new Map(),general=[],signatures=new Set([signature(prior)]);
+  for(const {key,rule} of variants.slice(0,4)){
+    for(const entry of rule.matchups||[]){
+      const old=prior.matchups.find(m=>m.race===entry.race);
+      if(!targets.has(entry.race)&&JSON.stringify(old)!==JSON.stringify(entry))
+        targets.set(entry.race,entry);
+    }
+    const next={...rule,matchups:prior.matchups};
+    const id=signature({...next,adaptive:undefined});
+    if(has(next)&&!signatures.has(id)){general.push({key,rule:next});signatures.add(id)}
+  }
+  return {track,variants:general,targets:[...targets.values()]};
 }
 
 // Video observations are prompts for a controlled experiment, never votes
@@ -162,4 +175,9 @@ export function videoPlan(lesson,level,catalog,current){
   add('組牌',deck,deckFlags);
   add('組牌與打法',{...deck,...lesson.tactics},{...deckFlags,...playFlags});
   return variants;
+}
+
+export function targetedRule(current,entry){
+  const rule=current||{...blank(),adaptive:true};
+  return {...rule,matchups:[entry,...(rule.matchups||[]).filter(m=>m.race!==entry.race)]};
 }

@@ -29,8 +29,17 @@ function reporter(job,call){
 async function compare(job,play,playVariants,progress){
   const {variants,screenPairs,screenSeed,base,level,build,race,seed,pairs}=job;
   if(!Array.isArray(variants)||!variants.length||variants.length>4||
-      !Number.isInteger(screenPairs)||screenPairs<1||screenPairs>2000)throw Error('驗證工作格式錯誤');
-  const common={base,level,build,race};
+      !Number.isInteger(screenPairs)||(job.direct?screenPairs!==0:screenPairs<1||screenPairs>2000))throw Error('驗證工作格式錯誤');
+  const common={base,level,build,race,focus:job.focus};
+  // An audit or the pre-registered second stage has exactly one fixed arm.
+  if(job.direct){
+    if(variants.length!==1)throw Error('複查方案不符');
+    progress.mark('trial',0,0);
+    let result;
+    try{result=await play({...common,pairs,seed,candidate:variants[0].candidate},done=>progress.mark('trial',done,0))}
+    catch{}
+    return {screen:[],variant:0,result:validResult(result,pairs)?result:interrupted(pairs)};
+  }
   let screen;
   try{
     if(!Number.isSafeInteger(seed)||!Number.isSafeInteger(screenSeed)||(seed>>>0)===(screenSeed>>>0)||
@@ -44,18 +53,27 @@ async function compare(job,play,playVariants,progress){
   }
   const variant=chooseVariant(screen,screenPairs);
   if(variant<0&&screen.every(row=>!row.errors))return {screen,variant,result:null};
-  let result,lineWins;
+  let result,lineWins,control;
+  if(job.focus&&variant>=0){
+    // Every other race must behave identically, including card selection.
+    const check={...common,control:true,pairs:144,seed:screenSeed,measureChanges:true,measureCoverage:true};
+    try{
+      const rows=await playVariants(check,[variants[variant].candidate],()=>{});
+      if(validScreen(rows,144,1,{requireCoverage:true}))control=rows[0];
+    }catch{}
+    if(!control||changed(control))return {screen,variant,result:interrupted(pairs),control};
+  }
   if(variant>=0){
     try{
       progress.mark('trial',0,variant);
-      result=await play({...common,pairs,seed,measureLines:level!=='easy',candidate:variants[variant].candidate},done=>progress.mark('trial',done,variant));
+      result=await play({...common,pairs,seed,measureLines:!job.focus&&level!=='easy',candidate:variants[variant].candidate},done=>progress.mark('trial',done,variant));
       if(result?.lineWins){
         ({lineWins,...result}=result);
       }
     }catch{ /* Report a failed holdout so the Worker can release the job. */ }
   }
   if(!validResult(result,pairs))result=interrupted(pairs);
-  return {screen,variant,result,...(!result.errors&&lineWins?{lineWins}:{})};
+  return {screen,variant,result,control,...(!result.errors&&lineWins?{lineWins}:{})};
 }
 
 // No training samples leave the database. Workers receive only aggregate weights.
@@ -105,7 +123,9 @@ export async function train({origin,key,level,videos=false,play=arena.simulate,p
       console.log(job.level,job.race,decision.reason);
       continue;
     }
+    if(decision.blocked){console.log(job.level,job.race,decision.reason);continue}
     validated++;
+    if(job.direct||job.focus)console.log(job.track,job.focus||'',decision.reason);
     console.log(job.level,job.race,output.result,decision.reason);
     if(output.result.errors)throw Error('自我對戰中斷，未套用該策略');
   }

@@ -170,15 +170,16 @@ export function propose(level,samples,catalog,negative=[]){
   return hasSignal(candidate)?candidate:null;
 }
 // Exact paired sign test on discordant outcomes, one-sided. The game settles ties by seat.
-export function gate(r){
+export function gate(r,total=TRIAL_PAIRS,alpha=.025){
+  if(![512,1024].includes(total))return null;
   const fields=['pairs','better','worse','same','baseWins','candidateWins','errors'];
-  if(!r||Object.keys(r).length!==fields.length||fields.some(k=>!Number.isSafeInteger(r[k])||r[k]<0||r[k]>TRIAL_PAIRS)||
-    r.pairs+r.errors!==TRIAL_PAIRS||r.better+r.worse+r.same!==r.pairs||
+  if(!r||Object.keys(r).length!==fields.length||fields.some(k=>!Number.isSafeInteger(r[k])||r[k]<0||r[k]>total)||
+    r.pairs+r.errors!==total||r.better+r.worse+r.same!==r.pairs||
     r.candidateWins-r.baseWins!==r.better-r.worse||r.baseWins<r.worse||r.baseWins>r.worse+r.same)return null;
   if(r.errors)return {passed:false,reason:'對戰中斷，保留原策略'};
-  if(r.better-r.worse<Math.ceil(.02*TRIAL_PAIRS))return {passed:false,reason:'勝率提升未達 2 個百分點'};
+  if(r.better-r.worse<Math.ceil(.02*total))return {passed:false,reason:'勝率提升未達 2 個百分點'};
   const n=r.better+r.worse;
   let term=2**(-n),prob=term;
   for(let k=1;k<=r.worse;k++){term*= (n-k+1)/k;prob+=term}
-  return prob<=.025?{passed:true,reason:'配對比較通過，已套用'}:{passed:false,reason:'改善證據不足，保留原策略'};
+  return prob<=alpha?{passed:true,reason:'配對比較通過，已套用'}:{passed:false,reason:'改善證據不足，保留原策略'};
 }
