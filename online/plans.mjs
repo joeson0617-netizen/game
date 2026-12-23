@@ -1,6 +1,7 @@
 // Only aggregated, repeatable hypotheses go to the runner. Keep human
 // examples separate from the AI's own setbacks, including in small cohorts.
-import {propose,risks} from './strategy.mjs';
+import {propose,risks,failureSummary} from './strategy.mjs';
+import {OPENINGS,STYLE_PACKS} from './learning-version.mjs';
 import {tune} from './study-model.mjs';
 export const screenPairs=152; // 19 opponents × four line combinations × two starting orders.
 const blank=()=>({attack:0,play:[],keep:[],include:[],spells:[],counters:[],pairs:[],protect:[],chains:[],avoid:[],caution:[],matchups:[]});
@@ -143,6 +144,7 @@ export function plan({race,level,games,samples,negative,rows,model,catalog,curre
         targets.set(entry.race,entry);
     }
     const next={...rule,matchups:prior.matchups};
+    for(const k of ['research','tempo'])if(prior[k])next[k]=prior[k];
     const id=signature({...next,adaptive:undefined});
     if(has(next)&&!signatures.has(id)){general.push({key,rule:next});signatures.add(id)}
   }
@@ -180,4 +182,157 @@ export function videoPlan(lesson,level,catalog,current){
 export function targetedRule(current,entry){
   const rule=current||{...blank(),adaptive:true};
   return {...rule,matchups:[entry,...(rule.matchups||[]).filter(m=>m.race!==entry.race)]};
+}
+
+// A connected package, not independent top cards. Mirror matches get only
+// one vote per edge. Built-in opening trials fill gaps without inventing wins.
+function coreStudy(race,samples,catalog,allowed,round){
+  const edges=new Map();
+  for(const [i,s] of samples.entries()){
+    for(const field of ['pairs','chains'])for(const value of s[field]||[]){
+      const [a,b]=JSON.parse(value);
+      const source=catalog.cards[a];
+      const extra=source?.extra&&!source.banned&&field==='chains'&&
+        (source.race===race||catalog.neutral.includes(source.race));
+      if(a===b||(!allowed(a)&&!extra)||!allowed(b)||field==='pairs'&&
+         (!catalog.cards[a].unit||!catalog.cards[b].unit))continue;
+      const key=field+value,row=edges.get(key)||{a,b,field,w:new Set(),l:new Set()};
+      (s.won?row.w:row.l).add(s.seq??i);
+      edges.set(key,row);
+    }
+  }
+  const supported=[...edges.values()].filter(e=>e.w.size>=2&&e.w.size>e.l.size)
+    .sort((x,y)=>y.w.size-x.w.size);
+  const names=new Set(),links={pairs:[],chains:[]};
+  const attach=({a,b,field})=>{
+    names.add(a);names.add(b);
+    links[field].push([a,b]);
+  };
+  if(supported.length)attach(supported[round%supported.length]);
+  while(names.size&&names.size<5){
+    const edge=supported.find(e=>names.has(e.a)!==names.has(e.b));
+    if(!edge)break;
+    attach(edge);
+  }
+  if(names.size<3){
+    const hints=OPENINGS[race]?.[round%2]||[];
+    const starter=catalog.starters.find(([r])=>r===race)?.[1]||[];
+    for(const b of [...hints,...starter]){
+      if(names.size>=3)break;
+      if(names.has(b)||!allowed(b)||!catalog.cards[b].unit)continue;
+      const a=[...names].at(-1);
+      if(!a)names.add(b);
+      else attach({a,b,field:names.size===1?'pairs':'chains'});
+    }
+  }
+  return {pool:[...names],links};
+}
+
+export function researchPlan({race,level,samples=[],negative=[],catalog,current,round=0}){
+  if(!['normal','hard'].includes(level))return [];
+  const prior={...blank(),...current},variants=[];
+  const availabilityForDeck=availability(race,level,catalog);
+  const allowed=n=>availabilityForDeck('include',n)&&!catalog.cards[n].god;
+  const usage=new Map();
+  for(const [i,s] of samples.entries())for(const name of s.include||[]){
+    if(!usage.has(name))usage.set(name,new Set());
+    usage.get(name).add(s.seq??i);
+  }
+  // Rotate ties within each budget class, so unseen cards also get a turn.
+  const classes=new Map();
+  for(const [n,c] of Object.entries(catalog.cards)){
+    if(!allowed(n))continue;
+    const key=c.unit?(c.free?'free':'tribute'):c.cost;
+    if(!classes.has(key))classes.set(key,[]);
+    classes.get(key).push(n);
+  }
+  const pool=[];
+  for(const cards of classes.values()){
+    const offset=round*2%cards.length;
+    const rotated=[...cards.slice(offset),...cards.slice(0,offset)];
+    rotated.sort((a,b)=>(usage.get(a)?.size||0)-(usage.get(b)?.size||0));
+    pool.push(...rotated.slice(0,2));
+  }
+  const add=(key,delta)=>{
+    const rule={...prior,...delta};
+    if(JSON.stringify(rule)!==JSON.stringify(prior))variants.push({key,rule});
+  };
+  if(!prior.catBudget){
+    add('冷門單卡',{research:{kind:'single',pool}});
+    add('雙卡與費用配置',{research:{kind:'double',pool}});
+  }
+  const core=coreStudy(race,samples,catalog,allowed,round);
+  if(core.pool.length>=3){
+    add('多卡與跨回合連動',{contextual:true,...(!prior.catBudget&&{research:{kind:'core',pool:core.pool}}),
+      pairs:uniq([...core.links.pairs,...prior.pairs],5),chains:uniq([...core.links.chains,...prior.chains],5)});
+  }
+  const clues=failureSummary(negative);
+  const shortage=Math.max(clues['防守缺牌']||0,clues['反制缺牌']||0);
+  const tempo=shortage>=2&&shortage>=(clues['落後至少 5 分']||0)?'reserve':
+    clues['落後至少 5 分']>=2?'rally':round%2?'reserve':'rally';
+  add('局勢戰術',{tempo:prior.tempo===tempo?(tempo==='rally'?'reserve':'rally'):tempo});
+  return variants;
+}
+
+// Live view of consented human observations. No player identifiers or full
+// decks. A mirror match counts once, including for the opponent threshold.
+export function tacticBook(race,samples,catalog){
+  const use=availability(race,'normal',catalog),groups=new Map();
+  for(const [i,row] of samples.entries()){
+    for(const field of ['keep','pairs','chains','protect','spells','counters']){
+      for(const token of row[field]||[]){
+        const card=pairFields.has(field)?JSON.parse(token):token;
+        if(!use(field,card))continue;
+        const own=field==='counters'?[card[1]]:Array.isArray(card)?card:[card];
+        if(!own.every(n=>{
+          const c=catalog.cards[n];
+          return c&&!c.banned&&(c.race===race||catalog.neutral.includes(c.race));
+        }))continue;
+        const id=JSON.stringify([field,card]);
+        const entry=groups.get(id)||{field,card,games:new Set(),wins:new Set(),opponents:new Set()};
+        const seq=row.seq??i;
+        entry.games.add(seq);
+        if(row.won){
+          entry.wins.add(seq);
+          if(catalog.races.includes(row.opponent))entry.opponents.add(row.opponent);
+        }
+        groups.set(id,entry);
+      }
+    }
+  }
+  return [...groups.values()].map(({field,card,games,wins,opponents})=>
+    ({field,card,games:games.size,wins:wins.size,opponents:opponents.size}))
+    .filter(x=>x.wins>=3&&x.opponents>=2&&x.wins/x.games>=.6)
+    .sort((a,b)=>(b.wins+1)/(b.games+2)-(a.wins+1)/(a.games+2)||b.games-a.games).slice(0,8);
+}
+
+// Four challengers share the incumbent's opponents. All hints, even a
+// better branch of a replay, still require a fresh ordinary holdout.
+export function leaguePlan(input){
+  const {race,current,samples,level,catalog,forks}=input;
+  if(!['normal','hard'].includes(level)||current?.catBudget)return [];
+  const prior={...blank(),...current},book=tacticBook(race,samples||[],catalog);
+  const variants=researchPlan(input).filter(v=>['冷門單卡','雙卡與費用配置'].includes(v.key));
+  const seen=new Set([prior,...variants.map(v=>v.rule)].map(r=>JSON.stringify(r)));
+  function add(key,rule){
+    const id=JSON.stringify(rule);
+    if(!seen.has(id)){variants.push({key,rule});seen.add(id)}
+  }
+  const swing=forks&&!forks.errors&&forks.pairs>=12?forks.baseWins-forks.candidateWins:0;
+  for(const [i,pool] of STYLE_PACKS.entries()){
+    const lead=i?'守勢':'搶攻';
+    const rule={...prior,tempo:i?'reserve':'rally',
+      attack:(i?-1:1)*(level==='normal'?5:8),
+      research:{kind:'single',pool}};
+    const anchors=OPENINGS[race][i].filter(n=>catalog.cards[n]?.unit&&!catalog.cards[n].extra);
+    rule.play=uniq([...anchors,...prior.play],5);
+    if(book.length&&i===0){
+      rule.contextual=true;
+      for(const {field,card} of book.slice().reverse())rule[field]=uniq([card,...rule[field]],bounds[field]);
+    }
+    const prefer=swing>=3&&!i||swing<=-3&&i;
+    if(prefer)rule.attack+=i?-1:1;
+    add(lead+(book.length&&i===0?'與真人戰術':'配牌')+(prefer?' · 重演線索':''),rule);
+  }
+  return variants;
 }

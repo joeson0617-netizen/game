@@ -2,7 +2,7 @@ import {BUILD,SIMULATOR} from './learning-version.mjs';
 import {simulatorId} from './simulator-id.mjs';
 import * as arena from './selfplay.mjs';
 import {TRIAL_PAIRS} from './strategy.mjs';
-import {changed,chooseVariant,validResult,validScreen} from './screen.mjs';
+import {changed,chooseVariant,validResult,validScreen,validStudy} from './screen.mjs';
 
 const interrupted=errors=>({pairs:0,better:0,worse:0,same:0,baseWins:0,candidateWins:0,errors});
 // A progress outage must never turn a finished comparison into a failed one.
@@ -40,19 +40,23 @@ async function compare(job,play,playVariants,progress){
     catch{}
     return {screen:[],variant:0,result:validResult(result,pairs)?result:interrupted(pairs)};
   }
-  let screen;
+  let screen,study;
   try{
     if(!Number.isSafeInteger(seed)||!Number.isSafeInteger(screenSeed)||(seed>>>0)===(screenSeed>>>0)||
       !variants.every(v=>v?.candidate&&typeof v.candidate==='object'))throw Error();
     progress.mark('screen',0);
-    screen=await playVariants({...common,pairs:screenPairs,seed:screenSeed,measureChanges:true,measureCoverage:true},variants.map(v=>v.candidate),done=>progress.mark('screen',done));
+    screen=await playVariants({...common,pairs:screenPairs,seed:screenSeed,measureChanges:true,measureCoverage:true,...(job.league&&{league:true,reference:job.reference})},variants.map(v=>v.candidate),done=>progress.mark('screen',done));
     if(!validScreen(screen,screenPairs,variants.length,{allowErrors:true,requireCoverage:true}))throw Error();
+    if(job.league&&!screen.some(row=>row.errors)){
+      if(!validStudy(screen.study,screen,job.reference))throw Error();
+      study=screen.study;
+    }
   }catch{
     // Never leave an acquired job waiting after a timeout or a worker crash.
     screen=variants.map(()=>({...interrupted(screenPairs),changedDeck:0,changedActions:0,aliasOf:-1,improvedRaces:0,regressedRaces:0,affectedRaces:0}));
   }
   const variant=chooseVariant(screen,screenPairs);
-  if(variant<0&&screen.every(row=>!row.errors))return {screen,variant,result:null};
+  if(variant<0&&screen.every(row=>!row.errors))return {screen,variant,...(study&&{study}),result:null};
   let result,lineWins,control;
   if(job.focus&&variant>=0){
     // Every other race must behave identically, including card selection.
@@ -73,11 +77,11 @@ async function compare(job,play,playVariants,progress){
     }catch{ /* Report a failed holdout so the Worker can release the job. */ }
   }
   if(!validResult(result,pairs))result=interrupted(pairs);
-  return {screen,variant,result,control,...(!result.errors&&lineWins?{lineWins}:{})};
+  return {screen,variant,...(study&&{study}),result,control,...(!result.errors&&lineWins?{lineWins}:{})};
 }
 
 // No training samples leave the database. Workers receive only aggregate weights.
-export async function train({origin,key,level,videos=false,play=arena.simulate,playVariants=arena.simulateVariants,request=fetch}){
+export async function train({origin,key,level,videos=false,research=false,league=false,play=arena.simulate,playVariants=arena.simulateVariants,request=fetch}){
   if(level!==undefined&&!['easy','normal','hard'].includes(level))throw Error('驗證難度不符');
   const endpoint=new URL('/api/learning',origin);
   if(endpoint.protocol!=='https:'&&!['127.0.0.1','localhost'].includes(endpoint.hostname))throw Error('請使用 HTTPS');
@@ -102,7 +106,7 @@ export async function train({origin,key,level,videos=false,play=arena.simulate,p
       console.log('本次排程已執行 60 分鐘，剩餘工作留待下次。');
       break;
     }
-    const {job,deferred,workerBuild}=await call({action:'trial',...(videos&&{videos:true}),...(level&&{level,exclude:visited})});
+    const {job,deferred,workerBuild}=await call({action:'trial',...(research&&{research:true,slot:n%10,...(league&&{league:true})}),...(videos&&{videos:true}),...(level&&{level,exclude:visited})});
     if(deferred){console.log('房間服務 v'+workerBuild+' 使用不同的對戰程式，待更新排程後再驗證。');return decisions}
     if(!job)break;
     if(job.build!==BUILD||job.pairs!==TRIAL_PAIRS)throw Error('驗證版本不符');
@@ -132,4 +136,4 @@ export async function train({origin,key,level,videos=false,play=arena.simulate,p
   if(!decisions.length)console.log('暫停中或目前無新候選策略。');
   return decisions;
 }
-if(import.meta.main)await train({videos:true,origin:process.env.XTCG_ORIGIN||'https://xtcg.pages.dev',level:process.env.XTCG_LEVEL||undefined,key:process.env.LEARNING_RUNNER_KEY});
+if(import.meta.main)await train({videos:true,research:true,league:true,origin:process.env.XTCG_ORIGIN||'https://xtcg.pages.dev',level:process.env.XTCG_LEVEL||undefined,key:process.env.LEARNING_RUNNER_KEY});

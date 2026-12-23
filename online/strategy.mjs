@@ -48,7 +48,33 @@ export function setbacks(report){
     if(replay.options?.some(o=>o.win&&o.score>0&&o.from&&o.to&&
       (o.from!==replay.from||o.to!==replay.to)))safer.push(pair(result.card,result.target));
   }
-  return {...data,safer:ones(safer)};
+  const signals=new Set();
+  if(report.winner===1){
+    signals.add('敗局');
+    if(report.scores?.[0]-report.scores?.[1]>=5)signals.add('落後至少 5 分');
+    for(const {defense,counter} of report.decisions||[]){
+      for(const [label,d] of [['防守',defense],['反制',counter]]){
+        if(d.empty)signals.add(label+'缺牌');
+        if(d.blocked)signals.add(label+'受限');
+        if(d.held)signals.add(label+'保留未用');
+      }
+    }
+  }
+  return {...data,safer:ones(safer),signals:[...signals]};
+}
+
+// Old samples still carry combat and replay evidence. Missing decision logs
+// are unknown, never an inferred shortage. Count each clue once per match.
+export function failureSummary(rows){
+  const counts=new Map();
+  for(const row of rows){
+    const labels=new Set(row.signals||[]);
+    if(row.losses?.length)labels.add('進攻落敗');
+    if(row.countered?.length)labels.add('施法遭反制');
+    if(row.safer?.length)labels.add('重播有更佳攻擊選擇');
+    for(const label of labels)counts.set(label,(counts.get(label)||0)+1);
+  }
+  return Object.fromEntries(counts);
 }
 
 // Keep only the boundary between consecutive turns, not every pair of cards

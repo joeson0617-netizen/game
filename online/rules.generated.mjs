@@ -3828,10 +3828,11 @@ function aiSetupOpponent(playerId,id,level=document.getElementById('aiDifficulty
     }
     const rival=level==='hard'?STORE.list[playerId]:level==='normal'?{race:STORE.list[playerId]?.race}:null;
     const classic=level!=='easy'&&starterId==='classic';
-    const adaptive=!!rival&&level!=='easy'&&!classic&&!AI_ENABLED[1];
+    const style=level==='easy'?null:starterId==='rush'?2:starterId==='guard'?3:null;
+    const adaptive=!!rival&&!style&&level!=='easy'&&!classic&&!AI_ENABLED[1];
     const choice=adaptive&&learnedLine(level,id,rival.race);
     const round=adaptive?(choice?.index??nextAiLine.get(id)??0):aiArenaRound;
-    const deck=aiBuildRaceDeck(id,level,rival,round,window.XtcgLearning?.rule(level,id),classic);
+    const deck=aiBuildRaceDeck(id,level,rival,round,window.XtcgLearning?.rule(level,id),classic,style);
     if(deck&&choice)deck.lineChoice=choice;
     return deck;
   }
@@ -3874,6 +3875,11 @@ function duelStarterChoice(race,level){
   const group=document.getElementById('aiStarterChoices');
   if(!group?.querySelector||AI_ENABLED[1])return '';
   const title=document.getElementById('aiStarterTitle');
+  // Keep this setup's radio choices while switching difficulty. A new
+  // setup gets a fresh group and uses the normal starter rotation.
+  const choices=group.setupChoices??=new Map();
+  const selected=group.querySelector('input:checked');
+  if(selected&&group.dataset.race)choices.set(group.dataset.race,selected.value);
   title.textContent=level==='easy'?'AI 預組':'AI 組牌';
   if(level!=='easy'){
     group.hidden=title.hidden=false;
@@ -3881,8 +3887,10 @@ function duelStarterChoice(race,level){
       group.dataset.race='strategy';
       let multiple=false;
       try{multiple=localStorage.getItem('xtcg-ai-lines')==='on';}catch{}
-      group.innerHTML='<label><input type="radio" name="aiStyle" value="classic"'+(multiple?'':' checked')+'>經典配牌</label>'+
-        '<label><input type="radio" name="aiStyle" value="lines"'+(multiple?' checked':'')+'>雙流派輪替／適應</label>';
+      const preferred=choices.get('strategy')||(multiple?'lines':'classic');
+      group.innerHTML=[['classic','經典配牌'],['lines','雙流派輪替／適應'],['rush','第三流派 · 搶攻'],['guard','第四流派 · 守勢']]
+        .map(([id,label])=>'<label><input type="radio" name="aiStyle" value="'+id+'"'+
+          (preferred===id?' checked':'')+'>'+label+'</label>').join('');
     }
     return group.querySelector('input:checked')?.value||'classic';
   }
@@ -3891,7 +3899,7 @@ function duelStarterChoice(race,level){
   if(group.hidden)return '';
   if(group.dataset.race!==race){
     group.dataset.race=race;
-    const preferred=nextEasyStarter.get(race)||starters[0].id;
+    const preferred=choices.get(race)||nextEasyStarter.get(race)||starters[0].id;
     group.innerHTML=starters.map(d=>{
       const title=d.name.replace(race+'・','').replace('（官方推薦）','');
       return '<label><input type="radio" name="aiStarter" value="'+xlw71Escape(d.id)+'"'+
@@ -3922,7 +3930,7 @@ function updateDuelSetupHint(){
     const count=CARDS.reduce((n,c)=>n+(c.is_extra_card?opponent.cards[c.name]||0:0),0);
     node.textContent=source+'，20 張主牌、'+count+' 張額外牌。';
   }else{
-    const reason=!opponent.lineChoice?'輪替':opponent.lineChoice.explore?'探索另一套':'對戰首選';
+    const reason=opponent.studyStyle===2?'優先施壓與突破':opponent.studyStyle===3?'保留資源與守分':!opponent.lineChoice?'輪替':opponent.lineChoice.explore?'探索另一套':'對戰首選';
     node.textContent=(classic?'':opponent.name+'（'+reason+'）。')+info;
   }
 }
@@ -4234,7 +4242,53 @@ function aiBalanceMagic(deck,byName,free,hard,offensive,scout,vsOrcs,vsCats,answ
 }
 // Try one replacement against the completed list. A card already in the
 // deck cannot use up the experiment, and an illegal choice has no effect.
-function aiTestDeckChoice(original,other,rule,byName,firstAnswer,hard){
+// The third and fourth styles retain the race's two mechanical engines.
+// Their spell packages and tactics differ. A flex swap is always optional.
+const AI_STYLE_PACKS=[
+  '肌肉魔法|振奮藥水|前線號角|大雷擊|小雷擊|紅星獎盃|破甲小兵|中星城騎士',
+  '法術解析|你看不到我|復原魔法|起來重打|復活術|終極無效化|盾甲兵|退休的破甲老兵'
+];
+function aiStudyStyle(p){
+  if(!aiActiveLine(p))return null;
+  return getP(p).studyStyle;
+}
+
+// Match the full package cost and only change neutral flex slots.
+function aiResearchDeck(deck,other,rule,byName,firstAnswer,hard){
+  const {kind,pool}=rule.research;
+  const protectedNames=aiProtectedAnswers(deck,other,rule,firstAnswer,hard);
+  const line=AI_LINES[deck.race]?.[deck.aiLine];
+  for(const name of [...(line?.core||[]),...(line?.open||[]),...(line?.follow||[]),...pool])protectedNames.add(name);
+  const main=Object.keys(deck.cards).filter(n=>!byName.get(n).is_extra_card);
+  const slots=main.filter(n=>{
+    const c=byName.get(n);
+    return !c.is_god_card&&deck.cards[n]===1&&c.race!==deck.race&&!protectedNames.has(n);
+  }).reverse();
+  const choices=pool.filter(n=>!deck.cards[n]);
+  const size=kind==='core'?choices.length:kind==='single'?1:2;
+  if(!size||size>2||size>slots.length||choices.length<size)return deck;
+  if(choices.some(n=>{
+    const c=byName.get(n);
+    return !c||c.is_extra_card||c.is_god_card||getCardLimit(c)<1||!isCardAllowed(c,deck.race);
+  }))return deck;
+  const groups=names=>size===1?names.map(n=>[n]):names.flatMap((n,i)=>names.slice(i+1).map(m=>[n,m]));
+  const cost=names=>names.reduce((sum,n)=>sum+(Number(byName.get(n).mana_cost)||0),0);
+  const free=names=>names.filter(n=>!isMagicCard(byName.get(n))&&!Number(byName.get(n).tribute_cost)).length;
+  const removable=groups(slots),reserve=free(main)-5;
+  for(const add of groups(choices)){
+    for(const drop of removable){
+      if(cost(add)!==cost(drop)||free(drop)-free(add)>Math.max(0,reserve))continue;
+      const cards={...deck.cards};
+      for(const n of drop)delete cards[n];
+      for(const n of add)cards[n]=1;
+      const result={...deck,cards};
+      if(!validateOfficialDeck(result).length)return result;
+    }
+  }
+  return deck;
+}
+
+function aiProtectedAnswers(original,other,rule,firstAnswer,hard){
   const vs=rule.matchups?.find(m=>m.race===other);
   const pool=[...new Set([...(vs?.answers||[]),...(rule.include||[])])];
   const protectedNames=new Set([firstAnswer,'魔法炸彈客','山羊術','法力回收壺','魔抗鐵拳','法術保護','盾牌人偶',...pool]);
@@ -4243,6 +4297,12 @@ function aiTestDeckChoice(original,other,rule,byName,firstAnswer,hard){
   if(['喵喵賊','獸人'].includes(other)){
     for(const n of ['終極無效化','魔法反制','和平巨人','睡眠反擊拳','地震術','削弱藥水'])protectedNames.add(n);
   }
+  return protectedNames;
+}
+function aiTestDeckChoice(original,other,rule,byName,firstAnswer,hard){
+  const vs=rule.matchups?.find(m=>m.race===other);
+  const pool=[...new Set([...(vs?.answers||[]),...(rule.include||[])])];
+  const protectedNames=aiProtectedAnswers(original,other,rule,firstAnswer,hard);
   const names=Object.keys(original.cards);
   // The usual swap uses one optional neutral. Retain all racial pieces, existing
   // god, mandatory answers, and the first scouting answer in hard mode.
@@ -4304,7 +4364,7 @@ function aiCatBudgetDeck(deck,other,variant){
   const candidate={...deck,cards:Object.fromEntries(names.map(n=>[n,1]))};
   return validateOfficialDeck(candidate).length?null:candidate;
 }
-function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=null,classic=false){
+function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=null,classic=false,style=null){
   if(!playableRaces().includes(race))return null;
   if(level==='easy'){
     // Use an isolated copy of the complete printed starter, including its own extra cards.
@@ -4314,6 +4374,8 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=n
       return {...copyStarterDeck(preset),presetName:preset.name,presetId:preset.id};
     }
   }
+  if(!classic&&['normal','hard'].includes(level)&&(style===2||style===3))round=style-2;
+  else style=null;
   const byName=new Map();
   for(const card of CARDS)byName.set(card.name,card);
   const hard=level==='hard',s=aiScoutDeck(hard?playerDeck:null,byName);
@@ -4364,6 +4426,10 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=n
   if(line){
     deck.aiLine=variant;
     deck.name=race+' · '+line.title;
+    if(style){
+      deck.studyStyle=style;
+      deck.name+=style===2?'搶攻':'守勢';
+    }
   }
   if(race==='喵喵賊'&&learningRule?.catBudget&&['normal','hard'].includes(level)){
     const budget=aiCatBudgetDeck(deck,playerDeck?.race,variant);
@@ -4486,13 +4552,19 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=n
   if(level!=='easy'){
     if(mana<15&&!aiBalanceMagic(deck,byName,free,hard,offensive,s,vsOrcs,vsCats,firstAnswer,learnedCard)){
       // A learned flex card is optional if it would prevent a legal 15-point package.
-      if(learnedCard)return aiBuildRaceDeck(race,level,playerDeck,round,null,classic);
+      if(learnedCard)return aiBuildRaceDeck(race,level,playerDeck,round,null,classic,style);
       return null;
     }
     completeExtraZone(deck);
   }
   if(validateOfficialDeck(deck).length)return null;
-  return learningRule?.adaptive&&level!=='easy'?aiTestDeckChoice(deck,playerDeck?.race,learningRule,byName,firstAnswer,hard):deck;
+  const tested=learningRule?.adaptive&&level!=='easy'?aiTestDeckChoice(deck,playerDeck?.race,learningRule,byName,firstAnswer,hard):deck;
+  if(style){
+    const rule={...learningRule,research:{kind:'single',pool:AI_STYLE_PACKS[style-2].split('|')}};
+    return aiResearchDeck(tested,playerDeck?.race,rule,byName,firstAnswer,hard);
+  }
+  return learningRule?.research&&['normal','hard'].includes(level)
+    ?aiResearchDeck(tested,playerDeck?.race,learningRule,byName,firstAnswer,hard):tested;
 }
 function buildPState(deckOrId){
   var d=(deckOrId&&typeof deckOrId==='object'?deckOrId:STORE.list[deckOrId])||curDeck(),dk=[],ex=[];
@@ -4510,7 +4582,7 @@ function buildPState(deckOrId){
   dk=dk.map(function(c){return xlw43DuelArt(c,d)});ex=ex.map(function(c){return xlw43DuelArt(c,d)});
   return{
     name:d.name,race:d.race,deck:dk,hand:dk.splice(0,4),extra:ex,
-    ...(d.aiLine!=null?{aiLine:d.aiLine}:{}),
+    ...(d.aiLine!=null?{aiLine:d.aiLine}:{}),...(d.studyStyle?{studyStyle:d.studyStyle}:{}),
     grave:[],exile:[],wheel:[],fieldCard:null,slots:{},
     reward:0,energy:0,mullDone:false
   };
@@ -8867,7 +8939,7 @@ function startDuel(options){
     }
   }
   if(rotating)aiArenaRound++;
-  if(rotating&&!AI_ENABLED[1]&&DUEL.aiDifficulty!=='easy'){
+  if(rotating&&!AI_ENABLED[1]&&DUEL.aiDifficulty!=='easy'&&!enemy.studyStyle){
     if(enemy.lineChoice){
       const {key,count}=enemy.lineChoice;
       aiLineVisits.set(key,(count+1)%5);
@@ -18479,6 +18551,18 @@ function aiAttackPlan(options){
   search(0,depth,[],[],[],0,null,0,0);
   return best;
 }
+// Use public scores and board size plus our own resources only. Forced wins,
+// last-lane timing and lead protection take precedence over this tie-breaker.
+function aiTempoFactor(style,gap,turn,countdown,hand,units,canDeploy,canWin){
+  const late=countdown||turn>=5;
+  const thin=hand<=2||units<=1;
+  let bias=gap<=-3?(late?.14:.05):gap>=3?-.09:0;
+  if(canDeploy&&thin&&!countdown)bias-=style==='reserve'?.14:.08;
+  if(canWin&&gap<0&&(late||style==='rally'))bias+=.06;
+  if(!canWin&&canDeploy)bias-=.06;
+  return Math.max(.8,Math.min(1.2,1+bias));
+}
+
 function aiChooseTactic(preview){
   const p=DUEL.active,st=getP(p),op=getP(3-p),options=preview?.options||aiAttackCandidates(),attack=preview?.attack||aiAttackPlan(options);
   // 森林受限且只有魔法炸彈客可打出時，保留反制，優先選擇進攻。
@@ -18588,7 +18672,13 @@ function aiChooseTactic(preview){
   const pressure=aiMachineMidgame(p)&&ahead?aiPlan(p,true).attack:
     aiPlan(p).attack*(hard?1:normal?1.14:1.25)*(aggressive?assaultWeight:1);
   const urgency=urgent?1.35:!ahead?1.1:1;
-  return attack.score*pressure*urgency>arrange?'attack':'arrange';
+  const profile=aiStudyStyle(p);
+  const style=(normal||hard)&&!DUEL.adventure&&!DUEL.training&&!preserveLead&&
+    (profile===2?'rally':profile===3?'reserve':aiLearningPolicy(p)?.tempo);
+  const tempo=style?aiTempoFactor(style,calcScore(p).total-calcScore(3-p).total,DUEL.turn,DUEL.countdown,
+    st.hand.length,Object.values(st.slots).filter(Boolean).length,canDeploy,attack.first.canWin):1;
+  const preference=preserveLead?1:profile===2&&attack.first.canWin?1.25:profile===3&&!urgent?.76:1;
+  return attack.score*pressure*urgency*tempo*preference>arrange?'attack':'arrange';
 }
 
 function aiSafeFollowUp(p,u,k){
@@ -19340,6 +19430,9 @@ function aiDeploymentBonus(p,c,tributes,planning=false){
 function aiPrintedValue(p,c,vacated){
   const other=getP(3-p).race;
   let score=6+10*(Number(c.star)||0)+aiPlan(p).power*(Number(c.attack)||0);
+  const profile=aiStudyStyle(p);
+  if(profile===2)score+=Math.min(9,2*(Number(c.attack)||0));
+  if(profile===3)score+=aiSuppliesBlock(c)?10:Math.min(7,2*(Number(c.star)||0));
   const rule=aiLearningPolicy(p);
   if(rule){
     const contextual=aiContextualLearning(rule);

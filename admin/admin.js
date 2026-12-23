@@ -661,7 +661,7 @@ function renderStudyPolicy(data){
     text('studyPause',data.paused?'恢復驗證':'暫停驗證');
     $('studyRollback').disabled=!data.canRollback;
     const policies=Object.entries(data.policy).flatMap(([level,map])=>Object.entries(map).map(([race,r])=>[
-      difficulties[level],race,r.attack+'%',r.keep.join('、'),[...r.play,...(r.catRelay?['雙線接力與復活順序']:[])].join('、'),r.pairs.map(p=>p.join(' → ')).join('、'),r.protect.join('、'),r.catBudget?'平價版主牌與備牌':r.include.join('、'),
+      difficulties[level],race,r.attack+'%'+(r.tempo==='reserve'?' · 資源保留':r.tempo?' · 落後追分':''),r.keep.join('、'),[...r.play,...(r.catRelay?['雙線接力與復活順序']:[])].join('、'),[...r.pairs.map(p=>p.join(' → ')),...(r.chains||[]).map(p=>'跨回合 '+p.join(' → '))].join('、'),r.protect.join('、'),r.catBudget?'平價版主牌與備牌':[...r.include,...(r.research?[({single:'單換',double:'雙換',core:'連動'})[r.research.kind]+'候選 '+r.research.pool.join('、')]:[])].join('、'),
       (r.spells||[]).join('、'),(r.counters||[]).map(p=>p.join(' → ')).join('、')]));
     $('studyDisable').disabled=!policies.length&&!data.linePicks?.length;
     $('studyExport').disabled=!data.reports.length;
@@ -781,6 +781,9 @@ function renderPolicyDetails(policy){
 }
 const studyLevels=['easy','normal','hard'];
 const validationPaths={
+  league:['四流派對練','最多四套候選牌組，對戰 19 族四種流派。初選 304 組，正式配對重新抽取開局。'],
+  explore:['組牌探索','普通、困難可試驗冷門卡、費用配置、連動及局勢戰術。'],
+  weak:['弱勢補強','最近一次完整的一般驗證中，現行打法勝率低於五成，優先嘗試新方案。'],
   audit:['定期複查','以現行策略對照內建打法，只提醒退步。'],
   focus:['種族專項','針對單一對手驗證，其他種族須維持相同行動與組牌。'],
   repeat:['第二輪複驗','固定原方案，另測 512 組，再合併首輪結果。'],
@@ -1255,7 +1258,7 @@ function renderProgress(data){
     }
     const compare=studyBox('humanCompare');
     compare.append(elStudy('h3','真人勝負對照 · 僅適用此途徑'),summary,metrics,
-      elStudy('p','這些門檻用來比較勝局與未勝局的打法。全勝仍可參加小樣本試驗。'));
+      elStudy('p','這些門檻用來比較勝局與未勝局的打法。全勝仍可參加小樣本試驗。普通、困難也可在沒有新戰況時探索組牌。同族同難度完成探索後，至少隔三天再試。'));
     const checks=studyBox('studyCards');
     for(const level of studyLevels){
       const card=studyBox('studyCheck');
@@ -1268,8 +1271,34 @@ function renderProgress(data){
       const panel=studyBox('studyPanel');
       panel.append(elStudy('h3',label),elStudy('p',description),studyTable(headers,rows,'尚無符合條件的紀錄。'));analysis.append(panel);
     };
+    const library={keep:'開局留牌',pairs:'同回合',chains:'跨回合',protect:'後排保護',spells:'施法',counters:'反制'};
+    section('真人戰術庫','從已授權的同族真人紀錄找出至少 3 勝、勝率達六成且贏過兩個以上種族的打法。同場只算一次，表列最多八項。',['打法','卡牌順序','勝／場','勝過種族'],
+      (r.book||[]).map(e=>[library[e.field],Array.isArray(e.card)?e.card.join(' → '):e.card,e.wins+'／'+e.games,e.opponents]));
+    const studies=r.studies||[];
+    const sample=x=>difficulties[x.level]+' · v'+x.build+' #'+x.revision;
+    section('同盤戰術重演','重跑前 38 個開局，第一次能同時選擇進攻和佈陣時比較兩條路線直到終局。未遇到選擇或重演中斷的場次不計勝率。',['研究','配對','只進攻贏','只佈陣贏','勝負相同','無選擇／中斷'],
+      studies.map(x=>[sample(x),x.forks.pairs,x.forks.worse,x.forks.better,x.forks.same,x.unavailable+'／'+x.forks.errors]));
+    section('跨版策略對照','固定目前引擎與對手，比較升版時保留的上版策略和本次初選前的策略。未保存上版策略時沒有對照。',['研究','上版勝率','當時勝率','轉勝／轉敗','完成／中斷'],
+      studies.filter(x=>x.version).map(x=>{
+        const v=x.version;
+        return [sample(x),'v'+x.from+' · '+ratio(v.baseWins,v.pairs),ratio(v.candidateWins,v.pairs),v.better+'／'+v.worse,v.pairs+'／'+v.errors];
+      }));
+    for(const x of studies){
+      const box=studyBox('studyPanel');
+      box.style.gridColumn='1 / -1';
+      box.append(elStudy('h3','四流派對練 · '+sample(x)),
+        elStudy('p',full.format(x.at)+' · 各欄為對上該流派的勝場，每種 76 組。初選依配對改善、穩定性及種族覆蓋選出正式驗證候選。'),
+        studyTable(['候選牌組','第一流派','第二流派','搶攻','守勢','合計勝率'],
+          ['現行對照',...x.labels].map((label,i)=>{
+            const wins=x.styles[Math.max(i-1,0)].map(c=>i?c.wins:c.base);
+            return [label+(i&&i-1===x.selected?' · 入選':''),...wins,ratio(wins.reduce((a,b)=>a+b),304)];
+          })));
+      analysis.append(box);
+    }
     section('AI 失敗原因','每個難度最近 240 份戰況，同場同種失利只計一次。單次落敗也可能是有利交換。',['我方 → 對手','情境','場數'],
       r.failures.map(f=>[f.card+' → '+(f.target||'未記錄'),difficulties[f.level]+' · '+(f.kind==='loss'?'進攻落敗':'遭反制'),f.count]));
+    section('失利線索','進攻、反制與重播可來自任何對局。缺牌、受限、保留未用及分差只統計有紀錄的敗局。每場可有多項線索，無法據此判定敗因。',['難度','情境','場數'],
+      (r.situations||[]).map(f=>[difficulties[f.level],f.label,f.count]));
     section('種族對策','真人對上各族的成績。單一對手至少要有 3 勝及 3 場未勝才分析對策。',['敵方種族','勝／未勝','勝率'],
       r.matchups.map(m=>[m.race,m.wins+'／'+m.losses,ratio(m.wins,m.wins+m.losses)]));
     section('跨回合連動','取真人上一回合最後兩張與下一回合前兩張的搭配，排除小旅人。',['先出牌 → 後出牌','次數'],
@@ -1559,13 +1588,15 @@ function renderReplays(matches){
 // The AI always occupies P2 in solo reports, regardless of the selected perspective.
 function studyStyle(r){
   if(r.mode!=='solo'||!['normal','hard'].includes(r.level))return '';
-  return [-1,0,1].includes(r.aiLine)?String(r.aiLine):'unknown';
+  return [-1,0,1,2,3].includes(r.aiLine)?String(r.aiLine):'unknown';
 }
 function styleTitle(r){
   const key=studyStyle(r);
   if(!key)return '';
   if(key==='unknown')return '未記錄流派';
   if(key==='-1')return '經典配牌';
+  if(key==='2')return '第三流派 · 搶攻';
+  if(key==='3')return '第四流派 · 守勢';
   const title=studyData.lineNames?.[r.decks[1].race]?.[r.aiLine];
   return (key==='0'?'第一流派':'第二流派')+(title?' · '+title:'');
 }
@@ -1590,7 +1621,7 @@ function renderLines(matches){
   }
   const rows=[...groups.values()].sort((a,b)=>a.race.localeCompare(b.race,'zh-Hant')||
     studyLevels.indexOf(a.level)-studyLevels.indexOf(b.level)||a.line-b.line);
-  root.append(elStudy('h2','AI 組牌表現 · 雙流派輪替與經典配牌'),
+  root.append(elStudy('h2','AI 組牌表現 · 四種流派與經典配牌'),
     elStudy('p','只計單機普通與困難，固定從 AI 角度統計。平均分差為 AI 得分減玩家得分。先、後手欄顯示勝場／場次。'),
     studyTable(['AI 種族','難度','配牌流派','場次','AI 勝場','AI 勝率','平均分差','AI 先手','AI 後手'],
       rows.map(g=>[g.race,difficulties[g.level],g.title,g.games,g.wins,ratio(g.wins,g.games),

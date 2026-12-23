@@ -79,3 +79,34 @@ export function fixture(seed,i,races){
     ownRound:(visit^(visit>>1)^(slot>>1)^(seed>>1))&1,
     enemyRound:((visit>>1)^(visit>>2)^(slot>>2)^(seed>>2))&1};
 }
+
+// Aggregate-only research telemetry. It is never part of the holdout.
+export function validStudy(data,screen,reference){
+  const keys=(x,names)=>x&&typeof x==='object'&&!Array.isArray(x)&&
+    Object.keys(x).length===names.length&&names.every(n=>Object.hasOwn(x,n));
+  const count=(n,max)=>Number.isSafeInteger(n)&&n>=0&&n<=max;
+  if(!keys(data,['forks','unavailable','styles',...(reference?['version']:[])])||
+     !count(data.unavailable,38)||!Array.isArray(data.styles)||data.styles.length!==screen.length)return false;
+  const {forks,unavailable,styles,version}=data;
+  if(unavailable===38?!keys(forks,fields)||fields.some(k=>forks[k]!==0):
+     !validResult(forks,38-unavailable))return false;
+  for(const [i,cells] of styles.entries()){
+    if(!Array.isArray(cells)||cells.length!==4||screen[i].pairs!==304||screen[i].errors)return false;
+    const alias=screen[i].aliasOf;
+    for(const [j,c] of cells.entries()){
+      if(!keys(c,['base','wins'])||!count(c.base,76)||!count(c.wins,76)||c.base!==styles[0][j].base||
+         alias>=0&&c.wins!==styles[alias][j].wins)return false;
+    }
+    // Net changes by style cannot require more flips than the paired totals.
+    if(cells.reduce((s,c)=>s+Math.max(0,c.wins-c.base),0)>screen[i].better||
+       cells.reduce((s,c)=>s+Math.max(0,c.base-c.wins),0)>screen[i].worse||
+       cells.reduce((s,c)=>s+c.base,0)!==screen[i].baseWins||
+       cells.reduce((s,c)=>s+c.wins,0)!==screen[i].candidateWins)return false;
+  }
+  if(reference){
+    if(!validResult(version,152))return false;
+    const current=styles[0][0].base+styles[0][1].base;
+    if(version.candidateWins>current||current>version.candidateWins+version.errors)return false;
+  }
+  return true;
+}

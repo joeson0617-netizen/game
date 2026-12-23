@@ -111,17 +111,38 @@ function createArena(job){
     const d=g.DUEL;
     if(actor===seat&&d&&!d.gameResult)trace.push([d.turn,d.active,d.phIdx,...decision]);
   });
+  // Never clone a live duel or export a snapshot. Re-run the seeded match
+  // to the same legal choice, checking both the board and random stream.
+  let probe;
+  if(job.league){
+    const select=g.selectTactic;
+    g.selectTactic=mode=>{
+      const d=g.DUEL;
+      if(!probe||probe.used||d.active!==seat||d.phIdx!==3||d.tacticMode||
+         !g.canSelectMainAction(seat)||!g.hasLegalAttack(seat))return select(mode);
+      const signature=JSON.stringify([random,d.turn,d.firstPlayer,d.countdown,d.stars,d.p1,d.p2]);
+      if(probe.expected){
+        assert.equal(mode,probe.expected.mode);
+        if(probe.expected.signature!==signature)throw Error('盤面重演不一致');
+        mode=mode==='attack'?'arrange':'attack';
+      }
+      probe.used={signature,mode};
+      const accepted=select(mode);
+      assert.ok(accepted);
+      return accepted;
+    };
+  }
   const races=g.playableRaces(),cache=new Map();
   const opponents=job.focus?races.filter(r=>job.control?r!==job.focus:r===job.focus):races;
   assert.ok(!job.focus||races.includes(job.focus));
-  function deck(race,level,rival,round,rule){
+  function deck(race,level,rival,round,rule,style=null){
     const scout=level==='hard'?rival:level==='normal'?{race:rival?.race}:null;
-    const key=JSON.stringify([race,level,scout?.race,scout?.cards,round,rule]);
+    const key=JSON.stringify([race,level,scout?.race,scout?.cards,round,rule,style]);
     if(!cache.has(key)){
       // Building an AI deck must not advance the match RNG. Keep a stable
       // construction stream even if the browser adds another random choice.
       random=(job.seed^Math.imul(1+races.indexOf(race),0x9e3779b1)^round)>>>0;
-      const d=g.aiBuildRaceDeck(race,level,scout,round,rule);
+      const d=g.aiBuildRaceDeck(race,level,scout,round,rule,false,style);
       assert.ok(d);assert.deepEqual(g.validateOfficialDeck(d),[]);
       if(level==='easy')assert.deepEqual(d.cards,g.raceStarters(race)[round%g.raceStarters(race).length].cards);
       cache.set(key,d);
@@ -129,7 +150,8 @@ function createArena(job){
     return cache.get(key);
   }
   const {level,race,base,seed}=job;
-  return function match(i,policy){
+  return function match(i,policy,branch=null){
+    probe=branch;
     const setup=fixture(seed>>>0,i,opponents);
     const {other,ownRound,enemyRound}=setup;
     ({seat,first}=setup);
@@ -137,7 +159,9 @@ function createArena(job){
     const incumbent=base[level]?.[race]||null;
     // Freeze the adversary against the incumbent's opening list in both arms.
     const reference=level==='hard'?deck(race,level,null,ownRound,incumbent):{race};
-    const enemy=deck(other,level,reference,enemyRound,enemyRule);
+    const style=job.league&&i>=152?2+enemyRound:null;
+    const enemy=deck(other,level,reference,enemyRound,enemyRule,style);
+    if(job.league)setup.style=style??enemyRound;
     const original=deck(race,level,enemy,ownRound,incumbent);
     const own=alignSlots(original,deck(race,level,enemy,ownRound,ownRule));
     nodes.clear();tasks.length=time=0;random=(seed+Math.imul(i,2654435761))>>>0;
@@ -234,12 +258,40 @@ function summarizeCoverage(out){
 if(!isMainThread&&workerData?.xtcgTrial){
   const {job,start,stride,variants,observe}=workerData,match=createArena(job);
   const results=variants.map(()=>counters(job));
+  if(job.league){
+    results[0].study={forks:zero(),unavailable:0,...(job.reference&&{version:zero()})};
+    for(const out of results)out.styles=Object.fromEntries([0,1,2,3].map(n=>[n,{base:0,wins:0}]));
+  }
   function failure(out,i,e){
     if(!out.errors++)console.error('試驗中斷',i,String(e?.message).slice(0,120));
   }
   for(let i=start;i<job.pairs;i+=stride){
     let a;
-    try{a=match(i,job.base)}catch(e){for(const out of results)failure(out,i,e);continue}
+    const branch=job.league&&i<38?{}:null;
+    try{a=match(i,job.base,branch)}catch(e){for(const out of results)failure(out,i,e);continue}
+    if(job.league){
+      const lab=results[0].study;
+      if(branch){
+        if(!branch.used)lab.unavailable++;
+        else try{
+          const replay={expected:branch.used};
+          const alternate=match(i,job.base,replay);
+          if(!replay.used)throw Error('重演未抵達同一盤面');
+          const attack=branch.used.mode==='attack';
+          tally(lab.forks,attack?a:alternate,attack?alternate:a);
+        }catch{lab.forks.errors++}
+      }
+      if(job.reference&&i<152){
+        // Compare only the tested race's archived policy. The opponent,
+        // opening order and current rules are common to both versions.
+        try{
+          const prior=job.reference.rule;
+          const old=JSON.stringify(prior)===JSON.stringify(job.base[job.level]?.[job.race]??null)
+            ?a:match(i,{[job.level]:{[job.race]:prior}});
+          tally(lab.version,old,a);
+        }catch{lab.version.errors++}
+      }
+    }
     // Each incumbent game is shared across variants. Count it once, even if
     // several candidates used the same opening and random stream.
     if(job.measureLines){
@@ -255,6 +307,11 @@ if(!isMainThread&&workerData?.xtcgTrial){
         if(earlier){
           observeCoverage(out,a,b,earlier);
           earlier[index]=b;
+        }
+        if(job.league){
+          const cell=out.styles[a.setup.style];
+          cell.base+=a.win;
+          cell.wins+=b.win;
         }
         tally(out,a,b);
       }catch(e){failure(out,i,e)}
@@ -275,9 +332,10 @@ export async function simulateVariants(job,variants,progress){
   assert.ok(Number.isSafeInteger(stride)&&stride>0);
   const {race,level,build,base,pairs,seed,diagnostics,measureLines,measureChanges}=job;
   const measureCoverage=measureChanges===true&&job.measureCoverage===true;
+  if(job.league)assert.ok(pairs===304&&measureCoverage&&!job.focus&&['normal','hard'].includes(level));
   const batch=await Promise.all(Array.from({length:stride},(_,start)=>new Promise((resolve,reject)=>{
     const w=new Worker(new URL(import.meta.url),{env:{},execArgv:[],workerData:{
-      xtcgTrial:true,observe:!!progress,job:{focus:job.focus,control:job.control,race,level,build,base,pairs,seed,diagnostics,measureLines,measureChanges,measureCoverage},variants,start,stride}});
+      xtcgTrial:true,observe:!!progress,job:{league:job.league,reference:job.reference,focus:job.focus,control:job.control,race,level,build,base,pairs,seed,diagnostics,measureLines,measureChanges,measureCoverage},variants,start,stride}});
     const timeout=setTimeout(()=>{w.terminate();reject(Error('超過驗證時間'))},25*60*1000);
     w.on('message',row=>{
       if(row.step===1)progress(++completed);
@@ -287,6 +345,16 @@ export async function simulateVariants(job,variants,progress){
   })));
   const results=variants.map(()=>counters(job));
   for(const rows of batch)for(const [index,row] of rows.entries())merge(results[index],row);
+  if(job.league){
+    const study=results[0].study;
+    delete results[0].study;
+    study.styles=results.map(row=>{
+      const stats=Object.values(row.styles);
+      delete row.styles;
+      return stats;
+    });
+    results.study=study;
+  }
   if(measureCoverage)results.forEach(summarizeCoverage);
   return results;
 }

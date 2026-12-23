@@ -666,7 +666,9 @@ body[data-screen="duel"] #gameHeader .home-nav {flex:0 0 auto;padding-inline:14p
 .duel-setup select {width:100%;min-height:42px;margin-bottom:8px}
 .duel-setup button {min-height:44px}
 #aiStarterTitle{font-size:14px}
-#aiStarterChoices:not([hidden]){display:flex;gap:8px}
+#aiStarterChoices:not([hidden]){display:flex;flex-wrap:wrap;gap:8px}
+#aiStarterChoices[data-race="strategy"] label{flex:1 1 calc(50% - 8px);min-width:0}
+@media(max-width:540px){#aiStarterChoices[data-race="strategy"] label{font-size:13px;padding:3px;gap:3px}}
 #aiStarterChoices label{
   display:flex;flex:1;align-items:center;justify-content:center;gap:7px;min-height:44px;
   background:#0b132b;border:1px solid #505772;border-radius:7px;cursor:pointer;color:#e0e7ff
@@ -5798,10 +5800,11 @@ function aiSetupOpponent(playerId,id,level=document.getElementById('aiDifficulty
     }
     const rival=level==='hard'?STORE.list[playerId]:level==='normal'?{race:(yield STORE.list[playerId]?.race)}:null;
     const classic=level!=='easy'&&starterId==='classic';
-    const adaptive=!!rival&&level!=='easy'&&!classic&&!AI_ENABLED[1];
+    const style=level==='easy'?null:starterId==='rush'?2:starterId==='guard'?3:null;
+    const adaptive=!!rival&&!style&&level!=='easy'&&!classic&&!AI_ENABLED[1];
     const choice=adaptive&&(yield learnedLine(level,id,rival.race));
     const round=adaptive?((yield choice?.index)??(yield nextAiLine.get(id))??0):aiArenaRound;
-    const deck=(yield aiBuildRaceDeck(id,level,rival,round,(yield window.XtcgLearning?.rule(level,id)),classic));
+    const deck=(yield aiBuildRaceDeck(id,level,rival,round,(yield window.XtcgLearning?.rule(level,id)),classic,style));
     if(deck&&choice)deck.lineChoice=choice;
     return deck;
   }
@@ -5844,6 +5847,11 @@ function duelStarterChoice(race,level){return battleRun((function*(race,level){
   const group=(yield document.getElementById('aiStarterChoices'));
   if(!(yield group?.querySelector)||AI_ENABLED[1])return '';
   const title=(yield document.getElementById('aiStarterTitle'));
+  // Keep this setup's radio choices while switching difficulty. A new
+  // setup gets a fresh group and uses the normal starter rotation.
+  const choices=group.setupChoices??=new Map();
+  const selected=(yield group.querySelector('input:checked'));
+  if(selected&&group.dataset.race)(yield choices.set(group.dataset.race,selected.value));
   title.textContent=level==='easy'?'AI 預組':'AI 組牌';
   if(level!=='easy'){
     group.hidden=title.hidden=false;
@@ -5851,8 +5859,9 @@ function duelStarterChoice(race,level){return battleRun((function*(race,level){
       group.dataset.race='strategy';
       let multiple=false;
       try{multiple=(yield localStorage.getItem('xtcg-ai-lines'))==='on';}catch{}
-      group.innerHTML='<label><input type="radio" name="aiStyle" value="classic"'+(multiple?'':' checked')+'>經典配牌</label>'+
-        '<label><input type="radio" name="aiStyle" value="lines"'+(multiple?' checked':'')+'>雙流派輪替／適應</label>';
+      const preferred=(yield choices.get('strategy'))||(multiple?'lines':'classic');
+      group.innerHTML=(yield (yield battleIter([['classic','經典配牌'],['lines','雙流派輪替／適應'],['rush','第三流派 · 搶攻'],['guard','第四流派 · 守勢']],"map",([id,label])=>{return battleRun((function*(){return ('<label><input type="radio" name="aiStyle" value="'+id+'"'+
+          (preferred===id?' checked':'')+'>'+label+'</label>');}).call(this));})).join(''));
     }
     return (yield group.querySelector('input:checked')?.value)||'classic';
   }
@@ -5861,7 +5870,7 @@ function duelStarterChoice(race,level){return battleRun((function*(race,level){
   if(group.hidden)return '';
   if(group.dataset.race!==race){
     group.dataset.race=race;
-    const preferred=(yield nextEasyStarter.get(race))||starters[0].id;
+    const preferred=(yield choices.get(race))||(yield nextEasyStarter.get(race))||starters[0].id;
     group.innerHTML=(yield (yield battleIter(starters,"map",d=>{return battleRun((function*(){
       const title=(yield (yield d.name.replace(race+'・','')).replace('（官方推薦）',''));
       return '<label><input type="radio" name="aiStarter" value="'+(yield xlw71Escape(d.id))+'"'+
@@ -5892,7 +5901,7 @@ function updateDuelSetupHint(){return battleRun((function*(){
     const count=(yield battleIter(CARDS,"reduce",(n,c)=>{return battleRun((function*(){return (n+(c.is_extra_card?opponent.cards[c.name]||0:0));}).call(this));},0));
     node.textContent=source+'，20 張主牌、'+count+' 張額外牌。';
   }else{
-    const reason=!opponent.lineChoice?'輪替':opponent.lineChoice.explore?'探索另一套':'對戰首選';
+    const reason=opponent.studyStyle===2?'優先施壓與突破':opponent.studyStyle===3?'保留資源與守分':!opponent.lineChoice?'輪替':opponent.lineChoice.explore?'探索另一套':'對戰首選';
     node.textContent=(classic?'':opponent.name+'（'+reason+'）。')+info;
   }
 }).apply(this,arguments));}
@@ -6204,7 +6213,53 @@ function aiBalanceMagic(deck,byName,free,hard,offensive,scout,vsOrcs,vsCats,answ
 }).apply(this,arguments));}
 // Try one replacement against the completed list. A card already in the
 // deck cannot use up the experiment, and an illegal choice has no effect.
-function aiTestDeckChoice(original,other,rule,byName,firstAnswer,hard){return battleRun((function*(original,other,rule,byName,firstAnswer,hard){
+// The third and fourth styles retain the race's two mechanical engines.
+// Their spell packages and tactics differ. A flex swap is always optional.
+const AI_STYLE_PACKS=[
+  '肌肉魔法|振奮藥水|前線號角|大雷擊|小雷擊|紅星獎盃|破甲小兵|中星城騎士',
+  '法術解析|你看不到我|復原魔法|起來重打|復活術|終極無效化|盾甲兵|退休的破甲老兵'
+];
+function aiStudyStyle(p){return battleRun((function*(p){
+  if(!(yield aiActiveLine(p)))return null;
+  return (yield getP(p)).studyStyle;
+}).apply(this,arguments));}
+
+// Match the full package cost and only change neutral flex slots.
+function aiResearchDeck(deck,other,rule,byName,firstAnswer,hard){return battleRun((function*(deck,other,rule,byName,firstAnswer,hard){
+  const {kind,pool}=rule.research;
+  const protectedNames=(yield aiProtectedAnswers(deck,other,rule,firstAnswer,hard));
+  const line=(yield AI_LINES[deck.race]?.[deck.aiLine]);
+  for(const name of [...((yield line?.core)||[]),...((yield line?.open)||[]),...((yield line?.follow)||[]),...pool])(yield protectedNames.add(name));
+  const main=(yield battleIter((yield Object.keys(deck.cards)),"filter",n=>{return battleRun((function*(){return (!(yield byName.get(n)).is_extra_card);}).call(this));}));
+  const slots=(yield (yield battleIter(main,"filter",n=>{return battleRun((function*(){
+    const c=(yield byName.get(n));
+    return !c.is_god_card&&deck.cards[n]===1&&c.race!==deck.race&&!(yield protectedNames.has(n));
+  }).call(this));})).reverse());
+  const choices=(yield battleIter(pool,"filter",n=>{return battleRun((function*(){return (!deck.cards[n]);}).call(this));}));
+  const size=kind==='core'?choices.length:kind==='single'?1:2;
+  if(!size||size>2||size>slots.length||choices.length<size)return deck;
+  if((yield battleIter(choices,"some",n=>{return battleRun((function*(){
+    const c=(yield byName.get(n));
+    return !c||c.is_extra_card||c.is_god_card||(yield getCardLimit(c))<1||!(yield isCardAllowed(c,deck.race));
+  }).call(this));})))return deck;
+  const groups=names=>{return battleRun((function*(){return (size===1?(yield battleIter(names,"map",n=>{return battleRun((function*(){return ([n]);}).call(this));})):(yield battleIter(names,"flatMap",(n,i)=>{return battleRun((function*(){return ((yield battleIter((yield names.slice(i+1)),"map",m=>{return battleRun((function*(){return ([n,m]);}).call(this));})));}).call(this));})));}).call(this));};
+  const cost=names=>{return battleRun((function*(){return ((yield battleIter(names,"reduce",(sum,n)=>{return battleRun((function*(){return (sum+((yield Number((yield byName.get(n)).mana_cost))||0));}).call(this));},0)));}).call(this));};
+  const free=names=>{return battleRun((function*(){return ((yield battleIter(names,"filter",n=>{return battleRun((function*(){return (!(yield isMagicCard((yield byName.get(n))))&&!(yield Number((yield byName.get(n)).tribute_cost)));}).call(this));})).length);}).call(this));};
+  const removable=(yield groups(slots)),reserve=(yield free(main))-5;
+  for(const add of (yield groups(choices))){
+    for(const drop of removable){
+      if((yield cost(add))!==(yield cost(drop))||(yield free(drop))-(yield free(add))>(yield Math.max(0,reserve)))continue;
+      const cards={...deck.cards};
+      for(const n of drop)delete cards[n];
+      for(const n of add)cards[n]=1;
+      const result={...deck,cards};
+      if(!(yield validateOfficialDeck(result)).length)return result;
+    }
+  }
+  return deck;
+}).apply(this,arguments));}
+
+function aiProtectedAnswers(original,other,rule,firstAnswer,hard){return battleRun((function*(original,other,rule,firstAnswer,hard){
   const vs=(yield rule.matchups?.find(m=>{return battleRun((function*(){return (m.race===other);}).call(this));}));
   const pool=[...new Set([...((yield vs?.answers)||[]),...(rule.include||[])])];
   const protectedNames=new Set([firstAnswer,'魔法炸彈客','山羊術','法力回收壺','魔抗鐵拳','法術保護','盾牌人偶',...pool]);
@@ -6213,6 +6268,12 @@ function aiTestDeckChoice(original,other,rule,byName,firstAnswer,hard){return ba
   if((yield ['喵喵賊','獸人'].includes(other))){
     for(const n of ['終極無效化','魔法反制','和平巨人','睡眠反擊拳','地震術','削弱藥水'])(yield protectedNames.add(n));
   }
+  return protectedNames;
+}).apply(this,arguments));}
+function aiTestDeckChoice(original,other,rule,byName,firstAnswer,hard){return battleRun((function*(original,other,rule,byName,firstAnswer,hard){
+  const vs=(yield rule.matchups?.find(m=>{return battleRun((function*(){return (m.race===other);}).call(this));}));
+  const pool=[...new Set([...((yield vs?.answers)||[]),...(rule.include||[])])];
+  const protectedNames=(yield aiProtectedAnswers(original,other,rule,firstAnswer,hard));
   const names=(yield Object.keys(original.cards));
   // The usual swap uses one optional neutral. Retain all racial pieces, existing
   // god, mandatory answers, and the first scouting answer in hard mode.
@@ -6274,7 +6335,7 @@ function aiCatBudgetDeck(deck,other,variant){return battleRun((function*(deck,ot
   const candidate={...deck,cards:(yield Object.fromEntries((yield battleIter(names,"map",n=>{return battleRun((function*(){return ([n,1]);}).call(this));}))))};
   return (yield validateOfficialDeck(candidate)).length?null:candidate;
 }).apply(this,arguments));}
-function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=null,classic=false){return battleRun((function*(){
+function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=null,classic=false,style=null){return battleRun((function*(){
   if(!(yield (yield playableRaces()).includes(race)))return null;
   if(level==='easy'){
     // Use an isolated copy of the complete printed starter, including its own extra cards.
@@ -6284,6 +6345,8 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=n
       return {...(yield copyStarterDeck(preset)),presetName:preset.name,presetId:preset.id};
     }
   }
+  if(!classic&&(yield ['normal','hard'].includes(level))&&(style===2||style===3))round=style-2;
+  else style=null;
   const byName=new Map();
   for(const card of CARDS)(yield byName.set(card.name,card));
   const hard=level==='hard',s=(yield aiScoutDeck(hard?playerDeck:null,byName));
@@ -6334,6 +6397,10 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=n
   if(line){
     deck.aiLine=variant;
     deck.name=race+' · '+line.title;
+    if(style){
+      deck.studyStyle=style;
+      deck.name+=style===2?'搶攻':'守勢';
+    }
   }
   if(race==='喵喵賊'&&(yield learningRule?.catBudget)&&(yield ['normal','hard'].includes(level))){
     const budget=(yield aiCatBudgetDeck(deck,(yield playerDeck?.race),variant));
@@ -6456,13 +6523,19 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=n
   if(level!=='easy'){
     if(mana<15&&!(yield aiBalanceMagic(deck,byName,free,hard,offensive,s,vsOrcs,vsCats,firstAnswer,learnedCard))){
       // A learned flex card is optional if it would prevent a legal 15-point package.
-      if(learnedCard)return (yield aiBuildRaceDeck(race,level,playerDeck,round,null,classic));
+      if(learnedCard)return (yield aiBuildRaceDeck(race,level,playerDeck,round,null,classic,style));
       return null;
     }
     (yield completeExtraZone(deck));
   }
   if((yield validateOfficialDeck(deck)).length)return null;
-  return (yield learningRule?.adaptive)&&level!=='easy'?(yield aiTestDeckChoice(deck,(yield playerDeck?.race),learningRule,byName,firstAnswer,hard)):deck;
+  const tested=(yield learningRule?.adaptive)&&level!=='easy'?(yield aiTestDeckChoice(deck,(yield playerDeck?.race),learningRule,byName,firstAnswer,hard)):deck;
+  if(style){
+    const rule={...learningRule,research:{kind:'single',pool:(yield AI_STYLE_PACKS[style-2].split('|'))}};
+    return (yield aiResearchDeck(tested,(yield playerDeck?.race),rule,byName,firstAnswer,hard));
+  }
+  return (yield learningRule?.research)&&(yield ['normal','hard'].includes(level))
+    ?(yield aiResearchDeck(tested,(yield playerDeck?.race),learningRule,byName,firstAnswer,hard)):tested;
 }).apply(this,arguments));}
 function buildPState(deckOrId){return battleRun((function*(deckOrId){
   var d=(deckOrId&&typeof deckOrId==='object'?deckOrId:STORE.list[deckOrId])||(yield curDeck()),dk=[],ex=[];
@@ -6480,7 +6553,7 @@ function buildPState(deckOrId){return battleRun((function*(deckOrId){
   dk=(yield battleIter(dk,"map",function(c){return battleRun((function*(c){return (yield xlw43DuelArt(c,d))}).apply(this,arguments));}));ex=(yield battleIter(ex,"map",function(c){return battleRun((function*(c){return (yield xlw43DuelArt(c,d))}).apply(this,arguments));}));
   return{
     name:d.name,race:d.race,deck:dk,hand:(yield dk.splice(0,4)),extra:ex,
-    ...(d.aiLine!=null?{aiLine:d.aiLine}:{}),
+    ...(d.aiLine!=null?{aiLine:d.aiLine}:{}),...(d.studyStyle?{studyStyle:d.studyStyle}:{}),
     grave:[],exile:[],wheel:[],fieldCard:null,slots:{},
     reward:0,energy:0,mullDone:false
   };
@@ -10831,7 +10904,7 @@ function startDuel(options){return battleRun((function*(options){
     }
   }
   if(rotating)aiArenaRound++;
-  if(rotating&&!AI_ENABLED[1]&&DUEL.aiDifficulty!=='easy'){
+  if(rotating&&!AI_ENABLED[1]&&DUEL.aiDifficulty!=='easy'&&!enemy.studyStyle){
     if(enemy.lineChoice){
       const {key,count}=enemy.lineChoice;
       (yield aiLineVisits.set(key,(count+1)%5));
@@ -20402,6 +20475,18 @@ function aiAttackPlan(options){return battleRun((function*(options){
   (yield search(0,depth,[],[],[],0,null,0,0));
   return best;
 }).apply(this,arguments));}
+// Use public scores and board size plus our own resources only. Forced wins,
+// last-lane timing and lead protection take precedence over this tie-breaker.
+function aiTempoFactor(style,gap,turn,countdown,hand,units,canDeploy,canWin){return battleRun((function*(style,gap,turn,countdown,hand,units,canDeploy,canWin){
+  const late=countdown||turn>=5;
+  const thin=hand<=2||units<=1;
+  let bias=gap<=-3?(late?.14:.05):gap>=3?-.09:0;
+  if(canDeploy&&thin&&!countdown)bias-=style==='reserve'?.14:.08;
+  if(canWin&&gap<0&&(late||style==='rally'))bias+=.06;
+  if(!canWin&&canDeploy)bias-=.06;
+  return (yield Math.max(.8,(yield Math.min(1.2,1+bias))));
+}).apply(this,arguments));}
+
 function aiChooseTactic(preview){return battleRun((function*(preview){
   const p=DUEL.active,st=(yield getP(p)),op=(yield getP(3-p)),options=(yield preview?.options)||(yield aiAttackCandidates()),attack=(yield preview?.attack)||(yield aiAttackPlan(options));
   // 森林受限且只有魔法炸彈客可打出時，保留反制，優先選擇進攻。
@@ -20510,7 +20595,13 @@ function aiChooseTactic(preview){return battleRun((function*(preview){
   const pressure=(yield aiMachineMidgame(p))&&ahead?(yield aiPlan(p,true)).attack:
     (yield aiPlan(p)).attack*(hard?1:normal?1.14:1.25)*(aggressive?assaultWeight:1);
   const urgency=urgent?1.35:!ahead?1.1:1;
-  return attack.score*pressure*urgency>arrange?'attack':'arrange';
+  const profile=(yield aiStudyStyle(p));
+  const style=(normal||hard)&&!DUEL.adventure&&!DUEL.training&&!preserveLead&&
+    (profile===2?'rally':profile===3?'reserve':(yield aiLearningPolicy(p)?.tempo));
+  const tempo=style?(yield aiTempoFactor(style,(yield calcScore(p)).total-(yield calcScore(3-p)).total,DUEL.turn,DUEL.countdown,
+    st.hand.length,(yield battleIter((yield Object.values(st.slots)),"filter",Boolean)).length,canDeploy,attack.first.canWin)):1;
+  const preference=preserveLead?1:profile===2&&attack.first.canWin?1.25:profile===3&&!urgent?.76:1;
+  return attack.score*pressure*urgency*tempo*preference>arrange?'attack':'arrange';
 }).apply(this,arguments));}
 
 function aiSafeFollowUp(p,u,k){return battleRun((function*(p,u,k){
@@ -21261,6 +21352,9 @@ function aiDeploymentBonus(p,c,tributes,planning=false){return battleRun((functi
 function aiPrintedValue(p,c,vacated){return battleRun((function*(p,c,vacated){
   const other=(yield getP(3-p)).race;
   let score=6+10*((yield Number(c.star))||0)+(yield aiPlan(p)).power*((yield Number(c.attack))||0);
+  const profile=(yield aiStudyStyle(p));
+  if(profile===2)score+=(yield Math.min(9,2*((yield Number(c.attack))||0)));
+  if(profile===3)score+=(yield aiSuppliesBlock(c))?10:(yield Math.min(7,2*((yield Number(c.star))||0)));
   const rule=(yield aiLearningPolicy(p));
   if(rule){
     const contextual=(yield aiContextualLearning(rule));
@@ -35782,6 +35876,12 @@ document.addEventListener('DOMContentLoaded',()=>{
 document.addEventListener('DOMContentLoaded',()=>{
   // Add the newest entry first. The button, date groups and read marker all use this list.
   const releases=[
+    {version:174,date:'2026-12-23',title:"AI 學習中心第二、三階段",items:[
+      "19 族新增搶攻與守勢流派，可在單機普通、困難的「AI 組牌」選擇。",
+      "學習中心新增真人戰術庫、四流派對練、候選牌組競爭、同盤戰術重演及跨版策略比較。",
+      "普通與困難 AI 可試驗冷門卡、雙卡替換與多卡連動，通過配對驗證後才採用。",
+      "加入失利情境分析及依分差、回合與資源調整戰術的候選方案，保留原有學習成果。"
+    ]},
     {version:173,date:'2026-12-23',title:"AI 學習中心升級",items:[
       "AI 初選涵蓋兩種對手流派，新增特定種族對策驗證、第二輪複驗及現行策略定期複查。",
       "學習中心可查看採用成效、待複驗清單與複查提醒。保留既有學習成果。"
@@ -36486,7 +36586,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 </style>
 <script>
 (()=>{
-  const build=/* LEARNING_BUILD */173;
+  const build=/* LEARNING_BUILD */174;
   const choice=document.getElementById('learnSolo'),status=document.getElementById('learnStatus');
   const key='xtcg-learning-opt-in-v1';
   const enabled=()=>{try{return localStorage.getItem(key)==='yes'}catch{return false}};
@@ -36531,7 +36631,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   // Read the actual opponent, never the next rotation or the current menu.
   function style(d){
     if(d.adventure||d.training||!['normal','hard'].includes(d.aiDifficulty))return {};
-    return {aiLine:d.p2.aiLine??-1};
+    return {aiLine:d.p2.studyStyle??d.p2.aiLine??-1};
   }
   function start(d){
     const live=rule(d.aiDifficulty,d.p2.race);
@@ -37926,7 +38026,7 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>xtcg-foil{scale:1.08}
 #starHome nav [data-resume]::after{grid-area:1/3/3/4;justify-self:start;margin-right:10px}
 #starHome [data-resume] small{display:block;grid-area:2/2;color:#a0f6ed;letter-spacing:normal;font:500 12px/1.55 system-ui}
 </style>
-<dialog id="checkpointDialog" data-build="173" aria-labelledby="checkpointTitle">
+<dialog id="checkpointDialog" data-build="174" aria-labelledby="checkpointTitle">
   <h2 id="checkpointTitle">繼續未完成的對戰</h2>
   <p id="checkpointInfo"></p>
   <small id="checkpointNote"></small>
@@ -38375,9 +38475,9 @@ document.addEventListener('DOMContentLoaded',()=>{
   function snapshot(b,lines){
     const d=b||DUEL,me=b?roomView.seat+1:1;
     const names=pile=>(pile||[]).map(c=>typeof c==='string'?c:c?.name).filter(n=>typeof n==='string');
-    const detail={format:'xtcg-public-1',build:173,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
+    const detail={format:'xtcg-public-1',build:174,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
       mode:b?'連線':d.adventure?'冒險':'單機',actions:lines.slice(-100),sides:[]};
-    const header=['v173 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
+    const header=['v174 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
     for(const p of [1,2]){
       const s=b?b.sides[p-1]:getP(p),field=b?s.field:s.fieldCard?.name;
       const side={race:s.race,score:b?s.score:calcScore(p).total,reward:s.reward,field:field||null,
