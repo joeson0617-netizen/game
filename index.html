@@ -377,6 +377,13 @@ button.sec{background:linear-gradient(180deg,#342638,#17121e);border-color:#7550
 #deckList section[hidden]{display:none}
 #deckExchange{width:min(92vw,510px);color:#e9efff;line-height:1.55;overflow-wrap:anywhere}
 #deckExchange [hidden],#deckPreview:not([src]){display:none}
+#deckImportModes:not([hidden]){display:flex;gap:6px;margin:8px 0}
+#deckImportModes label{display:flex;align-items:center;justify-content:center;gap:5px;flex:1;min-height:42px;border:1px solid #556888;border-radius:7px;cursor:pointer;font-size:15px}
+#deckImportModes input{width:16px;height:16px;margin:0;accent-color:#ffdf9e}
+#deckImportModes label:has(:checked){color:#ffdf9e;border-color:#eaca91;background:#332e39}
+#deckImportModes label:last-child:has(:checked),#deckExchangeHint.overwrite{color:#ffb4a5}
+#deckImportModes label:last-child:has(:checked){border-color:#ffb4a5}
+#deckExchange:has(#deckImportModes:not([hidden])) textarea{height:clamp(110px,23dvh,230px)}
 #deckImageImport:not([hidden]){display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0;color:#b8c9e3;font-size:13px}
 #deckFormats:not([hidden]){display:flex;gap:6px;margin:10px 0}
 #deckFormats button{flex:1;padding:6px}
@@ -1752,6 +1759,10 @@ body[data-screen="duel"]:has(#duelArea .md-arena[data-playing]) #gameHeader:has(
 
 <dialog class="card-choice" id="deckExchange" aria-labelledby="deckExchangeTitle">
 <h3 id="deckExchangeTitle"></h3>
+<div id="deckImportModes" role="radiogroup" aria-label="匯入方式" hidden>
+<label><input type="radio" name="deckImportMode" id="deckImportNew" checked>新增牌組</label>
+<label><input type="radio" name="deckImportMode" id="deckImportReplace">取代目前牌組</label>
+</div>
 <p id="deckExchangeHint"></p>
 <div id="deckFormats" role="group" aria-label="匯出格式" hidden>
 <button type="button" class="sec" id="deckTextMode">牌組文字</button>
@@ -5075,12 +5086,25 @@ function openDeckExchange(importing,text,apply){return battleRun((function*(impo
   const dialog=(yield document.getElementById('deckExchange')),box=(yield document.getElementById('deckExchangeText'));
   const status=(yield document.getElementById('deckExchangeStatus')),button=(yield document.getElementById('deckExchangeApply'));
   (yield document.getElementById('deckExchangeTitle')).textContent=importing?'匯入牌組':'匯出牌組';
-  (yield document.getElementById('deckExchangeHint')).textContent=importing?
-    '貼上牌組，每行一項，例如「1x 這個痛苦」。確認後會取代「'+(yield curDeck()).name+'」的內容。':
-    '複製下方文字即可分享牌組。匯入時請保留每一行。';
+  const modes=(yield document.getElementById('deckImportModes')),hint=(yield document.getElementById('deckExchangeHint'));
+  modes.hidden=!importing;
+  (yield hint.classList.remove('overwrite'));
+  if(importing){
+    const name=(yield curDeck()).name;
+    (yield document.getElementById('deckImportNew')).checked=true;
+    modes.onchange=()=>{return battleRun((function*(){
+      const replace=(yield document.getElementById('deckImportReplace')).checked;
+      (yield hint.classList.toggle('overwrite',replace));
+      hint.textContent=replace?'將覆寫「'+name+'」的主牌組與額外牌組。':'選擇牌組圖片或貼上文字，新增至「我的牌組」，原牌組不變。';
+      button.textContent=replace?'確認取代':'確認新增';
+    }).call(this));};
+    (yield modes.onchange());
+  }else{
+    hint.textContent='複製下方文字即可分享牌組。匯入時請保留每一行。';
+    button.textContent='複製文字';
+  }
   (yield document.getElementById('deckExchangeClose')).textContent=importing?'取消':'關閉';
   status.textContent='';box.readOnly=!importing;box.value=text;
-  button.textContent=importing?'確認取代':'複製文字';
   button.onclick=()=>{return battleRun((function*(){return ((yield apply(box,status,dialog)));}).call(this));};
   (yield setupDeckPicture(importing,box,status,button));
   (yield dialog.showModal());
@@ -5134,13 +5158,25 @@ function parseDeckText(raw,original){return battleRun((function*(raw,original){
   // A partly built deck is editable. Full battle eligibility stays in validateOfficialDeck.
   return draft;
 }).apply(this,arguments));}
+function importedDeckName(name){return battleRun((function*(name){
+  const used=new Set((yield battleIter((yield Object.values(STORE.list)),"map",d=>{return battleRun((function*(){return (d.name);}).call(this));})));
+  if(!(yield used.has(name)))return name;
+  for(let n=2;;n++){
+    const suffix='（'+n+'）';
+    const candidate=(yield (yield name.slice(0,160-suffix.length)).replace(/[\ud800-\udbff]$/,''))+suffix;
+    if(!(yield used.has(candidate)))return candidate;
+  }
+}).apply(this,arguments));}
 function importDeck(){return battleRun((function*(){
   const id=STORE.cur,original=(yield curDeck());
   (yield openDeckExchange(true,'',(box,status,dialog)=>{return battleRun((function*(){
     try{
-      const draft=(yield parseDeckText(box.value,original));
       if(id!==STORE.cur||original!==(yield curDeck()))throw (yield Error('目前牌組已改變，請重新開啟匯入。'));
-      try{(yield writeDeckStore({...STORE,list:{...STORE.list,[id]:draft}}))}
+      const replace=(yield document.getElementById('deckImportReplace')).checked;
+      const draft=(yield parseDeckText(box.value,replace?original:{name:'匯入牌組',race:original.race}));
+      if(!replace)draft.name=(yield importedDeckName(draft.name));
+      const target=replace?id:(yield crypto.randomUUID());
+      try{(yield writeDeckStore({...STORE,cur:target,list:{...STORE.list,[target]:draft}}))}
       catch(error){status.textContent=(yield deckStorageError(error));return;}
       (yield renderDeckUI());(yield renderCards());
       (yield dialog.close());
@@ -22224,7 +22260,6 @@ function setupDeckPicture(importing,box,status,apply){return battleRun((function
   box.hidden=false;
   (yield get('deckImageImport')).hidden=!importing;
   if(importing){
-    hint.textContent='選擇完整的星靈王牌組圖片，或貼上牌組文字。核對後按「確認取代」將覆寫「'+(yield curDeck()).name+'」。';
     (yield deckPictureIO.setup(dialog,box,status,apply));
     return;
   }
@@ -35747,6 +35782,10 @@ document.addEventListener('DOMContentLoaded',()=>{
 document.addEventListener('DOMContentLoaded',()=>{
   // Add the newest entry first. The button, date groups and read marker all use this list.
   const releases=[
+    {version:172,date:'2026-12-23',title:"匯入牌組可選新增或取代",items:[
+      "圖片和文字匯入都預設新增至「我的牌組」，保留原牌組。同名時自動加上編號。",
+      "需要覆寫時，選擇「取代目前牌組」，核對牌組名稱後再按「確認取代」。"
+    ]},
     {version:171,date:'2026-12-23',title:"從圖片匯入牌組",items:[
       "組牌 → 匯入可選擇牌組圖片，核對卡名與張數後再確認取代。新版原始 PNG 可還原圖中列出的牌組，隱藏的額外牌組不會寫入圖片。",
       "舊版或經壓縮的完整牌組圖會嘗試比對卡圖。請核對宣告種族和張數，分享時建議傳送 PNG 原檔。"
@@ -36443,7 +36482,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 </style>
 <script>
 (()=>{
-  const build=/* LEARNING_BUILD */171;
+  const build=/* LEARNING_BUILD */172;
   const choice=document.getElementById('learnSolo'),status=document.getElementById('learnStatus');
   const key='xtcg-learning-opt-in-v1';
   const enabled=()=>{try{return localStorage.getItem(key)==='yes'}catch{return false}};
@@ -37883,7 +37922,7 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>xtcg-foil{scale:1.08}
 #starHome nav [data-resume]::after{grid-area:1/3/3/4;justify-self:start;margin-right:10px}
 #starHome [data-resume] small{display:block;grid-area:2/2;color:#a0f6ed;letter-spacing:normal;font:500 12px/1.55 system-ui}
 </style>
-<dialog id="checkpointDialog" data-build="171" aria-labelledby="checkpointTitle">
+<dialog id="checkpointDialog" data-build="172" aria-labelledby="checkpointTitle">
   <h2 id="checkpointTitle">繼續未完成的對戰</h2>
   <p id="checkpointInfo"></p>
   <small id="checkpointNote"></small>
@@ -38332,9 +38371,9 @@ document.addEventListener('DOMContentLoaded',()=>{
   function snapshot(b,lines){
     const d=b||DUEL,me=b?roomView.seat+1:1;
     const names=pile=>(pile||[]).map(c=>typeof c==='string'?c:c?.name).filter(n=>typeof n==='string');
-    const detail={format:'xtcg-public-1',build:171,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
+    const detail={format:'xtcg-public-1',build:172,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
       mode:b?'連線':d.adventure?'冒險':'單機',actions:lines.slice(-100),sides:[]};
-    const header=['v171 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
+    const header=['v172 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
     for(const p of [1,2]){
       const s=b?b.sides[p-1]:getP(p),field=b?s.field:s.fieldCard?.name;
       const side={race:s.race,score:b?s.score:calcScore(p).total,reward:s.reward,field:field||null,
@@ -39484,7 +39523,7 @@ const deckPictureIO=(()=>{
         box.value=text;
         box.scrollTop=0;
         status.textContent=(matched?'依卡圖辨識，牌組名稱取自檔名。請核對種族和張數。':'已讀取 PNG 牌表。')+
-          '主牌組 '+main+' 張，額外牌組 '+extra+' 張。'+(!extra?'確認取代後不保留原額外牌組。':'');
+          '主牌組 '+main+' 張，額外牌組 '+extra+' 張。';
       }catch(error){
         if(current)status.textContent=(error.name==='Error'?error.message:invalid)+(box.value?' 已保留先前文字。':'');
       }finally{

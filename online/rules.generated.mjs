@@ -3114,12 +3114,25 @@ function openDeckExchange(importing,text,apply){
   const dialog=document.getElementById('deckExchange'),box=document.getElementById('deckExchangeText');
   const status=document.getElementById('deckExchangeStatus'),button=document.getElementById('deckExchangeApply');
   document.getElementById('deckExchangeTitle').textContent=importing?'匯入牌組':'匯出牌組';
-  document.getElementById('deckExchangeHint').textContent=importing?
-    '貼上牌組，每行一項，例如「1x 這個痛苦」。確認後會取代「'+curDeck().name+'」的內容。':
-    '複製下方文字即可分享牌組。匯入時請保留每一行。';
+  const modes=document.getElementById('deckImportModes'),hint=document.getElementById('deckExchangeHint');
+  modes.hidden=!importing;
+  hint.classList.remove('overwrite');
+  if(importing){
+    const name=curDeck().name;
+    document.getElementById('deckImportNew').checked=true;
+    modes.onchange=()=>{
+      const replace=document.getElementById('deckImportReplace').checked;
+      hint.classList.toggle('overwrite',replace);
+      hint.textContent=replace?'將覆寫「'+name+'」的主牌組與額外牌組。':'選擇牌組圖片或貼上文字，新增至「我的牌組」，原牌組不變。';
+      button.textContent=replace?'確認取代':'確認新增';
+    };
+    modes.onchange();
+  }else{
+    hint.textContent='複製下方文字即可分享牌組。匯入時請保留每一行。';
+    button.textContent='複製文字';
+  }
   document.getElementById('deckExchangeClose').textContent=importing?'取消':'關閉';
   status.textContent='';box.readOnly=!importing;box.value=text;
-  button.textContent=importing?'確認取代':'複製文字';
   button.onclick=()=>apply(box,status,dialog);
   setupDeckPicture(importing,box,status,button);
   dialog.showModal();
@@ -3173,13 +3186,25 @@ function parseDeckText(raw,original){
   // A partly built deck is editable. Full battle eligibility stays in validateOfficialDeck.
   return draft;
 }
+function importedDeckName(name){
+  const used=new Set(Object.values(STORE.list).map(d=>d.name));
+  if(!used.has(name))return name;
+  for(let n=2;;n++){
+    const suffix='（'+n+'）';
+    const candidate=name.slice(0,160-suffix.length).replace(/[\ud800-\udbff]$/,'')+suffix;
+    if(!used.has(candidate))return candidate;
+  }
+}
 function importDeck(){
   const id=STORE.cur,original=curDeck();
   openDeckExchange(true,'',(box,status,dialog)=>{
     try{
-      const draft=parseDeckText(box.value,original);
       if(id!==STORE.cur||original!==curDeck())throw Error('目前牌組已改變，請重新開啟匯入。');
-      try{writeDeckStore({...STORE,list:{...STORE.list,[id]:draft}})}
+      const replace=document.getElementById('deckImportReplace').checked;
+      const draft=parseDeckText(box.value,replace?original:{name:'匯入牌組',race:original.race});
+      if(!replace)draft.name=importedDeckName(draft.name);
+      const target=replace?id:crypto.randomUUID();
+      try{writeDeckStore({...STORE,cur:target,list:{...STORE.list,[target]:draft}})}
       catch(error){status.textContent=deckStorageError(error);return;}
       renderDeckUI();renderCards();
       dialog.close();
