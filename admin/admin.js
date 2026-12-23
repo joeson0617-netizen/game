@@ -414,7 +414,37 @@ phone.addEventListener('change',()=>{
 });
 const difficulties={easy:'簡單',normal:'普通',hard:'困難',pvp:'連線'};
 let studyRequest,studyData,importingHistory=false,historyChanged=false;
+let filmSession;
+async function openFilms(){
+  if(!studyData||!token||filmSession)return;
+  const session=filmSession=new AbortController(),signal=session.signal;
+  const build=studyData.build;
+  $('filmOpen').disabled=true;
+  text('filmStatus','讀取影片索引…');
+  const requestFilm=async body=>{
+    signal.throwIfAborted();
+    const res=await fetch('/api/learning',{...adminTransport,method:'POST',signal:AbortSignal.any([signal,AbortSignal.timeout(30000)]),
+      headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({...body,build})});
+    signal.throwIfAborted();
+    if(res.status===401){lock('請重新登入。');throw Error('請重新登入')}
+    const result=await res.json();
+    if(!res.ok||!result.ok)throw Error(result.error||'讀取失敗');
+    return result;
+  };
+  try{
+    const {mount}=await import('./film.js');
+    signal.throwIfAborted();
+    await mount(requestFilm,signal);
+    signal.throwIfAborted();
+    $('filmOpen').hidden=true;
+  }catch(e){
+    if(!signal.aborted){session.abort();filmSession=null;text('filmStatus','載入失敗 · '+e.message);$('filmOpen').disabled=false}
+  }
+}
+if($('filmOpen'))$('filmOpen').onclick=openFilms;
 function closeStudy(){
+  filmSession?.abort();filmSession=null;
+  if($('filmOpen')){$('filmOpen').hidden=$('filmOpen').disabled=false;$('filmPanel').hidden=true;text('filmStatus','')}
   stopReplay();
   stopWatch();studyRequest?.abort();studyRequest=studyData=null;
   importingHistory=historyChanged=false;
@@ -533,6 +563,7 @@ function startWatch(data){
         data.linePicks=patch.linePicks??[];
         data.pendingJobs=data.active;
         renderStudyStatus(data);renderStudyPolicy(data);
+        if(filmSession&&patch.videos)$('filmPanel').dispatchEvent(new CustomEvent('filmUpdate',{detail:patch.videos}));
         const index=data.history.findIndex(h=>h.id===trial);
         if(trial&&index>=0&&$('trialSelect')){
           $('trialSelect').selectedIndex=index;$('trialSelect').dispatchEvent(new Event('change'));
@@ -1190,7 +1221,7 @@ function raceGrid(data,list,select,detail){
   matrix.append(table);return matrix;
 }
 function renderVideoStudies(data){
-  const root=$('studyVideos'),lessons=data.videos||[],previous=$('studyVideoChoice')?.value;
+  const root=$('studyVideos'),lessons=(data.videos||[]).filter(v=>v.kind!=='batch'),previous=$('studyVideoChoice')?.value;
   root.replaceChildren();
   if(!lessons.length){root.append(elStudy('p','目前沒有可檢視的研究。'));return}
   const header=studyBox('videoHeader'),panel=studyBox('videoStudy');

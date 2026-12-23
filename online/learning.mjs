@@ -1,4 +1,5 @@
 import {coach} from './coach.mjs';
+import {filmStore} from './film.mjs';
 import {studyLessons} from './video-lessons.mjs';
 import {plan,videoPlan,researchPlan,leaguePlan,tacticBook,screenPairs,targetedRule} from './plans.mjs';
 import {chooseVariant,validScreen,validStudy,fixture} from './screen.mjs';
@@ -382,15 +383,18 @@ export function createLearningInbox(sql,atomic){
   }
   // A revision is tested once per difficulty, independent of the rolling
   // player archive, build updates and human evidence watermarks.
+  const films=filmStore(sql,ok,fail);
+  const allLessons=()=>[...studyLessons,...films.lessons()];
   const videoKey=(lesson,level)=>[lesson.id,lesson.revision,level,lesson.race].join('|');
   const videoLevels=['normal','hard'];
   function videoStudies(s){
-    return studyLessons.map(lesson=>{
+    const results=films.results();
+    return allLessons().map(lesson=>{
       const status={};
       for(const level of videoLevels){
         const key=videoKey(lesson,level);
         const trial=jobs(s).find(j=>j.videoKey===key);
-        status[level]=trial?{state:'pending'}:s.videoResults?.[key]||{state:'waiting'};
+        status[level]=trial?{state:'pending'}:s.videoResults?.[key]||results.get(key)||{state:'waiting'};
       }
       return {...lesson,status};
     });
@@ -399,8 +403,9 @@ export function createLearningInbox(sql,atomic){
   const active=s=>jobs(s).map(j=>({level:j.level,race:j.race,track:j.track,options:jobOptions(j),
     focus:j.focus,direct:j.direct,screenPairs:j.screenPairs,pairs:j.pairs,issued:j.issued,progress:j.progress}));
   // Exclude heartbeat ticks from the stamp so a live refresh reads only counters.
-  const stamp=s=>[BUILD,s.revision,Math.floor(Date.now()/86400000),s.scans||0,s.deferred?.at||0,s.lastRunner?.at||0,sql('SELECT max(seq) n FROM studies')[0].n||0].join('.');
+  const stamp=s=>[BUILD,s.revision,films.stamp(),Math.floor(Date.now()/86400000),s.scans||0,s.deferred?.at||0,s.lastRunner?.at||0,sql('SELECT max(seq) n FROM studies')[0].n||0].join('.');
   function progress(s){
+    const available=allLessons(),videoOutcomes=films.results();
     const network=model();
     const archive=new Map(sql('SELECT slot,body FROM latest_trials').map(row=>[row.slot,JSON.parse(row.body)]));
     return evidence().map(r=>{
@@ -425,7 +430,7 @@ export function createLearningInbox(sql,atomic){
           plan({race,level,games,samples:rows,negative:neg,rows:recentLessons(race,level),
             model:network,catalog,current:s.policy[level][race]});
         const lesson=!held&&videoLevels.includes(level)&&(!newData||!proposal?.variants.length)&&
-          studyLessons.find(v=>v.race===race&&!s.videoResults?.[videoKey(v,level)]);
+          available.find(v=>v.race===race&&!s.videoResults?.[videoKey(v,level)]&&!videoOutcomes.has(videoKey(v,level)));
         const track=paths[level]=held?.track||(lesson?'video':proposal?.track)||(full?'human':'waiting');
         let state='waiting',reason='等待新戰況。'+end;
         if(s.analysis112!==true){state='waiting';reason='正在整理歷史戰況，請重新整理。'}
@@ -487,7 +492,7 @@ export function createLearningInbox(sql,atomic){
       if(s.build<173)s.scopeScan=Object.keys(s.seen);
       for(const [key,item] of Object.entries(s.retests||{})){
         if(item.simulator===SIMULATOR)continue;
-        if(item.videoKey)delete s.videoResults[item.videoKey];
+        if(item.videoKey)films.saveResult(s,item.videoKey,null);
         else if(!item.experiment)delete s.seen[key];
         delete s.retests[key];
       }
@@ -655,10 +660,10 @@ export function createLearningInbox(sql,atomic){
       last(a)-last(b)||a.done-b.done||b.n-a.n||byLevel(a)-byLevel(b)||
       (a.i+levels.length-pick)%levels.length-(b.i+levels.length-pick)%levels.length||b.ai-a.ai);
     if(videos){
-      const queue=[];
-      for(const lesson of studyLessons)for(const level of videoLevels){
+      const queue=[],outcomes=films.results();
+      for(const lesson of allLessons())for(const level of videoLevels){
         const race=lesson.race,key=videoKey(lesson,level);
-        if((!lane||lane===level)&&!exclude.includes(race)&&!s.videoResults?.[key])
+        if((!lane||lane===level)&&!exclude.includes(race)&&!s.videoResults?.[key]&&!outcomes.has(key))
           queue.push({race,level,key,lesson});
       }
       // Alternate when both sources have work. Never displace an acquired job.
@@ -692,7 +697,7 @@ export function createLearningInbox(sql,atomic){
         if(!variants.length)continue;
       }else if(lesson){
         if(!variants.length){
-          (s.videoResults??={})[key]={state:'unchanged',build:BUILD};
+          films.saveResult(s,key,{state:'unchanged',build:BUILD});
           continue;
         }
       }else{
@@ -731,6 +736,9 @@ export function createLearningInbox(sql,atomic){
   function control(path,b){
     const s=state();
     if(path==='policy')return ok(current(s));
+    if(['filmList','filmImport','filmReview'].includes(path)){
+      return films.control(path,b,BUILD,()=>videoStudies(s).filter(v=>v.kind==='batch'));
+    }
     if(path==='watch'){
       const tick={stamp:stamp(s),active:active(s)};
       if(b.stamp===tick.stamp)return ok(tick);
@@ -861,9 +869,10 @@ export function createLearningInbox(sql,atomic){
       if(job.videoKey){
         metadata.videoKey=job.videoKey;
         // On an interruption, let the next scheduled run retry just this lesson.
-        if(!b.result?.errors)(s.videoResults??={})[job.videoKey]={
+        if(!b.result?.errors)films.saveResult(s,job.videoKey,{
           state:extra.queued?'retest':skipped?'skipped':decision.passed?'passed':'rejected',
-          build:BUILD,variant:metadata.variant,reason:decision.reason,id:s.revision+1};
+          build:BUILD,variant:metadata.variant,reason:decision.reason,id:s.revision+1,
+          ...(job.videoKey.startsWith('batch-')&&complete?{comparison:{pairs:outcome.pairs,baseWins:outcome.baseWins,candidateWins:outcome.candidateWins}}:{})});
       }else if(job.experiment){
         if(skipped||complete)(s.experiments??={})[key]={at:Date.now(),round:job.experiment.round+1};
       }else if(!job.direct&&!job.focus){

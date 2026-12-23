@@ -78,6 +78,7 @@
           <a href="#studyOverviewTitle">成效總覽</a>
           <a href="#studyProgressTitle">學習進度</a>
           <a href="#studyMatchupsTitle">流派勝率</a>
+          <a href="#filmTitle">批次學習</a>
           <a href="#studyVideosTitle">影片與攻略</a>
           <a href="#studyAnalysisTitle">戰況分析</a>
           <a href="#studyReplayTitle">逐場分析與重演</a>
@@ -90,6 +91,49 @@
         <div id="studyProgress"></div>
         <h2 id="studyMatchupsTitle">流派勝率</h2>
         <div id="studyMatchups"></div>
+        <h2 id="filmTitle">AI 影片批次學習中心</h2>
+        <section id="filmBox" aria-labelledby="filmTitle">
+          <div class="filmBar"><p>多選 XTCG-play 分包、XTCG-batch 整批 ZIP 或資料夾。畫面只在本機讀取，後台保留內容指紋、取樣索引與核對結果。</p>
+            <button id="filmOpen">開啟影片中心</button></div>
+          <p id="filmStatus" role="status"></p>
+          <div id="filmPanel" hidden>
+            <div class="filmActions">
+              <button id="filmChoose">加入分析包</button><button id="filmFolder">選擇資料夾</button>
+              <input type="file" id="filmFiles" accept=".zip" multiple hidden>
+              <input type="file" id="filmDir" webkitdirectory multiple hidden>
+              <button id="filmRefresh">重新整理</button>
+            </div>
+            <progress id="filmProgress" aria-label="影片分析進度" hidden></progress>
+            <details id="filmProblems" hidden><summary></summary><ul></ul></details>
+            <div id="filmCounts"></div>
+            <label>影片清單<select id="filmList"></select></label>
+            <p id="filmDetail"></p>
+            <div id="filmCheck" hidden>
+              <label>待確認片段<select id="filmPoint"></select></label>
+              <p>每部標出最多 12 個畫面變化高點，僅供定位。請核對遮擋、鏡頭切換或快動作，無法確認可保留待查。</p>
+              <div class="filmPair">
+                <div><strong>前一張</strong><canvas id="filmBefore"></canvas></div>
+                <div><strong>目前畫面 · 可拖框比對卡圖</strong><canvas id="filmNow" aria-label="拖曳框選完整卡面"></canvas></div>
+              </div>
+              <div class="filmScrub"><button id="filmPrev" aria-label="上一張">−</button>
+                <input type="range" id="filmSeek" aria-label="取樣位置" min="0"><button id="filmNext" aria-label="下一張">＋</button><output id="filmTime"></output></div>
+              <p id="filmMatch"></p><div class="filmActions" id="filmSuggestions"></div>
+              <div class="filmFields">
+                <label>使用種族<select id="filmRace"></select></label>
+                <label>對手種族<select id="filmOpponent"></select></label>
+                <label>戰術假設<select id="filmKind"></select></label>
+                <label>卡牌<input id="filmCard" list="filmNames" autocomplete="off" placeholder="輸入卡名或選擇候選"></label>
+                <label id="filmFollow" hidden>接續卡牌<input id="filmSecond" list="filmNames" autocomplete="off"></label>
+              </div>
+              <datalist id="filmNames"></datalist>
+              <div class="filmActions"><button id="filmApprove">確認戰術並排入驗證</button><button id="filmIgnore">略過這個片段</button></div>
+            </div>
+            <h3>影片戰術庫</h3>
+            <p>只納入管理員已確認的戰術。普通與困難分開驗證，通過既有門檻後才會採用。對手種族為觀察紀錄，勝率來自配對模擬。</p>
+            <label>依種族查看<select id="filmFilter"></select></label>
+            <div id="filmResults"></div>
+          </div>
+        </section>
         <h2 id="studyVideosTitle">影片與玩家攻略研究</h2>
         <div id="studyVideos"></div>
         <h2 id="studyAnalysisTitle">戰況分析</h2>
