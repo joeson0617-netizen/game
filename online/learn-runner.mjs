@@ -30,7 +30,7 @@ async function compare(job,play,playVariants,progress){
   const {variants,screenPairs,screenSeed,base,level,build,race,seed,pairs}=job;
   if(!Array.isArray(variants)||!variants.length||variants.length>4||
       !Number.isInteger(screenPairs)||(job.direct?screenPairs!==0:screenPairs<1||screenPairs>2000))throw Error('驗證工作格式錯誤');
-  const common={base,level,build,race,focus:job.focus};
+  const common={base,level,build,race,focus:job.focus,...(job.cores&&{cores:job.cores})};
   // An audit or the pre-registered second stage has exactly one fixed arm.
   if(job.direct){
     if(variants.length!==1)throw Error('複查方案不符');
@@ -95,7 +95,9 @@ export async function train({origin,key,level,selectedOnly=false,videos=false,re
     const data=await r.json();if(!data.ok)throw Error('驗證服務回應格式錯誤');
     return data;
   }
-  const decisions=[];
+  // Only defer the affected difficulty/race for this invocation. The server
+  // retains queued work and decides what to issue next, including retries.
+  const decisions=[],deferredKeys=new Set();
   // 初選略過不占正式驗證名額。手動全輪仍按難度各驗證 19 族。
   const maxScreens=level?19:24,maxTrials=level?19:12;
   // 一般排程限時 85 分鐘。只在領新工作前檢查，留時間完成已開始的配對。
@@ -107,7 +109,7 @@ export async function train({origin,key,level,selectedOnly=false,videos=false,re
       console.log('本次排程已執行 60 分鐘，剩餘工作留待下次。');
       break;
     }
-    const {job,deferred,workerBuild,notice}=await call(selectedOnly?{action:'selectedTrial',selectionId}:{action:'trial',...(research&&{research:true,slot:n%10,...(league&&{league:true})}),...(videos&&{videos:true}),...(level&&{level,exclude:visited})});
+    const {job,deferred,workerBuild,notice}=await call(selectedOnly?{action:'selectedTrial',selectionId}:{action:'trial',...(research&&{research:true,slot:n%10,...(league&&{league:true})}),...(videos&&{videos:true}),...(level?{level,exclude:visited}:deferredKeys.size?{defer:[...deferredKeys]}:{})});
     if(deferred){console.log('房間服務 v'+workerBuild+' 使用不同的對戰程式，待更新排程後再驗證。');return decisions}
     if(!job){if(notice)console.log(notice);break}
     if(selectedOnly){
@@ -122,6 +124,8 @@ export async function train({origin,key,level,selectedOnly=false,videos=false,re
     }
     if(job.build!==BUILD||job.pairs!==TRIAL_PAIRS)throw Error('驗證版本不符');
     if(level&&(job.level!==level||visited.includes(job.race)))throw Error('驗證工作重複或難度不符');
+    const cohort=job.level+'|'+job.race;
+    if(deferredKeys.has(cohort))throw Error('重複領取本輪已中斷的驗證');
     visited.push(job.race);
     const progress=reporter(job,call);
     const output=await compare(job,play,playVariants,progress);
@@ -140,14 +144,29 @@ export async function train({origin,key,level,selectedOnly=false,videos=false,re
       continue;
     }
     if(decision.blocked){console.log(job.level,job.race,decision.reason);continue}
+    if(output.result.errors){
+      // Never continue after a failed submission, a mismatched receipt or an
+      // unexpected adoption. Only a recorded simulation failure is recoverable.
+      if(decision.passed!==false)throw Error('中斷回報狀態不符');
+      const screenErrors=output.screen.reduce((n,row)=>n+row.errors,0);
+      const stage=screenErrors?'初選中斷，未進入正式驗證':job.focus&&output.variant>=0&&!output.control?'對照中斷':'正式驗證中斷';
+      if(!screenErrors)validated++;
+      deferredKeys.add(cohort);
+      console.warn('::warning::'+job.level+' '+job.race+' '+stage+'，保留原策略，本輪不重試');
+      if(selectedOnly)break;
+      continue;
+    }
     validated++;
     if(job.direct||job.focus)console.log(job.track,job.focus||'',decision.reason);
     console.log(job.level,job.race,output.result,decision.reason);
-    if(output.result.errors)throw Error('自我對戰中斷，未套用該策略');
     if(selectedOnly){
       // The service alone decides whether this exact choice needs a second look.
       if(n||decision.passed||output.result.better-output.result.worse<Math.ceil(.02*job.pairs))break;
     }
+  }
+  if(deferredKeys.size){
+    console.warn('本輪中斷',deferredKeys.size,'項',Array.from(deferredKeys).join('、'));
+    if(deferredKeys.size===decisions.length)throw Error('本輪驗證全部中斷，未套用策略');
   }
   if(!decisions.length)console.log('暫停中或目前無新候選策略。');
   return decisions;

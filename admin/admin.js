@@ -699,8 +699,10 @@ function releasePanel(data){
   next.setUTCMinutes(37,0,0);
   next.setUTCHours(3);
   while(next.getTime()<=Date.now())next.setUTCHours(next.getUTCHours()+12);
-  const jobs=data.pendingJobs||[];
-  const state=data.deferred?'驗證延後，請核對版本':data.paused?'已暫停':data.active?'正在驗證':jobs.length?'等待驗證':'目前無待驗證項目';
+  const jobs=data.active??data.pendingJobs??[];
+  const queued=data.research?.rows.filter(r=>r.state==='queued').length||0;
+  const state=data.deferred?'驗證延後，請核對版本':data.paused?'已暫停':jobs.length?'正在驗證':
+    data.research?.batch?.paused&&queued?'研究批次已暫停':queued?'等待驗證':'目前沒有執行中的驗證';
   const cards=elStudy('div');cards.className='release-grid';
   const add=(name,value)=>{
     const box=elStudy('div');box.append(elStudy('small',name),elStudy('strong',value));cards.append(box);
@@ -708,9 +710,13 @@ function releasePanel(data){
   add('房間 Worker','v'+data.build+' · 策略 '+data.revision);
   add('驗證狀態',state);
   add('最近驗證程式連線',runner?full.format(runner.at)+' · v'+runner.build:'尚無連線紀錄');
-  add('最近結案',last?full.format(last.at)+' · '+(last.errors?last.errors+' 次錯誤':last.race||'已完成'):'尚無結案紀錄');
+  const failed=last?.screen?.reduce((sum,row)=>sum+(row.errors||0),0);
+  const outcome=failed?'初選中斷 · '+failed+' 組出錯，未進正式驗證':
+    last?.errors?'驗證中斷，保留原策略':screenOnly(last||{})||'已完成';
+  add('最近回報',last?[full.format(last.at),last.race,outcome].filter(Boolean).join(' · '):'尚無驗證紀錄');
   add('下次預定排程',full.format(next));
-  add('待驗證組合',String(jobs.length));
+  add('執行中組合',String(jobs.length));
+  add('研究批次排隊中',String(queued));
   root.replaceChildren(cards);
 }
 async function checkReleaseHealth(){
@@ -1594,7 +1600,7 @@ function renderProgress(data){
     const {games,signals,pending}=data.training;
     const overview=studyBox('coachOverview');
     overview.append(coachMetrics([['已分析對局',games],['訓練線索',signals],['待分析舊檔',pending]]),
-      elStudy('p','每場授權戰況都會逐場分析，發現有效線索就更新模型。策略通過自我對戰驗證後才會用於遊戲。'));
+      elStudy('p','每場授權戰況都會逐場分析，發現有效線索就更新模型。研究策略通過自我對戰驗證後才會採用。主牌核心候選另依採用率調整自組牌。'));
     root.append(overview);
   }
   if(data.deferred){
@@ -1659,6 +1665,14 @@ function renderProgress(data){
       const panel=studyBox('studyPanel');
       panel.append(elStudy('h3',label),elStudy('p',description),studyTable(headers,rows,'尚無符合條件的紀錄。'));analysis.append(panel);
     };
+    if(r.coreStats){
+      const groups=r.coreStats;
+      const counts=groups.map(x=>x.scope+' '+x.total+' 副').join('、');
+      const rows=groups.flatMap(x=>x.cards.map(c=>[x.scope,c.name,c.count+'／'+x.total+'（'+Math.round(c.count/x.total*100)+'%）',
+        [c.guide?'攻略':'',c.clips?'影像 '+c.clips+' 筆':''].filter(Boolean).join('、')||'—']));
+      section('主牌核心候選',counts+'。完整攻略與已分享的真人主牌按組成去重，不計額外區。各組至少 5 副且採用率達 70% 才列出。流派樣本不足時參考全族，優先考慮前 6 張，影像僅供佐證。一般自組每次最多調整兩個彈性位置，固定牌表不變。',
+        ['範圍','卡牌','採用率','其他佐證'],rows);
+    }
     const library={keep:'開局留牌',pairs:'同回合',chains:'跨回合',protect:'後排保護',spells:'施法',counters:'反制'};
     section('真人戰術庫','從已授權的同族真人紀錄找出至少 3 勝、勝率達六成且贏過兩個以上種族的打法。同場只算一次，表列最多八項。',['打法','卡牌順序','勝／場','勝過種族'],
       (r.book||[]).map(e=>[library[e.field],Array.isArray(e.card)?e.card.join(' → '):e.card,e.wins+'／'+e.games,e.opponents]));

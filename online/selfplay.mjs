@@ -82,6 +82,27 @@ function observeDecisions(g,note){
   };
 }
 
+// Never copy an arbitrary engine message, stack, board or deck into public
+// Actions logs. Only named failure classes and simulation coordinates leave.
+const faults=[
+  ['效果條件判定錯誤','effect_condition'],['效果目標條件錯誤','effect_target'],
+  ['效果引擎錯誤','effect_engine'],['效果佇列超過','effect_queue']
+];
+export function engineFault(d){
+  if(d._aiTacticError){
+    const code=d._aiTacticError.reason;
+    return ['phase_guard_exceeded','attack_without_legal_attacker'].includes(code)?code:'ai_tactic';
+  }
+  const line=d.logs.find(l=>/效果條件判定錯誤|效果目標條件錯誤|效果引擎錯誤|效果佇列超過/.test(l));
+  return line&&faults.find(([prefix])=>line.includes(prefix))?.[1];
+}
+class SimulationFault extends Error{
+  constructor(code,d,setup){
+    super(code);
+    this.context={code,turn:d.turn,phase:d.phIdx,active:d.active,...setup};
+  }
+}
+
 function createArena(job){
   const root=new URL('../',import.meta.url);
   const html=readFileSync(new URL(existsSync(new URL('index.html',root))?'index.html':'game/index.html',root),'utf8');
@@ -145,7 +166,7 @@ function createArena(job){
       // Both arms play the default solo personality. Keep the league's
       // special opponent profiles and easy starter decks unchanged.
       const persona=level!=='easy'&&style==null?'adaptive':null;
-      const d=g.aiBuildRaceDeck(race,level,scout,round,rule,false,style,persona);
+      const d=g.aiBuildRaceDeck(race,level,scout,round,rule,false,style,persona,job.cores?.[race]);
       assert.ok(d);assert.deepEqual(g.validateOfficialDeck(d),[]);
       if(level==='easy')assert.deepEqual(d.cards,g.raceStarters(race)[round%g.raceStarters(race).length].cards);
       cache.set(key,d);
@@ -192,7 +213,8 @@ function createArena(job){
       assert.ok(t,'排程中斷');
       if(t.cancelled)continue;
       time=t.at;t.fn();
-      if(d._aiTacticError||d.logs.some(l=>/效果條件判定錯誤|效果目標條件錯誤|效果引擎錯誤|效果佇列超過/.test(l)))throw Error('引擎錯誤');
+      const fault=engineFault(d);
+      if(fault)throw new SimulationFault(fault,d,setup);
     }
     assert.ok([1,2].includes(d.gameResult?.winner),'未完成');
     const margin=g.calcScore(seat).total-g.calcScore(3-seat).total;
@@ -270,13 +292,17 @@ if(!isMainThread&&workerData?.xtcgTrial){
     results[0].study={forks:zero(),unavailable:0,...(job.reference&&{version:zero()})};
     for(const out of results)out.styles=Object.fromEntries([0,1,2,3].map(n=>[n,{base:0,wins:0}]));
   }
-  function failure(out,i,e){
-    if(!out.errors++)console.error('試驗中斷',i,String(e?.message).slice(0,120));
+  function failure(out,i,e,arm){
+    if(!out.errors++)console.error('試驗中斷',JSON.stringify({
+      build:job.build,level:job.level,race:job.race,seed:job.seed,index:i,arm,
+      stage:job.control?'control':job.measureChanges?'screen':'trial',
+      ...(e instanceof SimulationFault?e.context:{code:'simulation_exception'})
+    }));
   }
   for(let i=start;i<job.pairs;i+=stride){
     let a;
     const branch=job.league&&i<38?{}:null;
-    try{a=match(i,job.base,branch)}catch(e){for(const out of results)failure(out,i,e);continue}
+    try{a=match(i,job.base,branch)}catch(e){for(const out of results)failure(out,i,e,'base');continue}
     if(job.league){
       const lab=results[0].study;
       if(branch){
@@ -322,7 +348,7 @@ if(!isMainThread&&workerData?.xtcgTrial){
           cell.wins+=b.win;
         }
         tally(out,a,b);
-      }catch(e){failure(out,i,e)}
+      }catch(e){failure(out,i,e,index+1)}
     }
     if(observe)parentPort.postMessage({step:1});
   }
@@ -343,7 +369,7 @@ export async function simulateVariants(job,variants,progress){
   if(job.league)assert.ok(pairs===304&&measureCoverage&&!job.focus&&['normal','hard'].includes(level));
   const batch=await Promise.all(Array.from({length:stride},(_,start)=>new Promise((resolve,reject)=>{
     const w=new Worker(new URL(import.meta.url),{env:{},execArgv:[],workerData:{
-      xtcgTrial:true,observe:!!progress,job:{league:job.league,reference:job.reference,focus:job.focus,control:job.control,race,level,build,base,pairs,seed,diagnostics,measureLines,measureChanges,measureCoverage},variants,start,stride}});
+      xtcgTrial:true,observe:!!progress,job:{cores:job.cores,league:job.league,reference:job.reference,focus:job.focus,control:job.control,race,level,build,base,pairs,seed,diagnostics,measureLines,measureChanges,measureCoverage},variants,start,stride}});
     const timeout=setTimeout(()=>{w.terminate();reject(Error('超過驗證時間'))},25*60*1000);
     w.on('message',row=>{
       if(row.step===1)progress(++completed);

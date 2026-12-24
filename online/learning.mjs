@@ -6,7 +6,7 @@ import {chooseVariant,validScreen,validStudy,fixture} from './screen.mjs';
 import {newModel,trainingRows,trainMatch} from './study-model.mjs';
 import catalog from './catalog.json' with {type:'json'};
 import {buildDeck} from './room.mjs';
-import {BUILD,SIMULATOR,LINE_NAMES} from './learning-version.mjs';
+import {BUILD,SIMULATOR,LINE_NAMES,OPENINGS} from './learning-version.mjs';
 import {features,levels,gate,TRIAL_PAIRS,setbacks,failureSummary} from './strategy.mjs';
 
 const send=(body,status=200)=>Response.json(body,{status,headers:{'cache-control':'private, no-store'}});
@@ -238,6 +238,91 @@ function trialLines(job,wins,outcome){
   return total===outcome.baseWins?rows:null;
 }
 
+// Only explicit observations. A research pool, a sideboard or an inferred
+// combo does not establish inclusion. Keep frame evidence out of the denominator.
+const witnessed={
+  jdRyLpM5WEo:'黑喵','9RSBJg-46OI':'獸人弓箭手|獸人弓箭手的弓箭',QhIji9GHBMI:'傳送門|藥水NPC',
+  'wknc-bVy7BY':'番茄之子|調色盤',tukiAFZ9DoU:'飛天山羊|金山羊',RZxvZbFzJ8w:'碳交易所',
+  uWiyxXWgREk:'紅中哥|發財哥|白板哥|大三元','8jfJNArmtlc':'鋼鐵哥|抗性機器人|X-200',
+  ATrXF7Bvz90:'燈籠小鬼|牆壁妖怪',Wh4QRSvOPHI:'飄飄喵|醫療喵',
+  'table-goat-recycle':'飛天山羊|阿姨山羊|魔法山羊','table-art-block':'拿波崙|大鵰 像|三腳鼎',
+  'table-yokai-front':'雨傘妖怪|牆壁妖怪|長脖子的女人','table-bone-return':'除屍雞|迷你骷|骷髏頭',
+  'table-mushroom':'金幣蘑菇|黑蘑法師 黑菇|加命蘑菇','table-cat-pressure':'虎老大|黑喵',
+  'table-traveler':'機械旅人|勇氣旅人','table-orc':'躺平獸人|破甲獸人',
+  'table-steam':'蒸汽機器人|蒸汽魔盜團 人偶師','table-carbon':'塑膠袋浪人|旅人噴碳車',
+  'table-village':'逃離神殿的野神|超級賽野人|學會投資的野人','table-hero':'見習弓箭手|熱心勇者',
+  'table-machine':'鋼鐵哥|暗黑巨大冷藏櫃|抗性機器人|恐怖的垃圾收藏家','table-candy':'小熊軟糖|黑暗甜點界 香菇軟糖',
+  'table-island':'臭豆腐屍|龍虎派師姐|沒花鹿','table-power':'碳排放收集獸|開開關關旅人',
+  'table-garden':'播種小童|小農夫|胖胖仙人掌','table-fairy':'妖精弓箭手|淨化老妖精',
+  'table-yokai-pierce':'雨傘妖怪|土蜘蛛','table-bone-pierce':'迷你骷|大骷','table-hero-supply':'見習弓箭手|藥水NPC'
+};
+export function coreEvidence(decks,lessons){
+  const byRace=new Map(catalog.races.map(r=>[r,{seen:new Set(),votes:[[],[],[]],clips:new Map(),guides:new Set()}]));
+  function eligible(r,n){
+    const c=catalog.cards[n];
+    return c&&!c.extra&&!c.banned&&c.limit>0&&n!=='小旅人'&&(c.race===r||catalog.neutral.includes(c.race));
+  }
+  function add(race,cards,guide=false){
+    const data=byRace.get(race);
+    if(!data||!cards)return;
+    const main=Object.entries(cards).filter(([n])=>!catalog.cards[n]?.extra).sort(([a],[b])=>a<b?-1:a>b?1:0);
+    if(main.some(([n,k])=>!eligible(race,n)||!Number.isInteger(k)||k<1||k>catalog.cards[n].limit)||
+      main.reduce((a,[,k])=>a+k,0)!==20)return;
+    const id=JSON.stringify(main),names=new Set(main.map(([n])=>n));
+    if(data.seen.has(id)&&!guide)return;
+    try{buildDeck({race,cards:Object.fromEntries(main)})}catch{return}
+    if(guide)for(const n of names)data.guides.add(n);
+    if(data.seen.has(id))return;
+    data.seen.add(id);data.votes[0].push(names);
+    const lines=OPENINGS[race];
+    const score=lines.map((keys,i)=>keys.filter(n=>!lines[1-i].includes(n)&&names.has(n)).length);
+    const best=Number(score[1]>score[0]);
+    if(score[best]>=2&&score[best]>score[1-best])data.votes[1+best].push(names);
+  }
+  for(const v of lessons){
+    const data=byRace.get(v.race);
+    if(!data)continue;
+    if(v.kind==='guide'){
+      const cards={};
+      for(const n of v.deck)cards[n]=(cards[n]||0)+1;
+      add(v.race,cards,true);
+      continue;
+    }
+    const batch=v.kind==='batch',id=batch?v.id.replace(/-\d+$/,''):v.id;
+    for(const n of batch?v.deck:(witnessed[id]?.split('|')||[])){
+      if(!eligible(v.race,n)||!batch&&!v.observed.includes(n))continue;
+      if(!data.clips.has(n))data.clips.set(n,new Set());
+      data.clips.get(n).add(id);
+    }
+  }
+  for(const {race,cards} of decks)add(race,cards);
+  const detail={},cores={};
+  for(const [race,{votes,clips,guides}] of byRace){
+    const groups=votes.map((sets,i)=>{
+      const counts=new Map();
+      for(const names of sets)for(const n of names)counts.set(n,(counts.get(n)||0)+1);
+      const cards=[];
+      if(sets.length>=5)for(const [name,count] of counts){
+        if(count*10<sets.length*7)continue;
+        cards.push({name,count,clips:clips.get(name)?.size||0,guide:guides.has(name)});
+      }
+      cards.sort((a,b)=>b.count-a.count||b.clips-a.clips||Number(b.guide)-Number(a.guide)||
+        Number(catalog.cards[b.name].race===race)-Number(catalog.cards[a.name].race===race)||(a.name<b.name?-1:1));
+      return {scope:i?LINE_NAMES[race][i-1]:'全族',total:sets.length,cards};
+    });
+    detail[race]=groups;
+    // Publish only short lists of qualified names, never a deck or its source.
+    const lines=OPENINGS[race].map((own,i)=>{
+      const exclusive=OPENINGS[race][1-i].filter(n=>!own.includes(n));
+      const rated=groups[i+1].total>=5?groups[i+1]:groups[0];
+      return rated.cards.map(c=>c.name)
+        .filter(n=>!exclusive.includes(n)).slice(0,6);
+    });
+    if(lines.some(x=>x.length))cores[race]=lines;
+  }
+  return {detail,cores};
+}
+
 export function createLearningInbox(sql,atomic){
   sql('CREATE TABLE IF NOT EXISTS studies(seq INTEGER PRIMARY KEY AUTOINCREMENT,hash TEXT UNIQUE,build INTEGER,body TEXT)');
   sql('CREATE TABLE IF NOT EXISTS observations(seq INTEGER, race TEXT, sample TEXT)');
@@ -402,6 +487,35 @@ export function createLearningInbox(sql,atomic){
   // player archive, build updates and human evidence watermarks.
   const films=filmStore(sql,ok,fail);
   const allLessons=()=>[...studyLessons,...films.lessons()];
+  // Use eligible games with at least one observed human play.
+  // Read just the deck fields of the retained observations, never replay data.
+  let cache;
+  function coreStats(){
+    const stamp=[sql('SELECT max(seq) n FROM studies')[0].n,sql('SELECT count(*) n FROM observations')[0].n,films.stamp()].join('.');
+    if(cache?.stamp===stamp)return cache.data;
+    function* humanDecks(){
+      let cursor=0;
+      for(;;){
+        const rows=sql(`SELECT seq,json_extract(body,'$.decks[0]') firstDeck,
+          CASE WHEN json_extract(body,'$.mode')='online' THEN json_extract(body,'$.decks[1]') END secondDeck
+          FROM studies s WHERE seq>? AND EXISTS(SELECT 1 FROM observations o WHERE o.seq=s.seq)
+          ORDER BY seq LIMIT 64`,cursor);
+        for(const row of rows){
+          cursor=row.seq;
+          if(row.firstDeck)yield JSON.parse(row.firstDeck);
+          if(row.secondDeck)yield JSON.parse(row.secondDeck);
+        }
+        if(rows.length<64)break;
+      }
+    }
+    const data=coreEvidence(humanDecks(),allLessons());
+    cache={stamp,data};
+    return data;
+  }
+  const coreSnapshot=()=>{
+    const {cores}=coreStats();
+    return Object.keys(cores).length?{cores}:{};
+  };
   const videoKey=(lesson,level)=>[lesson.id,lesson.revision,level,lesson.race].join('|');
   const videoLevels=['normal','hard'];
   const selectionList=s=>(s.requests||[]).map(item=>{
@@ -516,7 +630,7 @@ export function createLearningInbox(sql,atomic){
     save(s);
     return ok({research:researchBoard(s)});
   }
-  function claimResearch(s,lane,exclude){
+  function claimResearch(s,lane,excluded){
     if(!s.batch||s.batch.paused)return null;
     const pending=sql("SELECT slot,arms FROM research_queue WHERE stage='queued' ORDER BY position");
     if(!pending.length)return null;
@@ -525,7 +639,7 @@ export function createLearningInbox(sql,atomic){
     for(const {slot:key,arms} of pending){
       const {lesson,level}=lessons.get(key)||{};
       const race=lesson?.race;
-      if(lesson&&((lane&&level!==lane)||exclude.includes(race)||s.retests?.[level+'|'+race]||
+      if(lesson&&((lane&&level!==lane)||excluded(level,race)||s.retests?.[level+'|'+race]||
          s.requests?.some(x=>x.level===level&&x.race===race)))continue;
       const labels=JSON.parse(arms);
       const prior=lesson&&s.policy[level][race];
@@ -593,7 +707,7 @@ export function createLearningInbox(sql,atomic){
   // Exclude heartbeat ticks from the stamp so a live refresh reads only counters.
   const stamp=s=>[BUILD,s.revision,s.requestVersion||0,films.stamp(),Math.floor(Date.now()/86400000),s.scans||0,s.deferred?.at||0,s.lastRunner?.at||0,sql('SELECT max(seq) n FROM studies')[0].n||0].join('.');
   function progress(s){
-    const available=allLessons(),videoOutcomes=films.results();
+    const available=allLessons(),videoOutcomes=films.results(),stats=coreStats().detail;
     const network=model();
     const archive=new Map(sql('SELECT slot,body FROM latest_trials').map(row=>[row.slot,JSON.parse(row.body)]));
     return evidence().map(r=>{
@@ -652,7 +766,7 @@ export function createLearningInbox(sql,atomic){
       const chains=[...pairs].sort((a,b)=>b[1]-a[1]).slice(0,12).map(([k,n])=>[...JSON.parse(k),n]);
       const failures=[...problems.values()].sort((a,b)=>b.count-a.count).slice(0,24);
       const studies=levels.map(level=>s.studies?.[level+'|'+race]).filter(Boolean);
-      return {race,studies,book:tacticBook(race,rows,catalog),games,samples,wins,losses,paths,aiGames:r.aiGames,levels:status,failures,situations,matchups,chains};
+      return {race,coreStats:stats[race],studies,book:tacticBook(race,rows,catalog),games,samples,wins,losses,paths,aiGames:r.aiGames,levels:status,failures,situations,matchups,chains};
     });
   }
   const state=()=>{
@@ -702,7 +816,7 @@ export function createLearningInbox(sql,atomic){
   const save=s=>sql('INSERT OR REPLACE INTO learner(id,body) VALUES(1,?)',JSON.stringify(s));
   const current=s=>{
     const picks=s.paused?[]:sql('SELECT level,race,other,pick FROM arena_lines WHERE pick IS NOT NULL');
-    return {build:BUILD,revision:s.revision,policy:s.policy,...(picks.length?{linePicks:picks}:{})};
+    return {build:BUILD,revision:s.revision,policy:s.policy,...(s.paused?{}:coreSnapshot()),...(picks.length?{linePicks:picks}:{})};
   };
   const conflict=()=>fail('版本或驗證工作已變更，請重新整理',409);
   async function ingest(raw,paired,manual=false,legacy=false){
@@ -776,7 +890,7 @@ export function createLearningInbox(sql,atomic){
     let [seed,screenSeed]=crypto.getRandomValues(new Uint32Array(2));
     while(seed===screenSeed||track==='repeat'&&[retry.seed,retry.screenSeed].includes(seed))seed=(seed+1)>>>0;
     const job={id:crypto.randomUUID(),reportProgress:true,issued:Date.now(),build:BUILD,revision:s.revision,
-      level,race,base,track,focus,direct:track!=='focus',variants:[{key:label,candidate}],candidate,
+      level,race,base,track,...(track==='repeat'?(retry.cores?{cores:retry.cores}:{}):coreSnapshot()),focus,direct:track!=='focus',variants:[{key:label,candidate}],candidate,
       screenPairs:track==='focus'?screenPairs:0,screenSeed,pairs:TRIAL_PAIRS,seed};
     if(track==='repeat'&&retry.videoKey)job.videoKey=retry.videoKey;
     if(track==='repeat'&&retry.batchId)job.batchId=retry.batchId;
@@ -801,14 +915,14 @@ export function createLearningInbox(sql,atomic){
   // Reserve three of ten slots for exploration and two for weak races.
   // A quiet lane may borrow unused slots. Only completed research rotates
   // the card pool, independently of the human-data watermark.
-  function studies(s,lane,exclude,slot){
+  function studies(s,lane,excluded,slot){
     const weak=[3,7].includes(slot);
     const candidates=[];
     for(const level of ['normal','hard']){
       if(lane&&lane!==level)continue;
       for(const race of catalog.races){
         const key=level+'|'+race,last=s.experiments?.[key];
-        if(exclude.includes(race)||s.retests?.[key]||last&&Date.now()-last.at<3*86400000)continue;
+        if(excluded(level,race)||s.retests?.[key]||last&&Date.now()-last.at<3*86400000)continue;
         const prior=s.history.find(h=>h.level===level&&h.race===race&&h.pairs>=TRIAL_PAIRS&&
           !h.errors&&!h.focus&&Number.isFinite(h.baseWins));
         const rate=prior?(prior.passed?prior.candidateWins:prior.baseWins)/prior.pairs:null;
@@ -821,8 +935,8 @@ export function createLearningInbox(sql,atomic){
   }
   // Resolve the server-owned choice only. Neither the administrator nor the
   // runner supplies a rule, opponent, seed, threshold or policy.
-  function claimSelection(s,lane,exclude,onlyId){
-    const item=s.requests?.find(x=>(!lane||x.level===lane)&&!exclude.includes(x.race)&&(!onlyId||onlyId===x.id));
+  function claimSelection(s,lane,excluded,onlyId){
+    const item=s.requests?.find(x=>(!lane||x.level===lane)&&!excluded(x.level,x.race)&&(!onlyId||onlyId===x.id));
     if(!item)return null;
     const {id,level,race,variant,videoKey:key}=item;
     const retry=s.retests?.[level+'|'+race];
@@ -836,14 +950,15 @@ export function createLearningInbox(sql,atomic){
     s.scans=(s.scans||0)+1;
     return issueTrial(s,lane,{level,race,track:'video',key,lesson,variants:[option],selectionId:id});
   }
-  function nextJob(s,lane,exclude=[],videos=false,slot=null,league=false){
+  function nextJob(s,lane,exclude=[],videos=false,slot=null,league=false,defer=[]){
+    const excluded=(level,race)=>exclude.includes(race)||defer.includes(level+'|'+race);
     if(s.paused)return null;
     // Only distinct difficulties may run in parallel. A regular runner can
     // resume an unfinished lane after a cancelled workflow.
     const held=jobs(s).find(j=>!lane||lane===j.level);
     if(held)return held;
     if(videos&&s.requests?.length){
-      const selected=claimSelection(s,lane,exclude);
+      const selected=claimSelection(s,lane,excluded);
       if(selected)return selected;
     }
     if(!reindex(s)||!backfill(s))return null;
@@ -864,7 +979,7 @@ export function createLearningInbox(sql,atomic){
       const done=levels.filter(l=>s.seen[l+'|'+r.race]).length;
       return levels.map((level,i)=>({race:r.race,level,key:level+'|'+r.race,latest:latestFor(r,level),
         n:r.games,ai:r.aiGames[level],done,i}));
-    }).filter(t=>(!lane||t.level===lane)&&!exclude.includes(t.race)&&
+    }).filter(t=>(!lane||t.level===lane)&&!excluded(t.level,t.race)&&
       (t.n>=3||t.ai>=3)&&t.latest>(s.seen[t.key]||0));
     // Rotate races and difficulties, including fully inactive cohorts.
     // A newly active race must not be starved by high traffic on a popular one.
@@ -884,20 +999,20 @@ export function createLearningInbox(sql,atomic){
       const queue=[],outcomes=films.results(),reserved=pendingResearch();
       for(const lesson of allLessons())for(const level of videoLevels){
         const race=lesson.race,key=videoKey(lesson,level);
-        if(!reserved.has(key)&&(!lane||lane===level)&&!exclude.includes(race)&&!s.videoResults?.[key]&&!outcomes.has(key))
+        if(!reserved.has(key)&&(!lane||lane===level)&&!excluded(level,race)&&!s.videoResults?.[key]&&!outcomes.has(key))
           queue.push({race,level,key,lesson});
       }
       // Alternate when both sources have work. Never displace an acquired job.
       if(s.history.length&&s.history[0].track!=='video')tasks.unshift(...queue);
       else tasks.push(...queue);
     }
-    const waiting=checks(s).filter(t=>(!lane||lane===t.level)&&!exclude.includes(t.race));
+    const waiting=checks(s).filter(t=>(!lane||lane===t.level)&&!excluded(t.level,t.race));
     const repeat=waiting.find(t=>t.track==='repeat');
     if(repeat)return scheduleCheck(s,repeat,lane);
     // Reserve alternating claims for ordinary lessons and audits. A batch
     // can fill otherwise idle slots but cannot consume the selected-only lane.
     if(videos&&(slot===null||slot%2===0||(!tasks.length&&!waiting.length))){
-      const scheduled=claimResearch(s,lane,exclude);
+      const scheduled=claimResearch(s,lane,excluded);
       if(scheduled)return scheduled;
     }
     // Alternate new studies and checks; rotate targeted trials oldest first.
@@ -906,7 +1021,7 @@ export function createLearningInbox(sql,atomic){
       return scheduleCheck(s,waiting[0],lane);
     const network=model(),screened=videos?screenedRules():null;
     if(slot!==null){
-      const next=studies(s,lane,exclude,slot)[0];
+      const next=studies(s,lane,excluded,slot)[0];
       if(next)tasks[[1,3,4,7,8].includes(slot)?'unshift':'push'](next);
     }
     for(const {race,level,key,latest,n,lesson,experiment,round} of tasks){
@@ -939,7 +1054,7 @@ export function createLearningInbox(sql,atomic){
       }
       return issueTrial(s,lane,{level,race,track,key,lesson,variants,experiment,round,compete});
     }
-    const next=checks(s).find(t=>(!lane||lane===t.level)&&!exclude.includes(t.race));
+    const next=checks(s).find(t=>(!lane||lane===t.level)&&!excluded(t.level,t.race));
     if(next)return scheduleCheck(s,next,lane);
     save(s);
     return null;
@@ -949,7 +1064,7 @@ export function createLearningInbox(sql,atomic){
     const choices=variants.map(({key,rule})=>({key,candidate:{...base,[level]:{...base[level],[race]:rule}}}));
     let [seed,screenSeed]=crypto.getRandomValues(new Uint32Array(2));
     if(screenSeed===seed)screenSeed=(seed+1)>>>0;
-    const trial={id:crypto.randomUUID(),reportProgress:true,issued:Date.now(),build:BUILD,revision:s.revision,level,race,base,track,
+    const trial={id:crypto.randomUUID(),reportProgress:true,issued:Date.now(),build:BUILD,revision:s.revision,level,race,base,track,...coreSnapshot(),
       variants:choices,candidate:choices[0].candidate,screenPairs,screenSeed,pairs:TRIAL_PAIRS,seed};
     if(lesson)trial.videoKey=key;
     if(experiment)trial.experiment={round};
@@ -1011,10 +1126,14 @@ export function createLearningInbox(sql,atomic){
         return job?ok({job}):ok({job:null,notice:'其他工作已領取，請等候完成。'});
       }
       s.lastRunner={at:Date.now(),build:b.build};
-      const job=claimSelection(s,null,[],id);
+      const job=claimSelection(s,null,()=>false,id);
       return ok({job,notice:job?undefined:'目前沒有可領取的指定工作。'});
     }
     if(path==='trial'){
+      if(b.defer!==undefined&&(b.level!==undefined||!Array.isArray(b.defer)||b.defer.length>24||
+         new Set(b.defer).size!==b.defer.length||b.defer.some(key=>typeof key!=='string'||
+           !levels.some(level=>key.startsWith(level+'|')&&catalog.races.includes(key.slice(level.length+1))))))
+        return fail('本輪略過項目無效');
       if(b.level!==undefined&&!levels.includes(b.level)||b.exclude!==undefined&&
         (!b.level||!Array.isArray(b.exclude)||b.exclude.length>catalog.races.length||
           b.exclude.some(r=>!catalog.races.includes(r))||new Set(b.exclude).size!==b.exclude.length))return fail('輪次或難度無效');
@@ -1027,7 +1146,7 @@ export function createLearningInbox(sql,atomic){
       save(s);
       const slot=b.research===true?(b.slot??0):null;
       if(slot!==null&&(!Number.isInteger(slot)||slot<0||slot>=10))return fail('研究輪次無效');
-      const job=nextJob(s,b.level,b.exclude,b.videos===true,slot,b.league===true);
+      const job=nextJob(s,b.level,b.exclude,b.videos===true,slot,b.league===true,b.defer);
       // The requester checks its local build. Bind the stored job to the
       // actual Worker revision and validate its token again on submission.
       return ok({job:job&&{...job,build:b.build},workerBuild:BUILD});
@@ -1095,7 +1214,7 @@ export function createLearningInbox(sql,atomic){
           extra.queued=true;
           decision.reason='改善證據不足，待新一批 512 組複驗';
           (s.retests??={})[key]={first:b.result,id:s.revision+1,seed:job.seed,screenSeed:job.screenSeed,
-            baseline:job.base[job.level],simulator:SIMULATOR,at:Date.now(),
+            baseline:job.base[job.level],...(job.cores&&{cores:job.cores}),simulator:SIMULATOR,at:Date.now(),
             label:job.variants[index].key,rule:job.variants[index].candidate[job.level][job.race],
             focus:job.focus,videoKey:job.videoKey,selectionId:job.selectionId,batchId:job.batchId,experiment:job.experiment};
         }else if(gain>=.01){
