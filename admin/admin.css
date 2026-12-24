@@ -552,6 +552,37 @@ h4{color:var(--gold);font-size:14px;font-weight:650;margin:22px 0 6px}
 #studySelection{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(260px,1fr);gap:14px;align-items:start;overflow-wrap:anywhere}
 .selectionCard{display:grid;gap:14px}
 .selectionFilters{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.researchPanel{display:grid;gap:12px;min-width:0}
+.researchPanel small,.researchList p{font-size:14px;color:var(--muted);line-height:1.65}
+.researchMetrics{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.researchCount{display:grid;gap:2px;padding:9px 4px;text-align:center;background:var(--base);border-radius:8px}
+.researchCount b{font-size:22px;color:var(--teal);font-variant-numeric:tabular-nums}
+.researchControls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:end}
+.researchControls label{color:var(--muted);font-size:14px;min-width:0}
+.researchControls :is(input,select){display:block;width:100%;font:inherit;font-size:16px;min-width:0;margin-top:5px;text-overflow:ellipsis}
+.researchInfo{display:grid;gap:5px;background:var(--base);border-left:3px solid var(--teal);border-radius:6px;padding:12px 14px}
+.researchInfo strong{color:var(--teal)}
+.researchInfo progress{width:100%;accent-color:var(--teal);height:10px}
+.researchList{max-height:340px;overflow:auto;overscroll-behavior:contain}
+.researchList details{border-top:1px solid var(--line);padding:10px 4px}
+.researchPast{font-size:13px;color:var(--muted)}
+.researchPast p{color:var(--blue);padding-top:5px}
+.researchList summary{cursor:pointer;display:grid;grid-template-columns:11em 1fr 6em;gap:8px;align-items:center;font-size:14px}
+.researchList summary span{color:var(--blue)}
+.researchList summary span:before{content:'＋ ';color:var(--muted)}
+.researchList [open] summary span:before{content:'－ '}
+.researchList summary b{font-weight:500;overflow-wrap:anywhere}
+.researchList summary small{color:var(--teal);text-align:right}
+.researchList details :is(p,button){margin:6px 0}
+#researchNotice{color:var(--gold)}
+#researchNotice:empty{display:none}
+@media(max-width:680px){
+.researchMetrics{grid-template-columns:repeat(4,minmax(0,1fr))}
+.researchControls{grid-template-columns:minmax(0,1fr)}
+.researchList summary{grid-template-columns:minmax(0,1fr) auto}
+.researchList summary b{grid-column:1/-1;grid-row:2}
+.researchCount small{font-size:12px}
+}
 .selectionFilters label{min-width:0;color:var(--muted);font-size:14px}
 .selectionFilters select{display:block;margin-top:5px;color:var(--txt);font-size:16px;text-overflow:ellipsis}
 .selectionPreview{background:var(--base);border-left:3px solid var(--teal);padding:12px 14px;border-radius:6px}

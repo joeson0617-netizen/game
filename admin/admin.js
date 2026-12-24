@@ -450,7 +450,7 @@ function closeStudy(){
   importingHistory=historyChanged=false;
   $('learning').hidden=$('studyLoaded').hidden=true;
   $('studyImportBox').hidden=$('studyReceipt').hidden=true;
-  for(const id of ['studySelection','studyOverview','studyProgress','studyMatchups','studyVideos','studyReplay','studyStats','studyLines','studyTables','studyPolicy','studyHistory','studyState','studyMessage','studyRace','studyBuild','studyReceipt','studyEligible'])$(id).replaceChildren();
+  for(const id of ['researchBatch','studySelection','studyOverview','studyProgress','studyMatchups','studyVideos','studyReplay','studyStats','studyLines','studyTables','studyPolicy','studyHistory','studyState','studyMessage','studyRace','studyBuild','studyReceipt','studyEligible'])$(id).replaceChildren();
   for(const id of ['studySource','studyLevel','studySeat','studyStyle','studyPersona'])$(id).selectedIndex=0;
   $('learnTab').textContent='AI 學習中心';
 }
@@ -562,7 +562,7 @@ function startWatch(data){
         // Heartbeats omit the field too, but must keep the current preferences.
         data.linePicks=patch.linePicks??[];
         data.pendingJobs=data.active;
-        renderStudyStatus(data);renderStudyPolicy(data);renderSelection(data);
+        renderStudyStatus(data);renderStudyPolicy(data);renderSelection(data);renderResearch(data);
         if(filmSession&&patch.videos)$('filmPanel').dispatchEvent(new CustomEvent('filmUpdate',{detail:patch.videos}));
         const index=data.history.findIndex(h=>h.id===trial);
         if(trial&&index>=0&&$('trialSelect')){
@@ -570,6 +570,10 @@ function startWatch(data){
         }
       }
       if(!fullUpdate){
+        for(const job of patch.active)if(job.batchId){
+          const meter=$('researchLive-'+job.level);
+          if(meter)paintLive(meter,job);
+        }
         for(const job of patch.active)if(job.selectionId){
           const node=[...$('studySelection').querySelectorAll('[data-selection]')].find(n=>n.dataset.selection===job.selectionId);
           if(node)paintLive(node,job);
@@ -808,7 +812,7 @@ async function loadStudy(action){
     text('studyEligible',data.eligible+' 份舊版回報可補入學習中心');
     renderStudyPolicy(data);
     const combined=data.reports.concat(data.manual);
-    renderProgress(data);renderSelection(data);
+    renderProgress(data);renderSelection(data);renderResearch(data);
     studyOptions('studyRace','全部種族',[...new Set(combined.flatMap(r=>r.decks.map(d=>d.race)))].sort());
     studyOptions('studyBuild','全部版本',[...new Set([data.build,...combined.map(r=>r.build)])].sort((a,b)=>b-a),n=>'v'+n);
     renderStudy();$('studyLoaded').hidden=false;
@@ -990,7 +994,7 @@ function renderHistory(history,videos=[]){
   if(history.length){
     const panel=studyBox('trialPanel'),detail=studyBox('trialDetail'),summary=studyBox('trialSummary');
     const select=studySelect('trialSelect','查看初選與驗證結果',history.map((h,i)=>[
-      String(i),[h.race,h.focus&&'對 '+h.focus,h.track==='audit'&&'定期複查',h.track==='repeat'&&'複驗',h.selected&&'指定',topic(h),difficulties[h.level],screenOnly(h),h.build&&'v'+h.build,full.format(h.at)].filter(Boolean).join(' · ')
+      String(i),[h.race,h.focus&&'對 '+h.focus,h.track==='audit'&&'定期複查',h.track==='repeat'&&'複驗',h.selected&&'指定',h.batchId&&'批次',topic(h),difficulties[h.level],screenOnly(h),h.build&&'v'+h.build,full.format(h.at)].filter(Boolean).join(' · ')
     ]),panel);
     detail.setAttribute('aria-live','polite');
     summary.setAttribute('aria-live','polite');
@@ -1228,6 +1232,156 @@ function raceGrid(data,list,select,detail){
 }
 // The UI submits identifiers only. The learner resolves and validates the
 // exact revision and legal arm against its current policy.
+const researchModes={all:'全部未驗證主題',priority:'優先驗證高潛力主題',play:'只驗證打法',deck:'只驗證組牌',review:'重新評估舊版研究'};
+const researchStates={waiting:'待驗證',queued:'已排隊',selected:'指定驗證',running:'驗證中',repeat:'待複驗',passed:'已採用',rejected:'未通過',unchanged:'無變化',skipped:'無變化',cancelled:'已取消',retest:'待複驗'};
+const researchSources={table:'實體對戰',guide:'玩家攻略',batch:'已核對片段',video:'影片'};
+function researchResult(row){
+  const c=row.comparison;
+  return [row.build&&'v'+row.build,row.variant,row.reason,c&&c.pairs+' 組 · '+c.baseWins+' → '+c.candidateWins+' 勝'].filter(Boolean).join(' · ');
+}
+async function researchAction(data,fields,history){
+  if(studyData!==data||studyRequest||!token)return;
+  stopWatch();
+  const ctl=studyRequest=new AbortController();
+  const panel=$('researchBatch');
+  panel.setAttribute('aria-busy','true');
+  const busy=panel.querySelectorAll('button:not(:disabled),select:not(:disabled)');
+  for(const node of busy)node.disabled=true;
+  text('researchNotice','正在讀取…');
+  let note='';
+  try{
+    if(history){
+      const {records}=await studyApi({action:'researchHistory',build:data.build,key:fields.key},ctl);
+      history.replaceChildren();
+      for(const r of records){
+        history.append(elStudy('p',researchResult(r)));
+        for(const row of r.screen||[]){
+          const detail=row.aliasOf>=0?'與方案 '+(row.aliasOf+1)+' 重複':
+            '組牌變化 '+row.changedDeck+' 組、操作變化 '+row.changedActions+' 組';
+          history.append(elStudy('div','初選 · '+row.label+' · '+detail));
+        }
+      }
+      if(!records.length)history.append(elStudy('p','尚無封存紀錄，舊版最近結果見上方。'));
+    }else{
+      const result=await studyApi({action:'researchBatch',build:data.build,revision:data.revision,
+        version:data.research.version,...fields},ctl);
+      data.research=result.research;
+      note={start:'批次已加入一般排程，可關閉網頁。',pause:'已暫停領取新項目。',resume:'已恢復領取。',cancel:'已取消尚未領取的批次項目。'}[fields.op];
+      renderResearch(data);renderSelection(data);
+    }
+  }catch(e){note=e.message||'請重新整理確認批次狀態。'}
+  finally{
+    if(studyRequest===ctl){
+      studyRequest=null;
+      panel.removeAttribute('aria-busy');
+      for(const node of busy)node.disabled=false;
+      if(studyData===data){text('researchNotice',note);startWatch(data)}
+    }
+  }
+}
+function renderResearch(data){
+  const root=$('researchBatch'),board=data.research;
+  if(!board){root.replaceChildren(elStudy('p','等待學習服務更新。'));return}
+  const {rows,batch}=board;
+  const pending=rows.filter(x=>x.stage==='queued');
+  const saved=id=>$(id)?.value;
+  const old={mode:saved('researchMode'),level:saved('researchLevel'),filter:saved('researchFilter'),query:saved('researchQuery')};
+  const focused=root.contains(document.activeElement)&&document.activeElement.id;
+  const expanded=new Map([...root.querySelectorAll('details[open]')].map(node=>[node.dataset.key,node.querySelector('.researchPast')]));
+  const oldScroll=root.querySelector('.researchList')?.scrollTop||0;
+  const box=studyBox('studyPanel researchPanel'),metrics=studyBox('researchMetrics');
+  const controls=studyBox('researchControls'),info=studyBox('researchInfo'),tools=studyBox('selectionActions');
+  const note=elStudy('p'),bar=studyBox('researchControls'),list=studyBox('researchList');
+  note.id='researchNotice';note.setAttribute('role','status');
+  const counts=[['全部研究',rows.length],['待驗證',rows.filter(r=>r.state==='waiting').length],
+    ['排隊中',rows.filter(r=>['queued','selected'].includes(r.state)).length],
+    ['驗證中',rows.filter(r=>['running','repeat'].includes(r.state)).length],
+    ...['passed','rejected','unchanged'].map(state=>[researchStates[state],rows.filter(r=>r.state===state).length])];
+  for(const [label,count] of counts){
+    const tile=studyBox('researchCount');
+    tile.append(elStudy('b',String(count)),elStudy('small',label));metrics.append(tile);
+  }
+  box.append(metrics,elStudy('small','每個主題的普通、困難分開計數。狀態以最近一次結果為準，現行設定請看採用策略。'));
+  const mode=studySelect('researchMode','批次範圍',Object.entries(researchModes),controls);
+  const level=studySelect('researchLevel','難度',[['both','普通與困難'],['normal','普通'],['hard','困難']],controls);
+  mode.value=pending.length?batch.mode:old.mode||'all';
+  level.value=pending.length?batch.level:old.level||'both';
+  mode.disabled=level.disabled=!!pending.length;
+  function action(op,label,msg){
+    const btn=elStudy('button',label);
+    btn.id='research'+op[0].toUpperCase()+op.slice(1);
+    btn.onclick=()=>{
+      if(msg&&!confirm(msg()))return;
+      researchAction(data,{op,...(op==='start'?{mode:mode.value,level:level.value}:{})});
+    };
+    tools.append(btn);return btn;
+  }
+  const preview=()=>rows.filter(r=>r.modes[mode.value]&&(level.value==='both'||level.value===r.level));
+  let start;
+  if(pending.length){
+    const cancelled=rows.filter(x=>x.stage==='cancelled').length;
+    const done=batch.total-pending.length-cancelled;
+    const progress=elStudy('progress');progress.max=batch.total;progress.value=done;
+    progress.setAttribute('aria-label','批次已結案數');
+    info.append(elStudy('strong',(data.paused?'全站暫停':batch.paused?'批次暫停':'本批進度')+' · '+done+' / '+batch.total+' 已結案'+(cancelled?' · 取消 '+cancelled:'')+' · 尚餘 '+pending.length),progress,
+      elStudy('small','暫停或取消只影響本批尚未領取的項目。已開始的驗證及複驗仍會完成，其他一般研究照常排程。'));
+    for(const job of data.active||[])if(job.batchId===batch.id){
+      const meter=studyBox('liveTrial');meter.id='researchLive-'+job.level;paintLive(meter,job);
+      info.append(elStudy('b',difficulties[job.level]+' · '+job.race),meter);
+    }
+    if(batch.paused)action('resume','繼續批次');else action('pause','暫停批次');
+    action('cancel','取消未領取項目',()=>'取消本批尚未領取的項目？已領取的工作、複驗和歷史結果會保留。');
+  }else{
+    start=action('start','加入一般排程',()=>researchModes[mode.value]+' · '+level.selectedOptions[0].textContent+
+      '，共 '+preview().length+' 項。\n排程會分批處理，通過正式驗證將自動採用。確認加入？');
+    start.className='primary';
+    if(batch)box.append(elStudy('small','上一批 · '+researchModes[batch.mode]+'，共 '+batch.total+' 項，取消 '+rows.filter(x=>x.stage==='cancelled').length+' 項。'));
+  }
+  const filter=studySelect('researchFilter','查看清單',[['preview',pending.length?'本批項目':'符合批次範圍'],['','全部研究'],
+    ['fix','待改善'],...Object.entries(researchStates).slice(0,8)],bar);
+  filter.value=old.filter??'preview';
+  const search=elStudy('input');search.id='researchQuery';search.placeholder='搜尋種族或主題';
+  search.setAttribute('aria-label','搜尋種族或主題');search.value=old.query||'';bar.append(search);
+  const label=elStudy('small');
+  function show(){
+    const planned=preview();
+    if(start){
+      const arms=planned.reduce((n,x)=>n+x.modes[mode.value].length,0);
+      const hints={all:'納入所有仍有未測方案的主題，含管理員已核對的影片片段。',priority:'優先依據為過去有提升、完整攻略、具體連動或已核對片段。這些線索不保證勝率。',play:'保留原配牌，只測打法。',deck:'只測組牌，初選未換牌就略過。',review:'重測舊版未採用或無變化的研究，每版限一次。使用現行策略與新種子，保留舊版結果。'};
+      info.replaceChildren(elStudy('strong',data.paused?'全站驗證暫停':planned.length+' 項研究 · '+arms+' 個候選方案'),elStudy('small',hints[mode.value]));
+      start.disabled=data.paused||!planned.length;
+    }
+    const subset=filter.value==='preview'?(pending.length?rows.filter(x=>x.position).sort((a,b)=>a.position-b.position):planned):
+      rows.filter(x=>!filter.value||(filter.value==='fix'?['unchanged','rejected'].includes(x.state):filter.value===x.state));
+    const hits=subset.filter(x=>(x.race+x.topic).includes(search.value.trim()));
+    label.textContent='顯示 '+hits.length+' 項 · 清單搜尋與狀態篩選不改變排程範圍';
+    const scroll=list.scrollTop;
+    list.replaceChildren();
+    for(const r of hits){
+      const row=elStudy('details'),head=elStudy('summary');
+      row.dataset.key=r.key;
+      row.open=expanded.has(r.key);
+      const state=filter.value==='preview'&&pending.length&&r.stage!=='queued'?r.stage:r.state;
+      head.append(elStudy('span',difficulties[r.level]+' · '+r.race),elStudy('b',r.topic),elStudy('small',researchStates[state]||state));
+      const arms=pending.length?r.arms:r.modes[mode.value];
+      row.append(head,elStudy('p',[researchSources[r.source],r.priority,arms?.join('、')].filter(Boolean).join(' · ')));
+      if(r.reason)row.append(elStudy('p',researchResult(r)));
+      if(r.build){
+        const button=elStudy('button','查看最近 30 筆歷史'),history=expanded.get(r.key)||studyBox('researchPast');
+        button.onclick=()=>researchAction(data,r,history);
+        row.append(button,history);
+      }
+      list.append(row);
+    }
+    if(!hits.length)list.append(elStudy('p','目前沒有符合條件的研究。'));
+    list.scrollTop=scroll;
+  }
+  mode.onchange=level.onchange=()=>{filter.value='preview';show()};
+  filter.onchange=search.oninput=show;
+  box.append(controls,info,tools,note,elStudy('small','每項先以 152 組配對排除無變化與重複方案。入選後另測 512 組，必要時再測 512 組。達到提升幅度及統計門檻才自動採用。'),bar,label,list);
+  root.replaceChildren(box);show();list.scrollTop=oldScroll;
+  if(focused)$(focused)?.focus({preventScroll:true});
+}
 async function sendSelection(data,action,fields){
   if(!token||data!==studyData||studyRequest)return;
   stopWatch();
@@ -1239,6 +1393,7 @@ async function sendSelection(data,action,fields){
   try{
     const result=await studyApi({action,build:data.build,revision:data.revision,...fields},ctl);
     data.requests=result.requests;
+    if(result.research){data.research=result.research;renderResearch(data)}
     note=action==='selectTrial'?'已加入指定驗證。關閉網頁後仍會由排程執行。':'已取消這筆指定工作。';
   }catch(e){note=e.message||'未收到回覆，請先確認佇列。'}
   finally{
@@ -1303,6 +1458,8 @@ function renderSelection(data,openLesson){
       reason='第 '+receipt.id+' 次 · '+receipt.reason+counts+'。同一版研究的相同方案只驗證一次。';
     }else if(!entry)reason='目前沒有與現行策略不同的可用方案。';
     else if(data.paused)reason='驗證已暫停，請先恢復。';
+    else if(data.research?.rows.some(x=>x.key===[v.id,v.revision,level.value,v.race].join('|')&&x.stage==='queued'))
+      reason='此主題已在研究批次中。';
     else if(waiting)reason='此難度和種族已有指定工作，請查看指定佇列。';
     else if(busy)reason='此難度和種族正在驗證或等待複驗。';
     note.textContent=reason;

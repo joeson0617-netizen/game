@@ -55,7 +55,7 @@ async function compare(job,play,playVariants,progress){
     // Never leave an acquired job waiting after a timeout or a worker crash.
     screen=variants.map(()=>({...interrupted(screenPairs),changedDeck:0,changedActions:0,aliasOf:-1,improvedRaces:0,regressedRaces:0,affectedRaces:0}));
   }
-  const variant=chooseVariant(screen,screenPairs);
+  const variant=chooseVariant(screen,screenPairs,job.batchId?variants:null);
   if(variant<0&&screen.every(row=>!row.errors))return {screen,variant,...(study&&{study}),result:null};
   let result,lineWins,control;
   if(job.focus&&variant>=0){
@@ -70,7 +70,7 @@ async function compare(job,play,playVariants,progress){
   if(variant>=0){
     try{
       progress.mark('trial',0,variant);
-      result=await play({...common,pairs,seed,measureLines:!job.focus&&!job.selectionId&&level!=='easy',candidate:variants[variant].candidate},done=>progress.mark('trial',done,variant));
+      result=await play({...common,pairs,seed,measureLines:!job.focus&&!job.selectionId&&!job.batchId&&level!=='easy',candidate:variants[variant].candidate},done=>progress.mark('trial',done,variant));
       if(result?.lineWins){
         ({lineWins,...result}=result);
       }
@@ -114,6 +114,7 @@ export async function train({origin,key,level,selectedOnly=false,videos=false,re
       if(!job.selectionId||(selectionId&&job.selectionId!==selectionId))throw Error('指定工作不符');
       selectionId=job.selectionId;
     }
+    if(job.batchId)console.log('研究批次',job.level,job.race,job.variants.map(v=>v.key).join('、'));
     if(job.selectionId){
       if(!['normal','hard'].includes(job.level)||!job.videoKey||!['video','repeat'].includes(job.track)||
          job.variants?.length!==1)throw Error('指定驗證格式錯誤');

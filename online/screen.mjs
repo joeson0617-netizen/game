@@ -46,11 +46,14 @@ export function validScreen(results,pairs,count,{allowErrors=false,requireCovera
 
 export const changed=row=>row.changedDeck>0||row.changedActions>0;
 
-export function chooseVariant(results,pairs){
+export function chooseVariant(results,pairs,batch=null){
   if(!validScreen(results,pairs,results?.length))return -1;
   // No change in wins is still meaningful when the actual decisions
   // differ. An identical replay never competes with an active proposal.
-  const anyGain=results.some(r=>r.better>r.worse);
+  const eligible=(r,i)=>!batch||(
+    batch[i].key==='組牌'?r.changedDeck>0:
+    batch[i].key==='打法'?r.changedActions>0:changed(r));
+  const anyGain=results.some((r,i)=>eligible(r,i)&&r.better>r.worse);
   let best=-Infinity,index=-1;
   for(const [i,r] of results.entries()){
     // D = +1 for a swing win, -1 for a swing loss, 0 otherwise. Penalize
@@ -58,7 +61,7 @@ export function chooseVariant(results,pairs){
     // This is a ranking heuristic only. The independent holdout still has
     // to pass the original statistical and effect size checks.
     const net=r.better-r.worse;
-    if(!changed(r)||r.aliasOf>=0||(anyGain&&net<=0))continue;
+    if(!changed(r)||!eligible(r,i)||r.aliasOf>=0||(anyGain&&net<=0))continue;
     const uncertainty=Math.sqrt(Math.max(0,r.better+r.worse-net*net/pairs));
     // Prefer gains across opponents to a lucky sweep of one race. This is
     // only a screen; it never changes the independent acceptance test.
