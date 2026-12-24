@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="zh-TW">
 <head>
-<meta name="xtcg-build" content="192">
-<meta name="xtcg-cache" content="xtcg-20261224-updates-199">
+<meta name="xtcg-build" content="193">
+<meta name="xtcg-cache" content="xtcg-20261224-updates-200">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>星靈王XTCG非官方線上版</title>
@@ -1344,7 +1344,7 @@ body[data-screen="duel"]:has(#duelArea .md-arena[data-playing]) #gameHeader #due
 <div class="settings-other">
 <section style="padding:12px;border:1px solid #586583;border-radius:10px;background:#0c162b">
 <label style="display:flex;gap:8px;align-items:center;color:#ffdf98"><input type="checkbox" id="learnSolo" style="width:20px;height:20px;flex:none">協助 AI 學習 · 自動分享單機與冒險戰況</label>
-<p style="font-size:14px;line-height:1.6;margin:7px 0">自願開啟，僅限此瀏覽器。從下場起，完賽後自動傳送雙方種族、牌組張數與卡名、逐回合出牌與戰鬥、難度、AI 組牌流派和勝負分數，AI 每回合防守及反制選項的次數統計，以及最多三個 AI 進攻回合的公開盤面與選擇試算，供管理員分析及訓練。省略暱稱、牌組名稱、牌序和房號。保留最近 2,000 場。取消勾選可停止後續分享。連線對戰每場另行詢問。</p>
+<p style="font-size:14px;line-height:1.6;margin:7px 0">自願開啟，僅限此瀏覽器。從下場起，完賽後自動傳送雙方種族、牌組張數與卡名、逐回合出牌與戰鬥、難度、AI 組牌流派、性格、逐回合戰術與分差、勝負分數，AI 每回合防守及反制選項的次數統計，以及最多三個 AI 進攻回合的公開盤面與選擇試算，供管理員分析及訓練。省略暱稱、牌組名稱、牌序和房號。保留最近 2,000 場。取消勾選可停止後續分享。連線對戰每場另行詢問。</p>
 <small id="learnStatus" role="status"></small></section>
 <p><label>戰鬥音效音量 <input id="battleVolume" type="range" min="0" max="100" value="35"> <output id="battleVolumeValue" for="battleVolume">35%</output></label></p>
 <p><label>卡牌顯示大小 <select id="cardScale" onchange="setCardScale(this.value)"><option value="compact">小</option><option value="normal">標準</option><option value="large">大</option></select></label></p>
@@ -6097,13 +6097,15 @@ function renderDuelSetup(){return battleRun((function*(){
 }).apply(this,arguments));}
 
 const AI_PERSONAS={
-  assault:['強攻型','優先部署高攻單位，有利時主動突破。'],
+  assault:['進攻型','優先部署高攻單位，有利時主動突破。'],
   guard:['防守型','重視阻擋與高星單位，保留防線和反制。'],
   balanced:['均衡型','兼顧得分與交換，依種族特長和學習成果行動。'],
   control:['控制型','先處理對方關鍵單位，留意魔法與反制時機。'],
   combo:['連動型','保留能配合的素材，優先完成種族與卡牌連動。'],
-  adaptive:['自適應型','依分差、戰線與手牌切換打法。開局選定的牌組不變。']
+  adaptive:['自適應型','依分差、戰線與手牌，在進攻、防守、均衡、控制和連動間切換。開局牌組不變。']
 };
+// 舊對局仍可使用完整 AI_PERSONAS。新局只開放下列三種性格。
+const AI_PERSONA_CHOICES=['assault','guard','adaptive'];
 const AI_LINE_OPTIONS=[['classic','經典配牌'],['first','第一流派'],['second','第二流派'],['lines','自動適應']];
 function aiSetupPersona(level){return battleRun((function*(level){
   const group=(yield document.getElementById('aiPersonaChoices'));
@@ -6113,8 +6115,8 @@ function aiSetupPersona(level){return battleRun((function*(level){
   if(level==='easy'){hint.textContent='';return null;}
   if(!group.children.length){
     let choice='adaptive';
-    try{const saved=(yield localStorage.getItem('xtcg-ai-persona'));if((yield Object.hasOwn(AI_PERSONAS,saved)))choice=saved;}catch{}
-    group.innerHTML=(yield (yield battleIter((yield Object.entries(AI_PERSONAS)),"map",([id,[name]])=>{return battleRun((function*(){return ('<label><input type="radio" name="aiPersona" value="'+id+'"'+(id===choice?' checked':'')+'>'+name+'</label>');}).call(this));})).join(''));
+    try{const saved=(yield localStorage.getItem('xtcg-ai-persona'));if((yield AI_PERSONA_CHOICES.includes(saved)))choice=saved;}catch{}
+    group.innerHTML=(yield (yield battleIter(AI_PERSONA_CHOICES,"map",id=>{return battleRun((function*(){return ('<label><input type="radio" name="aiPersona" value="'+id+'"'+(id===choice?' checked':'')+'>'+AI_PERSONAS[id][0]+'</label>');}).call(this));})).join(''));
   }
   const selected=(yield group.querySelector('input:checked')?.value)||'adaptive';
   hint.textContent=AI_PERSONAS[selected][1];
@@ -6503,7 +6505,7 @@ const AI_STYLE_PACKS=[
   '肌肉魔法|振奮藥水|前線號角|大雷擊|小雷擊|紅星獎盃|破甲小兵|中星城騎士',
   '法術解析|你看不到我|復原魔法|起來重打|復活術|終極無效化|盾甲兵|退休的破甲老兵'
 ];
-// v189 的性格只影響單機評分。舊對練仍以固定的兩組測試配牌驗證原策略。
+// 單機與自我對戰共用性格評分，聯賽指定的搶攻、守勢對手保留原測試配牌。
 const AI_PERSONA_POOLS={
   assault:AI_STYLE_PACKS[0]+'|塗毒|睡眠反擊拳',
   guard:AI_STYLE_PACKS[1]+'|削弱藥水|一根香蕉|小陷阱',
@@ -20341,6 +20343,7 @@ function aiTakeTurn(delay=500){return battleRun((function*(){
       if(DUEL._battleSequence.multiWindow&&!(yield aiCastAvailableMagic(aiP)))(yield continueMultiBattle());
       return;
     }
+    if(aiP===2&&duel.shareStudy)(yield window.XtcgLearning?.sampleTurn?.(duel));
     var guard=(yield aiPhaseGuard());
     if(guard>30){
       (yield addLog('AI 流程保護：同一階段行動超過 30 次，停止自動操作，請檢查遊戲紀錄。'));
@@ -33021,7 +33024,7 @@ body:has(dialog.choice-dock[open]) #duelArea :is(.md-cell[data-zone],.md-cell[da
   </div>
   <section id="aiReportQuickSection" hidden>
     <h3>協助 AI 學習</h3>
-    <small>分享匿名牌組、AI 組牌流派、行動、勝負、AI 防守與反制次數及最多三個 AI 進攻回合的公開盤面與試算，不含暱稱或牌序。</small>
+    <small>分享匿名牌組、AI 組牌流派、性格、逐回合戰術與分差、行動、勝負、AI 防守與反制次數及最多三個 AI 進攻回合的公開盤面與試算，不含暱稱或牌序。</small>
     <p id="aiReportQuickStatus" role="status" aria-live="polite"></p>
     <button type="button" id="aiReportQuick" aria-describedby="aiReportQuickStatus">只分享匿名戰況</button>
   </section>
@@ -33029,12 +33032,12 @@ body:has(dialog.choice-dock[open]) #duelArea :is(.md-cell[data-zone],.md-cell[da
     <h3>回報給管理員</h3>
     <p>摘要與建議只給管理員查看，請勿填寫個資。</p>
     <section id="aiReportAttachment" hidden>
-      <label><input type="checkbox" id="aiReportAttach">附上雙方起始牌組、AI 組牌流派與逐回合行動</label>
+      <label><input type="checkbox" id="aiReportAttach">附上雙方起始牌組、AI 組牌流派、性格與逐回合行動</label>
       <small>包含主牌、額外牌的卡名與張數及公開行動。取消勾選只送文字。</small>
       <details id="aiReportDetails"><summary id="aiReportPreviewTitle"></summary><pre id="aiReportPreview"></pre></details>
       <div id="aiReportStudy" hidden>
         <label id="aiReportLearnChoice"><input type="checkbox" id="aiReportLearn" aria-describedby="aiReportLearnHint">同時分享給 AI 學習</label>
-        <small>學習資料含匿名牌組、AI 組牌流派、行動、勝負、AI 防守與反制次數及最多三個 AI 進攻回合的公開盤面與試算。</small>
+        <small>學習資料含匿名牌組、AI 組牌流派、性格、逐回合戰術與分差、行動、勝負、AI 防守與反制次數及最多三個 AI 進攻回合的公開盤面與試算。</small>
         <small id="aiReportLearnHint" aria-live="polite"></small>
         <label id="aiReportReviewChoice" hidden><input type="checkbox" id="aiReportReview">先由管理員確認再納入</label>
       </div>
@@ -33369,7 +33372,7 @@ body:has(dialog.choice-dock[open]) #duelArea :is(.md-cell[data-zone],.md-cell[da
     quick.hidden=!available||learn.checked;
     quick.disabled=quick.hidden||!!active.pending;
     quick.textContent=s?.state?'重試匿名分享':'只分享匿名戰況';
-    const privacy='只分享本場的雙方牌組、回合行動、難度、AI 組牌流派與勝負分數，不含摘要和備註。';
+    const privacy='只分享本場的雙方牌組、回合行動、難度、AI 組牌流派、性格、逐回合戰術與分差、勝負分數，不含摘要和備註。';
     ai('QuickStatus').textContent=s?.shared?'✓ 已分享匿名戰況，本場只計算一次。':
       s?.held||s?.sending?s.state:
       DUEL.studyUndo?'本場曾使用上一步，可回報但不納入 AI 學習。':
@@ -36716,6 +36719,10 @@ document.addEventListener('DOMContentLoaded',()=>{
 document.addEventListener('DOMContentLoaded',()=>{
   // Add the newest entry first. The button, date groups and read marker all use this list.
   const releases=[
+    {version:193,date:'2026-12-24',title:"AI 戰術性格與學習分析",items:[
+      "單機及牌組試打簡化為進攻型、防守型、自適應型。自適應會依戰況切換五種戰術。",
+      "學習中心保留歷史性格，新增樣本分級、逐回合戰術與切換後分差。普通和困難優先驗證自適應打法。"
+    ]},
     {version:192,date:'2026-12-24',title:"AI 學習中心新增指定驗證",items:[
       "管理員可指定普通或困難的種族、研究主題和方案，分別驗證打法、組牌或兩者搭配。達到勝率與配對檢定門檻才自動採用。",
       "可在學習中心查看排隊與驗證結果，領取前可取消。簡單難度維持原有預組。"
@@ -37504,7 +37511,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 </style>
 <script>
 (()=>{
-  const build=/* LEARNING_BUILD */192;
+  const build=/* LEARNING_BUILD */193;
   const choice=document.getElementById('learnSolo'),status=document.getElementById('learnStatus');
   const key='xtcg-learning-opt-in-v1';
   const enabled=()=>{try{return localStorage.getItem(key)==='yes'}catch{return false}};
@@ -37562,6 +37569,16 @@ document.addEventListener('DOMContentLoaded',()=>{
     // screen must work even if automatic sharing was off at the opening draw.
     if(decks.every(Boolean))d.shareStudy={decks,...style(d),automatic:enabled()};
   }
+  // 每輪只取 AI 首次執行回合流程時的快照，排除重繪、盤面試算及同輪的後續動作。
+  function sampleTurn(d){
+    const s=d.shareStudy,turn=d.turn;
+    if(!s?.aiPersona||s.finished||d!==DUEL||d.gameResult||d.studyUndo||d.active!==2||
+       !Number.isInteger(turn)||turn<1||turn>200||turn<=(s.tactics?.at(-1)?.turn??0))return;
+    const mode=aiTacticalMode(2);
+    if(!mode)return;
+    const gap=calcScore(2).total-calcScore(1).total;
+    if(Number.isInteger(gap)&&Math.abs(gap)<20000)(s.tactics??=[]).push({turn,mode,gap});
+  }
   async function finish(d,scores){
     const s=d.shareStudy;
     if(!s||s.finished||!online()||!d.gameResult||AI_ENABLED[1]||!AI_ENABLED[2]||
@@ -37575,6 +37592,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     // when the editable feedback summary has changed or a receipt was lost.
     s.report={build,mode:d.adventure?'adventure':'solo',level:d.aiDifficulty,
       ...(s.aiLine!=null?{aiLine:s.aiLine}:{}),...(s.aiPersona?{aiPersona:s.aiPersona}:{}),scores:[...scores],first:d.firstPlayer,winner:d.gameResult.winner,decks:s.decks,events};
+    if(s.tactics?.length)s.report.tactics=s.tactics;
     const replays=window.XtcgReplay?.finish(d);
     if(replays?.length)s.report.replays=replays;
     const decisions=window.XtcgEvidence?.finish(d);
@@ -37608,7 +37626,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     s.sending=false;
     note(s.shared?'已分享匿名戰況':'未確認匿名戰況送達，可在「匿名回報」重試');
   }
-  window.XtcgLearning=Object.freeze({start,finish,share,rule,line,refresh,style});
+  window.XtcgLearning=Object.freeze({start,finish,share,rule,line,refresh,style,sampleTurn});
   refresh();
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
 })();
@@ -39025,7 +39043,7 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>xtcg-foil{scale:1.08}
 #starHome nav [data-resume]::after{grid-area:1/3/3/4;justify-self:start;margin-right:10px}
 #starHome [data-resume] small{display:block;grid-area:2/2;color:#a0f6ed;letter-spacing:normal;font:500 12px/1.55 system-ui}
 </style>
-<dialog id="checkpointDialog" data-build="192" aria-labelledby="checkpointTitle">
+<dialog id="checkpointDialog" data-build="193" aria-labelledby="checkpointTitle">
   <h2 id="checkpointTitle">繼續未完成的對戰</h2>
   <p id="checkpointInfo"></p>
   <small id="checkpointNote"></small>
@@ -39485,9 +39503,9 @@ document.addEventListener('DOMContentLoaded',()=>{
   function snapshot(b,lines){
     const d=b||DUEL,me=b?roomView.seat+1:1;
     const names=pile=>(pile||[]).map(c=>typeof c==='string'?c:c?.name).filter(n=>typeof n==='string');
-    const detail={format:'xtcg-public-1',build:192,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
+    const detail={format:'xtcg-public-1',build:193,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
       mode:b?'連線':d.adventure?'冒險':'單機',actions:lines.slice(-100),sides:[]};
-    const header=['v192 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
+    const header=['v193 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
     for(const p of [1,2]){
       const s=b?b.sides[p-1]:getP(p),field=b?s.field:s.fieldCard?.name;
       const side={race:s.race,score:b?s.score:calcScore(p).total,reward:s.reward,field:field||null,
@@ -40553,7 +40571,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   target.onchange=odds;
   const line=el('labLine'),persona=el('labPersona');
   for(const [id,name] of AI_LINE_OPTIONS)line.add(new Option(name,id));
-  for(const [id,[name]] of Object.entries(AI_PERSONAS))persona.add(new Option(name,id));
+  for(const id of AI_PERSONA_CHOICES)persona.add(new Option(AI_PERSONAS[id][0],id));
   line.value='lines';persona.value='adaptive';
   race.onchange=()=>{
     const pair=AI_LINES[race.value];

@@ -142,7 +142,10 @@ function createArena(job){
       // Building an AI deck must not advance the match RNG. Keep a stable
       // construction stream even if the browser adds another random choice.
       random=(job.seed^Math.imul(1+races.indexOf(race),0x9e3779b1)^round)>>>0;
-      const d=g.aiBuildRaceDeck(race,level,scout,round,rule,false,style);
+      // Both arms play the default solo personality. Keep the league's
+      // special opponent profiles and easy starter decks unchanged.
+      const persona=level!=='easy'&&style==null?'adaptive':null;
+      const d=g.aiBuildRaceDeck(race,level,scout,round,rule,false,style,persona);
       assert.ok(d);assert.deepEqual(g.validateOfficialDeck(d),[]);
       if(level==='easy')assert.deepEqual(d.cards,g.raceStarters(race)[round%g.raceStarters(race).length].cards);
       cache.set(key,d);
@@ -178,6 +181,11 @@ function createArena(job){
     const d=g.DUEL;
     assert.equal(d.firstPlayer,first);assert.equal(d.aiDifficulty,level);
     assert.equal(g.aiLearningPolicy(seat),ownRule);
+    if(level!=='easy'){
+      assert.equal(g.getP(seat).aiPersona,'adaptive');
+      assert.ok(g.aiTacticalMode(seat));
+      if(style==null)assert.equal(g.getP(3-seat).aiPersona,'adaptive');
+    }
     for(let step=0;step<5000&&!d.gameResult;step++){
       tasks.sort((a,b)=>a.at-b.at);
       const t=tasks.shift();

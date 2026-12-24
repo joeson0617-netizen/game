@@ -67,10 +67,10 @@ function validReplay(t,events){
 export function cleanReport(r,paired,archived=false){
   const extended=r&&Object.hasOwn(r,'replays'),choices=r&&Object.hasOwn(r,'decisions');
   const styled=r&&Object.hasOwn(r,'aiLine');
-  const personal=r&&Object.hasOwn(r,'aiPersona');
+  const personal=r&&Object.hasOwn(r,'aiPersona'),sampled=r&&Object.hasOwn(r,'tactics');
   if(personal&&(r.build<189||!styled||![-1,0,1].includes(r.aiLine)||!['assault','guard','balanced','control','combo','adaptive'].includes(r.aiPersona)))return null;
   if(styled&&(r.build<144||r.mode!=='solo'||!['normal','hard'].includes(r.level)||!(r.build>=174?[-1,0,1,2,3]:[-1,0,1]).includes(r.aiLine)))return null;
-  if(!exact(r,['build','mode','level',...(styled?['aiLine']:[]),...(personal?['aiPersona']:[]),'scores','first','winner','decks','events',...(extended?['replays']:[]),...(choices?['decisions']:[])])||
+  if(!exact(r,['build','mode','level',...(styled?['aiLine']:[]),...(personal?['aiPersona']:[]),...(sampled?['tactics']:[]),'scores','first','winner','decks','events',...(extended?['replays']:[]),...(choices?['decisions']:[])])||
     !(archived?Number.isSafeInteger(r.build)&&r.build>=81&&r.build<=BUILD:r.build===BUILD)||
     !seat(r.first)||!seat(r.winner)||!Array.isArray(r.scores)||r.scores.length!==2||
     !r.scores.every(s=>Number.isInteger(s)&&Math.abs(s)<10000)||
@@ -98,6 +98,19 @@ export function cleanReport(r,paired,archived=false){
   const clean={build:r.build,mode:r.mode,level:r.level,first:r.first,winner:r.winner,scores:r.scores,decks,events};
   if(styled)clean.aiLine=r.aiLine;
   if(personal)clean.aiPersona=r.aiPersona;
+  if(sampled){
+    if(!personal||r.build<193||!Array.isArray(r.tactics)||!r.tactics.length||r.tactics.length>200)return null;
+    clean.tactics=[];
+    let previous=0;
+    for(const t of r.tactics){
+      if(!exact(t,['turn','mode','gap'])||!Number.isInteger(t.turn)||t.turn<=previous||t.turn>200||
+          !Number.isInteger(t.gap)||Math.abs(t.gap)>=20000||
+          !['assault','guard','balanced','control','combo'].includes(t.mode)||
+          (r.aiPersona!=='adaptive'&&r.aiPersona!==t.mode))return null;
+      clean.tactics.push({turn:t.turn,mode:t.mode,gap:t.gap});
+      previous=t.turn;
+    }
+  }
   if(extended){
     if(paired||r.build<112||!Array.isArray(r.replays)||r.replays.length<1||r.replays.length>3||
        !r.replays.every((t,i)=>validReplay(t,events)&&(!i||t.turn>r.replays[i-1].turn)))return null;
@@ -580,7 +593,7 @@ export function createLearningInbox(sql,atomic){
     if(!report)return fail('請檢查遊戲版本、牌組與戰況格式');
     if(legacy&&report.build>=99)return fail('不適用舊版補入');
     // Optional analysis labels must not create a second copy of the same match.
-    const {replays,decisions,aiLine,aiPersona,...identity}=report;
+    const {replays,decisions,aiLine,aiPersona,tactics,...identity}=report;
     const body=JSON.stringify(report),hash=await fingerprint(JSON.stringify(identity));
     return atomic(()=>{
       if(sql('SELECT 1 FROM studies WHERE hash=?',hash).length)return ok(manual?{duplicate:true}:undefined);

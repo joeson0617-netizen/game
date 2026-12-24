@@ -4056,13 +4056,15 @@ function renderDuelSetup(){
 }
 
 const AI_PERSONAS={
-  assault:['強攻型','優先部署高攻單位，有利時主動突破。'],
+  assault:['進攻型','優先部署高攻單位，有利時主動突破。'],
   guard:['防守型','重視阻擋與高星單位，保留防線和反制。'],
   balanced:['均衡型','兼顧得分與交換，依種族特長和學習成果行動。'],
   control:['控制型','先處理對方關鍵單位，留意魔法與反制時機。'],
   combo:['連動型','保留能配合的素材，優先完成種族與卡牌連動。'],
-  adaptive:['自適應型','依分差、戰線與手牌切換打法。開局選定的牌組不變。']
+  adaptive:['自適應型','依分差、戰線與手牌，在進攻、防守、均衡、控制和連動間切換。開局牌組不變。']
 };
+// 舊對局仍可使用完整 AI_PERSONAS。新局只開放下列三種性格。
+const AI_PERSONA_CHOICES=['assault','guard','adaptive'];
 const AI_LINE_OPTIONS=[['classic','經典配牌'],['first','第一流派'],['second','第二流派'],['lines','自動適應']];
 function aiSetupPersona(level){
   const group=document.getElementById('aiPersonaChoices');
@@ -4072,9 +4074,9 @@ function aiSetupPersona(level){
   if(level==='easy'){hint.textContent='';return null;}
   if(!group.children.length){
     let choice='adaptive';
-    try{const saved=localStorage.getItem('xtcg-ai-persona');if(Object.hasOwn(AI_PERSONAS,saved))choice=saved;}catch{}
-    group.innerHTML=Object.entries(AI_PERSONAS).map(([id,[name]])=>
-      '<label><input type="radio" name="aiPersona" value="'+id+'"'+(id===choice?' checked':'')+'>'+name+'</label>').join('');
+    try{const saved=localStorage.getItem('xtcg-ai-persona');if(AI_PERSONA_CHOICES.includes(saved))choice=saved;}catch{}
+    group.innerHTML=AI_PERSONA_CHOICES.map(id=>
+      '<label><input type="radio" name="aiPersona" value="'+id+'"'+(id===choice?' checked':'')+'>'+AI_PERSONAS[id][0]+'</label>').join('');
   }
   const selected=group.querySelector('input:checked')?.value||'adaptive';
   hint.textContent=AI_PERSONAS[selected][1];
@@ -4464,7 +4466,7 @@ const AI_STYLE_PACKS=[
   '肌肉魔法|振奮藥水|前線號角|大雷擊|小雷擊|紅星獎盃|破甲小兵|中星城騎士',
   '法術解析|你看不到我|復原魔法|起來重打|復活術|終極無效化|盾甲兵|退休的破甲老兵'
 ];
-// v189 的性格只影響單機評分。舊對練仍以固定的兩組測試配牌驗證原策略。
+// 單機與自我對戰共用性格評分，聯賽指定的搶攻、守勢對手保留原測試配牌。
 const AI_PERSONA_POOLS={
   assault:AI_STYLE_PACKS[0]+'|塗毒|睡眠反擊拳',
   guard:AI_STYLE_PACKS[1]+'|削弱藥水|一根香蕉|小陷阱',
@@ -18349,6 +18351,7 @@ function aiTakeTurn(delay=500){
       if(DUEL._battleSequence.multiWindow&&!aiCastAvailableMagic(aiP))continueMultiBattle();
       return;
     }
+    if(aiP===2&&duel.shareStudy)window.XtcgLearning?.sampleTurn?.(duel);
     var guard=aiPhaseGuard();
     if(guard>30){
       addLog('AI 流程保護：同一階段行動超過 30 次，停止自動操作，請檢查遊戲紀錄。');

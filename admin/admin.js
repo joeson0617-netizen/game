@@ -1817,7 +1817,7 @@ function renderReplays(matches){
   match.onchange=load;load();
 }
 // The AI always occupies P2 in solo reports, regardless of the selected perspective.
-const personaNames={assault:'強攻型',guard:'防守型',balanced:'均衡型',control:'控制型',combo:'連動型',adaptive:'自適應型'};
+const personaNames={assault:'進攻型',guard:'防守型',balanced:'均衡型',control:'控制型',combo:'連動型',adaptive:'自適應型'};
 function studyPersona(r){
   return studyStyle(r)?(Object.hasOwn(personaNames,r.aiPersona)?r.aiPersona:'unknown'):'';
 }
@@ -1839,6 +1839,56 @@ function styleSuffix(r){
   const title=styleTitle(r);
   return title?' · '+title+(personaNames[r.aiPersona]?' · '+personaNames[r.aiPersona]:''):'';
 }
+function sampleTier(n){
+  return n<30?'樣本不足':n<100?'初步觀察':n<300?'具參考價值':'樣本較充足';
+}
+function summarizeTactics(reports){
+  const modes=new Map(['assault','guard','balanced','control','combo'].map(mode=>
+    [mode,{games:0,turns:0,switches:0,observed:0,improved:0,delta:0}]));
+  for(const {aiPersona,tactics} of reports){
+    if(aiPersona!=='adaptive')continue;
+    const seen=new Set();
+    for(const [i,t] of tactics.entries()){
+      const row=modes.get(t.mode),prev=tactics[i-1],next=tactics[i+1];
+      row.turns++;
+      if(!seen.has(t.mode)){row.games++;seen.add(t.mode)}
+      if(!prev||prev.turn+1!==t.turn||prev.mode===t.mode)continue;
+      row.switches++;
+      if(next?.turn!==t.turn+1)continue;
+      row.observed++;
+      row.improved+=Number(next.gap>t.gap);
+      row.delta+=next.gap-t.gap;
+    }
+  }
+  return modes;
+}
+function renderTactics(root,matches){
+  const logs=matches.filter(r=>studyStyle(r)&&r.tactics?.length);
+  const adaptive=logs.filter(r=>r.aiPersona==='adaptive');
+  root.append(elStudy('h2','自適應型 · 戰術切換'),
+    elStudy('p','普通與困難各按種族共用學習資料。以下只統計 v193 起有回合紀錄的自適應對局，共 '+adaptive.length+' 場。每回合取 AI 第一次行動前的戰術，同場可用多種戰術。'));
+  if(adaptive.length){
+    root.append(studyTable(['戰術','使用場次','樣本','回合數','切入次數','可追蹤次數','分差改善率','平均分差變化'],
+      [...summarizeTactics(adaptive)].map(([mode,s])=>[personaNames[mode],s.games,sampleTier(s.games),
+        s.turns,s.switches,s.observed,ratio(s.improved,s.observed),s.observed?(s.delta/s.observed).toFixed(1):'—'])),
+      elStudy('p','相鄰回合戰術改變算一次切入。比較切入當下與下回合的 AI 領先分數，缺下回合就不計改善率和平均變化。對手行動也會影響分差，不能據此判定戰術優劣。'));
+  }
+  if(!logs.length)return;
+  const detail=elStudy('details'),panel=studyBox('tacticLog');
+  detail.append(elStudy('summary','查看逐回合戰術（含固定性格，共 '+logs.length+' 場）'));
+  const select=studySelect('tacticMatch','對局',logs.map((r,i)=>[String(i),
+    (i+1)+' · v'+r.build+' '+difficulties[r.level]+' '+r.decks[1].race+' '+personaNames[r.aiPersona]+' 對 '+r.decks[0].race+' · AI '+(r.winner===2?'勝':'敗')]),detail);
+  select.onchange=()=>{
+    const {tactics}=logs[select.selectedIndex];
+    panel.replaceChildren(studyTable(['回合','戰術','AI 分差','至下回合變化'],tactics.map(({turn,mode,gap},i)=>{
+      const next=tactics[i+1];
+      return ['T'+turn,personaNames[mode],gap,next?.turn===turn+1?next.gap-gap:'—'];
+    })));
+  };
+  detail.append(panel);
+  select.onchange();
+  root.append(detail);
+}
 function renderLines(matches){
   const root=$('studyLines'),groups=new Map();
   let unknown=0;
@@ -1858,22 +1908,22 @@ function renderLines(matches){
     studyLevels.indexOf(a.level)-studyLevels.indexOf(b.level)||a.line-b.line);
   const totals=new Map();
   for(const g of rows){
-    if(g.persona==='未記錄')continue;
     const t=totals.get(g.persona)||{games:0,wins:0,margin:0};
     t.games+=g.games;t.wins+=g.wins;t.margin+=g.margin;totals.set(g.persona,t);
   }
   if(totals.size)root.append(elStudy('h2','戰術性格勝率'),
-    elStudy('p','從 v189 開始，依開局選擇的性格統計。自適應型全場只計一次，未記錄性格的對局保留在下表。'),
-    studyTable(['戰術性格','場次','AI 勝場','AI 勝率','平均分差'],Object.values(personaNames).map(name=>{
+    elStudy('p','從 v189 開始，依開局選擇的性格統計。每場只計一次，均衡、控制與連動保留歷史選擇。樣本依篩選後場次分級，未滿 30 場不足，30 至 99 場初步觀察，100 至 299 場具參考價值，300 場以上較充足。'),
+    studyTable(['戰術性格','場次','AI 勝場','AI 勝率','平均分差','樣本'],['進攻型','防守型','自適應型','均衡型','控制型','連動型','未記錄'].filter((name,i)=>i<3||totals.has(name)).map(name=>{
       const t=totals.get(name);
-      return t?[name,t.games,t.wins,ratio(t.wins,t.games),(t.margin/t.games).toFixed(1)]:[name,0,0,'—','—'];
+      return t?[name,t.games,t.wins,ratio(t.wins,t.games),(t.margin/t.games).toFixed(1),sampleTier(t.games)]:[name,0,0,'—','—',sampleTier(0)];
     })));
+  renderTactics(root,matches);
   root.append(elStudy('h2','AI 組牌表現 · 流派與戰術性格'),
     elStudy('p','只計單機普通與困難，固定從 AI 角度統計。平均分差為 AI 得分減玩家得分。先、後手欄顯示勝場／場次。'),
-    studyTable(['AI 種族','難度','配牌流派','場次','AI 勝場','AI 勝率','平均分差','AI 先手','AI 後手','戰術性格'],
+    studyTable(['AI 種族','難度','配牌流派','場次','AI 勝場','AI 勝率','平均分差','AI 先手','AI 後手','戰術性格','樣本'],
       rows.map(g=>[g.race,difficulties[g.level],g.title,g.games,g.wins,ratio(g.wins,g.games),
         (g.margin/g.games).toFixed(1),g.first?g.firstWins+'／'+g.first:'—',
-        g.games>g.first?(g.wins-g.firstWins)+'／'+(g.games-g.first):'—',g.persona]),
+        g.games>g.first?(g.wins-g.firstWins)+'／'+(g.games-g.first):'—',g.persona,sampleTier(g.games)]),
       '目前篩選條件下沒有已記錄配牌的對局。'),
     elStudy('p','從 v144 開始記錄。'+(unknown?'本次有 '+unknown+' 場未記錄流派，未列入比較。':'')+
       '樣本量與對手組成會影響勝率。此表不代表自我對戰驗證結果。'));
