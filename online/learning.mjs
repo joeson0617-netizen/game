@@ -727,7 +727,7 @@ export function createLearningInbox(sql,atomic){
   const active=s=>jobs(s).map(j=>({batchId:j.batchId,selectionId:j.selectionId,level:j.level,race:j.race,track:j.track,options:jobOptions(j),
     focus:j.focus,direct:j.direct,screenPairs:j.screenPairs,pairs:j.pairs,issued:j.issued,progress:j.progress}));
   // Exclude heartbeat ticks from the stamp so a live refresh reads only counters.
-  const stamp=s=>[BUILD,s.revision,s.requestVersion||0,films.stamp(),Math.floor(Date.now()/86400000),s.scans||0,s.deferred?.at||0,s.lastRunner?.at||0,sql('SELECT max(seq) n FROM studies')[0].n||0].join('.');
+  const stamp=s=>[BUILD,s.revision,s.requestVersion||0,films.stamp(),Math.floor(Date.now()/86400000),s.scans||0,s.deferred?.at||0,s.versionPause?.at||0,s.lastRunner?.at||0,sql('SELECT max(seq) n FROM studies')[0].n||0].join('.');
   function progress(s){
     const available=allLessons(),videoOutcomes=films.results(),stats=coreStats().detail;
     const network=model();
@@ -800,6 +800,19 @@ export function createLearningInbox(sql,atomic){
     if(s.build!==BUILD){
       // Preserve the last installed policy independently of the rollback point.
       if(Number.isInteger(s.build)&&s.build<BUILD)s.reference={build:s.build,policy:s.policy};
+      // Retire only the exact work that was in flight. Never use an old
+      // build number alone to acknowledge an unknown submission. Keep the
+      // tokens private even after the new runner has picked up the queue.
+      if(Number.isSafeInteger(s.build)&&s.build<BUILD){
+        const retired=jobs(s).filter(j=>j.id&&Number.isSafeInteger(j.revision)).map(j=>({
+          id:j.id,revision:j.revision,build:s.build,simulator:s.simulator
+        }));
+        if(retired.length){
+          s.retiredTrials=[...retired,...(s.retiredTrials||[])].slice(0,12);
+          s.versionPause={at:Date.now(),runnerBuild:s.build,workerBuild:BUILD,count:retired.length};
+          delete s.deferred;
+        }else if(s.versionPause)s.versionPause.workerBuild=BUILD;
+      }
       // A trial is tied to its exact simulator. Keep the last approved policy,
       // rollback point, counters, validation history and moderation settings.
       cancelTrials(s);
@@ -835,7 +848,7 @@ export function createLearningInbox(sql,atomic){
     }
     return s;
   };
-  const save=s=>sql('INSERT OR REPLACE INTO learner(id,body) VALUES(1,?)',JSON.stringify(s));
+  const save=s=>sql('INSERT OR REPLACE INTO learner(id,body) VALUES(1,?)',JSON.stringify({...s,simulator:SIMULATOR}));
   const current=s=>{
     const picks=s.paused?[]:sql('SELECT level,race,other,pick FROM arena_lines WHERE pick IS NOT NULL');
     return {build:BUILD,revision:s.revision,policy:s.policy,...(s.paused?{}:coreSnapshot(true)),...(picks.length?{linePicks:picks}:{})};
@@ -1102,8 +1115,36 @@ export function createLearningInbox(sql,atomic){
     save(s);
     return trial;
   }
+  function versionStop(b){
+    // v196 understands deferred claims and blocked/skipped submissions. The
+    // explicit signal also lets v197+ stop self-play at the next heartbeat.
+    return ok({versionChanged:true,runnerBuild:b.build,workerBuild:BUILD,
+      job:null,deferred:true,blocked:true,skipped:b.result===null,passed:false,
+      reason:'因版本更新暫停驗證，未採用舊版結果，留待新版重新驗證。'});
+  }
+  function runnerConnected(s,b){
+    if(b.build===BUILD)delete s.versionPause;
+    delete s.deferred;
+    s.lastRunner={at:Date.now(),build:b.build};
+    save(s);
+  }
   function control(path,b){
     const s=state();
+    // A missing or malformed fingerprint is still an ordinary mismatch.
+    const older=Number.isSafeInteger(b.build)&&b.build>=98&&b.build<BUILD&&
+      typeof b.simulator==='string'&&/^[a-f0-9]{64}$/.test(b.simulator);
+    if(older&&(path==='heartbeat'||path==='submit')&&s.retiredTrials?.some(t=>
+      t.build===b.build&&t.id===b.id&&t.revision===b.revision&&
+      (!t.simulator||t.simulator===b.simulator)))return versionStop(b);
+    if(older&&(path==='selectedTrial'||path==='trial'&&(!compatibleRunner(b)||s.retiredTrials?.some(t=>t.build===b.build)))){
+      // An old runner arriving late must not replace a live runner's status.
+      if(!s.versionPause&&s.lastRunner?.build!==BUILD){
+        s.versionPause={at:Date.now(),runnerBuild:b.build,workerBuild:BUILD,count:0};
+        delete s.deferred;
+        save(s);
+      }
+      return versionStop(b);
+    }
     if(path==='policy')return ok(current(s));
     if(path==='researchBatch')return manageResearch(s,b);
     if(path==='researchHistory'){
@@ -1124,7 +1165,7 @@ export function createLearningInbox(sql,atomic){
       const tick={stamp:stamp(s),active:active(s)};
       if(b.stamp===tick.stamp)return ok(tick);
       return ok({...tick,...current(s),research:researchBoard(s),requests:selectionList(s),overview:overview(s),lineStats:lineStats(s),progress:progress(s),videos:videoStudies(s),history:s.history,paused:s.paused,
-        canRollback:!!s.previous,training:summary(),lastRunner:s.lastRunner||null,deferred:s.deferred||null});
+        canRollback:!!s.previous,training:summary(),lastRunner:s.lastRunner||null,deferred:s.deferred||null,versionPause:s.versionPause||null});
     }
     if(path==='dashboard'){
       const before=b.before??Number.MAX_SAFE_INTEGER;
@@ -1134,7 +1175,7 @@ export function createLearningInbox(sql,atomic){
       const total=sql('SELECT count(*) n FROM studies')[0].n;
       reindex(s);backfill(s);
       const pendingJobs=jobs(s).map(({race,level})=>({race,level}));
-      return ok({...current(s),...(b.before==null?{lineNames:LINE_NAMES,research:researchBoard(s),requests:selectionList(s),overview:overview(s),lineStats:lineStats(s),progress:progress(s),videos:videoStudies(s),lastRunner:s.lastRunner||null,deferred:s.deferred||null,training:summary(),stamp:stamp(s),active:active(s)}:{}),manualHistory:b.manualHistory===true,total,paused:s.paused,canRollback:!!s.previous,history:s.history,pendingJobs,pending:pendingJobs[0]||null,next,
+      return ok({...current(s),...(b.before==null?{lineNames:LINE_NAMES,research:researchBoard(s),requests:selectionList(s),overview:overview(s),lineStats:lineStats(s),progress:progress(s),videos:videoStudies(s),lastRunner:s.lastRunner||null,deferred:s.deferred||null,versionPause:s.versionPause||null,training:summary(),stamp:stamp(s),active:active(s)}:{}),manualHistory:b.manualHistory===true,total,paused:s.paused,canRollback:!!s.previous,history:s.history,pendingJobs,pending:pendingJobs[0]||null,next,
         ...pageReviews(rows.slice(0,30))});
     }
     if(path==='selectedTrial'){
@@ -1147,7 +1188,7 @@ export function createLearningInbox(sql,atomic){
         const job=held.find(j=>j.selectionId&&(!id||j.selectionId===id));
         return job?ok({job}):ok({job:null,notice:'其他工作已領取，請等候完成。'});
       }
-      s.lastRunner={at:Date.now(),build:b.build};
+      runnerConnected(s,b);
       const job=claimSelection(s,null,()=>false,id);
       return ok({job,notice:job?undefined:'目前沒有可領取的指定工作。'});
     }
@@ -1163,9 +1204,7 @@ export function createLearningInbox(sql,atomic){
         s.deferred={at:Date.now(),runnerBuild:Number.isSafeInteger(b.build)?b.build:null,workerBuild:BUILD};
         save(s);return ok({job:null,deferred:true,workerBuild:BUILD});
       }
-      if(s.deferred)delete s.deferred;
-      s.lastRunner={at:Date.now(),build:b.build};
-      save(s);
+      runnerConnected(s,b);
       const slot=b.research===true?(b.slot??0):null;
       if(slot!==null&&(!Number.isInteger(slot)||slot<0||slot>=10))return fail('研究輪次無效');
       const job=nextJob(s,b.level,b.exclude,b.videos===true,slot,b.league===true,b.defer);

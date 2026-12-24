@@ -8,29 +8,38 @@ const interrupted=errors=>({pairs:0,better:0,worse:0,same:0,baseWins:0,candidate
 // A progress outage must never turn a finished comparison into a failed one.
 // Coalesce updates while a request is in flight. No deck or match data is sent.
 function reporter(job,call){
-  let queued,writing;
+  const controller=new AbortController();
+  let queued,writing,upgrade;
   async function flush(){
     while(queued){
       const next=queued;
       queued=null;
-      try{await call(next,5000)}catch{console.warn('暫時無法回報驗證進度，繼續對戰')}
+      try{
+        const reply=await call(next,5000);
+        if(reply.versionChanged){
+          upgrade=reply;
+          queued=null;
+          controller.abort();
+        }
+      }catch{console.warn('暫時無法回報驗證進度，繼續對戰')}
     }
     writing=null;
   }
   return {
+    signal:controller.signal,
     mark(stage,done,variant){
-      if(!job.reportProgress||done%(stage==='screen'?16:64)!==0)return;
+      if(upgrade||!job.reportProgress||done%(stage==='screen'?16:64)!==0)return;
       queued={action:'heartbeat',id:job.id,revision:job.revision,stage,done,variant};
       writing??=flush();
     },
-    async finish(){queued=null;await writing}
+    async finish(){queued=null;await writing;return upgrade}
   };
 }
 async function compare(job,play,playVariants,progress){
   const {variants,screenPairs,screenSeed,base,level,build,race,seed,pairs}=job;
   if(!Array.isArray(variants)||!variants.length||variants.length>4||
       !Number.isInteger(screenPairs)||(job.direct?screenPairs!==0:screenPairs<1||screenPairs>2000))throw Error('驗證工作格式錯誤');
-  const common={base,level,build,race,focus:job.focus,...(job.cores&&{cores:job.cores})};
+  const common={base,level,build,race,signal:progress.signal,focus:job.focus,...(job.cores&&{cores:job.cores})};
   // An audit or the pre-registered second stage has exactly one fixed arm.
   if(job.direct){
     if(variants.length!==1)throw Error('複查方案不符');
@@ -55,6 +64,7 @@ async function compare(job,play,playVariants,progress){
     // Never leave an acquired job waiting after a timeout or a worker crash.
     screen=variants.map(()=>({...interrupted(screenPairs),changedDeck:0,changedActions:0,aliasOf:-1,improvedRaces:0,regressedRaces:0,affectedRaces:0}));
   }
+  if(progress.signal.aborted)return;
   const variant=chooseVariant(screen,screenPairs,job.batchId?variants:null);
   if(variant<0&&screen.every(row=>!row.errors))return {screen,variant,...(study&&{study}),result:null};
   let result,lineWins,control;
@@ -67,6 +77,7 @@ async function compare(job,play,playVariants,progress){
     }catch{}
     if(!control||changed(control))return {screen,variant,result:interrupted(pairs),control};
   }
+  if(progress.signal.aborted)return;
   if(variant>=0){
     try{
       progress.mark('trial',0,variant);
@@ -93,7 +104,14 @@ export async function train({origin,key,level,selectedOnly=false,videos=false,re
       headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify({build:BUILD,simulator:SIMULATOR,...body})});
     if(!r.ok)throw Error('驗證服務回應 '+r.status);
     const data=await r.json();if(!data.ok)throw Error('驗證服務回應格式錯誤');
+    if(data.versionChanged!==undefined&&(data.versionChanged!==true||data.runnerBuild!==BUILD||
+        !Number.isSafeInteger(data.workerBuild)||data.workerBuild<=BUILD||data.passed!==false||
+        data.blocked!==true||data.deferred!==true||data.job!==null))throw Error('升版通知格式錯誤');
     return data;
+  }
+  function stopForUpgrade(data){
+    console.log('因版本更新暫停驗證，v'+BUILD+' → v'+data.workerBuild+'。已提交的結果保留，未完成項目留待新版驗證。');
+    return decisions;
   }
   // Only defer the affected difficulty/race for this invocation. The server
   // retains queued work and decides what to issue next, including retries.
@@ -109,7 +127,9 @@ export async function train({origin,key,level,selectedOnly=false,videos=false,re
       console.log('本次排程已執行 60 分鐘，剩餘工作留待下次。');
       break;
     }
-    const {job,deferred,workerBuild,notice}=await call(selectedOnly?{action:'selectedTrial',selectionId}:{action:'trial',...(research&&{research:true,slot:n%10,...(league&&{league:true})}),...(videos&&{videos:true}),...(level?{level,exclude:visited}:deferredKeys.size?{defer:[...deferredKeys]}:{})});
+    const claim=await call(selectedOnly?{action:'selectedTrial',selectionId}:{action:'trial',...(research&&{research:true,slot:n%10,...(league&&{league:true})}),...(videos&&{videos:true}),...(level?{level,exclude:visited}:deferredKeys.size?{defer:[...deferredKeys]}:{})});
+    if(claim.versionChanged)return stopForUpgrade(claim);
+    const {job,deferred,workerBuild,notice}=claim;
     if(deferred){console.log('房間服務 v'+workerBuild+' 使用不同的對戰程式，待更新排程後再驗證。');return decisions}
     if(!job){if(notice)console.log(notice);break}
     if(selectedOnly){
@@ -129,8 +149,10 @@ export async function train({origin,key,level,selectedOnly=false,videos=false,re
     visited.push(job.race);
     const progress=reporter(job,call);
     const output=await compare(job,play,playVariants,progress);
-    await progress.finish();
+    const upgrade=await progress.finish();
+    if(upgrade)return stopForUpgrade(upgrade);
     const decision=await call({action:'submit',id:job.id,revision:job.revision,...output});
+    if(decision.versionChanged)return stopForUpgrade(decision);
     for(const [i,row] of output.screen.entries()){
       const state=row.errors?'中斷':row.aliasOf>=0?'與方案 '+(row.aliasOf+1)+' 相同':!changed(row)?'無變化略過':i===output.variant?'入選':'未入選';
       console.log(job.level,job.race,'初選',job.variants[i].key,'組牌',row.changedDeck,'操作',row.changedActions,

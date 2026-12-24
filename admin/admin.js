@@ -551,7 +551,7 @@ function startWatch(data){
       const patch=await studyApi({action:'watch',stamp:data.stamp},ctl);
       if(!alive()||ctl!==watchRequest)return;
       if(patch.build&&patch.build!==data.build){
-        text('watchTime','網站版本已變更，請重新整理頁面。');return;
+        text('watchTime',(patch.versionPause?'因版本更新暫停驗證。':'網站版本已變更。')+'請重新整理頁面。');return;
       }
       const fullUpdate=patch.stamp!==data.stamp;
       const changed=fullUpdate||patch.active.some((j,i)=>j.progress?.stage!==data.active[i]?.progress?.stage);
@@ -703,7 +703,7 @@ function releasePanel(data){
   while(next.getTime()<=Date.now())next.setUTCHours(next.getUTCHours()+12);
   const jobs=data.active??data.pendingJobs??[];
   const queued=data.research?.rows.filter(r=>r.state==='queued').length||0;
-  const state=data.deferred?'驗證延後，請核對版本':data.paused?'已暫停':jobs.length?'正在驗證':
+  const state=data.paused?'已暫停':jobs.length?'正在驗證':data.versionPause?'因版本更新暫停驗證':data.deferred?'驗證延後，請核對版本':
     data.research?.batch?.paused&&queued?'研究批次已暫停':queued?'等待驗證':'目前沒有執行中的驗證';
   const cards=elStudy('div');cards.className='release-grid';
   const add=(name,value)=>{
@@ -753,7 +753,7 @@ function renderStudyStatus(data){
     renderLearningOverview(data);
     renderLineStats(data);
     const jobs=data.pendingJobs??(data.pending?[data.pending]:[]);
-    const status=data.paused?'驗證已暫停':jobs.length?(data.active?'驗證工作 · ':'待驗證 · ')+jobs.map(job=>difficulties[job.level]+' '+job.race).join('、'):'開放驗證';
+    const status=data.paused?'驗證已暫停':jobs.length?(data.active?'驗證工作 · ':'待驗證 · ')+jobs.map(job=>difficulties[job.level]+' '+job.race).join('、'):data.versionPause?'因版本更新暫停驗證':'開放驗證';
     text('studyState','v'+data.build+' · 策略版次 '+data.revision+' · '+status);
 }
 function renderStudyPolicy(data){
@@ -1653,7 +1653,15 @@ function renderProgress(data){
       elStudy('p','每場授權戰況都會逐場分析，發現有效線索就更新模型。研究策略通過自我對戰驗證後才會採用。主牌核心候選另依採用率調整自組牌。'));
     root.append(overview);
   }
-  if(data.deferred){
+  if(data.versionPause&&!data.paused){
+    const {at,runnerBuild,workerBuild,count}=data.versionPause;
+    const notice=studyBox('studyDeferred');
+    notice.setAttribute('role','status');
+    notice.append(elStudy('strong','因版本更新暫停驗證 · '+full.format(at)+'（台灣時間）'),
+      elStudy('div','驗證程式 v'+runnerBuild+' → 正式站 v'+workerBuild+(count?' · '+count+' 項未完成':'')),
+      elStudy('div','已採用的策略和研究佇列已保留。新版排程接手後會重新驗證未完成的研究，無須重建批次。'));
+    root.append(notice);
+  }else if(data.deferred){
     const {at,runnerBuild,workerBuild}=data.deferred;
     const notice=studyBox('studyDeferred');
     notice.setAttribute('role','status');

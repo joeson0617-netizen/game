@@ -359,6 +359,8 @@ export async function simulate(job,progress){
 }
 export async function simulateVariants(job,variants,progress){
   let completed=0;
+  const {signal}=job;
+  signal?.throwIfAborted();
   assert.equal(job.build,BUILD);
   assert.ok(Number.isSafeInteger(job.pairs)&&job.pairs>0&&job.pairs<=2000);
   assert.ok(Array.isArray(variants)&&variants.length>0);
@@ -371,11 +373,14 @@ export async function simulateVariants(job,variants,progress){
     const w=new Worker(new URL(import.meta.url),{env:{},execArgv:[],workerData:{
       xtcgTrial:true,observe:!!progress,job:{cores:job.cores,league:job.league,reference:job.reference,focus:job.focus,control:job.control,race,level,build,base,pairs,seed,diagnostics,measureLines,measureChanges,measureCoverage},variants,start,stride}});
     const timeout=setTimeout(()=>{w.terminate();reject(Error('超過驗證時間'))},25*60*1000);
+    const stop=()=>{clearTimeout(timeout);w.terminate();reject(signal.reason)};
+    signal?.addEventListener('abort',stop,{once:true});
     w.on('message',row=>{
+      if(signal?.aborted)return;
       if(row.step===1)progress(++completed);
       else resolve(row);
     });w.once('error',reject);
-    w.once('exit',n=>{clearTimeout(timeout);if(n)reject(Error('驗證程序異常結束'))});
+    w.once('exit',n=>{signal?.removeEventListener('abort',stop);clearTimeout(timeout);if(n)reject(Error('驗證程序異常結束'))});
   })));
   const results=variants.map(()=>counters(job));
   for(const rows of batch)for(const [index,row] of rows.entries())merge(results[index],row);
