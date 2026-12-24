@@ -7,7 +7,7 @@ export function rollOpeningRps(random=Math.random){
   }while(a===b);
   return {moves:[moves[a],moves[b]],winner:(a-b+3)%3===1?1:2,rounds};
 }
-export function runBattle(players,seed,commands,firstPlayer=1,legacyEndCommands=0,legacyEnvyCommands=0,legacyGraveCommands=0,legacyDeclarationCommands=0,legacyRulingCommands=0,legacyExtraChoiceCommands=0,legacyAttackResetCommands=0,legacySixDeclarationCommands=0,legacySixRulingCommands=0,legacyPrivateSearchCommands=0,legacyShowCommands=0,legacyRevealRulingCommands=0,legacyNorthSearchCommands=0,legacyWheelAttackCommands=0,legacyTributePlacementCommands=0,legacyAuditCommands=0,legacyDecisionCommands=0,legacyFlightCommands=0,legacyExileCommands=0,legacySneakCommands=0,legacyResolutionCommands=0,legacyTreasureCommands=0,legacySoulCommands=0,legacyFriendCommands=0,legacyWildCommands=0,legacyZoneReturnCommands=0,legacyCableCommands=0,legacyMoveCommands=0,legacyAxeCommands=0,legacyV76Commands=0,legacyDragonCommands=0,legacySniperCommands=0,legacyCatCommands=0,legacyDismantleCommands=0,legacyCircusCommands=0,legacyFairyScoreCommands=0,legacyEndOrderCommands=0,legacyBootSearchCommands=0,legacyMainStartCommands=0,legacyFusionOrderCommands=0,legacyFusionPositionCommands=0,legacySpiritCommands=0,legacyDestructionCommands=0,legacyWheelEntryCommands=0,legacyPushCommands=0,legacyStayCommands=0,legacyWheelBoostCommands=0,legacyMechaCommands=0,legacyPlantPoisonCommands=0,legacyReturnOrderCommands=0,legacyGoatAttackCommands=0,legacyParasiteCommands=0,legacyOrder188Commands=0){
+export function runBattle(players,seed,commands,firstPlayer=1,legacyEndCommands=0,legacyEnvyCommands=0,legacyGraveCommands=0,legacyDeclarationCommands=0,legacyRulingCommands=0,legacyExtraChoiceCommands=0,legacyAttackResetCommands=0,legacySixDeclarationCommands=0,legacySixRulingCommands=0,legacyPrivateSearchCommands=0,legacyShowCommands=0,legacyRevealRulingCommands=0,legacyNorthSearchCommands=0,legacyWheelAttackCommands=0,legacyTributePlacementCommands=0,legacyAuditCommands=0,legacyDecisionCommands=0,legacyFlightCommands=0,legacyExileCommands=0,legacySneakCommands=0,legacyResolutionCommands=0,legacyTreasureCommands=0,legacySoulCommands=0,legacyFriendCommands=0,legacyWildCommands=0,legacyZoneReturnCommands=0,legacyCableCommands=0,legacyMoveCommands=0,legacyAxeCommands=0,legacyV76Commands=0,legacyDragonCommands=0,legacySniperCommands=0,legacyCatCommands=0,legacyDismantleCommands=0,legacyCircusCommands=0,legacyFairyScoreCommands=0,legacyEndOrderCommands=0,legacyBootSearchCommands=0,legacyMainStartCommands=0,legacyFusionOrderCommands=0,legacyFusionPositionCommands=0,legacySpiritCommands=0,legacyDestructionCommands=0,legacyWheelEntryCommands=0,legacyPushCommands=0,legacyStayCommands=0,legacyWheelBoostCommands=0,legacyMechaCommands=0,legacyPlantPoisonCommands=0,legacyReturnOrderCommands=0,legacyGoatAttackCommands=0,legacyParasiteCommands=0,legacyOrder188Commands=0,legacyCatExpiryCommands=0){
 const {document,window,localStorage,Math,setTimeout,clearTimeout,alert,prompt,confirm,drain}=makeHost(seed);
 
 var MOBILE_IMAGES={};
@@ -11767,8 +11767,15 @@ function attackerEndSpells(p,lost,cards,done){
   }
   next();
 }
+// 效果期限隨這次防守時點到期。跳過防守不會開啟升級或魔法的發動時機。
+function expireCatDefense(p){
+  const stamp=DUEL.turn+'|'+p;
+  delete getP(3-p).motherSneak;
+  paExpire(m=>m.managerDefense===p||(m.guardDefense===p&&m.guardStamp!==stamp));
+}
 function enterMainPhase(p,afterBattle=false){
   if(DUEL.phIdx!==1){
+    if(!window.replayingLegacyCatExpiry?.())expireCatDefense(p);
     expireGoatCopies(p);
     return startMainPhase(p);
   }
@@ -11786,9 +11793,7 @@ function enterMainPhase(p,afterBattle=false){
     else finish();
   }
   function finish(){
-    paExpire(m=>m.guardDefense===p&&m.guardStamp!==stamp);
-    delete other.motherSneak;
-    paExpire(m=>m.managerDefense===p);
+    expireCatDefense(p);
     expireDefenseEffects(p);
     if(p===1&&DUEL.training?.initial?.phase===1){
       DUEL.training.defenseFinished=true;
@@ -27071,6 +27076,7 @@ window.replayingLegacyFusionOrder=()=>readingFlightHistory&&legacyFusionOrderCom
 window.replayingWheelEntryBoost=()=>readingFlightHistory&&cursor>legacyWheelEntryCommands&&cursor<=legacyWheelBoostCommands;
 // 新增原地選項會改變玩家的取消索引，舊的效果仍依原選單重播。
 window.replayingLegacyPlantPoison=()=>readingFlightHistory&&legacyPlantPoisonCommands>0&&cursor<=legacyPlantPoisonCommands;
+window.replayingLegacyCatExpiry=()=>readingFlightHistory&&legacyCatExpiryCommands>0&&cursor<=legacyCatExpiryCommands;
 window.replayingLegacyOrder188=()=>readingFlightHistory&&legacyOrder188Commands>0&&cursor<=legacyOrder188Commands;
 window.replayingLegacyParasite=()=>readingFlightHistory&&legacyParasiteCommands>0&&cursor<=legacyParasiteCommands;
 window.replayingLegacyGoatAttack=()=>readingFlightHistory&&legacyGoatAttackCommands>0&&cursor<=legacyGoatAttackCommands;
