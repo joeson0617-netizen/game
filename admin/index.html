@@ -143,10 +143,15 @@
           <label>遊戲版本<select id="studyBuild"></select></label>
           <label>對戰難度<select id="studyLevel"><option value="">全部對局</option><option value="easy">簡單（含冒險）</option><option value="normal">普通</option><option value="hard">困難</option><option value="pvp">雙人連線</option></select></label>
           <label>AI 組牌<select id="studyStyle">
-            <option value="">全部對局</option><option value="lines">雙流派輪替（兩套）</option>
-            <option value="0">輪替 · 第一流派</option><option value="1">輪替 · 第二流派</option>
-            <option value="2">第三流派 · 搶攻</option><option value="3">第四流派 · 守勢</option>
+            <option value="">全部對局</option><option value="lines">第一及第二流派</option>
+            <option value="0">第一流派</option><option value="1">第二流派</option>
+            <option value="2">舊版第三流派 · 搶攻</option><option value="3">舊版第四流派 · 守勢</option>
             <option value="-1">經典配牌</option><option value="unknown">未記錄流派</option>
+          </select></label>
+          <label>戰術性格<select id="studyPersona">
+            <option value="">全部性格</option><option value="assault">強攻型</option><option value="guard">防守型</option>
+            <option value="balanced">均衡型</option><option value="control">控制型</option><option value="combo">連動型</option>
+            <option value="adaptive">自適應型</option><option value="unknown">未記錄性格</option>
           </select></label>
           <label>操作方種族<select id="studyRace"></select></label>
           <label>操作方<select id="studySeat"><option value="human">真人玩家</option><option value="cpu">電腦對手</option></select></label>

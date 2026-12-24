@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="zh-TW">
 <head>
-<meta name="xtcg-build" content="188">
-<meta name="xtcg-cache" content="xtcg-20261224-updates-195">
+<meta name="xtcg-build" content="189">
+<meta name="xtcg-cache" content="xtcg-20261224-updates-196">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>星靈王XTCG非官方線上版</title>
@@ -685,7 +685,17 @@ body[data-screen="duel"] #gameHeader .home-nav {flex:0 0 auto;padding-inline:14p
 .duel-setup label {font-size:14px;font-weight:600}
 .duel-setup select {width:100%;min-height:42px;margin-bottom:8px}
 .duel-setup button {min-height:44px}
-#aiStarterTitle{font-size:14px}
+#aiStarterTitle,#aiPersonaTitle{font-size:14px}
+#aiPersonaChoices:not([hidden]){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+#aiPersonaChoices label{display:flex;align-items:center;justify-content:center;gap:5px;min-height:40px;background:#101b32;border:1px solid #505772;border-radius:7px;color:#dbeafe;cursor:pointer}
+#aiPersonaChoices label:has(:checked){border-color:#6ddac6;background:#113936;color:#bffcf0}
+#aiPersonaChoices input{margin:0;accent-color:#58d4bc;width:15px;height:15px;padding:0}
+#aiPersonaChoices label:focus-within{outline:2px solid #7eead6;outline-offset:1px}
+#aiPersonaHint{font-size:13px;line-height:1.5;color:#a4e4d9}
+#aiPersonaHint:empty{display:none}
+@media(max-width:540px){#aiPersonaChoices label{font-size:13px}#aiPersonaChoices{gap:5px}}
+@media(min-width:480px) and (max-height:540px){#aiPersonaChoices{grid-column:2/-1}#aiPersonaHint{grid-column:1/-1}}
+.md-hud .ai-intent{font-size:11px;color:#9ff1da;margin-left:5px}
 #aiStarterChoices:not([hidden]){display:flex;flex-wrap:wrap;gap:8px}
 #aiStarterChoices[data-race="strategy"] label{flex:1 1 calc(50% - 8px);min-width:0}
 @media(max-width:540px){#aiStarterChoices[data-race="strategy"] label{font-size:13px;padding:3px;gap:3px}}
@@ -6023,7 +6033,7 @@ function raceStarters(race){return battleRun((function*(race){
   return (yield battleIter(XLW41_PRESET_DECKS,"filter",d=>{return battleRun((function*(){return (d.race===race);}).call(this));}));
 }).apply(this,arguments));}
 // Draw from races, not decks. A second starter must not double a race's odds.
-function aiSetupOpponent(playerId,id,level=document.getElementById('aiDifficulty')?.value||'normal',starterId=''){return battleRun((function*(){
+function aiSetupOpponent(playerId,id,level=document.getElementById('aiDifficulty')?.value||'normal',starterId='',persona=null){return battleRun((function*(){
   if(!AI_ENABLED[1])(yield window.XtcgLearning?.refresh());
   const races=(yield playableRaces());
   if(id===RANDOM_AI_RACE){
@@ -6039,10 +6049,12 @@ function aiSetupOpponent(playerId,id,level=document.getElementById('aiDifficulty
     const rival=level==='hard'?STORE.list[playerId]:level==='normal'?{race:(yield STORE.list[playerId]?.race)}:null;
     const classic=level!=='easy'&&starterId==='classic';
     const style=level==='easy'?null:starterId==='rush'?2:starterId==='guard'?3:null;
-    const adaptive=!!rival&&!style&&level!=='easy'&&!classic&&!AI_ENABLED[1];
+    const fixed=starterId==='first'?0:starterId==='second'?1:null;
+    const adaptive=!!rival&&!style&&level!=='easy'&&!classic&&fixed==null&&!AI_ENABLED[1];
     const choice=adaptive&&(yield learnedLine(level,id,rival.race));
-    const round=adaptive?((yield choice?.index)??(yield nextAiLine.get(id))??0):aiArenaRound;
-    const deck=(yield aiBuildRaceDeck(id,level,rival,round,(yield window.XtcgLearning?.rule(level,id)),classic,style));
+    const round=fixed??(adaptive?((yield choice?.index)??(yield nextAiLine.get(id))??0):aiArenaRound);
+    const deck=(yield aiBuildRaceDeck(id,level,rival,round,(yield window.XtcgLearning?.rule(level,id)),classic,style,persona));
+    if(deck&&deck.aiPersona)deck.lineMode=starterId||'lines';
     if(deck&&choice)deck.lineChoice=choice;
     return deck;
   }
@@ -6074,6 +6086,8 @@ function renderDuelSetup(){return battleRun((function*(){
     '<label for="dP2">AI 種族</label><select id="dP2" onchange="updateDuelSetupHint()">'+raceOptions+'</select>'+
     '<label for="aiDifficulty">電腦難度</label><select id="aiDifficulty" onchange="updateDuelSetupHint()"><option value="easy">簡單</option><option value="normal" selected>普通</option><option value="hard">困難</option></select>'+
     '<span id="aiStarterTitle" hidden>AI 預組</span><div id="aiStarterChoices" role="radiogroup" aria-labelledby="aiStarterTitle" onchange="updateDuelSetupHint()" hidden></div>'+
+    '<span id="aiPersonaTitle" hidden>戰術性格</span><div id="aiPersonaChoices" role="radiogroup" aria-labelledby="aiPersonaTitle" aria-describedby="aiPersonaHint" onchange="updateDuelSetupHint()" hidden></div>'+
+    '<div id="aiPersonaHint"></div>'+
     '<div id="duelSetupHint" role="status"></div><button class="gold" onclick="startDuel()">開始對戰</button></section>';
   const decks=(yield Object.keys(STORE.list)), player=(yield document.getElementById('dP1')),ai=(yield document.getElementById('dP2'));
   if((yield decks.includes(STORE.cur)))player.value=STORE.cur;
@@ -6081,6 +6095,30 @@ function renderDuelSetup(){return battleRun((function*(){
   (yield updateDuelSetupHint());
 }).apply(this,arguments));}
 
+const AI_PERSONAS={
+  assault:['強攻型','優先部署高攻單位，有利時主動突破。'],
+  guard:['防守型','重視阻擋與高星單位，保留防線和反制。'],
+  balanced:['均衡型','兼顧得分與交換，依種族特長和學習成果行動。'],
+  control:['控制型','先處理對方關鍵單位，留意魔法與反制時機。'],
+  combo:['連動型','保留能配合的素材，優先完成種族與卡牌連動。'],
+  adaptive:['自適應型','依分差、戰線與手牌切換打法。開局選定的牌組不變。']
+};
+const AI_LINE_OPTIONS=[['classic','經典配牌'],['first','第一流派'],['second','第二流派'],['lines','自動適應']];
+function aiSetupPersona(level){return battleRun((function*(level){
+  const group=(yield document.getElementById('aiPersonaChoices'));
+  if(!(yield group?.querySelector)||AI_ENABLED[1])return null;
+  group.hidden=(yield document.getElementById('aiPersonaTitle')).hidden=level==='easy';
+  const hint=(yield document.getElementById('aiPersonaHint'));
+  if(level==='easy'){hint.textContent='';return null;}
+  if(!group.children.length){
+    let choice='adaptive';
+    try{const saved=(yield localStorage.getItem('xtcg-ai-persona'));if((yield Object.hasOwn(AI_PERSONAS,saved)))choice=saved;}catch{}
+    group.innerHTML=(yield (yield battleIter((yield Object.entries(AI_PERSONAS)),"map",([id,[name]])=>{return battleRun((function*(){return ('<label><input type="radio" name="aiPersona" value="'+id+'"'+(id===choice?' checked':'')+'>'+name+'</label>');}).call(this));})).join(''));
+  }
+  const selected=(yield group.querySelector('input:checked')?.value)||'adaptive';
+  hint.textContent=AI_PERSONAS[selected][1];
+  return selected;
+}).apply(this,arguments));}
 function duelStarterChoice(race,level){return battleRun((function*(race,level){
   const group=(yield document.getElementById('aiStarterChoices'));
   if(!(yield group?.querySelector)||AI_ENABLED[1])return '';
@@ -6090,16 +6128,23 @@ function duelStarterChoice(race,level){return battleRun((function*(race,level){
   const choices=group.setupChoices??=new Map();
   const selected=(yield group.querySelector('input:checked'));
   if(selected&&group.dataset.race)(yield choices.set(group.dataset.race,selected.value));
-  title.textContent=level==='easy'?'AI 預組':'AI 組牌';
+  title.textContent=level==='easy'?'AI 預組':'牌組流派';
   if(level!=='easy'){
     group.hidden=title.hidden=false;
     if(group.dataset.race!=='strategy'){
       group.dataset.race='strategy';
       let multiple=false;
       try{multiple=(yield localStorage.getItem('xtcg-ai-lines'))==='on';}catch{}
-      const preferred=(yield choices.get('strategy'))||(multiple?'lines':'classic');
-      group.innerHTML=(yield (yield battleIter([['classic','經典配牌'],['lines','雙流派輪替／適應'],['rush','第三流派 · 搶攻'],['guard','第四流派 · 守勢']],"map",([id,label])=>{return battleRun((function*(){return ('<label><input type="radio" name="aiStyle" value="'+id+'"'+
+      let saved;
+      try{saved=(yield localStorage.getItem('xtcg-ai-line-mode'));}catch{}
+      const preferred=(yield choices.get('strategy'))||((yield battleIter(AI_LINE_OPTIONS,"some",([id])=>{return battleRun((function*(){return (id===saved);}).call(this));}))?saved:multiple?'lines':'classic');
+      group.innerHTML=(yield (yield battleIter(AI_LINE_OPTIONS,"map",([id,label])=>{return battleRun((function*(){return ('<label><input type="radio" name="aiStyle" value="'+id+'"'+
           (preferred===id?' checked':'')+'>'+label+'</label>');}).call(this));})).join(''));
+    }
+    const pair=AI_LINES[race];
+    for(const [i,id] of (yield ['first','second'].entries())){
+      const input=(yield group.querySelector('input[value="'+id+'"]'));
+      if((yield input?.nextSibling))input.nextSibling.textContent=(i?'第二':'第一')+(pair?' · '+pair[i].title:'流派');
     }
     return (yield group.querySelector('input:checked')?.value)||'classic';
   }
@@ -6122,9 +6167,9 @@ function updateDuelSetupHint(){return battleRun((function*(){
   var a=(yield document.getElementById('dP1')),b=(yield document.getElementById('dP2'));
   if(!a||!b)return;
   const level=(yield document.getElementById('aiDifficulty')).value,random=b.value===RANDOM_AI_RACE;
-  const starter=(yield duelStarterChoice(b.value,level));
+  const starter=(yield duelStarterChoice(b.value,level)),persona=(yield aiSetupPersona(level));
   const classic=starter==='classic';
-  const opponent=random?null:(yield aiSetupOpponent(a.value,b.value,level,starter));
+  const opponent=random?null:(yield aiSetupOpponent(a.value,b.value,level,starter,persona));
   var e1=(yield validateOfficialDeck(a.value)),e2=random?[]:opponent?(yield validateOfficialDeck(opponent)):['沒有可用的合格牌組'];
   node.textContent=e1.length||e2.length?'目前選取的牌組無法開始對戰。\nP1：'+((yield e1.join('；'))||'合格')+'\nP2：'+((yield e2.join('；'))||'合格'):'';
   if(node.textContent)return;
@@ -6139,7 +6184,7 @@ function updateDuelSetupHint(){return battleRun((function*(){
     const count=(yield battleIter(CARDS,"reduce",(n,c)=>{return battleRun((function*(){return (n+(c.is_extra_card?opponent.cards[c.name]||0:0));}).call(this));},0));
     node.textContent=source+'，20 張主牌、'+count+' 張額外牌。';
   }else{
-    const reason=opponent.studyStyle===2?'優先施壓與突破':opponent.studyStyle===3?'保留資源與守分':!opponent.lineChoice?'輪替':opponent.lineChoice.explore?'探索另一套':'對戰首選';
+    const reason=starter!=='lines'?'固定':!opponent.lineChoice?'輪替':opponent.lineChoice.explore?'探索另一套':'對戰首選';
     node.textContent=(classic?'':opponent.name+'（'+reason+'）。')+info;
   }
 }).apply(this,arguments));}
@@ -6457,6 +6502,84 @@ const AI_STYLE_PACKS=[
   '肌肉魔法|振奮藥水|前線號角|大雷擊|小雷擊|紅星獎盃|破甲小兵|中星城騎士',
   '法術解析|你看不到我|復原魔法|起來重打|復活術|終極無效化|盾甲兵|退休的破甲老兵'
 ];
+// v189 的性格只影響單機評分。舊對練仍以固定的兩組測試配牌驗證原策略。
+const AI_PERSONA_POOLS={
+  assault:AI_STYLE_PACKS[0]+'|塗毒|睡眠反擊拳',
+  guard:AI_STYLE_PACKS[1]+'|削弱藥水|一根香蕉|小陷阱',
+  control:'打斷你一下|法術解析|小雷擊|魔法反制|終極無效化|地震術|天氣晴|削弱藥水|CPU過載',
+  combo:'復活術|招魂|法術保護|法力回收壺|觀光阿姨|旅店常客|復活膠囊|一根香蕉|你看不到我',
+  adaptive:'振奮藥水|小陷阱|復活術|法術解析|破甲小兵|盾甲兵|天氣晴|前線號角'
+};
+function aiPersonaDeck(deck,persona,other,policy,byName,answer,hard){return battleRun((function*(deck,persona,other,policy,byName,answer,hard){
+  if(!(yield Object.hasOwn(AI_PERSONAS,persona)))return deck;
+  const out={...deck,aiPersona:persona};
+  // 保留已驗證的特別配額及全部種族核心。均衡型沿用已學配牌。
+  if(persona==='balanced'||(yield policy?.catBudget)&&deck.race==='喵喵賊')return out;
+  const pool=(yield AI_PERSONA_POOLS[persona].split('|'));
+  const line=(yield AI_LINES[deck.race]?.[deck.aiLine]),rule=policy||{};
+  const keep=(yield aiProtectedAnswers(deck,other,rule,answer,hard));
+  for(const n of [...((yield line?.core)||[]),...((yield line?.open)||[]),...((yield line?.follow)||[]),...(rule.keep||[]),
+    ...(rule.play||[]),...((yield rule.research?.pool)||[]),...pool])(yield keep.add(n));
+  const main=(yield battleIter((yield Object.keys(deck.cards)),"filter",n=>{return battleRun((function*(){return (!(yield byName.get(n)).is_extra_card);}).call(this));}));
+  const flex=(yield (yield battleIter(main,"filter",n=>{return battleRun((function*(){
+    const c=(yield byName.get(n));
+    return c.race!==deck.race&&!c.is_god_card&&deck.cards[n]===1&&!(yield keep.has(n));
+  }).call(this));})).reverse());
+  const free=c=>{return battleRun((function*(){return (c.card_type==='單位卡'&&!(yield Number(c.tribute_cost)));}).call(this));};
+  let openers=(yield battleIter(main,"filter",n=>{return battleRun((function*(){return ((yield free((yield byName.get(n)))));}).call(this));})).length,changed=0;
+  for(const name of pool){
+    const add=(yield byName.get(name));
+    if(!add||out.cards[name]||add.is_extra_card||add.is_god_card||(yield getCardLimit(add))<1||!(yield isCardAllowed(add,deck.race)))continue;
+    const i=(yield battleIter(flex,"findIndex",n=>{return battleRun((function*(){
+      const c=(yield byName.get(n));
+      return ((yield Number(c.mana_cost))||0)===((yield Number(add.mana_cost))||0)&&
+        (c.card_type==='單位卡')===(add.card_type==='單位卡')&&(!(yield free(c))||(yield free(add))||openers>5);
+    }).call(this));}));
+    if(i<0)continue;
+    const remove=flex[i],cards={...out.cards,[name]:1};
+    delete cards[remove];
+    if((yield validateOfficialDeck({...out,cards})).length)continue;
+    (yield flex.splice(i,1));
+    openers+=(yield Number((yield free(add))))-(yield Number((yield free((yield byName.get(remove))))));
+    out.cards=cards;
+    if(++changed===3)break;
+  }
+  return out;
+}).apply(this,arguments));}
+function aiTacticalMode(p){return battleRun((function*(p){
+  if(!DUEL||!(yield aiPlansAssault(p))||DUEL.adventure||DUEL.training||window.xlwRoomChoice)return null;
+  const side=(yield getP(p)),persona=side.aiPersona;
+  if(!persona||!(yield Object.hasOwn(AI_PERSONAS,persona)))return null;
+  if(persona!=='adaptive')return persona;
+  // 每次用當下公開盤面與本方資源重新評估，不改牌組、不讀對方手牌或牌庫。
+  const foe=(yield getP(3-p)),mine=(yield battleIter((yield Object.values(side.slots)),"filter",Boolean)),theirs=(yield battleIter((yield Object.values(foe.slots)),"filter",Boolean));
+  const gap=(yield calcScore(p)).total-(yield calcScore(3-p)).total;
+  if(DUEL.countdown)return gap>0?'guard':'assault';
+  if(foe.earlyCondition||theirs.length>=mine.length+2)return 'control';
+  if(gap>=4||gap>0&&side.hand.length<=2)return 'guard';
+  if(gap<=-4&&mine.length)return 'assault';
+  if((yield battleIter(theirs,"some",u=>{return battleRun((function*(){return ((yield aiBoardEngines.has(u.card.name))||(yield Number(u.card.star))>=5);}).call(this));}))&&gap<=0)return 'control';
+  if(DUEL.turn<=2&&side.hand.length>=3||mine.length<2&&side.hand.length>=3)return 'combo';
+  if(mine.length>theirs.length&&side.hand.length>=2)return 'assault';
+  if(side.hand.length<=1&&mine.length>1)return 'guard';
+  return 'balanced';
+}).apply(this,arguments));}
+function aiComboPiece(p,c){return battleRun((function*(p,c){
+  const line=(yield aiActiveLine(p)),rule=(yield aiLearningPolicy(p));
+  if((yield line?.open.includes(c.name))||(yield line?.follow.includes(c.name))||(yield aiBoardEngines.has(c.name)))return true;
+  if((yield rule?.pairs?.some(([a,b])=>{return battleRun((function*(){return (a===c.name||b===c.name);}).call(this));})))return true;
+  return c.race===(yield getP(p)).race&&(yield /合體|召喚|被獻祭|開盤|充能/.test(c.effect||''));
+}).apply(this,arguments));}
+function aiPersonaValue(p,c,opening=false){return battleRun((function*(){
+  const mode=(yield aiTacticalMode(p));
+  if(!mode||mode==='balanced')return 0;
+  if((yield isMagicCard(c)))return (yield AI_PERSONA_POOLS[mode]?.split('|').includes(c.name))?(opening?5:3):0;
+  if(mode==='assault')return (yield Math.min(9,2*(yield Math.max(0,(yield Number(c.attack))||0))));
+  if(mode==='guard')return (yield aiSuppliesBlock(c))?10:(yield Math.min(7,2*(yield Math.max(0,(yield Number(c.star))||0))));
+  if(mode==='control')return (yield /破壞|禁錮|無效|除外|綁架|橫放/.test(c.effect||''))?9:0;
+  if(mode==='combo'&&(yield aiComboPiece(p,c)))return 10;
+  return 0;
+}).apply(this,arguments));}
 function aiStudyStyle(p){return battleRun((function*(p){
   if(!(yield aiActiveLine(p)))return null;
   return (yield getP(p)).studyStyle;
@@ -6573,7 +6696,7 @@ function aiCatBudgetDeck(deck,other,variant){return battleRun((function*(deck,ot
   const candidate={...deck,cards:(yield Object.fromEntries((yield battleIter(names,"map",n=>{return battleRun((function*(){return ([n,1]);}).call(this));}))))};
   return (yield validateOfficialDeck(candidate)).length?null:candidate;
 }).apply(this,arguments));}
-function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=null,classic=false,style=null){return battleRun((function*(){
+function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=null,classic=false,style=null,persona=null){return battleRun((function*(){
   if(!(yield (yield playableRaces()).includes(race)))return null;
   if(level==='easy'){
     // Use an isolated copy of the complete printed starter, including its own extra cards.
@@ -6642,7 +6765,7 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=n
   }
   if(race==='喵喵賊'&&(yield learningRule?.catBudget)&&(yield ['normal','hard'].includes(level))){
     const budget=(yield aiCatBudgetDeck(deck,(yield playerDeck?.race),variant));
-    if(budget)return budget;
+    if(budget)return (yield aiPersonaDeck(budget,persona,(yield playerDeck?.race),learningRule,byName,null,hard));
   }
   if(pick&&level!=='easy'&&!(yield lineCore?.length)){
     const substitutions=AI_ARENA_UNITS[race];
@@ -6761,7 +6884,7 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=n
   if(level!=='easy'){
     if(mana<15&&!(yield aiBalanceMagic(deck,byName,free,hard,offensive,s,vsOrcs,vsCats,firstAnswer,learnedCard))){
       // A learned flex card is optional if it would prevent a legal 15-point package.
-      if(learnedCard)return (yield aiBuildRaceDeck(race,level,playerDeck,round,null,classic,style));
+      if(learnedCard)return (yield aiBuildRaceDeck(race,level,playerDeck,round,null,classic,style,persona));
       return null;
     }
     (yield completeExtraZone(deck));
@@ -6772,8 +6895,9 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=n
     const rule={...learningRule,research:{kind:'single',pool:(yield AI_STYLE_PACKS[style-2].split('|'))}};
     return (yield aiResearchDeck(tested,(yield playerDeck?.race),rule,byName,firstAnswer,hard));
   }
-  return (yield learningRule?.research)&&(yield ['normal','hard'].includes(level))
+  const researched=(yield learningRule?.research)&&(yield ['normal','hard'].includes(level))
     ?(yield aiResearchDeck(tested,(yield playerDeck?.race),learningRule,byName,firstAnswer,hard)):tested;
+  return level==='easy'?researched:(yield aiPersonaDeck(researched,persona,(yield playerDeck?.race),learningRule,byName,firstAnswer,hard));
 }).apply(this,arguments));}
 function buildPState(deckOrId){return battleRun((function*(deckOrId){
   var d=(deckOrId&&typeof deckOrId==='object'?deckOrId:STORE.list[deckOrId])||(yield curDeck()),dk=[],ex=[];
@@ -6791,7 +6915,7 @@ function buildPState(deckOrId){return battleRun((function*(deckOrId){
   dk=(yield battleIter(dk,"map",function(c){return battleRun((function*(c){return (yield xlw43DuelArt(c,d))}).apply(this,arguments));}));ex=(yield battleIter(ex,"map",function(c){return battleRun((function*(c){return (yield xlw43DuelArt(c,d))}).apply(this,arguments));}));
   return{
     name:d.name,race:d.race,deck:dk,hand:(yield dk.splice(0,4)),extra:ex,
-    ...(d.aiLine!=null?{aiLine:d.aiLine}:{}),...(d.studyStyle?{studyStyle:d.studyStyle}:{}),
+    ...(d.aiLine!=null?{aiLine:d.aiLine}:{}),...(d.studyStyle?{studyStyle:d.studyStyle}:{}),...(d.aiPersona?{aiPersona:d.aiPersona}:{}),
     grave:[],exile:[],wheel:[],fieldCard:null,slots:{},
     reward:0,energy:0,mullDone:false
   };
@@ -11201,7 +11325,7 @@ function startDuel(options){return battleRun((function*(options){
     const level=(yield document.getElementById('aiDifficulty')?.value)||'normal';
     if(opponent===RANDOM_AI_RACE&&(yield validateOfficialDeck(player)).length){(yield updateDuelSetupHint());return;}
     rotating=opponent==='@arena'||opponent===RANDOM_AI_RACE||(yield (yield playableRaces()).includes(opponent));
-    enemy=(yield aiSetupOpponent(player,opponent,level,(yield duelStarterChoice(opponent,level))));
+    enemy=(yield aiSetupOpponent(player,opponent,level,(yield duelStarterChoice(opponent,level)),(yield aiSetupPersona(level))));
     if(!enemy){
       const hint=(yield document.getElementById('duelSetupHint'));
       if(hint)hint.textContent='沒有可用的合格 AI 牌組，請重新選擇種族。';
@@ -11241,7 +11365,11 @@ function startDuel(options){return battleRun((function*(options){
       (yield aiLineVisits.set(key,(count+1)%5));
       try{(yield localStorage.setItem(key,(yield String((count+1)%5))))}catch{}
     }
-    if(enemy.aiLine!=null)(yield nextAiLine.set(enemy.race,1-enemy.aiLine));
+    if(enemy.aiLine!=null&&(!enemy.lineMode||enemy.lineMode==='lines'))(yield nextAiLine.set(enemy.race,1-enemy.aiLine));
+    if(enemy.aiPersona)try{
+      (yield localStorage.setItem('xtcg-ai-persona',enemy.aiPersona));
+      (yield localStorage.setItem('xtcg-ai-line-mode',enemy.lineMode));
+    }catch{}
     try{(yield localStorage.setItem('xtcg-ai-lines',enemy.aiLine!=null?'on':'off'));}catch{}
   }
   if(training)return (yield window.XtcgJourney.prepare(DUEL));
@@ -13335,7 +13463,7 @@ function aiLineMulligan(p,baseline,rule){return battleRun((function*(p,baseline,
   const pool=(yield battleIter((yield hand.concat((yield side.deck.slice(0,4)))),"map",c=>{return battleRun((function*(){
     const opener=c.card_type==='單位卡'&&!(yield handTributeCost(side,c))&&c.name!=='魔法炸彈客';
     const support=(yield ['魔法炸彈客','盾牌人偶','山羊術','魔法反制','削弱藥水','法術保護'].includes(c.name));
-    const priority=(yield aiOpeningBonus(p,c,intel))+(yield aiLineBonus(p,c,true));
+    const priority=(yield aiOpeningBonus(p,c,intel))+(yield aiLineBonus(p,c,true))+(yield aiPersonaValue(p,c,true));
     const score=(opener?9+2*((yield offFieldStat(c.star))||0)+(yield Math.min(6,(yield offFieldStat(c.attack))||0)):support?15:(yield isMagicCard(c))?6:3)+
       (yield Math.min(22,priority))+((yield aiBoardEngines.has(c.name))?15:0);
     return {name:c.name,score,opener,support};
@@ -13430,7 +13558,7 @@ function aiBaselineMulligan(p){return battleRun((function*(p){
   if((yield aiEasyPower(p)))return (yield aiPowerMulligan(p));
   if((yield aiChiefDeck(p)))return (yield aiChiefMulligan(p));
   const side=(yield getP(p)),keep=new Set(),intel=(yield aiOpponentIntel(p));
-  const ranked=(yield (yield battleIter(side.hand,"map",(card,i)=>{return battleRun((function*(){return ({card,i,value:(yield aiHandValue(p,card))+(yield aiOpeningBonus(p,card,intel))+(yield aiLineBonus(p,card,true))});}).call(this));})).sort((a,b)=>{return battleRun((function*(){return (b.value-a.value);}).call(this));}));
+  const ranked=(yield (yield battleIter(side.hand,"map",(card,i)=>{return battleRun((function*(){return ({card,i,value:(yield aiHandValue(p,card))+(yield aiOpeningBonus(p,card,intel))+(yield aiLineBonus(p,card,true))+(yield aiPersonaValue(p,card,true))});}).call(this));})).sort((a,b)=>{return battleRun((function*(){return (b.value-a.value);}).call(this));}));
   const units=(yield battleIter(ranked,"filter",x=>{return battleRun((function*(){return (x.card.card_type==='單位卡'&&(yield handTributeCost(side,x.card))===0&&
     !((yield aiPlansAssault(p))&&(yield aiReservedBomber(p,x.card))));}).call(this));}));
   for(const x of (yield units.slice(0,2)))(yield keep.add(x.i));
@@ -17472,11 +17600,18 @@ function xlw57AiCounter(p,w){return battleRun((function*(p,w){
     if(w.card.name==='振奮藥水'?!(yield battleIter((yield paUnits(3-p)),"some",([,u])=>{return battleRun((function*(){return (u.state==='up'&&(yield xlwEffectiveStar(u,3-p))>=2);}).call(this));})):!(yield aiDefenseSpellTargets(3-p,w.card)).length)return false;
   }
   if((yield aiSaveWardCounter(p,w)))return false;
+  const mode=(yield aiTacticalMode(p));
+  // 非緊急時不把最後一張反制用在低收益的強化。反制連鎖和勝負關頭仍優先處理。
+  if((mode==='guard'||mode==='combo')&&!w.stack.length&&!DUEL.countdown&&!(yield getP(3-p)).earlyCondition&&
+     (yield ['振奮藥水','肌肉魔法','前線號角'].includes(target.card.name))&&
+     (yield battleIter((yield getP(p)).hand,"filter",c=>{return battleRun((function*(){return ((yield counterNames.includes(c.name)));}).call(this));})).length===1&&
+     (yield battleIter((yield paUnits(3-p)),"every",([,u])=>{return battleRun((function*(){return (u.state!=='atk');}).call(this));}))&&(yield calcScore(p)).total>=(yield calcScore(3-p)).total+3)return false;
   if((yield aiCatGuide(p))&&(yield ['和平巨人','塗毒','山羊術'].includes(target.card.name))&&(yield canUseMagicBomber(p,w))&&
      (!(yield aiCompetitive(p))||(yield aiReliableBomber(p,w))))return (yield useMagicBomber(p));
   // The current spell is public. Only reorder existing, legal responses.
   const learned=(yield aiLearningPolicy(p)?.counters?.find(([spell,name])=>{return battleRun((function*(){return (spell===target.card.name&&(yield counterNames.includes(name))&&(yield xlw57CounterLegal(p,name,w)));}).call(this));}));
-  var choice=(yield learned?.[1])||(yield battleIter(counterNames,"find",function(name){return battleRun((function*(name){return (yield xlw57CounterLegal(p,name,w));}).apply(this,arguments));}));
+  const responses=mode==='control'?['法術解析','魔法反制',...counterNames]:counterNames;
+  var choice=(yield learned?.[1])||(yield battleIter(responses,"find",function(name){return battleRun((function*(name){return (yield xlw57CounterLegal(p,name,w));}).apply(this,arguments));}));
   if((yield aiCompetitive(p))){
     const plan=(yield aiCounterPlan(p,w,choice));
     if(plan==='bomber')return (yield useMagicBomber(p));
@@ -18933,9 +19068,10 @@ function battleScoreMarkup(reward,captiveScore,total,publicMana,notes=[]){return
     (yield metric('total','md-lp','總分',(yield Number(total))))+'</div>';
 }).apply(this,arguments));}
 function renderHud(p,publicMana){return battleRun((function*(p,publicMana){
-  const st=(yield getP(p)),sc=(yield calcScore(p));
+  const st=(yield getP(p)),sc=(yield calcScore(p)),intent=(yield aiTacticalMode(p));
+  const badge=intent?'<small class="ai-intent">'+(st.aiPersona==='adaptive'?'自適應 · ':'')+AI_PERSONAS[intent][0]+'</small>':'';
   return '<div class="md-hud p'+p+'">'+
-    '<div><b>P'+p+' · '+(yield xlw71Escape(st.race))+'</b>'+
+    '<div><b>P'+p+' · '+(yield xlw71Escape(st.race))+'</b>'+badge+
     '<span style="font-size:11px;color:#cbd5e1">('+(yield xlw71Escape(st.name))+')</span></div>'+
     (yield battleScoreMarkup(st.reward,sc.captiveScore,sc.total,publicMana,(yield fairyScoreNotes(p))))+'</div>';
 }).apply(this,arguments));}
@@ -20019,6 +20155,9 @@ function aiMagicChoices(p,allowed){return battleRun((function*(p,allowed){
     }
   }
   const rule=(yield aiLearningPolicy(p)),match=(yield aiLearnedMatch(p,rule));
+  if((yield getP(p)).aiPersona)for(const o of options){
+    if(o.priority>=0&&!o.lastResort)o.priority+=(yield aiPersonaValue(p,o.card));
+  }
   if(rule)for(const o of options){
     if(o.priority<0||(yield aiAssaultSpell(p,o.card)))continue;
     const name=o.card.name,scale=(yield aiStarterProfile(p))?.5:1;
@@ -20924,6 +21063,13 @@ function aiAttackCandidates(onlySlot){return battleRun((function*(onlySlot){
     const safeBattle=canWin&&!reply&&!(yield preview?.redirect)&&!poisoned;
     if(!trophy&&!op.earlyCondition&&!(safeBattle&&(yield aiContextualLearning((yield aiLearningPolicy(aiP))))))
       score-=(yield aiLearnedAttackRisk(aiP,attacker,target,atk-def,reply>0||!!(yield preview?.redirect)));
+    const mode=(yield aiTacticalMode(aiP));
+    if(mode&&!trophy&&!lethal&&!op.earlyCondition){
+      if(mode==='assault'&&canWin)score+=chance*(pierce?12:6);
+      if(mode==='control'&&canRemove)score+=chance*((yield aiBoardEngines.has(target.card.name))||(yield aiSuppliesBlock(target.card))?15:(yield Math.min(7,(yield Number(target.card.star))||0)));
+      if(mode==='guard'&&!safeBattle)score-=(yield Math.min(16,(yield Math.max(0,risk))*.3));
+      if(mode==='combo'&&!safeBattle&&(yield aiComboPiece(aiP,attacker.card)))score-=10;
+    }
     const redirect=(yield preview?.redirect);
     const redirectLoss=redirect?(yield Math.max(0,score+shared-redirect.value)):0;
     // Resistance only covers targeted spells. Redirects, poison and buffs on the defender still matter.
@@ -21103,12 +21249,13 @@ function aiChooseTactic(preview){return battleRun((function*(preview){
   const pressure=(yield aiMachineMidgame(p))&&ahead?(yield aiPlan(p,true)).attack:
     (yield aiPlan(p)).attack*(hard?1:normal?1.14:1.25)*(aggressive?assaultWeight:1);
   const urgency=urgent?1.35:!ahead?1.1:1;
-  const profile=(yield aiStudyStyle(p));
+  const mode=(yield aiTacticalMode(p)),profile=mode==='assault'?2:mode==='guard'?3:(yield aiStudyStyle(p));
   const style=(normal||hard)&&!DUEL.adventure&&!DUEL.training&&!preserveLead&&
     (profile===2?'rally':profile===3?'reserve':(yield aiLearningPolicy(p)?.tempo));
   const tempo=style?(yield aiTempoFactor(style,(yield calcScore(p)).total-(yield calcScore(3-p)).total,DUEL.turn,DUEL.countdown,
     st.hand.length,(yield battleIter((yield Object.values(st.slots)),"filter",Boolean)).length,canDeploy,attack.first.canWin)):1;
-  const preference=preserveLead?1:profile===2&&attack.first.canWin?1.25:profile===3&&!urgent?.76:1;
+  const preference=preserveLead?1:profile===2&&attack.first.canWin?1.25:profile===3&&!urgent?.76:
+    mode==='combo'&&!urgent&&canDeploy?.84:mode==='control'&&!attack.first.canWin?.8:1;
   return attack.score*pressure*urgency*tempo*preference>arrange?'attack':'arrange';
 }).apply(this,arguments));}
 
@@ -21459,6 +21606,11 @@ function aiTributePlan(p,card,materials,needed){return battleRun((function*(p,ca
   const side=(yield getP(p)),needsSpace=!(yield hasFreeSlot(p)),options=(yield battleIter(materials,"map",key=>{return battleRun((function*(){
     const u=side.slots[key];
     let loss=(yield aiFieldValue(p,u));
+    const mode=(yield aiTacticalMode(p));
+    if(mode==='combo'&&(yield aiComboPiece(p,u.card)))loss+=(yield u.card.effect?.includes('被獻祭'))?-5:12;
+    else if(mode==='guard'&&(yield aiSuppliesBlock(u.card)))loss+=10;
+    else if(mode==='assault'&&u.state==='up')loss+=(yield Math.min(8,(yield Math.max(0,(yield Number(u.card.attack))||0))*2));
+    else if(mode==='control'&&(yield aiPersonaValue(p,u.card)))loss+=6;
     if((yield aiPlansAssault(p))&&side.race==='勇者公會'){
       // 保留能持續給獎勵的單位。護士也可以召回這次獻祭的金幣小魔。
       if((yield equipmentCount(u,'守護寶藏')))loss+=46;
@@ -21860,9 +22012,10 @@ function aiDeploymentBonus(p,c,tributes,planning=false){return battleRun((functi
 function aiPrintedValue(p,c,vacated){return battleRun((function*(p,c,vacated){
   const other=(yield getP(3-p)).race;
   let score=6+10*((yield Number(c.star))||0)+(yield aiPlan(p)).power*((yield Number(c.attack))||0);
-  const profile=(yield aiStudyStyle(p));
-  if(profile===2)score+=(yield Math.min(9,2*((yield Number(c.attack))||0)));
-  if(profile===3)score+=(yield aiSuppliesBlock(c))?10:(yield Math.min(7,2*((yield Number(c.star))||0)));
+  const mode=(yield aiTacticalMode(p)),profile=mode==='assault'?2:mode==='guard'?3:(yield aiStudyStyle(p));
+  if(mode)score+=(yield aiPersonaValue(p,c));
+  else if(profile===2)score+=(yield Math.min(9,2*((yield Number(c.attack))||0)));
+  else if(profile===3)score+=(yield aiSuppliesBlock(c))?10:(yield Math.min(7,2*((yield Number(c.star))||0)));
   const rule=(yield aiLearningPolicy(p));
   if(rule){
     const contextual=(yield aiContextualLearning(rule));
@@ -22200,7 +22353,7 @@ function aiArrangeStrikeValue(p,key,u){return battleRun((function*(p,key,u){
 }).apply(this,arguments));}
 function aiDefensePositionScore(slots,threats,stats,plan,rankGuards,forecast){return battleRun((function*(slots,threats,stats,plan,rankGuards,forecast){
   var score=0;
-  const p=DUEL.active,reachable=forecast?new Set():null;
+  const p=DUEL.active,reachable=forecast?new Set():null,mode=(yield aiTacticalMode(p));
   const risk=forecast?(yield aiFormationRisk(p,forecast,null,stats,reachable)):null;
   if(risk){
     for(const cost of (yield risk.values()))score-=cost;
@@ -22212,6 +22365,13 @@ function aiDefensePositionScore(slots,threats,stats,plan,rankGuards,forecast){re
       const value=(yield stats.get(u));
       score+=10*value.star+(u.state==='up'?1.2:.25)*(yield Math.max(0,value.power));
     }
+    if(front&&rear&&!(yield reachable?.has('b'+lane))&&!(yield risk?.has('b'+lane))){
+      if(mode==='guard'&&(yield stats.get(front)).block)score+=6;
+      if(mode==='combo'&&(yield aiComboPiece(p,rear.card)))score+=4;
+      if(mode==='control'&&(yield aiPersonaValue(p,rear.card)))score+=3;
+    }
+    if(mode==='assault'&&(yield front?.state)==='up'&&!(yield forbidsAttack(front.card))&&!(yield risk?.has('f'+lane)))
+      score+=(yield Math.min(4,(yield Math.max(0,(yield stats.get(front)).power))));
     if(rankGuards&&front&&(yield stats.get(front)).block)score+=(yield aiGuardPost(DUEL.active,'f'+lane,(yield stats.get(rear))));
     if(front&&rear&&!(yield stats.get(rear)).block){
       const rule=(yield aiLearningPolicy(p));
@@ -36518,6 +36678,9 @@ document.addEventListener('DOMContentLoaded',()=>{
 document.addEventListener('DOMContentLoaded',()=>{
   // Add the newest entry first. The button, date groups and read marker all use this list.
   const releases=[
+    {version:189,date:'2026-12-24',title:"AI 牌組流派與戰術性格",items:[
+      "普通與困難可自由搭配四種配牌選項與六種戰術性格。自適應型隨戰況切換打法，牌組試打也能設定。AI 學習中心分開統計流派與性格，保留既有紀錄。"
+    ]},
     {version:188,date:'2026-12-24',title:"獻祭、同時效果與抗性裁定",items:[
       "已選祭品受到保護，先結算獻祭再入場。同批單位按回合方與戰線順序處理。古代機神巨人清空手牌及機械合體墓地效果可自選順序。全體、前方第一個及指定戰線逐一檢查抗性，爆破獸人於戰鬥成功效果完成後自毀。"
     ]},
@@ -37290,7 +37453,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 </style>
 <script>
 (()=>{
-  const build=/* LEARNING_BUILD */188;
+  const build=/* LEARNING_BUILD */189;
   const choice=document.getElementById('learnSolo'),status=document.getElementById('learnStatus');
   const key='xtcg-learning-opt-in-v1';
   const enabled=()=>{try{return localStorage.getItem(key)==='yes'}catch{return false}};
@@ -37335,7 +37498,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   // Read the actual opponent, never the next rotation or the current menu.
   function style(d){
     if(d.adventure||d.training||!['normal','hard'].includes(d.aiDifficulty))return {};
-    return {aiLine:d.p2.studyStyle??d.p2.aiLine??-1};
+    return {aiLine:d.p2.studyStyle??d.p2.aiLine??-1,...(d.p2.aiPersona?{aiPersona:d.p2.aiPersona}:{})};
   }
   function start(d){
     const live=rule(d.aiDifficulty,d.p2.race);
@@ -37360,7 +37523,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     // Both routes submit the same final scores and normalized timeline, even
     // when the editable feedback summary has changed or a receipt was lost.
     s.report={build,mode:d.adventure?'adventure':'solo',level:d.aiDifficulty,
-      ...(s.aiLine!=null?{aiLine:s.aiLine}:{}),scores:[...scores],first:d.firstPlayer,winner:d.gameResult.winner,decks:s.decks,events};
+      ...(s.aiLine!=null?{aiLine:s.aiLine}:{}),...(s.aiPersona?{aiPersona:s.aiPersona}:{}),scores:[...scores],first:d.firstPlayer,winner:d.gameResult.winner,decks:s.decks,events};
     const replays=window.XtcgReplay?.finish(d);
     if(replays?.length)s.report.replays=replays;
     const decisions=window.XtcgEvidence?.finish(d);
@@ -38811,7 +38974,7 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>xtcg-foil{scale:1.08}
 #starHome nav [data-resume]::after{grid-area:1/3/3/4;justify-self:start;margin-right:10px}
 #starHome [data-resume] small{display:block;grid-area:2/2;color:#a0f6ed;letter-spacing:normal;font:500 12px/1.55 system-ui}
 </style>
-<dialog id="checkpointDialog" data-build="188" aria-labelledby="checkpointTitle">
+<dialog id="checkpointDialog" data-build="189" aria-labelledby="checkpointTitle">
   <h2 id="checkpointTitle">繼續未完成的對戰</h2>
   <p id="checkpointInfo"></p>
   <small id="checkpointNote"></small>
@@ -39271,9 +39434,9 @@ document.addEventListener('DOMContentLoaded',()=>{
   function snapshot(b,lines){
     const d=b||DUEL,me=b?roomView.seat+1:1;
     const names=pile=>(pile||[]).map(c=>typeof c==='string'?c:c?.name).filter(n=>typeof n==='string');
-    const detail={format:'xtcg-public-1',build:188,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
+    const detail={format:'xtcg-public-1',build:189,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
       mode:b?'連線':d.adventure?'冒險':'單機',actions:lines.slice(-100),sides:[]};
-    const header=['v188 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
+    const header=['v189 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
     for(const p of [1,2]){
       const s=b?b.sides[p-1]:getP(p),field=b?s.field:s.fieldCard?.name;
       const side={race:s.race,score:b?s.score:calcScore(p).total,reward:s.reward,field:field||null,
@@ -40255,6 +40418,8 @@ document.addEventListener('DOMContentLoaded',()=>{
 <h3>與 AI 試打</h3>
 <div class="labLine"><label for="labRace">種族</label><select id="labRace"></select>
 <label for="labLevel">難度</label><select id="labLevel"><option value="easy">簡單</option><option value="normal" selected>普通</option><option value="hard">困難</option></select>
+<label for="labLine">牌組流派</label><select id="labLine"></select>
+<label for="labPersona">戰術性格</label><select id="labPersona"></select>
 <button type="button" id="labPlay" class="gold">開始試打</button></div>
 <p id="labInfo"></p>
 <p>試打會重新洗牌與調度，不計入戰績、不送交 AI 學習，也不覆蓋正式對局存檔。</p>
@@ -40335,17 +40500,30 @@ document.addEventListener('DOMContentLoaded',()=>{
     out.hidden=false;
   };
   target.onchange=odds;
+  const line=el('labLine'),persona=el('labPersona');
+  for(const [id,name] of AI_LINE_OPTIONS)line.add(new Option(name,id));
+  for(const [id,[name]] of Object.entries(AI_PERSONAS))persona.add(new Option(name,id));
+  line.value='lines';persona.value='adaptive';
+  race.onchange=()=>{
+    const pair=AI_LINES[race.value];
+    for(const i of [0,1])line.options[i+1].text=AI_LINE_OPTIONS[i+1][1]+(pair?' · '+pair[i].title:'');
+  };
+  persona.onchange=()=>level.onchange();
   level.onchange=()=>{
+    race.onchange();
+    for(const select of [line,persona]){
+      select.hidden=select.previousElementSibling.hidden=level.value==='easy';
+    }
     el('labInfo').textContent={
       easy:'使用該族預組。',
       normal:'依你的宣告種族微調牌組，對戰只看公開資訊。',
       hard:'依你的牌組配牌，對戰可查看手牌、牌庫順序及所有區域。'
-    }[level.value];
+    }[level.value]+(level.value==='easy'?'':' '+AI_PERSONAS[persona.value][1]);
   };
   el('labClose').onclick=()=>dialog.close();
   el('labPlay').onclick=()=>{
     if(DUEL||source!==curDeck()||validateOfficialDeck(source).length)return open();
-    const enemy=aiSetupOpponent(STORE.cur,race.value,level.value);
+    const enemy=aiSetupOpponent(STORE.cur,race.value,level.value,level.value==='easy'?'':line.value,level.value==='easy'?null:persona.value);
     if(!enemy||validateOfficialDeck(enemy).length){
       el('labBusy').hidden=false;el('labBusy').textContent='目前無法使用這個對手，請重新選擇。';return;
     }

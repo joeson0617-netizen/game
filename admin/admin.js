@@ -451,7 +451,7 @@ function closeStudy(){
   $('learning').hidden=$('studyLoaded').hidden=true;
   $('studyImportBox').hidden=$('studyReceipt').hidden=true;
   for(const id of ['studyOverview','studyProgress','studyMatchups','studyVideos','studyReplay','studyStats','studyLines','studyTables','studyPolicy','studyHistory','studyState','studyMessage','studyRace','studyBuild','studyReceipt','studyEligible'])$(id).replaceChildren();
-  for(const id of ['studySource','studyLevel','studySeat','studyStyle'])$(id).selectedIndex=0;
+  for(const id of ['studySource','studyLevel','studySeat','studyStyle','studyPersona'])$(id).selectedIndex=0;
   $('learnTab').textContent='AI 學習中心';
 }
 $('learnTab').onclick=()=>{
@@ -1668,6 +1668,10 @@ function renderReplays(matches){
   match.onchange=load;load();
 }
 // The AI always occupies P2 in solo reports, regardless of the selected perspective.
+const personaNames={assault:'強攻型',guard:'防守型',balanced:'均衡型',control:'控制型',combo:'連動型',adaptive:'自適應型'};
+function studyPersona(r){
+  return studyStyle(r)?(Object.hasOwn(personaNames,r.aiPersona)?r.aiPersona:'unknown'):'';
+}
 function studyStyle(r){
   if(r.mode!=='solo'||!['normal','hard'].includes(r.level))return '';
   return [-1,0,1,2,3].includes(r.aiLine)?String(r.aiLine):'unknown';
@@ -1684,7 +1688,7 @@ function styleTitle(r){
 }
 function styleSuffix(r){
   const title=styleTitle(r);
-  return title?' · '+title:'';
+  return title?' · '+title+(personaNames[r.aiPersona]?' · '+personaNames[r.aiPersona]:''):'';
 }
 function renderLines(matches){
   const root=$('studyLines'),groups=new Map();
@@ -1694,8 +1698,8 @@ function renderLines(matches){
     const style=studyStyle(r);
     if(!style)continue;
     if(style==='unknown'){unknown++;continue}
-    const race=r.decks[1].race,key=[race,r.level,style].join('|');
-    if(!groups.has(key))groups.set(key,{race,level:r.level,line:r.aiLine,title:styleTitle(r),
+    const race=r.decks[1].race,key=[race,r.level,style,studyPersona(r)].join('|');
+    if(!groups.has(key))groups.set(key,{race,level:r.level,line:r.aiLine,title:styleTitle(r),persona:personaNames[r.aiPersona]||'未記錄',
       games:0,wins:0,margin:0,first:0,firstWins:0});
     const g=groups.get(key),win=Number(r.winner===2);
     g.games++;g.wins+=win;g.margin+=r.scores[1]-r.scores[0];
@@ -1703,12 +1707,24 @@ function renderLines(matches){
   }
   const rows=[...groups.values()].sort((a,b)=>a.race.localeCompare(b.race,'zh-Hant')||
     studyLevels.indexOf(a.level)-studyLevels.indexOf(b.level)||a.line-b.line);
-  root.append(elStudy('h2','AI 組牌表現 · 四種流派與經典配牌'),
+  const totals=new Map();
+  for(const g of rows){
+    if(g.persona==='未記錄')continue;
+    const t=totals.get(g.persona)||{games:0,wins:0,margin:0};
+    t.games+=g.games;t.wins+=g.wins;t.margin+=g.margin;totals.set(g.persona,t);
+  }
+  if(totals.size)root.append(elStudy('h2','戰術性格勝率'),
+    elStudy('p','從 v189 開始，依開局選擇的性格統計。自適應型全場只計一次，未記錄性格的對局保留在下表。'),
+    studyTable(['戰術性格','場次','AI 勝場','AI 勝率','平均分差'],Object.values(personaNames).map(name=>{
+      const t=totals.get(name);
+      return t?[name,t.games,t.wins,ratio(t.wins,t.games),(t.margin/t.games).toFixed(1)]:[name,0,0,'—','—'];
+    })));
+  root.append(elStudy('h2','AI 組牌表現 · 流派與戰術性格'),
     elStudy('p','只計單機普通與困難，固定從 AI 角度統計。平均分差為 AI 得分減玩家得分。先、後手欄顯示勝場／場次。'),
-    studyTable(['AI 種族','難度','配牌流派','場次','AI 勝場','AI 勝率','平均分差','AI 先手','AI 後手'],
+    studyTable(['AI 種族','難度','配牌流派','場次','AI 勝場','AI 勝率','平均分差','AI 先手','AI 後手','戰術性格'],
       rows.map(g=>[g.race,difficulties[g.level],g.title,g.games,g.wins,ratio(g.wins,g.games),
         (g.margin/g.games).toFixed(1),g.first?g.firstWins+'／'+g.first:'—',
-        g.games>g.first?(g.wins-g.firstWins)+'／'+(g.games-g.first):'—']),
+        g.games>g.first?(g.wins-g.firstWins)+'／'+(g.games-g.first):'—',g.persona]),
       '目前篩選條件下沒有已記錄配牌的對局。'),
     elStudy('p','從 v144 開始記錄。'+(unknown?'本次有 '+unknown+' 場未記錄流派，未列入比較。':'')+
       '樣本量與對手組成會影響勝率。此表不代表自我對戰驗證結果。'));
@@ -1718,12 +1734,13 @@ function renderStudy(){
   const selectedMatches=[];
   const cpu=$('studySeat').value==='cpu',level=$('studyLevel').value,race=$('studyRace').value;
   let sides=0,victories=0,matches=0;
-  const style=$('studyStyle').value;
+  const style=$('studyStyle').value,persona=$('studyPersona').value;
   const build=$('studyBuild').value,source=$('studySource').value;
   for(const r of studyData.reports.concat(studyData.manual)){
     if(build&&String(r.build)!==build)continue;
     if(source&&source!==(r.source==='legacy'||r.source==='review'?r.source:'anonymous'))continue;
     if(level&&r.level!==level)continue;
+    if(persona&&studyPersona(r)!==persona)continue;
     if(style&&(style==='lines'?!['0','1'].includes(studyStyle(r)):studyStyle(r)!==style))continue;
     let counted=false;
     for(const i of [0,1]){
@@ -1773,7 +1790,7 @@ function renderStudy(){
     studyTable(['進攻方 → 防守方','落敗次數'],top(loss).slice(0,12).map(x=>[x.name,x.n])));
   group('常見牌組（含額外牌）',decks,8);
 }
-for(const id of ['studyLevel','studyRace','studySeat','studySource','studyBuild','studyStyle'])$(id).onchange=renderStudy;
+for(const id of ['studyLevel','studyRace','studySeat','studySource','studyBuild','studyStyle','studyPersona'])$(id).onchange=renderStudy;
 $('studyImport').onclick=()=>{
   if(!studyData?.eligible||studyRequest)return;
   if(confirm('要補入 '+studyData.eligible+' 份 v99 以前供改善 AI 操作的戰況嗎？只會加入符合條件的匿名資料。重複戰況會自動略過。'))loadStudy('importHistory');

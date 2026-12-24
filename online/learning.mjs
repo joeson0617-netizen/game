@@ -67,8 +67,10 @@ function validReplay(t,events){
 export function cleanReport(r,paired,archived=false){
   const extended=r&&Object.hasOwn(r,'replays'),choices=r&&Object.hasOwn(r,'decisions');
   const styled=r&&Object.hasOwn(r,'aiLine');
+  const personal=r&&Object.hasOwn(r,'aiPersona');
+  if(personal&&(r.build<189||!styled||![-1,0,1].includes(r.aiLine)||!['assault','guard','balanced','control','combo','adaptive'].includes(r.aiPersona)))return null;
   if(styled&&(r.build<144||r.mode!=='solo'||!['normal','hard'].includes(r.level)||!(r.build>=174?[-1,0,1,2,3]:[-1,0,1]).includes(r.aiLine)))return null;
-  if(!exact(r,['build','mode','level',...(styled?['aiLine']:[]),'scores','first','winner','decks','events',...(extended?['replays']:[]),...(choices?['decisions']:[])])||
+  if(!exact(r,['build','mode','level',...(styled?['aiLine']:[]),...(personal?['aiPersona']:[]),'scores','first','winner','decks','events',...(extended?['replays']:[]),...(choices?['decisions']:[])])||
     !(archived?Number.isSafeInteger(r.build)&&r.build>=81&&r.build<=BUILD:r.build===BUILD)||
     !seat(r.first)||!seat(r.winner)||!Array.isArray(r.scores)||r.scores.length!==2||
     !r.scores.every(s=>Number.isInteger(s)&&Math.abs(s)<10000)||
@@ -95,6 +97,7 @@ export function cleanReport(r,paired,archived=false){
   }
   const clean={build:r.build,mode:r.mode,level:r.level,first:r.first,winner:r.winner,scores:r.scores,decks,events};
   if(styled)clean.aiLine=r.aiLine;
+  if(personal)clean.aiPersona=r.aiPersona;
   if(extended){
     if(paired||r.build<112||!Array.isArray(r.replays)||r.replays.length<1||r.replays.length>3||
        !r.replays.every((t,i)=>validReplay(t,events)&&(!i||t.turn>r.replays[i-1].turn)))return null;
@@ -145,7 +148,8 @@ export function historyReport(record,created){
         add(m[3]==='進攻'?'attackWin':'attackLoss',m[1],m[2]);
     }
   }
-  const report=cleanReport({build,events,scores,...(Object.hasOwn(b,'aiLine')?{aiLine:b.aiLine}:{}),level:({簡單:'easy',普通:'normal',困難:'hard'})[b.difficulty],
+  const report=cleanReport({build,events,scores,...(Object.hasOwn(b,'aiLine')?{aiLine:b.aiLine}:{}),
+    ...(Object.hasOwn(b,'aiPersona')?{aiPersona:b.aiPersona}:{}),level:({簡單:'easy',普通:'normal',困難:'hard'})[b.difficulty],
     first:b.firstPlayer,winner:b.winner,mode:b.mode==='冒險'?'adventure':'solo',
     decks:[b.player,b.ai].map(d=>({race:d.race,cards:Object.fromEntries([...d.main,...d.extra].map(c=>[c.name,c.count]))}))},false,true);
   if(!report||!matchesBattle(b,report)||!report.events.some(e=>e.actor===1&&e.kind==='play'))return null;
@@ -157,7 +161,7 @@ export function historyReport(record,created){
 function matchesBattle(battle,r){
   if(!r||!battle||r.mode!==(battle.mode==='冒險'?'adventure':'solo')||
     r.level!==({簡單:'easy',普通:'normal',困難:'hard'})[battle.difficulty]||
-    r.aiLine!==battle.aiLine||r.first!==battle.firstPlayer||r.winner!==battle.winner)return false;
+    r.aiLine!==battle.aiLine||r.aiPersona!==battle.aiPersona||r.first!==battle.firstPlayer||r.winner!==battle.winner)return false;
   return [battle.player,battle.ai].every((side,i)=>{
     const d=r.decks[i],all=side.main.concat(side.extra);
     return d.race===side.race&&all.length===Object.keys(d.cards).length&&
@@ -512,7 +516,7 @@ export function createLearningInbox(sql,atomic){
     if(!report)return fail('請檢查遊戲版本、牌組與戰況格式');
     if(legacy&&report.build>=99)return fail('不適用舊版補入');
     // Optional analysis labels must not create a second copy of the same match.
-    const {replays,decisions,aiLine,...identity}=report;
+    const {replays,decisions,aiLine,aiPersona,...identity}=report;
     const body=JSON.stringify(report),hash=await fingerprint(JSON.stringify(identity));
     return atomic(()=>{
       if(sql('SELECT 1 FROM studies WHERE hash=?',hash).length)return ok(manual?{duplicate:true}:undefined);
