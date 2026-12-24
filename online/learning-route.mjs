@@ -33,12 +33,12 @@ export async function learningRoute(request,env,dispatch,archive){
       if(!origin||body.consent!==true||Object.keys(body).length!==3)return error('尚未同意分享',403);
       return await send('solo',body.report);
     }
-    if(['trial','submit','heartbeat'].includes(action)){
+    if(['trial','selectedTrial','submit','heartbeat'].includes(action)){
       if(!await authorized(request,env.LEARNING_RUNNER_KEY))return error('驗證程序未授權',401);
       return await send(action,body);
     }
     const historical=action==='manualHistory'||action==='importHistory';
-    if(!historical&&!['dashboard','watch','filmList','filmImport','filmReview','pause','resume','rollback','disable'].includes(action))return error('無效的操作',400);
+    if(!historical&&!['dashboard','watch','filmList','filmImport','filmReview','selectTrial','cancelSelection','pause','resume','rollback','disable'].includes(action))return error('無效的操作',400);
     if(!origin||!await authorized(request,env.FEEDBACK_ADMIN_KEY))return error('管理員驗證失敗',401);
     if(historical){
       if(!archive)return error('此服務尚未接上回報後台',503);

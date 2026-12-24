@@ -4,6 +4,10 @@ on:
     - cron: '37 3,15 * * *'
   workflow_dispatch:
     inputs:
+      selected_only:
+        description: '只執行學習中心的第一筆指定驗證及必要複驗，優先於整輪'
+        type: boolean
+        default: false
       full_round:
         description: '分三種難度，各驗證所有符合條件的種族一次'
         type: boolean
@@ -19,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: ${{ fromJSON(inputs.full_round && '["easy","normal","hard"]' || '["regular"]') }}
+        lane: ${{ fromJSON(!inputs.selected_only && inputs.full_round && '["easy","normal","hard"]' || '["regular"]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 85
     steps:
@@ -31,6 +35,7 @@ jobs:
           node-version: '24'
       - name: Validate candidate strategies
         env:
-          XTCG_LEVEL: ${{ inputs.full_round && matrix.lane || '' }}
+          XTCG_SELECTED_ONLY: ${{ inputs.selected_only && 'true' || 'false' }}
+          XTCG_LEVEL: ${{ !inputs.selected_only && inputs.full_round && matrix.lane || '' }}
           LEARNING_RUNNER_KEY: ${{ secrets.LEARNING_RUNNER_KEY }}
         run: node online/learn-runner.mjs

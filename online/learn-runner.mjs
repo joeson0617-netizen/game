@@ -70,7 +70,7 @@ async function compare(job,play,playVariants,progress){
   if(variant>=0){
     try{
       progress.mark('trial',0,variant);
-      result=await play({...common,pairs,seed,measureLines:!job.focus&&level!=='easy',candidate:variants[variant].candidate},done=>progress.mark('trial',done,variant));
+      result=await play({...common,pairs,seed,measureLines:!job.focus&&!job.selectionId&&level!=='easy',candidate:variants[variant].candidate},done=>progress.mark('trial',done,variant));
       if(result?.lineWins){
         ({lineWins,...result}=result);
       }
@@ -81,8 +81,9 @@ async function compare(job,play,playVariants,progress){
 }
 
 // No training samples leave the database. Workers receive only aggregate weights.
-export async function train({origin,key,level,videos=false,research=false,league=false,play=arena.simulate,playVariants=arena.simulateVariants,request=fetch}){
+export async function train({origin,key,level,selectedOnly=false,videos=false,research=false,league=false,play=arena.simulate,playVariants=arena.simulateVariants,request=fetch}){
   if(level!==undefined&&!['easy','normal','hard'].includes(level))throw Error('驗證難度不符');
+  if(selectedOnly&&level)throw Error('指定驗證不能與整輪驗證並用');
   const endpoint=new URL('/api/learning',origin);
   if(endpoint.protocol!=='https:'&&!['127.0.0.1','localhost'].includes(endpoint.hostname))throw Error('請使用 HTTPS');
   if(!key?.trim())throw Error('尚未設定 LEARNING_RUNNER_KEY');
@@ -99,16 +100,25 @@ export async function train({origin,key,level,videos=false,research=false,league
   const maxScreens=level?19:24,maxTrials=level?19:12;
   // 一般排程限時 85 分鐘。只在領新工作前檢查，留時間完成已開始的配對。
   const claimUntil=level?Infinity:Date.now()+60*60*1000;
-  let validated=0;
+  let validated=0,selectionId;
   const visited=[];
   for(let n=0;n<maxScreens&&validated<maxTrials;n++){
     if(Date.now()>=claimUntil){
       console.log('本次排程已執行 60 分鐘，剩餘工作留待下次。');
       break;
     }
-    const {job,deferred,workerBuild}=await call({action:'trial',...(research&&{research:true,slot:n%10,...(league&&{league:true})}),...(videos&&{videos:true}),...(level&&{level,exclude:visited})});
+    const {job,deferred,workerBuild,notice}=await call(selectedOnly?{action:'selectedTrial',selectionId}:{action:'trial',...(research&&{research:true,slot:n%10,...(league&&{league:true})}),...(videos&&{videos:true}),...(level&&{level,exclude:visited})});
     if(deferred){console.log('房間服務 v'+workerBuild+' 使用不同的對戰程式，待更新排程後再驗證。');return decisions}
-    if(!job)break;
+    if(!job){if(notice)console.log(notice);break}
+    if(selectedOnly){
+      if(!job.selectionId||(selectionId&&job.selectionId!==selectionId))throw Error('指定工作不符');
+      selectionId=job.selectionId;
+    }
+    if(job.selectionId){
+      if(!['normal','hard'].includes(job.level)||!job.videoKey||!['video','repeat'].includes(job.track)||
+         job.variants?.length!==1)throw Error('指定驗證格式錯誤');
+      console.log('指定驗證',job.level,job.race,job.variants[0].key);
+    }
     if(job.build!==BUILD||job.pairs!==TRIAL_PAIRS)throw Error('驗證版本不符');
     if(level&&(job.level!==level||visited.includes(job.race)))throw Error('驗證工作重複或難度不符');
     visited.push(job.race);
@@ -125,6 +135,7 @@ export async function train({origin,key,level,videos=false,research=false,league
     if(output.result===null){
       if(!decision.skipped||decision.passed)throw Error('初選略過狀態不符');
       console.log(job.level,job.race,decision.reason);
+      if(selectedOnly)break;
       continue;
     }
     if(decision.blocked){console.log(job.level,job.race,decision.reason);continue}
@@ -132,8 +143,12 @@ export async function train({origin,key,level,videos=false,research=false,league
     if(job.direct||job.focus)console.log(job.track,job.focus||'',decision.reason);
     console.log(job.level,job.race,output.result,decision.reason);
     if(output.result.errors)throw Error('自我對戰中斷，未套用該策略');
+    if(selectedOnly){
+      // The service alone decides whether this exact choice needs a second look.
+      if(n||decision.passed||output.result.better-output.result.worse<Math.ceil(.02*job.pairs))break;
+    }
   }
   if(!decisions.length)console.log('暫停中或目前無新候選策略。');
   return decisions;
 }
-if(import.meta.main)await train({videos:true,research:true,league:true,origin:process.env.XTCG_ORIGIN||'https://xtcg.pages.dev',level:process.env.XTCG_LEVEL||undefined,key:process.env.LEARNING_RUNNER_KEY});
+if(import.meta.main)await train({selectedOnly:process.env.XTCG_SELECTED_ONLY==='true',videos:true,research:true,league:true,origin:process.env.XTCG_ORIGIN||'https://xtcg.pages.dev',level:process.env.XTCG_LEVEL||undefined,key:process.env.LEARNING_RUNNER_KEY});

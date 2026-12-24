@@ -450,7 +450,7 @@ function closeStudy(){
   importingHistory=historyChanged=false;
   $('learning').hidden=$('studyLoaded').hidden=true;
   $('studyImportBox').hidden=$('studyReceipt').hidden=true;
-  for(const id of ['studyOverview','studyProgress','studyMatchups','studyVideos','studyReplay','studyStats','studyLines','studyTables','studyPolicy','studyHistory','studyState','studyMessage','studyRace','studyBuild','studyReceipt','studyEligible'])$(id).replaceChildren();
+  for(const id of ['studySelection','studyOverview','studyProgress','studyMatchups','studyVideos','studyReplay','studyStats','studyLines','studyTables','studyPolicy','studyHistory','studyState','studyMessage','studyRace','studyBuild','studyReceipt','studyEligible'])$(id).replaceChildren();
   for(const id of ['studySource','studyLevel','studySeat','studyStyle','studyPersona'])$(id).selectedIndex=0;
   $('learnTab').textContent='AI 學習中心';
 }
@@ -562,11 +562,17 @@ function startWatch(data){
         // Heartbeats omit the field too, but must keep the current preferences.
         data.linePicks=patch.linePicks??[];
         data.pendingJobs=data.active;
-        renderStudyStatus(data);renderStudyPolicy(data);
+        renderStudyStatus(data);renderStudyPolicy(data);renderSelection(data);
         if(filmSession&&patch.videos)$('filmPanel').dispatchEvent(new CustomEvent('filmUpdate',{detail:patch.videos}));
         const index=data.history.findIndex(h=>h.id===trial);
         if(trial&&index>=0&&$('trialSelect')){
           $('trialSelect').selectedIndex=index;$('trialSelect').dispatchEvent(new Event('change'));
+        }
+      }
+      if(!fullUpdate){
+        for(const job of patch.active)if(job.selectionId){
+          const node=[...$('studySelection').querySelectorAll('[data-selection]')].find(n=>n.dataset.selection===job.selectionId);
+          if(node)paintLive(node,job);
         }
       }
       if(changed){
@@ -802,7 +808,7 @@ async function loadStudy(action){
     text('studyEligible',data.eligible+' 份舊版回報可補入學習中心');
     renderStudyPolicy(data);
     const combined=data.reports.concat(data.manual);
-    renderProgress(data);
+    renderProgress(data);renderSelection(data);
     studyOptions('studyRace','全部種族',[...new Set(combined.flatMap(r=>r.decks.map(d=>d.race)))].sort());
     studyOptions('studyBuild','全部版本',[...new Set([data.build,...combined.map(r=>r.build)])].sort((a,b)=>b-a),n=>'v'+n);
     renderStudy();$('studyLoaded').hidden=false;
@@ -984,7 +990,7 @@ function renderHistory(history,videos=[]){
   if(history.length){
     const panel=studyBox('trialPanel'),detail=studyBox('trialDetail'),summary=studyBox('trialSummary');
     const select=studySelect('trialSelect','查看初選與驗證結果',history.map((h,i)=>[
-      String(i),[h.race,h.focus&&'對 '+h.focus,h.track==='audit'&&'定期複查',h.track==='repeat'&&'複驗',topic(h),difficulties[h.level],screenOnly(h),h.build&&'v'+h.build,full.format(h.at)].filter(Boolean).join(' · ')
+      String(i),[h.race,h.focus&&'對 '+h.focus,h.track==='audit'&&'定期複查',h.track==='repeat'&&'複驗',h.selected&&'指定',topic(h),difficulties[h.level],screenOnly(h),h.build&&'v'+h.build,full.format(h.at)].filter(Boolean).join(' · ')
     ]),panel);
     detail.setAttribute('aria-live','polite');
     summary.setAttribute('aria-live','polite');
@@ -1127,7 +1133,7 @@ function paintLive(node,job){
     const phase=formal?'正式驗證':'初選';
     progress.setAttribute('aria-label',job.race+difficulties[job.level]+phase);
     node.append(elStudy('b',phase+' · '+p.done+' / '+total+' 組'),progress,
-      elStudy('div',formal?'入選 · '+job.options[p.variant]?.label:'各方案使用同一組對局比較'));
+      elStudy('div',formal?'入選 · '+job.options[p.variant]?.label:job.selectionId?'只測指定方案':'各方案使用同一組對局比較'));
   }
   const time=p?.at||job.issued;
   if(time){
@@ -1220,6 +1226,142 @@ function raceGrid(data,list,select,detail){
   }
   matrix.append(table);return matrix;
 }
+// The UI submits identifiers only. The learner resolves and validates the
+// exact revision and legal arm against its current policy.
+async function sendSelection(data,action,fields){
+  if(!token||data!==studyData||studyRequest)return;
+  stopWatch();
+  const ctl=studyRequest=new AbortController();
+  const panel=$('studySelection');
+  for(const control of panel.querySelectorAll('select,button'))control.disabled=true;
+  text('selectionNote','正在更新…');
+  let note;
+  try{
+    const result=await studyApi({action,build:data.build,revision:data.revision,...fields},ctl);
+    data.requests=result.requests;
+    note=action==='selectTrial'?'已加入指定驗證。關閉網頁後仍會由排程執行。':'已取消這筆指定工作。';
+  }catch(e){note=e.message||'未收到回覆，請先確認佇列。'}
+  finally{
+    if(studyRequest===ctl){
+      studyRequest=null;
+      if(data===studyData){
+        renderSelection(data);
+        text('selectionNote',note);
+        startWatch(data);
+      }
+    }
+  }
+}
+function renderSelection(data,openLesson){
+  const root=$('studySelection');
+  const available=(data.videos||[]).filter(v=>v.choices);
+  if(!available.length){
+    root.replaceChildren(elStudy('p','尚無可指定的研究，請確認學習服務已更新。'));return;
+  }
+  const previous={race:$('selectRace')?.value,level:$('selectLevel')?.value,
+    lesson:$('selectLesson')?.value,arm:$('selectArm')?.value};
+  const focused=root.contains(document.activeElement)&&document.activeElement.id;
+  const card=studyBox('studyPanel selectionCard'),filters=studyBox('selectionFilters');
+  const preview=studyBox('selectionPreview'),actions=studyBox('selectionActions');
+  const queue=studyBox('selectionQueue'),note=elStudy('p');
+  note.id='selectionNote';note.setAttribute('role','status');
+  const races=[...new Set(available.map(v=>v.race))].sort((a,b)=>a.localeCompare(b,'zh-Hant'));
+  const race=studySelect('selectRace','種族',races.map(r=>[r,r]),filters);
+  race.value=openLesson?.race||previous.race||(races.includes('植物園')?'植物園':races[0]);
+  const level=studySelect('selectLevel','難度',[['normal','普通'],['hard','困難']],filters);
+  level.value=previous.level||'normal';
+  const lesson=studySelect('selectLesson','研究主題',[],filters);
+  const arm=studySelect('selectArm','驗證方案',[],filters);
+  const button=elStudy('button','加入指定驗證');
+  button.id='selectTrial';button.className='primary';
+  actions.append(button,elStudy('small','通過後自動採用。簡單難度維持原預組。'));
+  card.append(filters,preview,actions,note);
+  root.replaceChildren(card,queue);
+  const queueItems=data.requests||[];
+  const current=()=>available.find(v=>v.race===race.value&&v.id===lesson.value);
+  const names={'打法':'只改打法','組牌':'只改組牌','組牌與打法':'組牌與打法'};
+  const options=()=>current()?.choices[level.value]||[];
+  function show(){
+    const v=current(),entry=options().find(o=>o.label===arm.value);
+    const waiting=queueItems.find(x=>x.race===race.value&&x.level===level.value);
+    const busy=data.active?.some(x=>x.race===race.value&&x.level===level.value)||
+      data.overview?.queue?.some(x=>x.track==='repeat'&&x.race===race.value&&x.level===level.value);
+    preview.replaceChildren();
+    if(v){
+      preview.append(elStudy('strong',v.topic||v.race+' 對 '+v.opponent),elStudy('p',v.idea));
+      if(entry?.notes.length){
+        const rules=studyBox('selectionRules');
+        for(const line of entry.notes)rules.append(elStudy('span',line));
+        preview.append(rules);
+      }
+    }
+    const receipt=entry?.result;
+    let reason='';
+    if(receipt){
+      const c=receipt.comparison;
+      const counts=c?'　'+c.pairs+' 組 · '+c.baseWins+' → '+c.candidateWins+' 勝':'';
+      reason='第 '+receipt.id+' 次 · '+receipt.reason+counts+'。同一版研究的相同方案只驗證一次。';
+    }else if(!entry)reason='目前沒有與現行策略不同的可用方案。';
+    else if(data.paused)reason='驗證已暫停，請先恢復。';
+    else if(waiting)reason='此難度和種族已有指定工作，請查看指定佇列。';
+    else if(busy)reason='此難度和種族正在驗證或等待複驗。';
+    note.textContent=reason;
+    button.disabled=!!reason;
+    button.onclick=()=>{
+      if(button.disabled||!v||!entry)return;
+      const target=[difficulties[level.value],v.race,v.topic||v.idea,names[entry.label]].join(' · ');
+      if(!confirm('加入指定驗證？\n'+target+'\n達到門檻將自動採用這個方案。'))return;
+      sendSelection(data,'selectTrial',{race:v.race,level:level.value,variant:entry.label,
+        videoKey:[v.id,v.revision,level.value,v.race].join('|')});
+    };
+  }
+  function arms(preferred){
+    const choices=options();
+    arm.replaceChildren(...choices.map(x=>new Option(names[x.label]+(x.result?'（已驗證）':''),x.label)));
+    arm.disabled=!choices.length;
+    if(!choices.length)arm.append(new Option('沒有新方案',''));
+    else arm.value=choices.find(x=>x.label===preferred)?.label||choices.find(x=>!x.result)?.label||choices[0].label;
+    show();
+  }
+  function topics(preferred,preferredArm){
+    const items=available.filter(v=>v.race===race.value);
+    lesson.replaceChildren(...items.map(v=>new Option(v.topic||('對 '+v.opponent+' · '+v.idea),v.id)));
+    if(items.some(v=>v.id===preferred))lesson.value=preferred;
+    arms(preferredArm);
+  }
+  race.onchange=()=>topics();
+  level.onchange=()=>arms(arm.value);
+  lesson.onchange=()=>arms();
+  arm.onchange=show;
+  topics(openLesson?.id||previous.lesson,openLesson?null:previous.arm);
+  if(focused)$(focused)?.focus({preventScroll:true});
+  queue.append(elStudy('strong','指定佇列 · '+queueItems.length+' 筆'));
+  for(const [i,item] of queueItems.entries()){
+    const row=studyBox('selectionItem'),info=studyBox('selectionInfo');
+    const state={queued:'等待領取',running:'驗證中',repeat:'等待複驗'}[item.state];
+    info.append(elStudy('strong',(i+1)+'　'+difficulties[item.level]+' '+item.race+' · '+names[item.variant]),
+      elStudy('span',item.topic),elStudy('small',state+' · '+full.format(item.at)));
+    row.append(info);
+    const running=data.active?.find(j=>j.selectionId===item.id);
+    if(running){
+      const meter=studyBox('liveTrial');
+      meter.dataset.selection=item.id;paintLive(meter,running);info.append(meter);
+    }
+    if(item.state==='queued'){
+      const cancel=elStudy('button','取消排隊');
+      cancel.onclick=()=>sendSelection(data,'cancelSelection',{id:item.id});
+      row.append(cancel);
+    }
+    queue.append(row);
+  }
+  const guide=elStudy('details'),link=elStudy('a','前往 GitHub Actions ↗');
+  link.href='https://github.com/joeson0617-netizen/game/actions/workflows/learn-ai.yml';
+  link.target='_blank';link.rel='noopener noreferrer';
+  guide.append(elStudy('summary','如何驗證及手動啟動？'),
+    elStudy('p','排程優先領取指定工作，不中斷進行中的對局。每案先對 19 族初選 152 組，有變化才另外驗證 512 組。勝率至少提升 2 個百分點且通過配對檢定才採用。必要時以同案再驗 512 組。'),
+    elStudy('p','想提前執行第一筆時，在 GitHub Actions 選 Run workflow，勾選「只執行學習中心的第一筆指定驗證及必要複驗」，使用 main 執行。無須輸入金鑰。'),link);
+  queue.append(elStudy('small','排程會優先驗證。已完成的結果請查看「驗證紀錄」。'),guide);
+}
 function renderVideoStudies(data){
   const root=$('studyVideos'),lessons=(data.videos||[]).filter(v=>v.kind!=='batch'),previous=$('studyVideoChoice')?.value;
   root.replaceChildren();
@@ -1256,6 +1398,11 @@ function renderVideoStudies(data){
       row.append(elStudy('span',label),...cards.map(c=>elStudy('b',Array.isArray(c)?c.join(' → '):c)));
       plan.append(row);
     }
+    if(v.choices){
+      const pick=elStudy('button','前往指定驗證');
+      pick.onclick=()=>{renderSelection(data,v);$('selectionTitle').scrollIntoView();$('selectLevel').focus({preventScroll:true})};
+      plan.append(pick);
+    }
     const results=studyBox('videoResults');
     for(const [level,r] of Object.entries(v.status)){
       const state={waiting:data.paused?'驗證已暫停':'等待排程',pending:'驗證中',unchanged:'與現有策略相同',
@@ -1279,7 +1426,7 @@ function renderVideoStudies(data){
     panel.replaceChildren(source,plan,results);
   }
   select.onchange=show;show();
-  root.append(elStudy('p','普通與困難各自比較打法、組牌和兩者搭配。每案初選 152 組，入選後另測 512 組，必要時再複驗一次。當次通過後仍可能被替換或還原，現況請看「採用策略」。'));
+  root.append(elStudy('p','普通與困難分開測試。指定驗證只測所選方案，一般排程比較打法、組牌和兩者搭配。每案初選 152 組，入選後另測 512 組，必要時再複驗一次。當次通過後仍可能被替換或還原，現況請看「採用策略」。'));
 }
 function renderProgress(data){
   renderVideoStudies(data);
