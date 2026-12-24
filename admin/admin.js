@@ -561,6 +561,8 @@ function startWatch(data){
         // A full refresh omits linePicks when the last preference disappears.
         // Heartbeats omit the field too, but must keep the current preferences.
         data.linePicks=patch.linePicks??[];
+        data.cores=patch.cores;
+        data.provisional=patch.provisional;
         data.pendingJobs=data.active;
         renderStudyStatus(data);renderStudyPolicy(data);renderSelection(data);renderResearch(data);
         if(filmSession&&patch.videos)$('filmPanel').dispatchEvent(new CustomEvent('filmUpdate',{detail:patch.videos}));
@@ -1591,6 +1593,54 @@ function renderVideoStudies(data){
   select.onchange=show;show();
   root.append(elStudy('p','普通與困難分開測試。指定驗證只測所選方案，一般排程比較打法、組牌和兩者搭配。每案初選 152 組，入選後另測 512 組，必要時再複驗一次。當次通過後仍可能被替換或還原，現況請看「採用策略」。'));
 }
+const coreComparisons=new Map();
+function coreComparison(data,r){
+  const race=r.race,groups=r.coreStats,all=groups[0];
+  const lists=data.cores?.[race]||data.provisional?.[race];
+  const key=JSON.stringify([data.build,data.revision,lists,data.paused]);
+  const panel=studyBox('studyPanel'),button=elStudy('button','比較 AI 配牌'),result=studyBox('coreResults');
+  button.type='button';
+  result.setAttribute('aria-live','polite');
+  panel.append(elStudy('h3','玩家與 AI 主牌採用率'),
+    elStudy('p','每條流派、每個難度各組 57 副，涵蓋 19 族對手與 3 種戰術性格。普通只看種族，困難可看對手第一副預組。使用目前策略重新配牌，非歷史對戰或勝率。'+(data.paused?'學習暫停，未套用採用率清單。':'')),
+    button,result);
+  function render(lines){
+    result.replaceChildren();
+    lines.forEach(({normal,hard,total},i)=>{
+      const group=groups[i+1].total>=5?groups[i+1]:all;
+      const rate=(n,t)=>t?n+'／'+t+' ('+Math.round(n/t*100)+'%)':'尚無樣本';
+      const selected=lists?.[i]||[];
+      const cards=new Map();
+      for(const c of [...(group.provisional||[]),...group.cards,...(group.total<5?group.base||[]:[])]){
+        if(!cards.has(c.name))cards.set(c.name,c);
+      }
+      const rows=[...cards.values()].map(({name,count})=>[
+        name,selected.includes(name)?(group.total<5?'暫定':'優先'):group.total<5?'內建參考':'候選',
+        rate(count,group.total),rate(normal[name]||0,total),rate(hard[name]||0,total)]);
+      result.append(elStudy('h4',groups[i+1].scope+' · 玩家樣本取自'+group.scope+' '+group.total+' 副'),
+        studyTable(['主牌','分類','玩家','普通 AI','困難 AI'],rows,'目前沒有達標的主牌。'));
+    });
+    button.hidden=true;
+  }
+  const previous=coreComparisons.get(race);
+  if(previous?.key===key)render(previous.lines);
+  button.addEventListener('click',async()=>{
+    button.disabled=true;
+    result.textContent='正在組牌…';
+    try{
+      const {build,compareDecks}=await import('./core-decks.js?v='+data.build);
+      if(build!==data.build)throw Error('版本不同');
+      if(!panel.isConnected)return;
+      const lines=compareDecks(race,data.policy,lists);
+      coreComparisons.set(race,{key,lines});
+      render(lines);
+    }catch{
+      result.textContent='無法完成配牌比較，請重新整理後再試。';
+      button.disabled=false;
+    }
+  });
+  return panel;
+}
 function renderProgress(data){
   renderVideoStudies(data);
   const root=$('studyProgress'),previous=$('progressRace')?.value,previousLevel=$('progressRace')?.dataset.level;
@@ -1668,10 +1718,11 @@ function renderProgress(data){
     if(r.coreStats){
       const groups=r.coreStats;
       const counts=groups.map(x=>x.scope+' '+x.total+' 副').join('、');
-      const rows=groups.flatMap(x=>x.cards.map(c=>[x.scope,c.name,c.count+'／'+x.total+'（'+Math.round(c.count/x.total*100)+'%）',
+      const rows=groups.flatMap(x=>[...x.cards,...(x.provisional||[])].map(c=>[x.scope+(x.total<5?'（暫定）':''),c.name,c.count+'／'+x.total+'（'+Math.round(c.count/x.total*100)+'%）',
         [c.guide?'攻略':'',c.clips?'影像 '+c.clips+' 筆':''].filter(Boolean).join('、')||'—']));
-      section('主牌核心候選',counts+'。完整攻略與已分享的真人主牌按組成去重，不計額外區。各組至少 5 副且採用率達 70% 才列出。流派樣本不足時參考全族，優先考慮前 6 張，影像僅供佐證。一般自組每次最多調整兩個彈性位置，固定牌表不變。',
+      section('主牌核心候選',counts+'。完整攻略與已分享的真人主牌按組成去重，不計額外區。滿 5 副且採用率達 70% 為正式候選。流派不足 5 副時參考全族，排除另一流派專用牌後優先考慮前 6 張。全族僅 2 至 4 副時，採用率達 75% 且有攻略、影像或內建連招佐證的本族主牌，每流派最多暫定 1 張。固定牌表不變。',
         ['範圍','卡牌','採用率','其他佐證'],rows);
+      analysis.append(coreComparison(data,r));
     }
     const library={keep:'開局留牌',pairs:'同回合',chains:'跨回合',protect:'後排保護',spells:'施法',counters:'反制'};
     section('真人戰術庫','從已授權的同族真人紀錄找出至少 3 勝、勝率達六成且贏過兩個以上種族的打法。同場只算一次，表列最多八項。',['打法','卡牌順序','勝／場','勝過種族'],

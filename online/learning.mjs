@@ -296,7 +296,7 @@ export function coreEvidence(decks,lessons){
     }
   }
   for(const {race,cards} of decks)add(race,cards);
-  const detail={},cores={};
+  const detail={},cores={},provisional={};
   for(const [race,{votes,clips,guides}] of byRace){
     const groups=votes.map((sets,i)=>{
       const counts=new Map();
@@ -308,7 +308,27 @@ export function coreEvidence(decks,lessons){
       }
       cards.sort((a,b)=>b.count-a.count||b.clips-a.clips||Number(b.guide)-Number(a.guide)||
         Number(catalog.cards[b.name].race===race)-Number(catalog.cards[a.name].race===race)||(a.name<b.name?-1:1));
-      return {scope:i?LINE_NAMES[race][i-1]:'全族',total:sets.length,cards};
+      const group={scope:i?LINE_NAMES[race][i-1]:'全族',total:sets.length,cards};
+      if(i)return group;
+      // Only disclose counts for known starter pieces inside the dashboard.
+      const base=[...new Set([...OPENINGS[race].flat(),...(race==='喵喵賊'?['醫療喵']:[])])];
+      group.base=base.filter(n=>eligible(race,n)).map(name=>({name,count:counts.get(name)||0}));
+      if(sets.length>=2&&sets.length<5){
+        const supported=[...counts].filter(([n,k])=>catalog.cards[n].race===race&&k*4>=sets.length*3&&
+          (guides.has(n)||clips.has(n)||base.includes(n)))
+          .map(([name,count])=>({name,count,clips:clips.get(name)?.size||0,guide:guides.has(name)}))
+          .sort((a,b)=>b.count-a.count||Number(b.guide)-Number(a.guide)||b.clips-a.clips||
+            Number(base.includes(a.name))-Number(base.includes(b.name))||(a.name<b.name?-1:1));
+        const tentative=OPENINGS[race].map((own,i)=>{
+          const n=supported.find(c=>own.includes(c.name)||!OPENINGS[race][1-i].includes(c.name));
+          return n?[n.name]:[];
+        });
+        if(tentative.some(x=>x.length)){
+          provisional[race]=tentative;
+          group.provisional=supported.filter(c=>tentative.flat().includes(c.name));
+        }
+      }
+      return group;
     });
     detail[race]=groups;
     // Publish only short lists of qualified names, never a deck or its source.
@@ -320,7 +340,7 @@ export function coreEvidence(decks,lessons){
     });
     if(lines.some(x=>x.length))cores[race]=lines;
   }
-  return {detail,cores};
+  return {detail,cores,provisional};
 }
 
 export function createLearningInbox(sql,atomic){
@@ -512,9 +532,11 @@ export function createLearningInbox(sql,atomic){
     cache={stamp,data};
     return data;
   }
-  const coreSnapshot=()=>{
-    const {cores}=coreStats();
-    return Object.keys(cores).length?{cores}:{};
+  const coreSnapshot=(separate=false)=>{
+    const {cores,provisional}=coreStats();
+    if(separate)return {...(Object.keys(cores).length?{cores}:{}),...(Object.keys(provisional).length?{provisional}:{})};
+    const merged={...provisional,...cores};
+    return Object.keys(merged).length?{cores:merged}:{};
   };
   const videoKey=(lesson,level)=>[lesson.id,lesson.revision,level,lesson.race].join('|');
   const videoLevels=['normal','hard'];
@@ -816,7 +838,7 @@ export function createLearningInbox(sql,atomic){
   const save=s=>sql('INSERT OR REPLACE INTO learner(id,body) VALUES(1,?)',JSON.stringify(s));
   const current=s=>{
     const picks=s.paused?[]:sql('SELECT level,race,other,pick FROM arena_lines WHERE pick IS NOT NULL');
-    return {build:BUILD,revision:s.revision,policy:s.policy,...(s.paused?{}:coreSnapshot()),...(picks.length?{linePicks:picks}:{})};
+    return {build:BUILD,revision:s.revision,policy:s.policy,...(s.paused?{}:coreSnapshot(true)),...(picks.length?{linePicks:picks}:{})};
   };
   const conflict=()=>fail('版本或驗證工作已變更，請重新整理',409);
   async function ingest(raw,paired,manual=false,legacy=false){
