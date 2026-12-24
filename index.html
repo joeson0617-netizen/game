@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="zh-TW">
 <head>
-<meta name="xtcg-build" content="190">
-<meta name="xtcg-cache" content="xtcg-20261224-updates-197">
+<meta name="xtcg-build" content="191">
+<meta name="xtcg-cache" content="xtcg-20261224-updates-198">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>星靈王XTCG非官方線上版</title>
@@ -2477,7 +2477,8 @@ function battleNumbers(p,key){return battleRun((function*(p,key){
     if(m.untilDefenseEnd)return '防守階段結束';
     if(m.untilMain!=null)return (m.untilMain?'P'+m.untilMain:'下一個')+'主要階段開始';
     if(m.untilEndOf)return 'P'+m.untilEndOf+' 回合結束';
-    if(m.punchEnd||m.expires==='current')return '本回合結束';
+    if(m.punchEnd)return 'P'+(yield m.punchEnd.split('|'))[1]+' 主要階段結束';
+    if(m.expires==='current')return '本回合結束';
     const end=m.untilSerial??(m.expires==='next'&&(yield Number.isFinite(m.castSerial))?m.castSerial+1:null);
     return end==null?'':end<=serial?'本回合結束':end===serial+1?'下個回合結束':(end-serial)+' 回合後結束';
   }).call(this));};
@@ -14183,6 +14184,10 @@ function startEndPhaseEffects(p){return battleRun((function*(p){
   DUEL.endEffectsStarted=true;
   (yield emitCardEvent('end_phase',{player:p,detail:{stage:'start'}}));
 }).apply(this,arguments));}
+function expireTacticGrants(p){return battleRun((function*(p){
+  for(const side of [1,2])for(const [,unit] of (yield paUnits(side)))
+    if(unit.goatUntilTactic===p)delete unit.goatUntilTactic;
+}).apply(this,arguments));}
 function enterEndPhase(p,deferEndEffects){return battleRun((function*(p,deferEndEffects){
   DUEL.phIdx=4;
   if(window.XLW_ROOM_SERVER&&!(yield window.replayingLegacyEndOrder?.())){
@@ -14224,6 +14229,8 @@ function advancePhase(deferEndEffects=false){return battleRun((function*(){
     if(!(yield getP(p)).keepTactic&&((DUEL.turn===1&&p===(DUEL.firstPlayer||1))||(DUEL.countdown&&(yield battleIter((yield DUEL.stars.slice(0,4)),"every",function(x){return battleRun((function*(x){return x;}).apply(this,arguments));}))))){
       (yield offerSailorUpgrade(p));
       (yield endTravelerVirus(p));
+      // 只解除施放方到期的洗腦，不發出戰術開始事件或結算人口上限。
+      if(!(yield window.replayingLegacyExpiry191?.()))(yield expireTacticGrants(p));
       (yield addLog('依規則跳過戰術階段。'));
       (yield enterEndPhase(p,deferEndEffects));
     }else{
@@ -14234,7 +14241,7 @@ function advancePhase(deferEndEffects=false){return battleRun((function*(){
       delete (yield getP(p)).shoeAttackStarted;
       DUEL.tacticDeployDone=false;
       (yield addLog((yield getP(p)).noAttackTurn===DUEL.turn?'本回合不能主動進攻，請選擇戰術佈陣。':'進入戰術階段，請二選一。'));
-      for(const side of [1,2])for(const unit of (yield Object.values((yield getP(side)).slots)))if((yield unit?.goatUntilTactic)===p)delete unit.goatUntilTactic;
+      (yield expireTacticGrants(p));
       (yield emitCardEvent('tactic_phase',{player:p,detail:{stage:'start'}}));
     }
   }else if(DUEL.phIdx===3){
@@ -14762,6 +14769,23 @@ registerCardEffect('山羊炸彈',{timing:'magic',condition:()=>{return battleRu
   }
   for(const t of selected)if((yield isLegalEffectTarget(t.player,t.slot,{...rule,expectedUnit:t.unit})))(yield destroyUnit(t.player,t.slot,ctx.card.name));
 }).apply(this,arguments));}}]});
+// 回合結束時的效果與衍生事件都結算完畢，才清除本回合到期的狀態。
+function expireTurnGrants(p){return battleRun((function*(p){
+  const serial=(yield paSerial()),stamp=DUEL.turn+'|'+p;
+  (yield expireSageGrants(p));
+  for(const owner of [1,2]){
+    const side=(yield getP(owner));
+    for(const [,u] of (yield paUnits(owner)))if(u.revealResistance===stamp)delete u.revealResistance;
+    if(side.unlimitedGoatTurn===stamp)delete side.unlimitedGoatTurn;
+    if(side.travelerInsurance===serial)delete side.travelerInsurance;
+    for(let i=((yield side.darkUntil?.length)||0)-1;i>=0;i--)if(side.darkUntil[i]<=serial){
+      (yield side.darkUntil.splice(i,1));
+      (yield side.darkWards?.splice(i,1));
+    }
+  }
+  if(DUEL.marsThrough<=serial)delete DUEL.marsThrough;
+  (yield xlw45ExpireMods(p));
+}).apply(this,arguments));}
 function runEndPhase(p){return battleRun((function*(p){
   if(DUEL.gameResult)return;
   var st=(yield getP(p));
@@ -14799,10 +14823,19 @@ function runEndPhase(p){return battleRun((function*(p){
   }
   const enemy=3-p,stamp=DUEL.turn+'|'+p;
   const end=()=>{return battleRun((function*(){return ((yield emitCardEvent('turn_end',{player:p,after:()=>{return battleRun((function*(){
-    // 到下個己方回合結束才到期，晚於本回合結束階段的鬥山羊，早於回合外效果。
-    (yield expireSageGrants(p));
-    DUEL._afterEndOwner=p;
-    (yield emitCardEvent('after_end_phase',{player:p}));
+    const outside=()=>{return battleRun((function*(){
+      DUEL._afterEndOwner=p;
+      (yield emitCardEvent('after_end_phase',{player:p}));
+    }).call(this));};
+    if((yield window.replayingLegacyExpiry191?.())){
+      (yield expireSageGrants(p));
+      return (yield outside());
+    }
+    (yield afterRuleEffects({owner:p},()=>{return battleRun((function*(){
+      (yield expireTurnGrants(p));
+      // 附加魔法到期送墓也可能產生效果，先讓它們結算。
+      (yield afterRuleEffects({owner:p},outside));
+    }).call(this));}));
   }).call(this));}})));}).call(this));};
   const popup=()=>{return battleRun((function*(){
     const eligible=()=>{return battleRun((function*(){return ((yield battleIter((yield paUnits(p)),"filter",([k,u])=>{return battleRun((function*(){return (u.popupTurn===stamp&&(yield isLegalEffectTarget(p,k,{owner:enemy,sourceCard:(yield battleIter(DEFAULT_CARDS,"find",c=>{return battleRun((function*(){return (c.name==='嚇人彈跳廣告');}).call(this));}))})));}).call(this));})));}).call(this));};
@@ -14825,7 +14858,7 @@ function beginNextPlayerTurn(p){return battleRun((function*(p){
   if(p===1&&(yield DUEL.training?.mode)==='puzzle'&&(yield window.XtcgJourney?.judge(DUEL,true)))return;
   (yield window.XtcgMatchBook?.turn(DUEL));
   (yield window.XtcgAiReport?.endTurn(p));
-  (yield xlw45ExpireMods(p));
+  if((yield window.replayingLegacyExpiry191?.()))(yield xlw45ExpireMods(p));
   DUEL._xlw66TurnSerial=(DUEL._xlw66TurnSerial||0)+1;
   DUEL.active=(p===1?2:1);
   for(const [,u] of (yield paUnits(p)))if(u.virtualUntilTurn===DUEL.active)delete u.virtualUntilTurn;
@@ -36683,6 +36716,12 @@ document.addEventListener('DOMContentLoaded',()=>{
 document.addEventListener('DOMContentLoaded',()=>{
   // Add the newest entry first. The button, date groups and read marker all use this list.
   const releases=[
+    {version:191,date:'2026-12-24',title:"回合結束與跳過戰術的效果到期修正",items:[
+      "回合結束時的效果結算完畢後，解除到期的禁錮、攻擊力和抗性等效果，再處理恐怖稻草人等回合外效果。",
+      "跳過戰術階段時，宇宙山羊的洗腦也會到期。",
+      "糖果拳的加攻提示改為顯示實際到期的玩家與主要階段。",
+      "從實體對戰整理出涵蓋 18 族的 21 項打法與組牌研究，普通和困難 AI 會分開驗證，通過後才採用。簡單模式維持原預組。"
+    ]},
     {version:190,date:'2026-12-24',title:"喵喵賊防守效果到期修正",items:[
       "敵方跳過防守階段時，保喵與經理喵的保護、喵媽媽的破壞改回手效果也會到期，不再延續到之後的回合。"
     ]},
@@ -37461,7 +37500,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 </style>
 <script>
 (()=>{
-  const build=/* LEARNING_BUILD */190;
+  const build=/* LEARNING_BUILD */191;
   const choice=document.getElementById('learnSolo'),status=document.getElementById('learnStatus');
   const key='xtcg-learning-opt-in-v1';
   const enabled=()=>{try{return localStorage.getItem(key)==='yes'}catch{return false}};
@@ -38982,7 +39021,7 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>xtcg-foil{scale:1.08}
 #starHome nav [data-resume]::after{grid-area:1/3/3/4;justify-self:start;margin-right:10px}
 #starHome [data-resume] small{display:block;grid-area:2/2;color:#a0f6ed;letter-spacing:normal;font:500 12px/1.55 system-ui}
 </style>
-<dialog id="checkpointDialog" data-build="190" aria-labelledby="checkpointTitle">
+<dialog id="checkpointDialog" data-build="191" aria-labelledby="checkpointTitle">
   <h2 id="checkpointTitle">繼續未完成的對戰</h2>
   <p id="checkpointInfo"></p>
   <small id="checkpointNote"></small>
@@ -39442,9 +39481,9 @@ document.addEventListener('DOMContentLoaded',()=>{
   function snapshot(b,lines){
     const d=b||DUEL,me=b?roomView.seat+1:1;
     const names=pile=>(pile||[]).map(c=>typeof c==='string'?c:c?.name).filter(n=>typeof n==='string');
-    const detail={format:'xtcg-public-1',build:190,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
+    const detail={format:'xtcg-public-1',build:191,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
       mode:b?'連線':d.adventure?'冒險':'單機',actions:lines.slice(-100),sides:[]};
-    const header=['v190 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
+    const header=['v191 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
     for(const p of [1,2]){
       const s=b?b.sides[p-1]:getP(p),field=b?s.field:s.fieldCard?.name;
       const side={race:s.race,score:b?s.score:calcScore(p).total,reward:s.reward,field:field||null,

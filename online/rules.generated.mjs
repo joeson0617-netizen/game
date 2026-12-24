@@ -7,7 +7,7 @@ export function rollOpeningRps(random=Math.random){
   }while(a===b);
   return {moves:[moves[a],moves[b]],winner:(a-b+3)%3===1?1:2,rounds};
 }
-export function runBattle(players,seed,commands,firstPlayer=1,legacyEndCommands=0,legacyEnvyCommands=0,legacyGraveCommands=0,legacyDeclarationCommands=0,legacyRulingCommands=0,legacyExtraChoiceCommands=0,legacyAttackResetCommands=0,legacySixDeclarationCommands=0,legacySixRulingCommands=0,legacyPrivateSearchCommands=0,legacyShowCommands=0,legacyRevealRulingCommands=0,legacyNorthSearchCommands=0,legacyWheelAttackCommands=0,legacyTributePlacementCommands=0,legacyAuditCommands=0,legacyDecisionCommands=0,legacyFlightCommands=0,legacyExileCommands=0,legacySneakCommands=0,legacyResolutionCommands=0,legacyTreasureCommands=0,legacySoulCommands=0,legacyFriendCommands=0,legacyWildCommands=0,legacyZoneReturnCommands=0,legacyCableCommands=0,legacyMoveCommands=0,legacyAxeCommands=0,legacyV76Commands=0,legacyDragonCommands=0,legacySniperCommands=0,legacyCatCommands=0,legacyDismantleCommands=0,legacyCircusCommands=0,legacyFairyScoreCommands=0,legacyEndOrderCommands=0,legacyBootSearchCommands=0,legacyMainStartCommands=0,legacyFusionOrderCommands=0,legacyFusionPositionCommands=0,legacySpiritCommands=0,legacyDestructionCommands=0,legacyWheelEntryCommands=0,legacyPushCommands=0,legacyStayCommands=0,legacyWheelBoostCommands=0,legacyMechaCommands=0,legacyPlantPoisonCommands=0,legacyReturnOrderCommands=0,legacyGoatAttackCommands=0,legacyParasiteCommands=0,legacyOrder188Commands=0,legacyCatExpiryCommands=0){
+export function runBattle(players,seed,commands,firstPlayer=1,legacyEndCommands=0,legacyEnvyCommands=0,legacyGraveCommands=0,legacyDeclarationCommands=0,legacyRulingCommands=0,legacyExtraChoiceCommands=0,legacyAttackResetCommands=0,legacySixDeclarationCommands=0,legacySixRulingCommands=0,legacyPrivateSearchCommands=0,legacyShowCommands=0,legacyRevealRulingCommands=0,legacyNorthSearchCommands=0,legacyWheelAttackCommands=0,legacyTributePlacementCommands=0,legacyAuditCommands=0,legacyDecisionCommands=0,legacyFlightCommands=0,legacyExileCommands=0,legacySneakCommands=0,legacyResolutionCommands=0,legacyTreasureCommands=0,legacySoulCommands=0,legacyFriendCommands=0,legacyWildCommands=0,legacyZoneReturnCommands=0,legacyCableCommands=0,legacyMoveCommands=0,legacyAxeCommands=0,legacyV76Commands=0,legacyDragonCommands=0,legacySniperCommands=0,legacyCatCommands=0,legacyDismantleCommands=0,legacyCircusCommands=0,legacyFairyScoreCommands=0,legacyEndOrderCommands=0,legacyBootSearchCommands=0,legacyMainStartCommands=0,legacyFusionOrderCommands=0,legacyFusionPositionCommands=0,legacySpiritCommands=0,legacyDestructionCommands=0,legacyWheelEntryCommands=0,legacyPushCommands=0,legacyStayCommands=0,legacyWheelBoostCommands=0,legacyMechaCommands=0,legacyPlantPoisonCommands=0,legacyReturnOrderCommands=0,legacyGoatAttackCommands=0,legacyParasiteCommands=0,legacyOrder188Commands=0,legacyCatExpiryCommands=0,legacyExpiry191Commands=0){
 const {document,window,localStorage,Math,setTimeout,clearTimeout,alert,prompt,confirm,drain}=makeHost(seed);
 
 var MOBILE_IMAGES={};
@@ -430,7 +430,8 @@ function battleNumbers(p,key){
     if(m.untilDefenseEnd)return '防守階段結束';
     if(m.untilMain!=null)return (m.untilMain?'P'+m.untilMain:'下一個')+'主要階段開始';
     if(m.untilEndOf)return 'P'+m.untilEndOf+' 回合結束';
-    if(m.punchEnd||m.expires==='current')return '本回合結束';
+    if(m.punchEnd)return 'P'+m.punchEnd.split('|')[1]+' 主要階段結束';
+    if(m.expires==='current')return '本回合結束';
     const end=m.untilSerial??(m.expires==='next'&&Number.isFinite(m.castSerial)?m.castSerial+1:null);
     return end==null?'':end<=serial?'本回合結束':end===serial+1?'下個回合結束':(end-serial)+' 回合後結束';
   };
@@ -12168,6 +12169,10 @@ function startEndPhaseEffects(p){
   DUEL.endEffectsStarted=true;
   emitCardEvent('end_phase',{player:p,detail:{stage:'start'}});
 }
+function expireTacticGrants(p){
+  for(const side of [1,2])for(const [,unit] of paUnits(side))
+    if(unit.goatUntilTactic===p)delete unit.goatUntilTactic;
+}
 function enterEndPhase(p,deferEndEffects){
   DUEL.phIdx=4;
   if(window.XLW_ROOM_SERVER&&!window.replayingLegacyEndOrder?.()){
@@ -12209,6 +12214,8 @@ function advancePhase(deferEndEffects=false){
     if(!getP(p).keepTactic&&((DUEL.turn===1&&p===(DUEL.firstPlayer||1))||(DUEL.countdown&&DUEL.stars.slice(0,4).every(function(x){return x;})))){
       offerSailorUpgrade(p);
       endTravelerVirus(p);
+      // 只解除施放方到期的洗腦，不發出戰術開始事件或結算人口上限。
+      if(!window.replayingLegacyExpiry191?.())expireTacticGrants(p);
       addLog('依規則跳過戰術階段。');
       enterEndPhase(p,deferEndEffects);
     }else{
@@ -12219,7 +12226,7 @@ function advancePhase(deferEndEffects=false){
       delete getP(p).shoeAttackStarted;
       DUEL.tacticDeployDone=false;
       addLog(getP(p).noAttackTurn===DUEL.turn?'本回合不能主動進攻，請選擇戰術佈陣。':'進入戰術階段，請二選一。');
-      for(const side of [1,2])for(const unit of Object.values(getP(side).slots))if(unit?.goatUntilTactic===p)delete unit.goatUntilTactic;
+      expireTacticGrants(p);
       emitCardEvent('tactic_phase',{player:p,detail:{stage:'start'}});
     }
   }else if(DUEL.phIdx===3){
@@ -12748,6 +12755,23 @@ registerCardEffect('山羊炸彈',{timing:'magic',condition:()=>!DUEL.countdown,
   }
   for(const t of selected)if(isLegalEffectTarget(t.player,t.slot,{...rule,expectedUnit:t.unit}))destroyUnit(t.player,t.slot,ctx.card.name);
 }}]});
+// 回合結束時的效果與衍生事件都結算完畢，才清除本回合到期的狀態。
+function expireTurnGrants(p){
+  const serial=paSerial(),stamp=DUEL.turn+'|'+p;
+  expireSageGrants(p);
+  for(const owner of [1,2]){
+    const side=getP(owner);
+    for(const [,u] of paUnits(owner))if(u.revealResistance===stamp)delete u.revealResistance;
+    if(side.unlimitedGoatTurn===stamp)delete side.unlimitedGoatTurn;
+    if(side.travelerInsurance===serial)delete side.travelerInsurance;
+    for(let i=(side.darkUntil?.length||0)-1;i>=0;i--)if(side.darkUntil[i]<=serial){
+      side.darkUntil.splice(i,1);
+      side.darkWards?.splice(i,1);
+    }
+  }
+  if(DUEL.marsThrough<=serial)delete DUEL.marsThrough;
+  xlw45ExpireMods(p);
+}
 function runEndPhase(p){
   if(DUEL.gameResult)return;
   var st=getP(p);
@@ -12785,10 +12809,19 @@ function runEndPhase(p){
   }
   const enemy=3-p,stamp=DUEL.turn+'|'+p;
   const end=()=>emitCardEvent('turn_end',{player:p,after:()=>{
-    // 到下個己方回合結束才到期，晚於本回合結束階段的鬥山羊，早於回合外效果。
-    expireSageGrants(p);
-    DUEL._afterEndOwner=p;
-    emitCardEvent('after_end_phase',{player:p});
+    const outside=()=>{
+      DUEL._afterEndOwner=p;
+      emitCardEvent('after_end_phase',{player:p});
+    };
+    if(window.replayingLegacyExpiry191?.()){
+      expireSageGrants(p);
+      return outside();
+    }
+    afterRuleEffects({owner:p},()=>{
+      expireTurnGrants(p);
+      // 附加魔法到期送墓也可能產生效果，先讓它們結算。
+      afterRuleEffects({owner:p},outside);
+    });
   }});
   const popup=()=>{
     const eligible=()=>paUnits(p).filter(([k,u])=>u.popupTurn===stamp&&isLegalEffectTarget(p,k,{owner:enemy,sourceCard:DEFAULT_CARDS.find(c=>c.name==='嚇人彈跳廣告')}));
@@ -12811,7 +12844,7 @@ function beginNextPlayerTurn(p){
   if(p===1&&DUEL.training?.mode==='puzzle'&&window.XtcgJourney?.judge(DUEL,true))return;
   window.XtcgMatchBook?.turn(DUEL);
   window.XtcgAiReport?.endTurn(p);
-  xlw45ExpireMods(p);
+  if(window.replayingLegacyExpiry191?.())xlw45ExpireMods(p);
   DUEL._xlw66TurnSerial=(DUEL._xlw66TurnSerial||0)+1;
   DUEL.active=(p===1?2:1);
   for(const [,u] of paUnits(p))if(u.virtualUntilTurn===DUEL.active)delete u.virtualUntilTurn;
@@ -27076,6 +27109,7 @@ window.replayingLegacyFusionOrder=()=>readingFlightHistory&&legacyFusionOrderCom
 window.replayingWheelEntryBoost=()=>readingFlightHistory&&cursor>legacyWheelEntryCommands&&cursor<=legacyWheelBoostCommands;
 // 新增原地選項會改變玩家的取消索引，舊的效果仍依原選單重播。
 window.replayingLegacyPlantPoison=()=>readingFlightHistory&&legacyPlantPoisonCommands>0&&cursor<=legacyPlantPoisonCommands;
+window.replayingLegacyExpiry191=()=>readingFlightHistory&&legacyExpiry191Commands>0&&cursor<=legacyExpiry191Commands;
 window.replayingLegacyCatExpiry=()=>readingFlightHistory&&legacyCatExpiryCommands>0&&cursor<=legacyCatExpiryCommands;
 window.replayingLegacyOrder188=()=>readingFlightHistory&&legacyOrder188Commands>0&&cursor<=legacyOrder188Commands;
 window.replayingLegacyParasite=()=>readingFlightHistory&&legacyParasiteCommands>0&&cursor<=legacyParasiteCommands;

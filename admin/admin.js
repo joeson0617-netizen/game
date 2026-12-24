@@ -1226,7 +1226,7 @@ function renderVideoStudies(data){
   if(!lessons.length){root.append(elStudy('p','目前沒有可檢視的研究。'));return}
   const header=studyBox('videoHeader'),panel=studyBox('videoStudy');
   const select=studySelect('studyVideoChoice','選擇研究主題',lessons.map((v,i)=>{
-    const matchup=v.opponent?v.race+' 對 '+v.opponent:v.race+' 構築';
+    const matchup=(v.kind==='table'?'實體對戰 · ':'')+(v.opponent?v.race+' 對 '+v.opponent:v.race+' 構築');
     return [String(i),[matchup,v.topic].filter(Boolean).join(' · ')];
   }),header);
   if(previous&&lessons[previous])select.value=previous;
@@ -1237,7 +1237,9 @@ function renderVideoStudies(data){
   function show(){
     const v=lessons[select.value],source=studyBox('coachEvidence'),plan=studyBox('coachEvidence');
     source.append(elStudy('strong',v.source||'片段觀察'),elStudy('p',v.observed));
-    if(v.kind!=='guide'){
+    if(v.kind==='table'){
+      source.append(elStudy('small','畫面僅供提出假設。配對試驗涵蓋全部種族，未推定片中勝負。'));
+    }else if(v.kind!=='guide'){
       const time=v.at?Math.floor(v.at/60)+':'+String(v.at%60).padStart(2,'0'):'';
       const link=elStudy('a',time?'在 YouTube 查看 '+time+' ↗':'查看 YouTube 影片與說明 ↗');
       link.href='https://www.youtube.com/watch?v='+encodeURIComponent(v.id)+(time?'&t='+v.at+'s':'');
