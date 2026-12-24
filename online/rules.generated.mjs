@@ -1960,9 +1960,10 @@ function animateBattleStrike(event,room,order=0){
     if(to?.width)window.XtcgVfx?.play(event.kind,origin(event.from),to,parent,undefined,origin(event.extra));
     return;
   }
-  if(['summon','destroy','resist','block','goat','tribute','shatter'].includes(event.kind)){
+  if(['deploy','summon','transform','destroy','resist','block','goat','tribute','shatter'].includes(event.kind)){
     const rect=cell(event.player,event.slot)?.getBoundingClientRect();
     if(rect?.width)window.XtcgVfx?.play(event.kind,null,rect,parent);
+    else if(['deploy','summon','transform'].includes(event.kind))window.XtcgSfx?.play(event.kind,motionSpeed);
     return;
   }
   const source=cell(event.attacker,event.from);
@@ -2166,13 +2167,13 @@ function playRoomTransfers(controls,seat,moves,previousUnits){
   const layer=controls.closest('dialog');
   const handTargets=roomHandDestinations(controls,seat,moves);
   let wheelIndex=0;
-  for(const [index,{move,origin}] of moves.entries()){
+  for(const [index,{move,origin,queuedLight}] of moves.entries()){
     const dest=handTargets.get(move)||roomTransferAnchor(controls,move.to,seat,move.name);
     const end=dest?.getBoundingClientRect();
     if(!end?.width||!end.height)continue;
     const speed=motionSpeed==='fast'?.5:1;
     if(!move.from){
-      showSummonLight(dest);
+      if(!queuedLight)showSummonLight(dest);
       continue;
     }
     if(!origin?.width||!origin.height)continue;
@@ -2404,9 +2405,8 @@ function renderOnlineRoom(){
     if(!b.result)window.showPhaseChange?.(roomSession,b.turn,b.active,b.phase,v.seat+1,document.getElementById('roomDialog'),roomSawOpening);
     else window.dismissPhaseNotice?.();
     const count=b.cardActionCount||0,events=b.cardActions||[];
-    if(roomActionCount!==null&&count>roomActionCount&&!b.result){
-      for(const e of events.slice(-Math.min(count-roomActionCount,events.length)))window.showBattleCard?.(e,v.seat+1);
-    }
+    const newCards=roomActionCount!==null&&count>roomActionCount&&!b.result?
+      events.slice(-Math.min(count-roomActionCount,events.length)):[];
     roomActionCount=count;
     const limits=b.result?[]:(b.attackRestrictions||[]);
     const restricted=limits.some(o=>o.when==='current'&&o.player===b.active);
@@ -2806,6 +2806,10 @@ function renderOnlineRoom(){
       });
     }
     roomShuffleCounts=shuffles.slice();
+    // 盤面重繪完成才定位。跨席召喚以實際落點為準，同名單位也各自排隊。
+    for(const e of newCards)window.showBattleCard?.(e,v.seat+1);
+    for(const item of moves)if(!item.move.from&&newCards.some(e=>
+      e.visual?.player===item.move.to.player&&e.visual.slot===item.move.to.zone))item.queuedLight=true;
     const strikes=b.battleCueCount??b.strikeCount??0;
     if(roomStrikeCount!==null&&strikes>roomStrikeCount){
       const events=b.battleCues||b.strikes||[];
@@ -7935,6 +7939,7 @@ function returnSouls(ctx,goals,after=[]){
     const newUnit=enteringUnit(side.hand.splice(side.hand.indexOf(e.card),1)[0],t.slot,false);
     for(const key of ['state','enteredTurn','enteredActive','enteredFront','hasBeenRear','rangedSelection'])newUnit[key]=u[key];
     newUnit.cardOwner=p;board.slots[t.slot]=newUnit;
+    showUnitTransform(t.player,t.slot,u,newUnit);
   }}));
   const actions=[...Array(waiting.length).fill(summonNext),...transformations,...after];
   if(actions.length){
@@ -8521,6 +8526,19 @@ for(const [name,zone] of [['鐵桶猴子','grave'],['馬戲團飛刀猴子','han
     if(index>=0&&summonEffectUnit(ctx,false,false,side[zone],index))unit.wheelSummonTurn=turn;
   }}]});
 }
+// 已完成替換的公開卡面。這不是打出、召喚或展示，不觸發嫉妒或 AI 行動紀錄。
+function showUnitTransform(player,slot,old,unit){
+  const face=u=>{
+    const card=printedDuelCard(u.card.fusionBase||u.card);
+    return {name:card.name,...(card.artId?{artId:card.artId}:{})};
+  };
+  const event={actor:player,label:'變身',...face(unit),visual:{kind:'transform',player,slot,before:face(old)}};
+  if(window.XLW_ROOM_SERVER)(DUEL.publicCardActions||=[]).push(event);
+  else if(document.body?.dataset?.screen==='duel'){
+    window.markAnimatedUnit?.(unit);
+    window.showBattleCard?.(event);
+  }
+}
 function wheelTransform(ctx,old,p,key,bear,substitute=null){
   const side=getP(p);
   if(side.slots[key]!==old)return;
@@ -8533,6 +8551,7 @@ function wheelTransform(ctx,old,p,key,bear,substitute=null){
   for(const k of ['state','enteredTurn','enteredActive','enteredFront','hasBeenRear','attackStamp','rangedSelection'])u[k]=old[k];
   if(key[0]==='f')suppressOppositeText(key[1]);
   if(bear){u.wheelSlide=true;u.cardOwner=ctx.event.detail.cardOwner;ctx.event.detail.moved=true;}
+  showUnitTransform(p,key,old,u);
   checkBathTraveler(p);
 }
 for(const name of ['直排輪布偶裝熊熊','布丁魔術師']){
@@ -15708,9 +15727,10 @@ function xlw53OnSummon(p,key,unit,isHandPlay,playedBy=p,afterUnitEntry=null){
   var stamp=String(DUEL.turn)+'|'+String(DUEL.active);
   if(DUEL._xlw53CountStamp!==stamp){DUEL._xlw53CountStamp=stamp;DUEL._xlw53Counts={1:0,2:0};}
   unit.entryPlayer=playedBy;
-  // 打出與召喚共用入場演出，規則及行動紀錄仍區分兩者。
-  if(getP(p).slots[key]===unit)notifyBattleVisual({kind:'summon',player:p,slot:key});
-  watchEnvy(playedBy,unit.card,isHandPlay?'打出單位':'召喚單位');
+  // 公開卡面、格位和音效共用同一筆事件。打出者與實際入場的一方可能不同。
+  const visual=getP(p).slots[key]===unit?{kind:isHandPlay?'deploy':'summon',player:p,slot:key}:null;
+  if(visual&&!window.XLW_ROOM_SERVER)window.markAnimatedUnit?.(unit);
+  watchEnvy(playedBy,unit.card,isHandPlay?'打出單位':'召喚單位',true,false,visual);
   if(!DUEL._afterEndOwner){
     DUEL._xlw53Counts[playedBy]=(DUEL._xlw53Counts[playedBy]||0)+1;
     unit.firstEntryOfTurn=DUEL.active===playedBy&&DUEL._xlw53Counts[playedBy]===1;
@@ -16972,9 +16992,11 @@ function setVfxQuality(level){
 function clearVfx(){
   window.XtcgVfx?.stop();window.XtcgSfx?.stop();
   for(const effect of document.getAnimations()){
-    if(['battle-strike','battle-impact','summon-light','spell-light','wheel-arrival'].includes(effect.id))effect.cancel();
+    if(['battle-strike','battle-impact','summon-light','spell-light','entry-deploy','entry-summon','entry-transform','wheel-arrival'].includes(effect.id))effect.cancel();
   }
 }
+const animatedUnits=new WeakSet();
+window.markAnimatedUnit=unit=>animatedUnits.add(unit);
 function showSummonLight(cell){
   if(battleEffectsEnabled())cell.animate([{boxShadow:'inset 0 0 18px #ffe19b',filter:'brightness(1.35)'},{filter:'brightness(1)'}],
     {id:'summon-light',duration:motionSpeed==='fast'?210:420});
@@ -17066,7 +17088,7 @@ function animateBoardOrientations(){
     displayedUnitStats.set(unit,showUnitStatChange(cell,displayedUnitStats.get(unit),xlwEffectiveAttack(unit),xlwEffectiveStar(unit,Number(cell.dataset.player))));
     const image=cell.firstElementChild;
     let record=boardOrientations.get(unit);
-    if(!record&&previousBoardGame===DUEL&&image.animate)showSummonLight(cell);
+    if(!record&&previousBoardGame===DUEL&&image.animate&&!animatedUnits.has(unit))showSummonLight(cell);
     if(!record||motionSpeed==='off'||reduced||!image.animate){
       boardOrientations.set(unit,{state:unit.state});continue;
     }
@@ -24339,7 +24361,7 @@ function gainReward(side,amount){
   }
   return amount;
 }
-function presentCard(actor,card,label,isPublic=true,isReveal=false,isInspection=false){
+function presentCard(actor,card,label,isPublic=true,isReveal=false,isInspection=false,visual=null){
   if(!card?.name||!DUEL||(!isPublic&&(window.XLW_ROOM_SERVER||AI_ENABLED[actor])))return;
   if(isPublic&&!isInspection&&!isReveal){
     const kind=label==='打出單位'?'play':label==='召喚單位'?'summon':label?.endsWith('效果發動')?'effect':null;
@@ -24347,6 +24369,7 @@ function presentCard(actor,card,label,isPublic=true,isReveal=false,isInspection=
   }
   if(isPublic&&!isInspection&&!isReveal)publicEffectSources.set(card,DUEL);
   const event={actor,name:card.name,label};
+  if(visual&&isPublic)event.visual=visual;
   if(card.artId)event.artId=card.artId;
   // A search inspection can be viewed again but is never a reveal trigger.
   const identity=isPublic&&(isReveal||isInspection)?{name:event.name,...(event.artId?{artId:event.artId}:{})}:null;
@@ -24363,9 +24386,9 @@ function presentCard(actor,card,label,isPublic=true,isReveal=false,isInspection=
     window.showBattleCard?.(event);
   }
 }
-function watchEnvy(actor,card,label='效果發動',isPublic=true,replayOnly=false){
+function watchEnvy(actor,card,label='效果發動',isPublic=true,replayOnly=false,visual=null){
   if(!DUEL||!card||![1,2].includes(actor))return;
-  presentCard(actor,card,label,isPublic);
+  presentCard(actor,card,label,isPublic,false,false,visual);
   const p=3-actor,side=getP(p),name=printedDuelCard(card).name,stamp=DUEL.turn+'|'+DUEL.active;
   for(const [,u] of paUnits(p)){
     if(replayOnly&&!window.replayingLegacyEnvy?.())break;
