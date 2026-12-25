@@ -4,7 +4,7 @@ import {Script} from 'node:vm';
 import {Worker,isMainThread,workerData,parentPort} from 'node:worker_threads';
 import {availableParallelism} from 'node:os';
 import assert from 'node:assert/strict';
-import {BUILD} from './learning-version.mjs';
+import {BUILD,LINE_NAMES} from './learning-version.mjs';
 
 import {fixture} from './screen.mjs';
 
@@ -176,7 +176,7 @@ function createArena(job){
   const {level,race,base,seed}=job;
   return function match(i,policy,branch=null){
     probe=branch;
-    const setup=fixture(seed>>>0,i,opponents);
+    const setup=fixture(seed>>>0,i,opponents,level==='easy'?2:LINE_NAMES[race].length,job.league||level==='easy'?null:LINE_NAMES);
     const {other,ownRound,enemyRound}=setup;
     ({seat,first}=setup);
     const enemyRule=base[level]?.[other]||null,ownRule=policy[level]?.[race]||null;
@@ -330,7 +330,7 @@ if(!isMainThread&&workerData?.xtcgTrial){
     // several candidates used the same opening and random stream.
     if(job.measureLines){
       const {other,ownRound}=a.setup;
-      const wins=((results[0].lineWins??={})[other]??={0:0,1:0});
+      const wins=((results[0].lineWins??={})[other]??=Object.fromEntries(LINE_NAMES[job.race].map((_,i)=>[i,0])));
       wins[ownRound]+=a.win;
     }
     const earlier=job.measureCoverage?[]:null;

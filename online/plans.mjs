@@ -215,7 +215,7 @@ function coreStudy(race,samples,catalog,allowed,round){
     attach(edge);
   }
   if(names.size<3){
-    const hints=OPENINGS[race]?.[round%2]||[];
+    const hints=OPENINGS[race]?.[round%OPENINGS[race].length]||[];
     const starter=catalog.starters.find(([r])=>r===race)?.[1]||[];
     for(const b of [...hints,...starter]){
       if(names.size>=3)break;

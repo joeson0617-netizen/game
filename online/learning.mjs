@@ -68,7 +68,7 @@ export function cleanReport(r,paired,archived=false){
   const extended=r&&Object.hasOwn(r,'replays'),choices=r&&Object.hasOwn(r,'decisions');
   const styled=r&&Object.hasOwn(r,'aiLine');
   const personal=r&&Object.hasOwn(r,'aiPersona'),sampled=r&&Object.hasOwn(r,'tactics');
-  if(personal&&(r.build<189||!styled||![-1,0,1].includes(r.aiLine)||!['assault','guard','balanced','control','combo','adaptive'].includes(r.aiPersona)))return null;
+  if(personal&&(r.build<189||!styled||!(r.build>=199?[-1,0,1,2,3]:[-1,0,1]).includes(r.aiLine)||!['assault','guard','balanced','control','combo','adaptive'].includes(r.aiPersona)))return null;
   if(styled&&(r.build<144||r.mode!=='solo'||!['normal','hard'].includes(r.level)||!(r.build>=174?[-1,0,1,2,3]:[-1,0,1]).includes(r.aiLine)))return null;
   if(!exact(r,['build','mode','level',...(styled?['aiLine']:[]),...(personal?['aiPersona']:[]),...(sampled?['tactics']:[]),'scores','first','winner','decks','events',...(extended?['replays']:[]),...(choices?['decisions']:[])])||
     !(archived?Number.isSafeInteger(r.build)&&r.build>=81&&r.build<=BUILD:r.build===BUILD)||
@@ -78,6 +78,7 @@ export function cleanReport(r,paired,archived=false){
     !Array.isArray(r.decks)||r.decks.length!==2)return null;
   if(paired?r.mode!=='online'||r.level!=='pvp':
     !levels.includes(r.level)||!['adventure','solo'].includes(r.mode))return null;
+  if(personal&&r.aiLine>=2&&!LINE_NAMES[r.decks[1]?.race]?.[r.aiLine])return null;
   const decks=[];
   for(const d of r.decks){
     if(!exact(d,['race','cards'])||!d.cards||typeof d.cards!=='object'||Array.isArray(d.cards)||
@@ -210,25 +211,26 @@ const fingerprint=async text=>Array.from(new Uint8Array(await crypto.subtle.dige
 // against a separately shared automatic report from the same release.
 const matchKey=r=>JSON.stringify([r.build,r.mode,r.level,r.first,r.winner,r.scores,r.decks,
   r.events.filter(e=>['play','summon','spell'].includes(e.kind)).map(e=>[e.turn,e.actor,e.kind,e.card])]);
-const linePair=()=>[{wins:0,games:0},{wins:0,games:0}];
+const lineTotals=race=>LINE_NAMES[race].map(()=>({wins:0,games:0}));
 // Smoothing keeps an early 100% record from getting zero estimated variance.
 // This is a conservative selection heuristic, not a claim of significance.
 function preferredLine(pair){
-  if(pair.some(x=>x.games<12))return null;
-  const [a,b]=pair.map(x=>(x.wins+1)/(x.games+2));
-  const noise=Math.sqrt(a*(1-a)/(pair[0].games+2)+b*(1-b)/(pair[1].games+2));
-  return Math.abs(a-b)>=Math.max(.1,1.96*noise)?Number(b>a):null;
+  if(pair.slice(0,2).some(x=>x.games<12))return null;
+  const [top,...others]=pair.map(({wins,games},i)=>({i,games,p:(wins+1)/(games+2)}))
+    .filter(x=>x.games>=12).sort((a,b)=>b.p-a.p);
+  const variance=x=>x.p*(1-x.p)/(x.games+2);
+  return others.every(x=>top.p-x.p>=Math.max(.1,1.96*Math.sqrt(variance(top)+variance(x))))?top.i:null;
 }
 function trialLines(job,wins,outcome){
   if(job.level==='easy'||!outcome||outcome.errors||!exact(wins,catalog.races))return null;
-  const rows=Object.fromEntries(catalog.races.map(other=>[other,linePair()]));
+  const rows=Object.fromEntries(catalog.races.map(other=>[other,lineTotals(job.race)]));
   for(let i=0;i<job.pairs;i++){
-    const {other,ownRound}=fixture(job.seed,i,catalog.races);
+    const {other,ownRound}=fixture(job.seed,i,catalog.races,LINE_NAMES[job.race].length);
     rows[other][ownRound].games++;
   }
   let total=0;
   for(const [other,pair] of Object.entries(rows)){
-    if(!exact(wins[other],['0','1']))return null;
+    if(!exact(wins[other],pair.map((_,i)=>String(i))))return null;
     for(const [i,x] of pair.entries()){
       const n=wins[other][i];
       if(!Number.isSafeInteger(n)||n<0||n>x.games)return null;
@@ -257,7 +259,7 @@ const witnessed={
   'table-yokai-pierce':'雨傘妖怪|土蜘蛛','table-bone-pierce':'迷你骷|大骷','table-hero-supply':'見習弓箭手|藥水NPC'
 };
 export function coreEvidence(decks,lessons){
-  const byRace=new Map(catalog.races.map(r=>[r,{seen:new Set(),votes:[[],[],[]],clips:new Map(),guides:new Set()}]));
+  const byRace=new Map(catalog.races.map(r=>[r,{seen:new Set(),votes:[[],...LINE_NAMES[r].map(()=>[])],clips:new Map(),guides:new Set()}]));
   function eligible(r,n){
     const c=catalog.cards[n];
     return c&&!c.extra&&!c.banned&&c.limit>0&&n!=='小旅人'&&(c.race===r||catalog.neutral.includes(c.race));
@@ -275,9 +277,9 @@ export function coreEvidence(decks,lessons){
     if(data.seen.has(id))return;
     data.seen.add(id);data.votes[0].push(names);
     const lines=OPENINGS[race];
-    const score=lines.map((keys,i)=>keys.filter(n=>!lines[1-i].includes(n)&&names.has(n)).length);
-    const best=Number(score[1]>score[0]);
-    if(score[best]>=2&&score[best]>score[1-best])data.votes[1+best].push(names);
+    const score=lines.map(keys=>keys.filter(n=>names.has(n)&&!lines.some(other=>other!==keys&&other.includes(n))).length);
+    const best=score.indexOf(Math.max(...score));
+    if(score[best]>=2&&score.lastIndexOf(score[best])===best)data.votes[1+best].push(names);
   }
   for(const v of lessons){
     const data=byRace.get(v.race);
@@ -320,7 +322,7 @@ export function coreEvidence(decks,lessons){
           .sort((a,b)=>b.count-a.count||Number(b.guide)-Number(a.guide)||b.clips-a.clips||
             Number(base.includes(a.name))-Number(base.includes(b.name))||(a.name<b.name?-1:1));
         const tentative=OPENINGS[race].map((own,i)=>{
-          const n=supported.find(c=>own.includes(c.name)||!OPENINGS[race][1-i].includes(c.name));
+          const n=supported.find(c=>own.includes(c.name)||!OPENINGS[race].some(keys=>keys.includes(c.name)));
           return n?[n.name]:[];
         });
         if(tentative.some(x=>x.length)){
@@ -333,7 +335,10 @@ export function coreEvidence(decks,lessons){
     detail[race]=groups;
     // Publish only short lists of qualified names, never a deck or its source.
     const lines=OPENINGS[race].map((own,i)=>{
-      const exclusive=OPENINGS[race][1-i].filter(n=>!own.includes(n));
+      // Unanimous race-wide main-deck evidence can also support a newly
+      // introduced opener in older lines. Compatibility masks still apply.
+      const universal=new Set(groups[0].cards.filter(c=>c.count===groups[0].total&&catalog.cards[c.name].race===race).map(c=>c.name));
+      const exclusive=OPENINGS[race].flat().filter(n=>!own.includes(n)&&!universal.has(n));
       const rated=groups[i+1].total>=5?groups[i+1]:groups[0];
       const eligible=rated.cards.map(c=>c.name).filter(n=>!exclusive.includes(n)&&
         Object.hasOwn(CORE_CHOICES,n)&&(CORE_CHOICES[n][1]&(1<<i)));
@@ -364,9 +369,9 @@ export function createLearningInbox(sql,atomic){
   function recordLines({level,race},rows){
     const prior=new Map(sql('SELECT other,stats FROM arena_lines WHERE level=? AND race=?',level,race).map(x=>[x.other,JSON.parse(x.stats)]));
     for(const [other,pair] of Object.entries(rows)){
-      const old=prior.get(other)||linePair();
+      const old=prior.get(other)||[];
       for(const [i,x] of pair.entries()){
-        x.games+=old[i].games;x.wins+=old[i].wins;
+        x.games+=old[i]?.games||0;x.wins+=old[i]?.wins||0;
       }
       sql('INSERT OR REPLACE INTO arena_lines VALUES(?,?,?,?,?)',level,race,other,JSON.stringify(pair),preferredLine(pair));
     }
@@ -375,17 +380,18 @@ export function createLearningInbox(sql,atomic){
     const rows=new Map();
     function get(level,race,other){
       const key=[level,race,other].join('|');
-      if(!rows.has(key))rows.set(key,{level,race,other,arena:linePair(),shared:linePair(),pick:null});
+      if(!rows.has(key))rows.set(key,{level,race,other,arena:lineTotals(race),shared:lineTotals(race),pick:null});
       return rows.get(key);
     }
     for(const x of sql('SELECT * FROM arena_lines')){
       const row=get(x.level,x.race,x.other);
-      row.arena=JSON.parse(x.stats);row.pick=s.paused?null:x.pick;
+      Object.assign(row.arena,JSON.parse(x.stats));row.pick=s.paused?null:x.pick;
     }
     for(const x of sql(`SELECT json_extract(body,'$.level') level,json_extract(body,'$.decks[1].race') race,
         json_extract(body,'$.decks[0].race') other,json_extract(body,'$.aiLine') variant,
         count(*) games,sum(json_extract(body,'$.winner')=2) wins
-      FROM studies WHERE build>=144 AND json_extract(body,'$.aiLine') IN (0,1)
+      FROM studies WHERE build>=144 AND (json_extract(body,'$.aiLine') IN (0,1)
+        OR (build>=199 AND json_extract(body,'$.aiLine') IN (2,3) AND json_extract(body,'$.aiPersona') IS NOT NULL))
       GROUP BY level,race,other,variant`)){
       get(x.level,x.race,x.other).shared[x.variant]={games:x.games,wins:x.wins};
     }
@@ -539,7 +545,7 @@ export function createLearningInbox(sql,atomic){
     const {cores,provisional}=coreStats();
     if(separate)return {...(Object.keys(cores).length?{cores}:{}),...(Object.keys(provisional).length?{provisional}:{})};
     const merged={...provisional,...cores};
-    for(const [race,manual] of Object.entries(s.coreRules||{}))merged[race]={learned:merged[race]||[[],[]],manual};
+    for(const [race,manual] of Object.entries(s.coreRules||{}))merged[race]={learned:merged[race]||[],manual};
     return Object.keys(merged).length?{cores:merged}:{};
   };
   const videoKey=(lesson,level)=>[lesson.id,lesson.revision,level,lesson.race].join('|');
@@ -1157,7 +1163,7 @@ export function createLearningInbox(sql,atomic){
       if(error)return fail(error);
       const {shared,lines,common,bans}=b.rule;
       const rules=s.coreRules??={};
-      if(shared.length+lines[0].length+lines[1].length+common.length+bans.length)
+      if(shared.length+lines.flat().length+common.length+bans.length)
         rules[b.race]={shared,lines,common,bans};
       else delete rules[b.race];
       // Do not invalidate a running submission or alter a pending retest.

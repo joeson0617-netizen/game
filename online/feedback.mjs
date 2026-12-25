@@ -37,7 +37,7 @@ function validBattle(battle){
   // serialized DUEL or room object. Reject extra fields at every level.
   const styled=battle&&Object.hasOwn(battle,'aiLine');
   const personal=battle&&Object.hasOwn(battle,'aiPersona');
-  if(personal&&(!styled||![-1,0,1].includes(battle.aiLine)||!['assault','guard','balanced','control','combo','adaptive'].includes(battle.aiPersona)))return false;
+  if(personal&&(!styled||![-1,0,1,2,3].includes(battle.aiLine)||!['assault','guard','balanced','control','combo','adaptive'].includes(battle.aiPersona)))return false;
   if(styled&&(battle.mode!=='單機'||!['普通','困難'].includes(battle.difficulty)||![-1,0,1,2,3].includes(battle.aiLine)))return false;
   if(!exactFields(battle,['version','mode','difficulty',...(styled?['aiLine']:[]),...(personal?['aiPersona']:[]),'firstPlayer','winner','player','ai','turns'])||
       battle.version!==1||!['單機','冒險'].includes(battle.mode)||!['簡單','普通','困難'].includes(battle.difficulty)||

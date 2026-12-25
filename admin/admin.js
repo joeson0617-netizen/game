@@ -628,23 +628,23 @@ function renderLineStats({lineStats:stats,paused}){
   const choice=select('lineOther','對手種族',[['','全部種族'],...races.map(r=>[r,r])]);
   function draw(){
     const arena=source.value==='arena';
-    note.textContent=arena?(paused?'驗證暫停中，雙流派維持輪替。':'兩套各滿 12 場，且校正後勝率差至少 10 個百分點並超過抽樣波動，才會優先選用。每 5 場仍試一次另一套。')+
-      ' 僅計正式驗證中現行策略的對局。':'只計保留中的雙流派分享對局，勝率以 AI 為準。分享資料供對照，不直接改變選擇。';
+    note.textContent=arena?(paused?'驗證暫停中。':'前兩派各滿 12 場後比較，新增流派各滿 12 場加入比較。領先至少 10 個百分點且超過抽樣波動才標示優勢。')+
+      ' 僅計正式驗證中現行策略的對局。單機與試打等機率抽選流派，勝率不影響機率。':'只計現行流派的分享對局，勝率以 AI 為準，僅供參考。';
     const grid=elStudy('table'),head=grid.createTHead().insertRow(),body=grid.createTBody();
     for(const title of ['對手',...stats.names[race.value]])head.append(elStudy('th',title));
     for(const other of choice.value?[choice.value]:races){
       const row=stats.rows.find(r=>r.level===level.value&&r.race===race.value&&r.other===other);
       const tr=body.insertRow(),name=elStudy('th',other);
       tr.append(name);
-      if(arena&&row?.pick==null)name.append(elStudy('small','輪替'));
-      for(const i of [0,1]){
+      if(arena&&row?.pick==null)name.append(elStudy('small','尚無優勢'));
+      for(const i of stats.names[race.value].keys()){
         const x=row?.[source.value][i],cell=tr.insertCell();
         if(!x?.games){cell.textContent='尚無對局';continue}
         cell.textContent=(100*x.wins/x.games).toFixed(1)+'%';
         cell.append(elStudy('small',x.wins+' 勝 / '+x.games+' 場'));
         if(arena&&row.pick===i){
           cell.dataset.priority='';
-          cell.append(elStudy('small','優先選用'));
+          cell.append(elStudy('small','驗證優勢'));
         }
       }
     }
@@ -664,7 +664,7 @@ function renderLearningOverview(data){
   const metrics=studyBox('studyMetrics');
   for(const [name,value] of [
     ['生效策略',policy+' / '+(data.lineStats?.races?.length||19)*3],
-    ['流派偏好',(data.linePicks||[]).length+' 組'],
+    ['流派優勢',(data.linePicks||[]).length+' 組'],
     ['完成後採用',applied+' / '+done.length],
     ['待複驗',queue.filter(q=>q.track==='repeat').length+' 項']
   ]){
@@ -882,7 +882,7 @@ function renderPolicyDetails(policy){
 }
 const studyLevels=['easy','normal','hard'];
 const validationPaths={
-  league:['四流派對練','最多四套候選牌組，對戰 19 族四種流派。初選 304 組，正式配對重新抽取開局。'],
+  league:['四組對練','最多四套候選牌組，對戰 19 族的第一派、第二派及搶攻、守勢對照組。初選 304 組，正式配對重新抽取開局。'],
   explore:['組牌探索','普通、困難可試驗冷門卡、費用配置、連動及局勢戰術。'],
   weak:['弱勢補強','最近一次完整的一般驗證中，現行打法勝率低於五成，優先嘗試新方案。'],
   audit:['定期複查','以現行策略對照內建打法，只提醒退步。'],
@@ -1597,7 +1597,7 @@ function renderVideoStudies(data){
 const coreComparisons=new Map();
 function coreConfig(data,race,manual=data.coreRules?.[race]){
   const learned=data.cores?.[race]||data.provisional?.[race];
-  return manual?{manual,learned:learned||[[],[]]}:learned;
+  return manual?{manual,learned:learned||[]}:learned;
 }
 function coreEditor(data){
   const root=$('coreEditor');
@@ -1608,7 +1608,7 @@ function coreEditor(data){
   for(const name of Object.keys(data.lineNames))racePick.add(new Option(name,name));
   const open=elStudy('button','編輯與預覽');
   open.type='button';
-  root.replaceChildren(elStudy('p','適用普通與困難的 AI 雙流派自組牌。種族必備與通用卡兩派共用，流派核心只套用在該派。手動指定優先，空位沿用學習與內建建議，其餘主牌依對手和戰術調整。自組牌以 13～15 點法力為目標。'),racePick,open,notice,body);
+  root.replaceChildren(elStudy('p','適用普通與困難的 AI 多流派自組牌。種族必備與通用卡全族共用，流派核心只套用在該派。手動指定優先，空位沿用學習與內建建議，其餘主牌依對手和戰術調整。自組牌以 13～15 點法力為目標。'),racePick,open,notice,body);
   body.hidden=true;
   let version,activeRace,dirty=false,api;
   racePick.onchange=()=>{
@@ -1629,12 +1629,13 @@ function coreEditor(data){
     activeRace=racePick.value;
     const race=activeRace,labels=data.lineNames[race];
     version=data.coreVersion||0;
-    const blank=()=>({shared:[],lines:[[],[]],common:[],bans:[]});
+    const blank=()=>({shared:[],lines:labels.map(()=>[]),common:[],bans:[]});
     let rule=structuredClone(data.coreRules?.[race]||blank());
+    rule.lines=labels.map((_,i)=>rule.lines[i]||[]);
     const all=api.coreChoices(),names=Object.keys(all).filter(n=>!all[n][0]||all[n][0]===race)
       .sort((a,b)=>Number(!!all[b][0])-Number(!!all[a][0])||a.localeCompare(b,'zh-Hant'));
     notice.textContent='';
-    const label=elStudy('p','只提供合法主牌，排除神族、小旅人本體、額外及禁用卡。禁止混搭在兩個流派都生效，兩張卡最多保留其中一張。');
+    const label=elStudy('p','只提供合法主牌，排除神族、小旅人本體、額外及禁用卡。禁止混搭在所有流派都生效，兩張卡最多保留其中一張。');
     const grid=studyBox('coreGrid'),tools=studyBox('coreTools'),preview=studyBox('corePreview'),msg=elStudy('p');
     msg.setAttribute('role','status');
     const button=(title,run)=>{const b=elStudy('button',title);b.type='button';b.onclick=run;return b};
@@ -1675,7 +1676,7 @@ function coreEditor(data){
       save.disabled=undo.disabled=!dirty;
       grid.replaceChildren();
       for(const [title,list,max,scope] of [
-        ['種族必備卡',rule.shared,4,n=>all[n][0]===race&&all[n][1]===3],
+        ['種族必備卡',rule.shared,4,n=>all[n][0]===race&&all[n][1]===(1<<labels.length)-1],
         ...labels.map((name,i)=>['流派核心卡 · '+name,rule.lines[i],5,n=>all[n][0]===race&&(all[n][1]&(1<<i))]),
         ['通用強力卡',rule.common,4,n=>!all[n][0]],
         ['禁止混搭',rule.bans,12,()=>true]
@@ -1723,7 +1724,7 @@ function coreEditor(data){
           const budget=[13,14,15].map(n=>n+' 點 '+(mana[n]||0)+' 副').join('、');
           preview.append(elStudy('h4',labels[i]),elStudy('p','主牌法力合計（普通與困難）　'+budget),studyTable(['分類','主牌','來源','普通','困難'],rows));
         });
-        msg.textContent=(dirty?'尚未儲存。':'')+'已檢查 228 副牌組。';
+        msg.textContent=(dirty?'尚未儲存。':'')+'已檢查 '+results.reduce((n,x)=>n+x.total*2,0)+' 副牌組。';
         return true;
       }catch{msg.textContent='配牌未通過檢查，請減少指定卡或禁配組合。';return false}
     }
@@ -1884,7 +1885,7 @@ function renderProgress(data){
     for(const x of studies){
       const box=studyBox('studyPanel');
       box.style.gridColumn='1 / -1';
-      box.append(elStudy('h3','四流派對練 · '+sample(x)),
+      box.append(elStudy('h3','四組對練 · '+sample(x)),
         elStudy('p',full.format(x.at)+' · 各欄為對上該流派的勝場，每種 76 組。初選依配對改善、穩定性及種族覆蓋選出正式驗證候選。'),
         studyTable(['候選牌組','第一流派','第二流派','搶攻','守勢','合計勝率'],
           ['現行對照',...x.labels].map((label,i)=>{
@@ -2190,6 +2191,7 @@ function studyPersona(r){
 }
 function studyStyle(r){
   if(r.mode!=='solo'||!['normal','hard'].includes(r.level))return '';
+  if(r.build>=199&&r.aiLine>=2&&r.aiPersona)return r.aiLine===2?'third':'fourth';
   return [-1,0,1,2,3].includes(r.aiLine)?String(r.aiLine):'unknown';
 }
 function styleTitle(r){
@@ -2200,7 +2202,7 @@ function styleTitle(r){
   if(key==='2')return '第三流派 · 搶攻';
   if(key==='3')return '第四流派 · 守勢';
   const title=studyData.lineNames?.[r.decks[1].race]?.[r.aiLine];
-  return (key==='0'?'第一流派':'第二流派')+(title?' · '+title:'');
+  return (key==='0'?'第一流派':key==='third'?'第三流派':key==='fourth'?'第四流派':'第二流派')+(title?' · '+title:'');
 }
 function styleSuffix(r){
   const title=styleTitle(r);
@@ -2307,7 +2309,7 @@ function renderStudy(){
     if(source&&source!==(r.source==='legacy'||r.source==='review'?r.source:'anonymous'))continue;
     if(level&&r.level!==level)continue;
     if(persona&&studyPersona(r)!==persona)continue;
-    if(style&&(style==='lines'?!['0','1'].includes(studyStyle(r)):studyStyle(r)!==style))continue;
+    if(style&&(style==='lines'?!['0','1','third','fourth'].includes(studyStyle(r)):studyStyle(r)!==style))continue;
     let counted=false;
     for(const i of [0,1]){
       const d=r.decks[i],enemy=r.decks[1-i];

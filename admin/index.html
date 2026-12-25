@@ -152,10 +152,10 @@
           <label>遊戲版本<select id="studyBuild"></select></label>
           <label>對戰難度<select id="studyLevel"><option value="">全部對局</option><option value="easy">簡單（含冒險）</option><option value="normal">普通</option><option value="hard">困難</option><option value="pvp">雙人連線</option></select></label>
           <label>AI 組牌<select id="studyStyle">
-            <option value="">全部對局</option><option value="lines">第一及第二流派</option>
+            <option value="">全部對局</option><option value="lines">所有現行流派</option>
             <option value="0">第一流派</option><option value="1">第二流派</option>
-            <option value="2">舊版第三流派 · 搶攻</option><option value="3">舊版第四流派 · 守勢</option>
-            <option value="-1">經典配牌</option><option value="unknown">未記錄流派</option>
+            <option value="third">第三流派</option><option value="fourth">第四流派</option><option value="2">舊版第三流派 · 搶攻</option><option value="3">舊版第四流派 · 守勢</option>
+            <option value="-1">舊版經典配牌</option><option value="unknown">未記錄流派</option>
           </select></label>
           <label>戰術性格<select id="studyPersona">
             <option value="">全部性格</option><option value="assault">進攻型</option><option value="guard">防守型</option>
@@ -177,7 +177,7 @@
         <p>v193 起普通與困難以自適應型配對驗證，聯賽保留指定對手打法。只有通過自我對戰驗證的策略才會套用。暫停驗證期間會保留現行策略與戰況收集。</p>
         <div id="studyPolicy"></div>
         <h2 id="studyHistoryTitle">自我對戰驗證</h2>
-        <p>一般初選以 152 組涵蓋 19 族、兩種流派組合與先後手。種族專項聚焦單一對手，另以 144 組檢查其他 18 族的組牌和操作不變。</p>
+        <p>一般初選以 152 組涵蓋 19 族，依各族流派數輪換並交替先後手。種族專項聚焦單一對手，另以 144 組檢查其他 18 族的組牌和操作不變。</p>
         <p>正式驗證須零錯誤且勝率提升至少 2 個百分點。首輪 512 組的單尾配對檢定須達 p ≤ 0.020。提升達標但證據不足時，另加 512 組，合計 1,024 組須達 p ≤ 0.005。提升 1 至未滿 2 個百分點列入觀察。</p>
         <div id="studyHistory"></div>
       </div>
