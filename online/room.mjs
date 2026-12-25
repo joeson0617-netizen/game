@@ -37,7 +37,7 @@ export function buildDeck(deck){
 
 function needsBattleViewRefresh(views){
   return !Array.isArray(views)||views.length!==2||views.some(view=>
-    view?.roomViewVersion!==52||!Array.isArray(view.attackRestrictions)||!Array.isArray(view.handDrops)||!Array.isArray(view.moveDrops)||
+    view?.roomViewVersion!==52||!Array.isArray(view.attackArrows)||!Array.isArray(view.attackRestrictions)||!Array.isArray(view.handDrops)||!Array.isArray(view.moveDrops)||
     (view.canAdvance&&view.finishTacticLabel)||
     (view.choice&&typeof view.choice.message!=='string')||
     (view.choice&&!view.choice.boardDecision&&['選一條敵方星星戰線','選擇要破壞敵方單位的星星戰線','宣言禁止敵方下回合入場的戰線','放置紅星獎盃','選擇一條星星戰線','幻術調位','選擇推擠方向'].includes(view.choice.message))||
@@ -472,7 +472,7 @@ export function viewRoom(room,token,now=Date.now()){
     const options=(gate.type||'magicResponse')+'s';
     current={...current,magicPause:gate.mode,handSpells:[],[options]:gate.mode==='held'?['放棄回應']:[]};
   }
-  const battle=room.concession?{...current,result:room.concession,attackRestrictions:[],handDrops:[],moveDrops:[],
+  const battle=room.concession?{...current,result:room.concession,attackArrows:[],attackRestrictions:[],handDrops:[],moveDrops:[],
     ...(Number.isInteger(current.publicEventCount)?{publicEventCount:current.publicEventCount+1}:{}),publicHistory:[
     ...(current.publicHistory||[]).slice(-99),{turn:current.turn,player:3-room.concession.winner,text:'認輸並結束對戰'}
   ]}:current;

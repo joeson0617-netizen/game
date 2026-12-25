@@ -1939,6 +1939,65 @@ function choiceContents(panel,message,labels,names,select,declaration='',sourceN
 }
 let roomTransferCount=null,roomStrikeCount=null,roomShuffleCounts=null;
 const roomHandOrigins=[];
+// 箭頭隨棋盤一起捲動，獨立於命中瞬間的一次性特效。
+function renderAttackArrows(board,arrows,room=false){
+  if(!board?.querySelector||!document.createElementNS)return;
+  const key=room?'roomObserver':'duelObserver';
+  renderAttackArrows[key]?.disconnect();
+  delete renderAttackArrows[key];
+  board.querySelector('.attack-guides')?.remove();
+  if(!arrows?.length)return;
+  const svg=(parent,tag,attrs)=>{
+    const el=document.createElementNS('http://www.w3.org/2000/svg',tag);
+    for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);
+    parent.appendChild(el);
+    return el;
+  };
+  const layer=svg(board,'svg',{class:'attack-guides'+(motionSpeed==='off'?' still':''),'aria-hidden':'true'});
+  const cell=(p,k)=>board.querySelector(room?'.room-grid[data-player="'+p+'"] [data-slot="'+k+'"]':
+    '.md-cell[data-player="'+p+'"][data-unit-slot="'+k+'"]');
+  const links=[];
+  for(const {player,from,to} of arrows){
+    const a=cell(player,from),b=to.startsWith('star')?board.querySelector('[data-star-lane="'+to.slice(4)+'"]'):cell(3-player,to);
+    if(!a||!b)continue;
+    const g=svg(layer,'g',{'data-player':player,'data-from':from,'data-to':to,'stroke-linecap':'round','stroke-linejoin':'round'});
+    const border=svg(g,'path',{fill:'none',stroke:'#101421','stroke-width':8});
+    const line=svg(g,'path',{fill:'none',stroke:'currentColor','stroke-width':5});
+    const flow=svg(g,'path',{fill:'none',class:'flow',stroke:'white','stroke-width':2.5});
+    const tip=svg(g,'path',{class:'attack-tip',d:'M0 0 L-17 -9 L-13 0 L-17 9 Z',fill:'currentColor',stroke:'#101421','stroke-width':2});
+    links.push({a,b,g,lines:[border,line,flow],tip});
+  }
+  function layout(){
+    const box=layer.getBoundingClientRect();
+    if(!box.width||!box.height)return;
+    layer.setAttribute('viewBox','0 0 '+box.width+' '+box.height);
+    for(const {a,b,g,lines,tip} of links){
+      const start=a.getBoundingClientRect(),end=b.getBoundingClientRect();
+      const x=start.left+start.width/2,y=start.top+start.height/2;
+      const dx=end.left+end.width/2-x,dy=end.top+end.height/2-y,len=Math.hypot(dx,dy);
+      g.style.display=len?'':'none';
+      if(!len)continue;
+      const scale=Math.min(1,Math.max(.68,start.width/85),len/42);
+      const inset=r=>Math.min(len*.25,r.height*.26,r.width*.33);
+      // 同戰線沿格位側邊走，避開中央的星數及攻擊力。
+      const offset=Math.abs(dx)<1?Math.min(26,start.width*.21,end.width*.21):0;
+      const origin=inset(start),distance=len-origin-inset(end);
+      g.setAttribute('transform','translate('+(x+offset-box.left+dx*origin/len)+' '+(y-box.top+dy*origin/len)+') rotate('+Math.atan2(dy,dx)*180/Math.PI+') scale('+scale+')');
+      // 二次貝茲曲線在箭頭內收尾，尖端沿終點切線指向目標。
+      const length=distance/scale,bend=(dy<0?1:-1)*Math.min(distance*.21,52)/scale;
+      const t=1-9/length;
+      const curve='M0 0 Q'+(length*t/2)+' '+(bend*t)+' '+(length*t)+' '+(2*bend*t*(1-t));
+      for(const line of lines)line.setAttribute('d',curve);
+      tip.setAttribute('transform','translate('+length+' 0) rotate('+Math.atan2(-2*bend,length)*180/Math.PI+')');
+    }
+  }
+  layout();
+  if(window.ResizeObserver){
+    const observer=renderAttackArrows[key]=new ResizeObserver(layout);
+    observer.observe(board);
+    for(const {a,b} of links){observer.observe(a);observer.observe(b);}
+  }
+}
 function animateBattleStrike(event,room,order=0){
   if(!battleEffectsEnabled()){
     window.XtcgSfx?.play(event.kind||'attack',motionSpeed,order*(motionSpeed==='fast'?85:170));
@@ -2815,6 +2874,7 @@ function renderOnlineRoom(){
       });
     }
     roomShuffleCounts=shuffles.slice();
+    window.renderAttackArrows?.(arena,b.result?[]:b.attackArrows,true);
     // 盤面重繪完成才定位。跨席召喚以實際落點為準，同名單位也各自排隊。
     for(const e of newCards)window.showBattleCard?.(e,v.seat+1);
     for(const item of moves)if(!item.move.from&&newCards.some(e=>
@@ -3489,6 +3549,35 @@ function isRanged(unit){
 }
 function canReachUnit(p,key,opposingKey){
   return !isFlying(3-p,opposingKey)||isFlying(p,key)||isRanged(getP(p).slots[key]);
+}
+// 只傳公開的格位。戰鬥開始時多重進攻已移除當前目標，結算期間仍須保留它。
+function publicAttackArrows(){
+  const arrows=[];
+  if(!DUEL||DUEL.gameResult)return arrows;
+  const seq=DUEL._battleSequence,battle=seq?.pending||seq?.trophyBattle||seq?.afterDestruction||seq?.afterTrophy;
+  for(const player of [1,2]){
+    const enemy=getP(3-player).slots;
+    for(const [from,unit] of Object.entries(getP(player).slots)){
+      if(unit?.state!=='atk')continue;
+      const targets=new Set(unit.multiTargets||[]);
+      if(battle?.attacker===unit){
+        const to=battle.dk.startsWith('t')?battle.dk:Object.keys(enemy).find(key=>enemy[key]===battle.defender);
+        if(to)targets.add(to);
+      }else if(seq?.pierceWindow?.attackerUnit===unit&&seq.pierceWindow.backSlot){
+        targets.add(seq.pierceWindow.backSlot);
+      }else if(!unit.multiTargets||unit.redirectedAttack){
+        // 破壞途中會先重繪一次。已結算的戰線須等貫穿或再攻成立，才可指向新目標。
+        const resolving=seq?.attacker===player&&seq.lanes?.[seq.index-1]===from;
+        if(!resolving||seq.lanes.slice(seq.index).includes(from))targets.add(currentAttackPosition(player,from));
+      }
+      for(const target of targets){
+        const trophy=target&&laneTrophy(target);
+        if(trophy)arrows.push({player,from,to:'star'+trophy.lane});
+        else if(target&&enemy[target])arrows.push({player,from,to:target});
+      }
+    }
+  }
+  return arrows;
 }
 function laneTargetKey(p,key){
   const slots=getP(3-p).slots,lane=key.slice(1);
@@ -6657,17 +6746,17 @@ function putOnWheel(side,cards,owner){
     emitCardEvent('wheel_entry',{player,card,detail:{cardOwner:owner||player}});
   }
 }
-function spinWheel(p,remaining,onOpened,openedGrave=[],beforeOpen=null,wager=null){
+function spinWheel(p,remaining,onOpened,openedGrave=[],beforeOpen=null,wager=null,opened=[]){
   const side=getP(p),wheel=side.wheel||[];
   if(!remaining||!wheel.length){
-    if(openedGrave.length)emitCardEvent('wheel_finished',{player:p,detail:{openedGrave}});
+    if(openedGrave.length)emitCardEvent('wheel_finished',{player:p,detail:{openedGrave,opened}});
     return;
   }
   const turn=DUEL._xlw66TurnSerial||0;
   const wagerIndex=side.hand.findIndex(c=>c.name==='全部身家'&&canDeclareSpell(p,c));
   if(wager===null&&wagerIndex>=0&&!DUEL._magicResponse&&paMay(p,'在本次開盤前使用全部身家？')){
     return openMagicResponse(p,side.hand[wagerIndex],wagerIndex,ok=>{
-      spinWheel(p,remaining,onOpened,openedGrave,beforeOpen,ok);
+      spinWheel(p,remaining,onOpened,openedGrave,beforeOpen,ok,opened);
       resolveEffectQueue();
     });
   }
@@ -6690,6 +6779,7 @@ function spinWheel(p,remaining,onOpened,openedGrave=[],beforeOpen=null,wager=nul
   const card=entry.wheelOriginal||entry,detail={card,name:card.name,moved:false,cardOwner:entry.wheelOwner||p};
   side.spinsThisTurn=(side.lastSpinTurn===turn?side.spinsThisTurn||0:0)+1;
   side.lastSpinTurn=turn;
+  opened.push(card.artId?{name:card.name,artId:card.artId}:{name:card.name});
   addLog('P'+p+' 開盤：「'+card.name+'」。');
   window.xlwRoomReveal?.(p,card.name);
   presentCard(p,card,'開盤',true,true);
@@ -6707,7 +6797,7 @@ function spinWheel(p,remaining,onOpened,openedGrave=[],beforeOpen=null,wager=nul
     if(!detail.moved&&sendToGrave(getP(detail.cardOwner),card,true)==='墓地'&&detail.cardOwner===p&&side.grave.includes(card))
       openedGrave.push(card);
     if(onOpened)onOpened(canBoostWheelOpening(detail)&&detail.attackBonus&&Number.isFinite(openedAttack)?{...card,attack:openedAttack+detail.attackBonus}:card);
-    spinWheel(p,remaining-1,onOpened,openedGrave);
+    spinWheel(p,remaining-1,onOpened,openedGrave,null,null,opened);
   }});
   if(effectDefinitions(card).some(def=>def.timing==='revealed'))
     emitCardEvent('revealed',{player:p,card,onlySourceAbility:true,detail,after:open});
@@ -17883,6 +17973,7 @@ function openGameSettings(){
 function setMotionSpeed(value){
   if(!['normal','fast','off'].includes(value))return;
   motionSpeed=value;localStorage.setItem('xtcg-motion-speed',value);
+  document.querySelector('.room-arena .attack-guides')?.classList.toggle('still',value==='off');
   if(value==='off')clearVfx();
   document.querySelector('.room-action-cue')?.classList.toggle('pulse',value!=='off');
   if(DUEL)renderDuelBoard();
@@ -18232,6 +18323,7 @@ function renderDuelBoard(){
 
   if(handScroll&&sameBattle)document.querySelector('#duelArea .xlw-hand-p1 .md-hand').scrollLeft=handScroll;
   positionLocalHistory();
+  window.renderAttackArrows?.(document.querySelector?.('#duelArea .md-board-3d'),publicAttackArrows());
   if(!DUEL.gameResult&&!pick&&!sliding)layoutPhaseActions(document.querySelector?.('#duelArea .md-phase-wheel'));
   if(globalThis.XtcgLibrary&&!pick&&!DUEL.gameResult){
     const magic=DUEL._magicResponse,entry=DUEL._summonResponse,between=DUEL._battleSequence?.pierceWindow;
@@ -21559,11 +21651,11 @@ const paZeroTribute = c => !c.effect?.startsWith('★<')&&Number(c.tribute_cost 
 const paSerial = () => DUEL._xlw66TurnSerial || 0;
 // 「可」效果：玩家確認，AI 依 aiWants 決定。
 // Only supply a face once the effect authorizes its owner to inspect it.
-function askCardConfirmation(p,message,labels,card,boardDecision){
+function askCardConfirmation(p,message,labels,card,boardDecision,shown){
   const choose=window.xlwRoomChoice||window.localBattleChoice;
   if(!choose)return !!confirm(message);
   const art=card?.artId?[card.artId,null]:undefined;
-  return choose(p,message,labels,card?[card.name,null]:undefined,undefined,boardDecision?card.name:undefined,undefined,undefined,undefined,art,undefined,boardDecision)===0;
+  return choose(p,message,labels,card?[card.name,null]:undefined,undefined,boardDecision?card.name:undefined,shown,undefined,undefined,art,undefined,boardDecision)===0;
 }
 const paMay = (p, message, aiWants = true, card = null) => AI_ENABLED[p] ? !!aiWants :
   card?askCardConfirmation(p,message,['確定','取消'],card):
@@ -21624,7 +21716,12 @@ paRegister('打鼓猴子','wheel_finished',ctx=>{
   const side=getP(ctx.owner),unit=side.slots[ctx.slot],stamp=DUEL.turn+'|'+DUEL.active;
   if(unit?.card!==ctx.card||unit.drumTurn===stamp)return;
   const choices=ctx.event.detail.openedGrave.filter(c=>side.grave.includes(c));
-  if(!choices.length||!paMay(ctx.owner,'用打鼓猴子將此次開盤進入己方墓地的一張卡上靶？'))return;
+  if(!choices.length)return;
+  const opened=ctx.event.detail.opened||choices.map(c=>({name:c.name}));
+  const names=list=>list.map(c=>'「'+c.name+'」').join('、');
+  const eligible=opened.length===1?'已進入我方墓地。':choices.length===opened.length?'全部可上靶。':'可上靶：'+names(choices)+'。';
+  const message='本次開盤：'+names(opened)+'。'+eligible+'要用打鼓猴子將'+(choices.length===1?'這張卡':'其中一張')+'重新上靶嗎？';
+  if(!AI_ENABLED[ctx.owner]&&!askCardConfirmation(ctx.owner,message,['確定','取消'],null,undefined,opened))return;
   announceCircus(ctx);
   const card=choices[chooseZoneCard(ctx.owner,choices,()=>true,'選擇重新上靶的卡牌')];
   unit.drumTurn=stamp;putOnWheel(side,side.grave.splice(side.grave.lastIndexOf(card),1));
@@ -28350,7 +28447,7 @@ const finalSeatViews=[1,2].map(p=>({
   ...(!waiting&&!PENDING&&!EFFECT_TARGET_PICKER&&p===DUEL.active&&DUEL.phIdx===3?{
     actionHints:Object.fromEntries(Object.keys(getP(p).slots).map(k=>[k,unitActionHint(p,k)]).filter(([,why])=>why))
   }:{}),
-  roomViewVersion:52,attackRestrictions:publicAttackRestrictions(),shuffleCounts:DUEL.shuffleCounts||[0,0],strikeCount:DUEL.strikeCount||0,strikes:DUEL.strikes||[],
+  roomViewVersion:52,attackArrows:publicAttackArrows(),attackRestrictions:publicAttackRestrictions(),shuffleCounts:DUEL.shuffleCounts||[0,0],strikeCount:DUEL.strikeCount||0,strikes:DUEL.strikes||[],
   battleCueCount:DUEL.battleCueCount||0,battleCues:DUEL.battleCues||[],transferCount,transfers:visibleTransfers(p),publicHistory,cardActionCount:DUEL.publicCardActions?.length||0,cardActions:(DUEL.publicCardActions||[]).slice(-24),
   active:DUEL.active,turn:DUEL.turn,phase:PHASES[DUEL.phIdx],reveals,countdown:DUEL.countdown,stars:DUEL.stars.slice(),trophies:(DUEL.trophies||[]).map(({id,lane,owner,card,irrigation})=>({id,lane,owner,irrigation,...(alternateArt(card)?{artId:alternateArt(card)}:{})})),
   ...(waiting?{waitingFor:waiting.player,choice:waiting.player===p?{message:waiting.message,options:waiting.options,
