@@ -7,7 +7,7 @@ export function rollOpeningRps(random=Math.random){
   }while(a===b);
   return {moves:[moves[a],moves[b]],winner:(a-b+3)%3===1?1:2,rounds};
 }
-export function runBattle(players,seed,commands,firstPlayer=1,legacyEndCommands=0,legacyEnvyCommands=0,legacyGraveCommands=0,legacyDeclarationCommands=0,legacyRulingCommands=0,legacyExtraChoiceCommands=0,legacyAttackResetCommands=0,legacySixDeclarationCommands=0,legacySixRulingCommands=0,legacyPrivateSearchCommands=0,legacyShowCommands=0,legacyRevealRulingCommands=0,legacyNorthSearchCommands=0,legacyWheelAttackCommands=0,legacyTributePlacementCommands=0,legacyAuditCommands=0,legacyDecisionCommands=0,legacyFlightCommands=0,legacyExileCommands=0,legacySneakCommands=0,legacyResolutionCommands=0,legacyTreasureCommands=0,legacySoulCommands=0,legacyFriendCommands=0,legacyWildCommands=0,legacyZoneReturnCommands=0,legacyCableCommands=0,legacyMoveCommands=0,legacyAxeCommands=0,legacyV76Commands=0,legacyDragonCommands=0,legacySniperCommands=0,legacyCatCommands=0,legacyDismantleCommands=0,legacyCircusCommands=0,legacyFairyScoreCommands=0,legacyEndOrderCommands=0,legacyBootSearchCommands=0,legacyMainStartCommands=0,legacyFusionOrderCommands=0,legacyFusionPositionCommands=0,legacySpiritCommands=0,legacyDestructionCommands=0,legacyWheelEntryCommands=0,legacyPushCommands=0,legacyStayCommands=0,legacyWheelBoostCommands=0,legacyMechaCommands=0,legacyPlantPoisonCommands=0,legacyReturnOrderCommands=0,legacyGoatAttackCommands=0,legacyParasiteCommands=0,legacyOrder188Commands=0,legacyCatExpiryCommands=0,legacyExpiry191Commands=0,legacyRulings203Commands=0){
+export function runBattle(players,seed,commands,firstPlayer=1,legacyEndCommands=0,legacyEnvyCommands=0,legacyGraveCommands=0,legacyDeclarationCommands=0,legacyRulingCommands=0,legacyExtraChoiceCommands=0,legacyAttackResetCommands=0,legacySixDeclarationCommands=0,legacySixRulingCommands=0,legacyPrivateSearchCommands=0,legacyShowCommands=0,legacyRevealRulingCommands=0,legacyNorthSearchCommands=0,legacyWheelAttackCommands=0,legacyTributePlacementCommands=0,legacyAuditCommands=0,legacyDecisionCommands=0,legacyFlightCommands=0,legacyExileCommands=0,legacySneakCommands=0,legacyResolutionCommands=0,legacyTreasureCommands=0,legacySoulCommands=0,legacyFriendCommands=0,legacyWildCommands=0,legacyZoneReturnCommands=0,legacyCableCommands=0,legacyMoveCommands=0,legacyAxeCommands=0,legacyV76Commands=0,legacyDragonCommands=0,legacySniperCommands=0,legacyCatCommands=0,legacyDismantleCommands=0,legacyCircusCommands=0,legacyFairyScoreCommands=0,legacyEndOrderCommands=0,legacyBootSearchCommands=0,legacyMainStartCommands=0,legacyFusionOrderCommands=0,legacyFusionPositionCommands=0,legacySpiritCommands=0,legacyDestructionCommands=0,legacyWheelEntryCommands=0,legacyPushCommands=0,legacyStayCommands=0,legacyWheelBoostCommands=0,legacyMechaCommands=0,legacyPlantPoisonCommands=0,legacyReturnOrderCommands=0,legacyGoatAttackCommands=0,legacyParasiteCommands=0,legacyOrder188Commands=0,legacyCatExpiryCommands=0,legacyExpiry191Commands=0,legacyRulings203Commands=0,legacyDrumCommands=0){
 const {document,window,localStorage,Math,setTimeout,clearTimeout,alert,prompt,confirm,drain}=makeHost(seed);
 
 var MOBILE_IMAGES={};
@@ -2337,6 +2337,7 @@ function renderOnlineRoom(){
     previousUnits.set(el.closest('.room-grid').dataset.player+'/'+el.dataset.slot,prior);
     if(el.fieldId)previousById.set(el.fieldId,prior);
   }
+  const defenseTurns=[];
   let turnOrder=0;
   const me=v.players[v.seat];
   const choice=readRoomChoice(v.seat);
@@ -2470,8 +2471,7 @@ function renderOnlineRoom(){
     const sliding=!b.result&&roomAttackPick?.type==='slideAttack'&&roomAttackPick;
     const entrySide=!b.result&&b.choice?.entrySide;
     const entrySlots=entrySide?b.choice.options.map(k=>k.toLowerCase()):[];
-    if(!b.result)window.showPhaseChange?.(roomSession,b.turn,b.active,b.phase,v.seat+1,document.getElementById('roomDialog'),roomSawOpening);
-    else window.dismissPhaseNotice?.();
+    if(b.result)window.dismissPhaseNotice?.();
     const count=b.cardActionCount||0,events=b.cardActions||[];
     const newCards=roomActionCount!==null&&count>roomActionCount&&!b.result?
       events.slice(-Math.min(count-roomActionCount,events.length)):[];
@@ -2819,10 +2819,17 @@ function renderOnlineRoom(){
             for(const animation of old.image.getAnimations())animation.cancel();
             if(motionSpeed!=='off'&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
               const speed=motionSpeed==='fast'?.5:1;
-              old.image.animate([{transform:old.pose},{transform:unitPose(u.state)}],
+              const rotation=old.image.animate([{transform:old.pose},{transform:unitPose(u.state)}],
                 {id:'room-orientation',duration:300*speed,delay:(110+35*Math.min(turnOrder++,4))*speed,
                   easing:'ease-out',fill:'backwards'});
+              if(b.phase===PHASES[2]&&i+1!==b.active&&old.state==='atk'&&u.state==='rest'){
+                rotation.defenseRest=true;
+              }
             }
+          }
+          // 輪詢重繪會沿用同一張圖片，繼續等待尚未完成的橫放動畫。
+          if(b.phase===PHASES[2]&&u.state==='rest'){
+            for(const a of old.image.getAnimations?.()||[])if(a.defenseRest)defenseTurns.push(a.finished);
           }
         }
         cell.title=(row==='f'?'前排 ':'後排 ')+lane+' · '+(u?caption+(state?' · '+state:''):key)+(data?' · '+label:'')+(u?.materials?.length?' · 雙擊查看合體素材':'');
@@ -2830,11 +2837,30 @@ function renderOnlineRoom(){
       if(i===v.seat)arena.appendChild(info);
     }
     const phaseBar=document.createElement('div');
+    const hand=document.createElement('div');hand.className='room-hand';hand.id='roomBattleHand';
     if(!b.result){
-      phaseBar.className='room-phase-bar';phaseBar.innerHTML=phaseStrip(b.turn,b.active,v.seat+1,b.phase,restricted,b.pendingDragons,!roomForestPick&&b.forestSlots.length,true);controls.appendChild(phaseBar);
+      phaseBar.className='room-phase-bar';
+      controls.appendChild(phaseBar);
+      const session=roomSession,dialog=document.getElementById('roomDialog');
+      const phase=defenseTurns.length?PHASES[1]:b.phase;
+      phaseBar.innerHTML=phaseStrip(b.turn,b.active,v.seat+1,phase,restricted,b.pendingDragons,!roomForestPick&&b.forestSlots.length,true);
+      window.showPhaseChange?.(session,b.turn,b.active,phase,v.seat+1,dialog,roomSawOpening);
+      if(defenseTurns.length){
+        // layoutPhaseActions 會把階段列移到手牌下方，只更新原本的節點。
+        const steps=phaseBar.querySelectorAll('.md-ph-btn');
+        const panels=[phaseBar,arena,hand,responses];
+        for(const panel of panels)panel.inert=true;
+        Promise.allSettled(defenseTurns).then(()=>{
+          if(!phaseBar.isConnected||roomSession!==session)return;
+          for(const panel of panels)panel.inert=false;
+          steps[1].classList.remove('active');steps[1].removeAttribute('aria-current');
+          steps[2].classList.add('active');steps[2].setAttribute('aria-current','step');
+          if(dialog.open)window.showPhaseChange?.(session,b.turn,b.active,b.phase,v.seat+1,dialog,roomSawOpening);
+        });
+      }
     }
     const handCaption=document.createElement('button');handCaption.type='button';handCaption.className='room-hand-caption sec';controls.appendChild(handCaption);
-    const hand=document.createElement('div');hand.className='room-hand';hand.id='roomBattleHand';controls.appendChild(hand);
+    controls.appendChild(hand);
     handCaption.setAttribute('aria-controls',hand.id);
     function displayHand(expanded){
       hand.hidden=!expanded;
@@ -4253,7 +4279,7 @@ const AI_HARD_CORES={
   妖怪村莊:'伽椰美子|恐怖錄影帶|雨傘妖怪|嘴裂的女孩|座敷童子|貞美子|靈異驅魔師|智慧的般若|芭蕉樹|雪女|九尾妖狐|土蜘蛛|恐怖的井',
   機械軍團:'星兔狙擊號-R|星兔機甲號-X|X-200|戰鬥支援機器人|抗性機器人|噪音機器人|機械美杜莎|磁場搗亂機|機械師 瑪琪|夾娃娃機|人口安全局審查員',
   植物園:'澆花少女|施肥者|播種小童|水槍小童|樵夫|宮廷蕨侍女|花園阿姨|胖胖仙人掌|爆爆仙人掌|林區稻草人|小農夫|蒲公英',
-  歡樂島:'好大雞排|高價櫻花鮭魚|綠繡眼|喵空纜車|V領黑熊|旺來酥|尪仔標|導遊姐姐|沒花鹿|珍珠ㄋㄟ茶|龍虎派師姐',
+  歡樂島:'好大雞排|高價櫻花鮭魚|綠繡眼|刈包|V領黑熊|旺來酥|女王石|導遊姐姐|沒花鹿|珍珠ㄋㄟ茶|龍虎派師姐',
   碳碳族:'吹碳子|旅人卡丁車|下車鈴旅人|大樹|綠色消費人|一雙免洗筷|滅碳器|旅人噴碳車|吸管接龍|旅人公車|旅人電動車|旅人消防車',
   甜點王國:'抹茶蛋糕|草莓蛋糕|糖果旅人|馬卡|鬆餅博士|水晶糖|甜甜圈先生|糕點分切師|千層派|巨大薑餅人|甜點將軍|巨型糖果機',
   獸人:'挑釁獸人|菜刀哥|女獸人 卡煞|獸人血戰幫 嗜血獸人|破甲獸人|背刺獸人|扎克|符咒獸人|委託者 戴比|獸人弓箭手|獸人粉絲'
@@ -4284,7 +4310,7 @@ const AI_LINES={
       '興奮噁心的觀眾|上靶自願者|直排輪布偶裝熊熊|馬戲團飛刀猴子|壯膽觀眾|打鼓猴子|喵草|馬戲團團長|節目主持人|圈圈魔法師 小圓|鐵籠巨熊'),
     aiLine('人偶輪轉','馬戲團好夥伴|表演人偶','馬戲團深夜小丑|馬戲團劇場',1.02,'馬戲團好夥伴|表演人偶|馬戲團深夜小丑|布丁魔術師|打鼓猴子|節目主持人|馬戲團團長|圈圈魔法師 小圓|火箭猴|鐵桶猴子|喵草|作弊魔術師 契德','馬戲團好夥伴|表演人偶|馬戲團深夜小丑|馬戲團劇場')],
   歡樂島:[
-    aiLine('夜市美食','綠繡眼|沒花鹿','好大雞排|龍虎派師姐',1.05,AI_HARD_CORES.歡樂島),
+    aiLine('夜市美食','綠繡眼|沒花鹿','好大雞排|龍虎派師姐',1.05,AI_HARD_CORES.歡樂島,'沒花鹿|珍珠ㄋㄟ茶|V領黑熊|旺來酥|刈包|女王石'),
     aiLine('四風小四喜','北小妹|南大姊','東大哥|西小弟',.85,
       '北小妹|南大姊|西小弟|東大哥|小四喜|詐胡牌|導遊姐姐|女王石|沒花鹿|綠繡眼|旺來酥|高價櫻花鮭魚'),
     aiLine('三元麻將','紅中哥|白板哥','發財哥|大三元',.9,'紅中哥|白板哥|發財哥|詐胡牌|好大雞排|綠繡眼|女王石|喵空纜車|沒花鹿|珍珠ㄋㄟ茶|高價櫻花鮭魚','紅中哥|白板哥|發財哥|大三元')],
@@ -4943,9 +4969,12 @@ function aiApplyCoreRules(deck,config,byName,rule,other,hard,answer){
   const pins=manual?[...manual.shared,...(manual.lines[i]||[]),...manual.common]:[];
   const bans=manual?.bans||[];
   const groups=aiCoreGroups(race,i,config,byName);
+  // 夜市固定帶展示組合。其他流派同時採用鹿、茶時才補齊，人工指定及禁配仍優先。
   const signature=AI_LINES[race][i].signature;
+  const island=race==='歡樂島'&&['沒花鹿','珍珠ㄋㄟ茶'].every(n=>deck.cards[n]||pins.includes(n)||signature.includes(n)||groups.shared.includes(n))?
+    AI_LINES.歡樂島[0].signature:[];
   const response=signature.length&&(hard?answer:AI_RACE_RESPONSES[other]);
-  const required=[...new Set([...pins,...groups.shared,...signature,...(response?[response]:[])])];
+  const required=[...new Set([...pins,...island,...groups.shared,...signature,...(response?[response]:[])])];
   const clashes=(n,present)=>bans.some(([a,b])=>a===n&&present(b)||b===n&&present(a));
   const original=Object.keys(deck.cards);
   const main=original.filter(n=>!byName.get(n).is_extra_card);
@@ -10710,6 +10739,7 @@ function aiIslandValue(p,c,tributes=[]){
     case '莉茲':return !DUEL.countdown&&side.deck.length>4?25:0;
     case '尪仔標':return DUEL.countdown?0:27;
     case '導遊姐姐':return side.deck.length?22:0;
+    case '女王石':return aiActiveLine(p)&&hand.some(aiIslandTrigger)&&!paUnits(p).some(([,u])=>u.card.name==='女王石')?48:0;
     case '沒花鹿':return hand.some(x=>x!==c&&aiIslandReveal(p,x)>0)&&paUnits(op).length?65:0;
     case '珍珠ㄋㄟ茶':return hand.some(x=>x!==c&&aiIslandReveal(p,x,c)>0)?61:8;
     case '龍虎派師姐':return 16;
@@ -12083,8 +12113,13 @@ function aiLineMulligan(p,baseline,rule){
 function aiMulliganIndices(p){
   const rule=aiLearningPolicy(p);
   const out=aiLineMulligan(p,aiPolicyMulligan(p,rule),rule);
-  if(!aiCatGuide(p))return out;
   const hand=getP(p).hand;
+  if(getP(p).race==='歡樂島'&&aiActiveLine(p)&&hand.some(c=>c.name==='沒花鹿'||c.name==='珍珠ㄋㄟ茶')){
+    // 起手有展示來源時留一張觸發牌，其他牌仍可調度尋找前期單位。
+    const trigger=hand.findIndex(aiIslandTrigger);
+    if(trigger>=0)return out.filter(i=>i!==trigger&&hand[i].name!=='沒花鹿');
+  }
+  if(!aiCatGuide(p))return out;
   const keep=new Set(['喵女','次元突擊喵','魔法炸彈客']);
   if(hand.some(c=>['黑喵','醫療喵','雙子喵'].includes(c.name)))keep.add('幽靈喵');
   return out.filter(i=>!keep.has(hand[i].name));
@@ -13950,6 +13985,23 @@ function resumeBattleSequence(){
     },0);
     renderDuelBoard();return;
   }
+  // 最後一場也要在防守階段呈現橫放，避免與召喚階段的第一次重繪合併。
+  if(seq.hadBattle&&!seq.restPresented&&!window.XLW_ROOM_SERVER){
+    seq.restPresented=true;
+    seq.scheduled=true;
+    renderDuelBoard();
+    const delay=window.defenseRestDelay?.(seq.attacker)||0;
+    if(delay>0){
+      setTimeout(()=>{
+        if(DUEL?._battleSequence!==seq)return;
+        seq.scheduled=false;
+        resumeBattleSequence();
+      },delay);
+      return;
+    }
+    seq.scheduled=false;
+  }
+  if(seq.hadBattle)window.recordDefenseEnd?.();
   DUEL._battleSequence=null;
   enterMainPhase(seq.defender,seq.hadBattle);
   renderDuelBoard();
@@ -18001,6 +18053,16 @@ function captureBoardOrientations(){
       record.departingPose=getComputedStyle(cell.firstElementChild).transform;
   }
 }
+function defenseRestDelay(attacker){
+  if(document.body?.dataset?.screen!=='duel')return 0;
+  let delay=0;
+  for(const unit of Object.values(getP(attacker).slots)){
+    const a=boardOrientations.get(unit);
+    if(a?.fromState==='atk'&&a.state==='rest')
+      delay=Math.max(delay,a.start+a.delay+a.duration+20-performance.now());
+  }
+  return delay;
+}
 function animateBoardOrientations(){
   const board=document.getElementById('duelArea');
   if(!board.querySelectorAll)return;
@@ -18020,7 +18082,7 @@ function animateBoardOrientations(){
       boardOrientations.set(unit,{state:unit.state});continue;
     }
     if(record.state!==unit.state){
-      record={state:unit.state,from:record.departingPose||unitPose(record.state),start:now,
+      record={state:unit.state,fromState:record.state,from:record.departingPose||unitPose(record.state),start:now,
         delay:(110+Math.min(order++,4)*35)*speed,duration:300*speed};
       boardOrientations.set(unit,record);
     }
@@ -21002,9 +21064,11 @@ function aiHoldImmediate(p,c,tributes=[]){
 }
 // Save reveal triggers even when the AI can legally play the unit. Deck-top
 // reveals alone cannot reveal a card in hand. Never consult hidden draw order.
+function aiIslandTrigger(c){
+  return c.race==='歡樂島'&&paIsUnitCard(c)&&effectDefinitions(c).some(d=>d.timing==='revealed');
+}
 function aiHoldIslandReveal(p,c,tributes=[]){
-  if(c.race!=='歡樂島'||!paIsUnitCard(c)||!aiPlansAssault(p)||window.xlwRoomChoice||
-     DUEL.training||DUEL.adventure||DUEL.countdown||!effectDefinitions(c).some(d=>d.timing==='revealed'))return false;
+  if(!aiPlansAssault(p)||window.xlwRoomChoice||DUEL.training||DUEL.adventure||DUEL.countdown||!aiIslandTrigger(c))return false;
   const side=getP(p);
   if(side.race!=='歡樂島'||side.earlyCondition||getP(3-p).earlyCondition||
      calcScore(p).total+offFieldStat(c.star)>=20)return false;
@@ -21016,7 +21080,8 @@ function aiHoldIslandReveal(p,c,tributes=[]){
   const fallback=canUseTraveler(p)&&hasFreeSlot(p)||side.hand.some(x=>x!==c&&paIsUnitCard(x)&&
     !effectDefinitions(x).some(d=>d.timing==='revealed')&&!handTributeCost(side,x)&&standardMaterials(p,x));
   if(!fallback&&field.length<=tributes.length)return false;
-  return ready||fallback&&aiIslandReveal(p,c)>0;
+  // 黑熊與刈包即使本刻沒有敵軍或墓地目標，仍留給之後的展示。
+  return ready||fallback&&(!!aiActiveLine(p)||aiIslandReveal(p,c)>0);
 }
 function aiReserveUnit(p,c,tributes){
   if(aiHoldImmediate(p,c,tributes))return true;
@@ -21723,7 +21788,9 @@ paRegister('打鼓猴子','wheel_finished',ctx=>{
   const message='本次開盤：'+names(opened)+'。'+eligible+'要用打鼓猴子將'+(choices.length===1?'這張卡':'其中一張')+'重新上靶嗎？';
   if(!AI_ENABLED[ctx.owner]&&!askCardConfirmation(ctx.owner,message,['確定','取消'],null,undefined,opened))return;
   announceCircus(ctx);
-  const card=choices[chooseZoneCard(ctx.owner,choices,()=>true,'選擇重新上靶的卡牌')];
+  // 確定後只剩一張合法牌就直接上靶。舊房間已記錄的第二次選牌仍須照序重播。
+  const card=choices.length===1&&!window.replayingLegacyDrum?.()?choices[0]:
+    choices[chooseZoneCard(ctx.owner,choices,()=>true,'選擇重新上靶的卡牌')];
   unit.drumTurn=stamp;putOnWheel(side,side.grave.splice(side.grave.lastIndexOf(card),1));
 },{deferCircus:true,condition:ctx=>ctx.event.player===ctx.owner});
 paOnSelf('鈴鐺幫飛刀小丑 凱勒','immediate',ctx=>{
@@ -28058,6 +28125,8 @@ window.replayingLegacyFusionOrder=()=>readingFlightHistory&&legacyFusionOrderCom
 window.replayingWheelEntryBoost=()=>readingFlightHistory&&cursor>legacyWheelEntryCommands&&cursor<=legacyWheelBoostCommands;
 // 新增原地選項會改變玩家的取消索引，舊的效果仍依原選單重播。
 window.replayingLegacyPlantPoison=()=>readingFlightHistory&&legacyPlantPoisonCommands>0&&cursor<=legacyPlantPoisonCommands;
+// 以確認指令為界，v204 已確認的舊房間可完成原本的第二次選牌。
+window.replayingLegacyDrum=()=>readingFlightHistory&&legacyDrumCommands>0&&cursor<=legacyDrumCommands;
 window.replayingLegacyRulings203=()=>readingFlightHistory&&legacyRulings203Commands>0&&cursor<=legacyRulings203Commands;
 window.replayingLegacyExpiry191=()=>readingFlightHistory&&legacyExpiry191Commands>0&&cursor<=legacyExpiry191Commands;
 window.replayingLegacyCatExpiry=()=>readingFlightHistory&&legacyCatExpiryCommands>0&&cursor<=legacyCatExpiryCommands;
@@ -28422,6 +28491,12 @@ function executeLast(command,before){
 }
 try{
   let before=publicState();
+  // 一個指令可能跨越防守和召喚，先記錄戰鬥結果，再以此為下一段的起點。
+  window.recordDefenseEnd=()=>{
+    const resolved=publicState();
+    recordStateChanges(before,resolved);
+    before=resolved;
+  };
   try{beginAfterMulligan();drain();}finally{recordStateChanges(before);recordTransfers();}
   while(cursor<commands.length){
     restorePrintedCosts();

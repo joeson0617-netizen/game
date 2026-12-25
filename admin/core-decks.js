@@ -125,7 +125,7 @@ const AI_HARD_CORES={
   妖怪村莊:'伽椰美子|恐怖錄影帶|雨傘妖怪|嘴裂的女孩|座敷童子|貞美子|靈異驅魔師|智慧的般若|芭蕉樹|雪女|九尾妖狐|土蜘蛛|恐怖的井',
   機械軍團:'星兔狙擊號-R|星兔機甲號-X|X-200|戰鬥支援機器人|抗性機器人|噪音機器人|機械美杜莎|磁場搗亂機|機械師 瑪琪|夾娃娃機|人口安全局審查員',
   植物園:'澆花少女|施肥者|播種小童|水槍小童|樵夫|宮廷蕨侍女|花園阿姨|胖胖仙人掌|爆爆仙人掌|林區稻草人|小農夫|蒲公英',
-  歡樂島:'好大雞排|高價櫻花鮭魚|綠繡眼|喵空纜車|V領黑熊|旺來酥|尪仔標|導遊姐姐|沒花鹿|珍珠ㄋㄟ茶|龍虎派師姐',
+  歡樂島:'好大雞排|高價櫻花鮭魚|綠繡眼|刈包|V領黑熊|旺來酥|女王石|導遊姐姐|沒花鹿|珍珠ㄋㄟ茶|龍虎派師姐',
   碳碳族:'吹碳子|旅人卡丁車|下車鈴旅人|大樹|綠色消費人|一雙免洗筷|滅碳器|旅人噴碳車|吸管接龍|旅人公車|旅人電動車|旅人消防車',
   甜點王國:'抹茶蛋糕|草莓蛋糕|糖果旅人|馬卡|鬆餅博士|水晶糖|甜甜圈先生|糕點分切師|千層派|巨大薑餅人|甜點將軍|巨型糖果機',
   獸人:'挑釁獸人|菜刀哥|女獸人 卡煞|獸人血戰幫 嗜血獸人|破甲獸人|背刺獸人|扎克|符咒獸人|委託者 戴比|獸人弓箭手|獸人粉絲'
@@ -153,7 +153,7 @@ const AI_LINES={
       '興奮噁心的觀眾|上靶自願者|直排輪布偶裝熊熊|馬戲團飛刀猴子|壯膽觀眾|打鼓猴子|喵草|馬戲團團長|節目主持人|圈圈魔法師 小圓|鐵籠巨熊'),
     aiLine('人偶輪轉','馬戲團好夥伴|表演人偶','馬戲團深夜小丑|馬戲團劇場',1.02,'馬戲團好夥伴|表演人偶|馬戲團深夜小丑|布丁魔術師|打鼓猴子|節目主持人|馬戲團團長|圈圈魔法師 小圓|火箭猴|鐵桶猴子|喵草|作弊魔術師 契德','馬戲團好夥伴|表演人偶|馬戲團深夜小丑|馬戲團劇場')],
   歡樂島:[
-    aiLine('夜市美食','綠繡眼|沒花鹿','好大雞排|龍虎派師姐',1.05,AI_HARD_CORES.歡樂島),
+    aiLine('夜市美食','綠繡眼|沒花鹿','好大雞排|龍虎派師姐',1.05,AI_HARD_CORES.歡樂島,'沒花鹿|珍珠ㄋㄟ茶|V領黑熊|旺來酥|刈包|女王石'),
     aiLine('四風小四喜','北小妹|南大姊','東大哥|西小弟',.85,
       '北小妹|南大姊|西小弟|東大哥|小四喜|詐胡牌|導遊姐姐|女王石|沒花鹿|綠繡眼|旺來酥|高價櫻花鮭魚'),
     aiLine('三元麻將','紅中哥|白板哥','發財哥|大三元',.9,'紅中哥|白板哥|發財哥|詐胡牌|好大雞排|綠繡眼|女王石|喵空纜車|沒花鹿|珍珠ㄋㄟ茶|高價櫻花鮭魚','紅中哥|白板哥|發財哥|大三元')],
@@ -743,9 +743,12 @@ function aiApplyCoreRules(deck,config,byName,rule,other,hard,answer){
   const pins=manual?[...manual.shared,...(manual.lines[i]||[]),...manual.common]:[];
   const bans=manual?.bans||[];
   const groups=aiCoreGroups(race,i,config,byName);
+  // 夜市固定帶展示組合。其他流派同時採用鹿、茶時才補齊，人工指定及禁配仍優先。
   const signature=AI_LINES[race][i].signature;
+  const island=race==='歡樂島'&&['沒花鹿','珍珠ㄋㄟ茶'].every(n=>deck.cards[n]||pins.includes(n)||signature.includes(n)||groups.shared.includes(n))?
+    AI_LINES.歡樂島[0].signature:[];
   const response=signature.length&&(hard?answer:AI_RACE_RESPONSES[other]);
-  const required=[...new Set([...pins,...groups.shared,...signature,...(response?[response]:[])])];
+  const required=[...new Set([...pins,...island,...groups.shared,...signature,...(response?[response]:[])])];
   const clashes=(n,present)=>bans.some(([a,b])=>a===n&&present(b)||b===n&&present(a));
   const original=Object.keys(deck.cards);
   const main=original.filter(n=>!byName.get(n).is_extra_card);
@@ -1214,7 +1217,7 @@ XLW41_PRESET_DECKS.push(
 );
 const paIsUnitCard = c => c.card_type === '單位卡';
 const paZeroTribute = c => !c.effect?.startsWith('★<')&&Number(c.tribute_cost || 0)===0;
-export const build=204;
+export const build=205;
 export function compareDecks(race,policy,lists){
   const main=new Map(CARDS.filter(c=>!c.is_extra_card).map(c=>[c.name,Number(c.mana_cost)||0]));
   const rivals=playableRaces(),personas=['guard','assault','adaptive'];
