@@ -143,7 +143,10 @@ const AI_LINES={
     aiLine('小魔與勇者','小魔隊長|小魔寶箱','魔族四天王 賢者|首席勇者',.97),
     aiLine('寶箱守分','寶箱怪|小魔隊長','小魔護士|揹著牢籠的巨魔',.91,
       '寶箱怪|小魔隊長|小魔寶箱|守護寶藏|小魔護士|揹著牢籠的巨魔|公平勇者|魔族四天王 賢者|藥水NPC|見習魔法師|絕望勇者'),
-    aiLine('公平勇者與藥水','公平勇者|藥水NPC','見習魔法師|光榮回歸',0.92,'公平勇者|藥水NPC|見習魔法師|小魔寶箱|小魔護士|小魔隊長|揹著牢籠的巨魔|武僧小魔|見習弓箭手|寶箱怪|魔族四天王 賢者','公平勇者|藥水NPC|見習魔法師|光榮回歸')],
+    aiLine('公平勇者與藥水','公平勇者|藥水NPC','見習魔法師|光榮回歸',0.92,'公平勇者|藥水NPC|見習魔法師|小魔寶箱|小魔護士|小魔隊長|揹著牢籠的巨魔|武僧小魔|見習弓箭手|寶箱怪|魔族四天王 賢者','公平勇者|藥水NPC|見習魔法師|光榮回歸'),
+    aiLine('見習進攻升級','見習劍士|見習弓箭手|熱心勇者','見習長槍兵|藥水NPC|中星城騎士',1.13,
+      '見習劍士|見習弓箭手|見習長槍兵|見習魔法師|熱心勇者|藥水NPC|新手村阿姨|祝福勇者|小魔隊長|公平勇者|小魔護士',
+      '見習劍士|見習弓箭手|見習長槍兵|見習魔法師|熱心勇者|藥水NPC|中星城騎士')],
   馬戲團:[
     aiLine('團長開盤','壯膽觀眾|打鼓猴子','馬戲團團長|圈圈魔法師 小圓',1.03),
     aiLine('觀眾上靶','興奮噁心的觀眾|上靶自願者','馬戲團飛刀猴子|節目主持人',.88,
@@ -191,7 +194,7 @@ const AI_LINES={
     aiLine('混合機械','戰鬥支援機器人|機械美杜莎','星兔機甲號-X|X-200|鋼鐵哥|保險箱',1,AI_NORMAL_MACHINE,'星兔機甲號-X|戰鬥支援機器人|機械美杜莎|X-200|夾娃娃機')],
   甜點王國:[
     aiLine('蛋糕分切','抹茶蛋糕|草莓蛋糕','糕點分切師|千層派',1.04),
-    aiLine('軟糖吞食','小熊軟糖|糖果人','大熊軟糖|巨型糖果機',.91,
+    aiLine('軟糖吞食','小熊軟糖|幻影軟糖|糖果人','大熊軟糖|巨型糖果機',.91,
       '小熊軟糖|糖果人|幻影軟糖|水晶糖|甜甜圈先生|馬卡|跳跳糖|大熊軟糖|巨型糖果機|糖果女孩|甜點將軍')],
   獸人:[
     aiLine('嗜血快攻','菜刀哥|獸人粉絲','獸人血戰幫 嗜血獸人|女獸人 卡煞',1.12),
@@ -815,6 +818,92 @@ function aiApplyCoreRules(deck,config,byName,rule,other,hard,answer){
   if(mana<13||!pins.every(n=>cards[n])||validateOfficialDeck(result).length)return null;
   return result;
 }
+function aiLinePlan(style,support,flex=''){
+  return {style,support:support.split('|'),flex:flex.split('|').filter(Boolean)};
+}
+const AI_LINE_PLANS={
+  仙人掌反擊:aiLinePlan('counter','澆花少女|自動灑水器','小農夫'),
+  繁種開花:aiLinePlan('build','播種小童|花仙女','樵夫'),
+  小魔與勇者:aiLinePlan('rush','武僧小魔|祝福勇者','見習劍士|揹著牢籠的巨魔'),
+  寶箱守分:aiLinePlan('counter','小魔寶箱|守護寶藏|見習魔法師','祝福勇者'),
+  公平勇者與藥水:aiLinePlan('control','見習弓箭手|見習長槍兵|卷法小魔','寶箱怪|小魔寶箱|揹著牢籠的巨魔'),
+  見習進攻升級:aiLinePlan('rush','新手村阿姨|見習魔法師|祝福勇者','小魔隊長'),
+  團長開盤:aiLinePlan('build','馬戲團好夥伴|特技表演者助手','上靶自願者'),
+  觀眾上靶:aiLinePlan('rush','壯膽觀眾|打鼓猴子','圈圈魔法師 小圓'),
+  人偶輪轉:aiLinePlan('build','布丁魔術師|鐵桶猴子','火箭猴'),
+  夜市美食:aiLinePlan('rush','珍珠ㄋㄟ茶|高價櫻花鮭魚|女王石','詐胡牌'),
+  四風小四喜:aiLinePlan('build','詐胡牌|小四喜|導遊姐姐','高價櫻花鮭魚'),
+  三元麻將:aiLinePlan('build','詐胡牌|女王石|糖葫蘆小童','喵空纜車'),
+  醉拳蘑菇:aiLinePlan('rush','酒醉的魔法蘑菇|闖入酒館的蘑菇','山賊 詐欺師'),
+  亡靈醫院:aiLinePlan('build','亡靈醫院|亡靈護士','黑蘑法師 黑菇'),
+  噴碳車搶攻:aiLinePlan('rush','旅人卡丁車|滅碳器','旅人公車'),
+  大樹轉乘:aiLinePlan('build','旅人公車|節能補充員','旅人噴碳車'),
+  風力重砲:aiLinePlan('rush','太陽能發電獸|用愛發電獸','碳排放收集獸'),
+  地熱獎勵:aiLinePlan('build','水力發電獸|永續能源世界','發電球'),
+  恐怖錄影帶:aiLinePlan('control','恐怖的井|靈異驅魔師','智慧的般若'),
+  獻祭移位:aiLinePlan('control','掃把精|智慧的般若','獨眼小僧'),
+  魔法羊群:aiLinePlan('control','綠山羊|幽靈山羊|盜版山羊','黑山羊|魔法銅像|太空羊妹妹|宇宙山羊 隕石羊'),
+  牧犬倒數:aiLinePlan('rush','喵山羊|寶寶山羊','魔法山羊|羊頭惡魔 大巴|盜版山羊|金山羊'),
+  滑行砲擊:aiLinePlan('rush','蒸汽機器人|通電道具 電能方塊','蒸汽魔盜團 金屬帽'),
+  蒸汽船突圍:aiLinePlan('control','蒸汽魔盜團 金屬帽|蒸汽魔盜團 砲塔龜艦長','蒸汽半械人'),
+  擲骨爆破:aiLinePlan('rush','骷髏拳擊手|迷你骷','瘟疫教主'),
+  惡靈幫除外:aiLinePlan('control','除屍雞|墓地運輸者 凱拉','瘟疫教主'),
+  瘟疫墓園:aiLinePlan('build','造墓者 小布|墓地運輸者 凱拉','炸骷'),
+  星兔戰線:aiLinePlan('rush','星兔浪人號-S|星兔英雄號-H','機械師 瑪琪|X-200|機械美杜莎|夾娃娃機|鋼鐵哥'),
+  機械改造拆解:aiLinePlan('control','深淵雷射眼|噪音機器人','機械大豬|噪音機器人|機械女孩 蔓蒂'),
+  混合機械:aiLinePlan('build','星兔浪人號-S|星兔機甲號-X','機械師 瑪琪|機械大豬|噪音機器人'),
+  蛋糕分切:aiLinePlan('build','甜點將軍|鬆餅博士','巨大薑餅人'),
+  軟糖吞食:aiLinePlan('rush','跳跳糖|糖果女孩','甜甜圈先生'),
+  嗜血快攻:aiLinePlan('rush','委託者 戴比|挑釁獸人','犀牛戰車'),
+  武器回收:aiLinePlan('build','符咒獸人|符咒獸人的符咒帽','獸人血戰幫 嗜血獸人'),
+  弓手突擊:aiLinePlan('rush','盾牌獸人|背刺獸人','獸人血戰幫 嗜血獸人'),
+  雙線偷襲:aiLinePlan('rush','雙子喵|保喵','靴喵|幽靈喵'),
+  騎士追擊:aiLinePlan('rush','魔拳喵喵|虎老大','雙子喵|幽靈喵'),
+  匕首偷襲:aiLinePlan('control','手賤喵|叮噹喵','虎老大|驚喜喵'),
+  玩具店偷襲:aiLinePlan('build','喵玩具|黑幫首喵 凱特琳','騎士喵'),
+  旅人戰陣:aiLinePlan('rush','勇氣旅人|有健身的小旅人','起義旅人'),
+  旅人革命:aiLinePlan('build','起義旅人|討拍旅人','戰爭旅人'),
+  樂園回召:aiLinePlan('build','黃金旅人|多頭機械旅人','金白藍旅人'),
+  雙斧突擊:aiLinePlan('rush','學會滑板的野人|學會踢擊的野人|左撇子野人','逃離神殿的野神|野人傳教士|超級賽野人|巨大野人'),
+  超級賽野人進化:aiLinePlan('build','學會做盾牌的野人|學會投資的野人','學會做長矛的野人|左撇子野人'),
+  野神殿:aiLinePlan('build','學會投資的野人|學會自我灌溉的野人','巨大野人|雙斧野人'),
+  博物館守分:aiLinePlan('counter','鎧甲擺件|博物館','頸部痠痛的女人'),
+  始皇帝佈陣:aiLinePlan('build','守護的斷臂雕像|四季大天使 慕夏','沉思的男人'),
+  星空阻擋:aiLinePlan('counter','梵老爹|向日葵小妹','狗頭陶罐'),
+  英雄戰線:aiLinePlan('rush','壯壯妖精|樹根妖精|奇異妖精','黑妖精長老 奧爾|妖精法務員|魔化森林妖精|妖精女祭司 芙蕾雅'),
+  黑妖精減星:aiLinePlan('build','黑妖精厭世者|黑妖精煉魂師 絲塔','盾牌妖精'),
+  牡羊封鎖:aiLinePlan('control','盾牌妖精|妖精前線指揮家|淨化老妖精','黑妖精厭世者|黑妖精長老 奧爾|妖精英雄 凱薩倫|魔化森林妖精')
+};
+function aiLineSupport(deck,config,byName,policy,other,answer,hard){
+  const {race,aiLine:i}=deck,line=AI_LINES[race][i],plan=AI_LINE_PLANS[line.title];
+  if(!plan)return deck;
+  const manual=config?.manual,groups=aiCoreGroups(race,i,config,byName);
+  const locks=aiCoreLocks(deck,policy||{},other,answer,hard,[
+    ...line.signature,...groups.shared,...groups.line,...groups.common,
+    ...(manual?.shared||[]),...(manual?.common||[]),...(manual?.lines[i]||[]),
+    '旅人車車','飛天山羊',...(i===0&&race==='山羊族'?['盾牌山羊','盜版山羊']:[])
+  ]);
+  const cards={...deck.cards};
+  const free=c=>c.card_type==='單位卡'&&Number(c.tribute_cost)===0;
+  let available=Object.keys(cards).reduce((n,k)=>n+(!byName.get(k).is_extra_card&&free(byName.get(k))?cards[k]:0),0);
+  let swaps=0;
+  for(const name of plan.support){
+    const c=byName.get(name);
+    if(cards[name]||c?.race!==race||c.is_extra_card||c.is_god_card||c.card_type!=='單位卡'||
+       !isCardAllowed(c,race)||!getCardLimit(c)||!aiFitsLine(deck,c))continue;
+    const drop=plan.flex.find(n=>{
+      const old=byName.get(n);
+      return cards[n]===1&&!locks.has(n)&&!old.is_extra_card&&!old.is_god_card&&old.card_type===c.card_type&&
+        (!free(old)||free(c)||available>7)&&!manual?.bans.some(pair=>pair.includes(name)&&pair.some(x=>x!==n&&cards[x]));
+    });
+    if(!drop)continue;
+    available+=Number(free(c))-Number(free(byName.get(drop)));
+    delete cards[drop];cards[name]=1;locks.add(name);
+    if(++swaps===2)break;
+  }
+  const result={...deck,cards};
+  return swaps&&!validateOfficialDeck(result).length?result:deck;
+}
 function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=null,classic=false,style=null,persona=null,cores=null){
   // A learned branch inherits its parent's compatibility rules, locks and extra zone.
   const lab=!classic&&style==null&&level!=='easy'&&learningRule?.lineLab;
@@ -845,7 +934,7 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=n
   const lists=Array.isArray(cores)?cores:cores?.learned;
   const byName=new Map();
   for(const c of CARDS)byName.set(c.name,c);
-  const selection={};
+  const selection={config:cores};
   // Complete the signature package before spending neutral personality slots.
   const later=!classic&&!style&&level!=='easy'&&AI_LINES[race]?.[round%AI_LINES[race].length]?.signature.length;
   const deck=aiBaseRaceDeck(race,level,playerDeck,round,learningRule,classic,style,later?null:persona,lists,byName,selection);
@@ -1062,7 +1151,11 @@ function aiBaseRaceDeck(race,level,playerDeck,round,learningRule,classic,style,p
   if(validateOfficialDeck(deck).length)return null;
   selection.answer=firstAnswer;
   const compatible=(candidate,fallback)=>Object.keys(candidate.cards).every(n=>aiFitsLine(candidate,byName.get(n)))?candidate:fallback;
-  const tested=learningRule?.adaptive&&level!=='easy'?compatible(aiTestDeckChoice(deck,playerDeck?.race,learningRule,byName,firstAnswer,hard),deck):deck;
+  // Establish the same tribal package on both sides before experiments.
+  // A candidate pool may contain cards that are never actually selected.
+  const planned=line&&style==null&&level!=='easy'&&!classic?
+    aiLineSupport(deck,selection.config,byName,{...learningRule,research:null},playerDeck?.race,firstAnswer,hard):deck;
+  const tested=learningRule?.adaptive&&level!=='easy'?compatible(aiTestDeckChoice(planned,playerDeck?.race,learningRule,byName,firstAnswer,hard),planned):planned;
   if(style){
     const rule={...learningRule,research:{kind:'single',pool:AI_STYLE_PACKS[style-2].split('|')}};
     return compatible(aiResearchDeck(tested,playerDeck?.race,rule,byName,firstAnswer,hard),tested);
@@ -1121,7 +1214,7 @@ XLW41_PRESET_DECKS.push(
 );
 const paIsUnitCard = c => c.card_type === '單位卡';
 const paZeroTribute = c => !c.effect?.startsWith('★<')&&Number(c.tribute_cost || 0)===0;
-export const build=202;
+export const build=203;
 export function compareDecks(race,policy,lists){
   const main=new Map(CARDS.filter(c=>!c.is_extra_card).map(c=>[c.name,Number(c.mana_cost)||0]));
   const rivals=playableRaces(),personas=['guard','assault','adaptive'];

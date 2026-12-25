@@ -873,6 +873,20 @@ export function createLearningInbox(sql,atomic){
           return lesson&&videoPlan(lesson,x.level,catalog,s.policy[x.level][x.race]).some(v=>v.key===x.variant);
         });
       }
+      // v203 appended a fourth built-in guild line. Learned branches keep
+      // their public IDs (10+), but the rotation uses dense deck indices.
+      if(s.build<203&&s.lineCycle?.last){
+        const last=s.lineCycle.last;
+        for(const level of ['normal','hard']){
+          const prefix=level+'|勇者公會|';
+          const indices=Object.keys(last).filter(k=>k.startsWith(prefix))
+            .map(k=>Number(k.slice(prefix.length))).filter(i=>Number.isInteger(i)&&i>=3);
+          for(const i of indices.sort((a,b)=>b-a)){
+            last[prefix+(i+1)]=last[prefix+i];
+            delete last[prefix+i];
+          }
+        }
+      }
       s.job=null;s.lanes={};s.build=BUILD;
       save(s);
     }
@@ -1052,14 +1066,17 @@ export function createLearningInbox(sql,atomic){
     const seen=new Set();
     for(const h of cycle.history){
       if(h.level!==level)continue;
-      const id=JSON.stringify([h.key,h.discover?h.title:h.index]);
+      // Preserve the historical record. Resolve pre-v203 branch positions
+      // only for scheduling and deduplication, never as a built-in edit.
+      const index=h.build<203&&h.race==='勇者公會'&&h.index>=3?h.index+1:h.index;
+      const id=JSON.stringify([h.key,h.discover?h.title:index]);
       if(seen.has(id))continue;
       seen.add(id);
       if(!h.errors&&!h.interrupted)continue;
       if(h.retryOf&&h.start===cycle.start&&h.build===BUILD)continue;
       const option=options.find(o=>o.key===h.key);
       if(!option)continue;
-      const proposal=lineProposal({...option,catalog,discover:h.discover,retry:h});
+      const proposal=lineProposal({...option,catalog,discover:h.discover,retry:{...h,index}});
       if(proposal)return issue(option,proposal);
     }
     // Process the recent reports once. No deck, raw event or identifier goes
