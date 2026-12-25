@@ -1948,6 +1948,14 @@ function animateBattleStrike(event,room,order=0){
   const cell=(player,slot)=>room?root.querySelector('.room-grid[data-player="'+player+'"] [data-slot="'+slot+'"]'):
     root.querySelector('[data-player="'+player+'"][data-unit-slot="'+slot+'"]');
   const parent=room?.closest('dialog')||document.body;
+  if(event.kind==='reward'){
+    const hud=room?'.room-player-hud[data-score-player="'+event.player+'"]':'.md-hud.p'+event.player;
+    const locate=()=>root.querySelector(hud+' .reward-score')?.getBoundingClientRect();
+    const y=event.player===1?innerHeight*.72:innerHeight*.28;
+    const fallback={left:innerWidth/2-24,top:y-12,width:48,height:24};
+    window.XtcgVfx?.play('reward',null,fallback,parent,undefined,{...event,locate});
+    return;
+  }
   if(event.kind==='soul'){
     const grave=room?root.querySelector('[data-room-zone="'+(event.player-1)+'-grave"]'):
       root.querySelector('[data-player="'+event.player+'"][data-zone="grave"]');
@@ -2545,7 +2553,7 @@ function renderOnlineRoom(){
       const info=document.createDocumentFragment();
       const sideName=i===v.seat?'self':'opponent';
       const s=b.sides[i],hud=document.createElement('div'),identity=document.createElement('strong');hud.dataset.side=sideName;
-      hud.className='room-player-hud';
+      hud.className='room-player-hud';hud.dataset.scorePlayer=i+1;
       identity.textContent=(i===v.seat?'我方':'對手')+' P'+(i+1)+' · '+s.race+(v.players[i]?.displayName?' · '+v.players[i].displayName:'');
       identity.title=identity.textContent;
       hud.appendChild(identity);
@@ -6422,7 +6430,9 @@ function executeEffectAction(action,ctx){
     case 'HEAL_SCORE':
       // 分數下限為 0；負值不應透過治療指令扣分。
       var heal=Math.max(0,Math.floor(Number(action.amount)||0));
-      st.reward=Math.max(0,(Number(st.reward)||0)+heal);
+      const previous=Number(st.reward)||0;
+      st.reward=Math.max(0,previous+heal);
+      if(heal>0)notifyRewardGain(st,st.reward-previous);
       addLog('P'+p+' 因卡牌效果獲得 '+heal+' 分。'); return true;
     case 'MILL':
       var mill=Math.max(0,Math.floor(Number(action.amount)||0)), milled=0;
@@ -12072,7 +12082,7 @@ function enterMainPhase(p,afterBattle=false){
   function finish(){
     expireCatDefense(p);
     expireDefenseEffects(p);
-    if(p===1&&DUEL.training?.initial?.phase===1){
+    if((p===1&&DUEL.training?.initial?.phase===1)||(p===2&&DUEL.training?.initial?.resolveAttack)){
       DUEL.training.defenseFinished=true;
       window.XtcgJourney.judge(DUEL,true);
       return;
@@ -25270,8 +25280,13 @@ paSpell('紅星獎盃',{run(ctx){
   (DUEL.trophies??=[]).push({id:'t'+lane+'-'+ctx.event.id,lane,owner:ctx.owner,card:ctx.card,irrigation:15});
   ctx.event.onBattlefield=true;
 }});
+function notifyRewardGain(side,amount){
+  if(amount>0&&DUEL&&(side===DUEL.p1||side===DUEL.p2))
+    notifyBattleVisual({kind:'reward',player:side===DUEL.p1?1:2,amount});
+}
 function gainReward(side,amount){
   side.reward=(Number(side.reward)||0)+amount;
+  notifyRewardGain(side,amount);
   if(amount>0&&DUEL&&(side===DUEL.p1||side===DUEL.p2)){
     const p=side===DUEL.p1?2:1;
     for(const [key,u] of paUnits(p)){

@@ -128,7 +128,7 @@ select{display:block;margin-top:6px;width:100%;color:white;font-size:16px}
 // Durations and offsets are milliseconds. Accelerate envelopes, not pitch.
 (()=>{
   if(typeof window==='undefined'||typeof window.requestAnimationFrame!=='function')return;
-  const lengths={notice:160,attack:395,pierce:490,destroy:400,block:490,resist:490,deploy:560,transform:720,summon:640,magic:680,
+  const lengths={reward:600,notice:160,attack:395,pierce:490,destroy:400,block:490,resist:490,deploy:560,transform:720,summon:640,magic:680,
     parasite:750,machine:720,mecha:820,soul:720,goat:790,slide:490,push:460,tribute:680,shatter:550};
   const sampleRate=24000,tau=2*Math.PI;
   function render(kind,fast){
@@ -191,6 +191,8 @@ select{display:block;margin-top:6px;width:100%;color:white;font-size:16px}
         air(0,225,3700,1520,.51);
         for(const f of [643,650,1298])sweep(0,488,f*.79,f,.42,.1,1.2);
         sweep(27,290,216,336,.75,.21);break;
+      case 'reward': // 星屑碰撞的清亮金屬聲
+        metal(0,380,1150,.53);metal(67,530,1610,.36);air(0,180,3200,6400,.16);break;
       case 'deploy': // 短促落地重擊
         air(0,146,3600,320,.8,.72);hit(134,1.1);
         air(136,410,940,115,.5);metal(141,405,425,.36);break;
@@ -373,7 +375,7 @@ select{display:block;margin-top:6px;width:100%;color:white;font-size:16px}
   }
   let auto=(navigator.hardwareConcurrency||4)<=4||(navigator.deviceMemory||8)<=4?'low':'high';
   const rank=q=>q==='auto'?auto:q;
-  const colors={attack:'#65dfff',pierce:'#7f9bff',destroy:'#ff9d42',block:'#40e2ee',resist:'#f5c559',
+  const colors={reward:'#ffcf52',attack:'#65dfff',pierce:'#7f9bff',destroy:'#ff9d42',block:'#40e2ee',resist:'#f5c559',
     goat:'#fff2a5',slide:'#50f0ff',push:'#ffab59',tribute:'#ff96e0',shatter:'#ff637a',
     deploy:'#ffc457',summon:'#65f2ff',transform:'#ff96ac',magic:'#da93ff',parasite:'#c87dff',machine:'#ffaa4d',mecha:'#63dfff',soul:'#67ffd0'};
   const names={block:'阻擋',resist:'破壞抗性',pierce:'貫穿'};
@@ -406,7 +408,7 @@ select{display:block;margin-top:6px;width:100%;color:white;font-size:16px}
   function ring(r,color,width=2){
     ctx.beginPath();ctx.arc(0,0,r,0,tau);ctx.lineWidth=width;ctx.strokeStyle=color;ctx.stroke();
   }
-  const durations={goat:790,slide:490,push:460,tribute:680,shatter:550,deploy:560,transform:720,summon:640,magic:680,parasite:750,machine:720,mecha:820,soul:720};
+  const durations={reward:1250,goat:790,slide:490,push:460,tribute:680,shatter:550,deploy:560,transform:720,summon:640,magic:680,parasite:750,machine:720,mecha:820,soul:720};
   function polygon(n,r,phase,color,width=1.6){
     ctx.beginPath();
     for(let i=0;i<n;i++){
@@ -659,7 +661,41 @@ select{display:block;margin-top:6px;width:100%;color:white;font-size:16px}
     }
     ctx.restore();
   }
+  function drawReward(e,t){
+    // 盤面可能在加分後同步重建，第一幀才讀取實際獎勵欄位置。
+    if(e.locate){
+      const rect=e.locate();delete e.locate;
+      if(rect?.width&&rect.bottom>0&&rect.top<innerHeight){
+        e.tx=rect.left+rect.width/2;e.ty=rect.top+rect.height/2;
+      }
+    }
+    const gold=colors.reward,low=e.level==='low',compact=innerWidth<520;
+    const x=Math.max(86,Math.min(innerWidth-86,e.tx)),dir=e.ty<innerHeight/2?1:-1;
+    const y=Math.max(28,Math.min(innerHeight-28,e.ty+dir*(28+18*(1-(1-t)**3))));
+    ctx.save();
+    ctx.globalAlpha=clamp(t*12)*clamp((1-t)*4);
+    if(!low)halo(e.tx,e.ty,32+26*t,gold);
+    ctx.translate(x,y);
+    const n=low?6:e.level==='high'?16:10;
+    for(let i=0;i<n;i++){
+      const a=tau*i/n,r=1-(1-t)**4;
+      const px=Math.cos(a)*(53+35*r),py=Math.sin(a)*(15+27*r);
+      const size=(i%3+2)*(1-t)*1.5;
+      line(px-size,py,px+size,py,1.8,gold);line(px,py-size,px,py+size,2,'#fff4b9');
+    }
+    const zoom=.82+.18*clamp(t*8)+.12*Math.sin(Math.PI*clamp(t*4));
+    ctx.scale(zoom,zoom);
+    const label='P'+e.player+'  獎勵 +'+e.amount;
+    ctx.font='900 '+(compact?18:21)+'px system-ui,sans-serif';
+    ctx.textAlign='center';ctx.textBaseline='middle';
+    const w=ctx.measureText(label).width/2+17;
+    ctx.beginPath();ctx.moveTo(-w,0);ctx.lineTo(12-w,-19);ctx.lineTo(w-12,-19);
+    ctx.lineTo(w,0);ctx.lineTo(w-12,19);ctx.lineTo(12-w,19);ctx.closePath();
+    ctx.fillStyle='#301c09f5';ctx.fill();ctx.strokeStyle=gold;ctx.lineWidth=2;ctx.stroke();
+    ctx.fillStyle='#ffe58b';ctx.fillText(label,0,1);ctx.restore();
+  }
   function draw(e,t){
+    if(e.kind==='reward')return drawReward(e,t);
     if(e.kind==='slide'||e.kind==='push')return drawMove(e,t);
     if(e.kind==='goat'||e.kind==='tribute'||e.kind==='shatter')return drawChange(e,t);
     if(durations[e.kind])return drawSkill(e,t);
@@ -756,7 +792,18 @@ select{display:block;margin-top:6px;width:100%;color:white;font-size:16px}
     const {quality,speed}=settings;
     if(!colors[kind]||!to?.width||!levels.includes(quality)||quality==='off'||speed==='off'||document.hidden||reduced())return;
     const level=rank(quality),rate=speed==='fast' ? .5 : 1,now=performance.now();
+    if(kind==='reward'&&(!(extra?.amount>0)||![1,2].includes(extra.player)))return;
     if(!layer(parent,level))return;
+    if(kind==='reward'){
+      const current=list.find(e=>e.kind==='reward'&&e.player===extra.player);
+      if(current&&now-current.start<current.duration*.6){
+        current.amount+=extra.amount;
+        if(now-current.start>260*rate)current.start=now-150*rate;
+        current.locate=extra.locate;
+        return;
+      }
+      if(current)list.splice(list.indexOf(current),1);
+    }
     const outcome=!from||!!durations[kind];
     const start=['deploy','summon','transform','magic'].includes(kind)?now:outcome?Math.max(now,impact):Math.max(now,Math.min(next,now+640*rate));
     if(!outcome){next=start+215*rate;impact=start+145*rate;}
@@ -766,7 +813,7 @@ select{display:block;margin-top:6px;width:100%;color:white;font-size:16px}
     if(!from?.width)from=to;
     const third=extra?.width?{x:extra.left+extra.width/2,y:extra.top+extra.height/2}:null;
     const duration=(durations[kind]||(kind==='attack'?395:kind==='destroy'?400:490))*rate;
-    list.push({kind,third,level,auto:quality==='auto',start,duration,x:from.left+from.width/2,y:from.top+from.height/2,
+    list.push({kind,third,level,...(kind==='reward'?{amount:extra.amount,player:extra.player,locate:extra.locate}:{}),auto:quality==='auto',start,duration,x:from.left+from.width/2,y:from.top+from.height/2,
       tx:to.left+to.width/2,ty:to.top+to.height/2,r:kind==='magic'?to.width*.89:Math.min(durations[kind]?100:64,Math.max(18,to.width*(durations[kind] ? .66 : .55)))});
     if(list.length>16)list.shift();
     if(!raf)raf=requestAnimationFrame(frame);
@@ -832,6 +879,7 @@ select{display:block;margin-top:6px;width:100%;color:white;font-size:16px}
     ['block','阻擋', '阻擋使進攻中止時，水藍護盾標出阻擋位置。',wild,['鋼鐵哥','0367'],'#6fe4eb','M12 2L21 6V11Q20 18 12 22Q4 18 3 11V6ZM7 12L11 16L17 9'],
     ['resist','破壞抗性','破壞被抵擋時，金色護盾標出留場的單位。',rabbit,['潔白女神 處女座','1607'],'#ffdc8f','M12 1L21 6V17L12 23L3 17V6ZM12 6L14 10L18 12L14 14L12 18L10 14L6 12L10 10Z'],
     ['batch','多體入場','燈籠小鬼讓三個小旅人依序入場，每個格位各響一次。',traveler,traveler,'#65f2ff','M2 6H7V16H2ZM10 4H15V14H10ZM18 8H23V18H18Z'],
+    ['reward','獲得獎勵','獸人弟弟從墓地回到手牌，P1 獎勵 +2。對戰時，金色提示會出現在得分方的獎勵欄旁。',null,['獸人弟弟','1257'],'#ffcf52','M12 2L15 9L22 9L17 14L19 22L12 18L5 22L7 14L2 9L9 9Z'],
     ['revive','復活術','先播放復活術的施法音畫，再於野人入場時開啟星門。',revive,unit,'#dba6ff','M12 2V16M6 9L12 2L18 9M3 13L3 20H21V13']
   ];
   const reduce=matchMedia('(prefers-reduced-motion: reduce)');
@@ -887,6 +935,7 @@ select{display:block;margin-top:6px;width:100%;color:white;font-size:16px}
       });
     }
     if(['deploy','summon','transform','magic'].includes(kind))return card(kind,'to');
+    if(kind==='reward')return fx.play(kind,null,rect('to'),document.body,opt,{player:1,amount:2});
     if(!options[which][3])return fire(kind,null,'to');
     if(kind==='goat')return fire(kind,null,'to');
     if(['machine','mecha','parasite','slide','push'].includes(kind))return fire(kind,'from','to',kind==='mecha'?'back':null);
@@ -912,7 +961,7 @@ select{display:block;margin-top:6px;width:100%;color:white;font-size:16px}
     stage.classList.toggle('moving',move);
     document.querySelector('.vs').textContent=fusion||move||change||reviving?'→':'VS';
     $('fromCard').querySelector('b').textContent=batch?'我方 ①':reviving?'魔法發動':move?'原格':change?'變身前':kind==='parasite'?'寄生卡':fusion?'發動單位':'進攻方';
-    $('enemy').querySelector('b').textContent=({batch:'我方 ②',revive:'效果召喚',deploy:'入場格',transform:'變身後',goat:'變身後',slide:'滑行落點',push:'推移落點',tribute:'祭品',shatter:'效果目標',summon:'入場格',magic:'施法卡',soul:'墓地',pierce:'前排',parasite:'宿主'})[kind]||(fusion?'合體格':'防守方');
+    $('enemy').querySelector('b').textContent=({reward:'墓地回手',batch:'我方 ②',revive:'效果召喚',deploy:'入場格',transform:'變身後',goat:'變身後',slide:'滑行落點',push:'推移落點',tribute:'祭品',shatter:'效果目標',summon:'入場格',magic:'施法卡',soul:'墓地',pierce:'前排',parasite:'宿主'})[kind]||(fusion?'合體格':'防守方');
     $('rear').querySelector('b').textContent=batch?'對手 ③':kind==='mecha'?'綁架對象':'後排';
     function display(id,[name,num]){
       $(id).querySelector('img').src='./images/card_'+num+'.jpg';
@@ -921,7 +970,7 @@ select{display:block;margin-top:6px;width:100%;color:white;font-size:16px}
     if(attacker)display('from',attacker);
     if(triple)display('back',batch?traveler:kind==='mecha'?rabbit:['智慧野人','1433']);
     display('to',defender);
-    document.querySelectorAll('.option').forEach((b,i)=>b.setAttribute('aria-pressed',i===index));
+    document.querySelectorAll('.option').forEach(b=>b.setAttribute('aria-pressed',b.dataset.effect===kind));
     play(audible);
   }
   options.forEach(([key,title,,,,accent,icon],i)=>{

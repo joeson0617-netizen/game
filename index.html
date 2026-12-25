@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="zh-TW">
 <head>
-<meta name="xtcg-build" content="199">
-<meta name="xtcg-cache" content="xtcg-20261225-updates-208">
+<meta name="xtcg-build" content="200">
+<meta name="xtcg-cache" content="xtcg-20261225-updates-209">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>星靈王XTCG非官方線上版</title>
@@ -3990,6 +3990,14 @@ function animateBattleStrike(event,room,order=0){return battleRun((function*(){
   const cell=(player,slot)=>{return battleRun((function*(){return (room?(yield root.querySelector('.room-grid[data-player="'+player+'"] [data-slot="'+slot+'"]')):
     (yield root.querySelector('[data-player="'+player+'"][data-unit-slot="'+slot+'"]')));}).call(this));};
   const parent=(yield room?.closest('dialog'))||document.body;
+  if(event.kind==='reward'){
+    const hud=room?'.room-player-hud[data-score-player="'+event.player+'"]':'.md-hud.p'+event.player;
+    const locate=()=>{return battleRun((function*(){return ((yield root.querySelector(hud+' .reward-score')?.getBoundingClientRect()));}).call(this));};
+    const y=event.player===1?innerHeight*.72:innerHeight*.28;
+    const fallback={left:innerWidth/2-24,top:y-12,width:48,height:24};
+    (yield window.XtcgVfx?.play('reward',null,fallback,parent,undefined,{...event,locate}));
+    return;
+  }
   if(event.kind==='soul'){
     const grave=room?(yield root.querySelector('[data-room-zone="'+(event.player-1)+'-grave"]')):
       (yield root.querySelector('[data-player="'+event.player+'"][data-zone="grave"]'));
@@ -4587,7 +4595,7 @@ function renderOnlineRoom(){return battleRun((function*(){
       const info=(yield document.createDocumentFragment());
       const sideName=i===v.seat?'self':'opponent';
       const s=b.sides[i],hud=(yield document.createElement('div')),identity=(yield document.createElement('strong'));hud.dataset.side=sideName;
-      hud.className='room-player-hud';
+      hud.className='room-player-hud';hud.dataset.scorePlayer=i+1;
       identity.textContent=(i===v.seat?'我方':'對手')+' P'+(i+1)+' · '+s.race+((yield v.players[i]?.displayName)?' · '+v.players[i].displayName:'');
       identity.title=identity.textContent;
       (yield hud.appendChild(identity));
@@ -8456,7 +8464,9 @@ function executeEffectAction(action,ctx){return battleRun((function*(action,ctx)
     case 'HEAL_SCORE':
       // 分數下限為 0；負值不應透過治療指令扣分。
       var heal=(yield Math.max(0,(yield Math.floor((yield Number(action.amount))||0))));
-      st.reward=(yield Math.max(0,((yield Number(st.reward))||0)+heal));
+      const previous=(yield Number(st.reward))||0;
+      st.reward=(yield Math.max(0,previous+heal));
+      if(heal>0)(yield notifyRewardGain(st,st.reward-previous));
       (yield addLog('P'+p+' 因卡牌效果獲得 '+heal+' 分。')); return true;
     case 'MILL':
       var mill=(yield Math.max(0,(yield Math.floor((yield Number(action.amount))||0)))), milled=0;
@@ -14087,7 +14097,7 @@ function enterMainPhase(p,afterBattle=false){return battleRun((function*(){
   function finish(){return battleRun((function*(){
     (yield expireCatDefense(p));
     (yield expireDefenseEffects(p));
-    if(p===1&&(yield DUEL.training?.initial?.phase)===1){
+    if((p===1&&(yield DUEL.training?.initial?.phase)===1)||(p===2&&(yield DUEL.training?.initial?.resolveAttack))){
       DUEL.training.defenseFinished=true;
       (yield window.XtcgJourney.judge(DUEL,true));
       return;
@@ -27740,8 +27750,13 @@ paSpell('紅星獎盃',{run(ctx){return battleRun((function*(ctx){
   (yield (DUEL.trophies??=[]).push({id:'t'+lane+'-'+ctx.event.id,lane,owner:ctx.owner,card:ctx.card,irrigation:15}));
   ctx.event.onBattlefield=true;
 }).apply(this,arguments));}});
+function notifyRewardGain(side,amount){return battleRun((function*(side,amount){
+  if(amount>0&&DUEL&&(side===DUEL.p1||side===DUEL.p2))
+    (yield notifyBattleVisual({kind:'reward',player:side===DUEL.p1?1:2,amount}));
+}).apply(this,arguments));}
 function gainReward(side,amount){return battleRun((function*(side,amount){
   side.reward=((yield Number(side.reward))||0)+amount;
+  (yield notifyRewardGain(side,amount));
   if(amount>0&&DUEL&&(side===DUEL.p1||side===DUEL.p2)){
     const p=side===DUEL.p1?2:1;
     for(const [key,u] of (yield paUnits(p))){
@@ -37284,6 +37299,10 @@ document.addEventListener('DOMContentLoaded',()=>{
 document.addEventListener('DOMContentLoaded',()=>{
   // Add the newest entry first. The button, date groups and read marker all use this list.
   const releases=[
+    {version:200,date:'2026-12-25',title:"獎勵加分提示與殘局戰鬥修正",items:[
+      "單機與連線獲得獎勵時，金色提示會顯示得分方與實際加分，連續加分合併顯示。可在特效預覽試看與試聽。",
+      "殘局「跨越八分」改在戰鬥結算後判定，旅巨人擊破石巨人並取得領先才算過關。"
+    ]},
     {version:199,date:'2026-12-25',title:"AI 多流派配牌",items:[
       "普通及困難取消流派選單，單機和牌組試打每場等機率隨機抽選流派。整合五套經典組合，再依玩家主牌與實戰新增七種打法。",
       "19 種族共 50 個流派共用核心卡及禁配管理，學習中心支援各流派的配牌預覽、採用率和對戰統計。"
@@ -38105,7 +38124,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 </style>
 <script>
 (()=>{
-  const build=/* LEARNING_BUILD */199;
+  const build=/* LEARNING_BUILD */200;
   const choice=document.getElementById('learnSolo'),status=document.getElementById('learnStatus');
   const key='xtcg-learning-opt-in-v1';
   const enabled=()=>{try{return localStorage.getItem(key)==='yes'}catch{return false}};
@@ -39637,7 +39656,7 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>xtcg-foil{scale:1.08}
 #starHome nav [data-resume]::after{grid-area:1/3/3/4;justify-self:start;margin-right:10px}
 #starHome [data-resume] small{display:block;grid-area:2/2;color:#a0f6ed;letter-spacing:normal;font:500 12px/1.55 system-ui}
 </style>
-<dialog id="checkpointDialog" data-build="199" aria-labelledby="checkpointTitle">
+<dialog id="checkpointDialog" data-build="200" aria-labelledby="checkpointTitle">
   <h2 id="checkpointTitle">繼續未完成的對戰</h2>
   <p id="checkpointInfo"></p>
   <small id="checkpointNote"></small>
@@ -40097,9 +40116,9 @@ document.addEventListener('DOMContentLoaded',()=>{
   function snapshot(b,lines){
     const d=b||DUEL,me=b?roomView.seat+1:1;
     const names=pile=>(pile||[]).map(c=>typeof c==='string'?c:c?.name).filter(n=>typeof n==='string');
-    const detail={format:'xtcg-public-1',build:199,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
+    const detail={format:'xtcg-public-1',build:200,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
       mode:b?'連線':d.adventure?'冒險':'單機',actions:lines.slice(-100),sides:[]};
-    const header=['v199 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
+    const header=['v200 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
     for(const p of [1,2]){
       const s=b?b.sides[p-1]:getP(p),field=b?s.field:s.fieldCard?.name;
       const side={race:s.race,score:b?s.score:calcScore(p).total,reward:s.reward,field:field||null,
@@ -40367,7 +40386,7 @@ document.addEventListener('DOMContentLoaded',()=>{
    ['回收再出發','進化野人','讓墓地的學會戰術的野人回到戰場。','先用招魂取回單位，再從手牌打出。',{},['招魂'],['學會戰術的野人'],{f1:'野人'},s=>has(s,'學會戰術的野人')],
    ['清空前線','進化野人','讓敵軍前排清空，且我方保留野人。','大雷擊要求至少落後 10 分，注意使用時機。',{f1:'野人'},['大雷擊','小雷擊'],[],{f1:'旅巨人',f2:'旅巨人',f3:'野人'},(s,t)=>has(s,'野人')&&!Object.keys(t.slots).some(k=>k[0]==='f'&&t.slots[k])],
    ['盾後的星光','妖精','把小英移到盾牌妖精後方，讓小英達到 5 星。','選擇佈陣，先完成出牌，再將小英移到後 3。',{f3:'盾牌妖精',f4:'妖精女孩 小英'},[],[],{f5:'野人'},s=>s.slots.b3?.card.name==='妖精女孩 小英'&&s.slots.f3?.card.name==='盾牌妖精'&&xlwEffectiveStar(s.slots.b3,1)>=5,3],
-   ['跨越八分','獸人','用墓地的旅巨人扭轉戰況，讓它入場。','落後 8 分才能以復活術取代召喚階段。',{},['復活術','招魂'],['旅巨人'],{f2:'石巨人',f3:'石巨人'},s=>has(s,'旅巨人')],
+   ['跨越八分','獸人','讓旅巨人擊破石巨人，戰鬥後總分領先。','落後 8 分時，用復活術將旅巨人放在前排第 2 或 3 格，進攻同一戰線並結束回合。',{},['復活術','招魂'],['旅巨人'],{f2:'石巨人',f3:'石巨人'},(s,t)=>has(s,'旅巨人')&&t.grave.some(c=>c.name==='石巨人')&&calcScore(1).total>calcScore(2).total,2,'attack'],
    ['風力支援','發電獸','使前排水力發電獸的攻擊力至少為 2，並讓風力發電獸在後排。','風力發電獸可以直接打出在後排。',{f2:'水力發電獸'},['風力發電獸','水力發電獸'],[],{f2:'野人'},s=>Object.entries(s.slots).some(([k,u])=>k[0]==='b'&&u.card.name==='風力發電獸')&&xlwEffectiveAttack(s.slots.f2)>=2],
    ['左側的旅伴','特殊旅人','讓前排旅巨人達到 7 星。','先手視角的左側是戰線數字較大的那邊。利用森林召喚小旅人。',{f3:'旅巨人'},[],[],{f2:'野人'},s=>s.slots.f3?.card.name==='旅巨人'&&xlwEffectiveStar(s.slots.f3,1)>=7]
  ];
@@ -40690,12 +40709,13 @@ document.addEventListener('DOMContentLoaded',()=>{
          div(lines,'',k.toUpperCase()+' '+u.card.name+'（攻 '+xlwEffectiveAttack(u)+'） → '+(target?to.toUpperCase()+' '+target.card.name:'無目標'));
        }
      }
-   }else note(body,'本回合內同時滿足所有條件，再按「檢查解答」。');
+   }else if(t.initial.resolveAttack)note(body,'宣告進攻並結束回合，對手防守與戰鬥結算完畢後自動判定。');
+   else note(body,'本回合內同時滿足所有條件，再按「檢查解答」。');
    const info=encounters.get(t.index);
    if(info)el(note(body,''),'strong','','對手威脅　'+info.tags.join('、'));
    const list=div(body,'jGoal');
    for(const [label,test] of tests||[[p[2],p[8]]]){
-     const pending=defense&&!d.gameResult,ok=!pending&&test(d.p1,d.p2);el(list,'p',ok?'ok':'',(ok?'✓ ':pending?'◆ ':'○ ')+label);
+     const pending=(defense||t.initial.resolveAttack)&&!d.gameResult,ok=!pending&&test(d.p1,d.p2);el(list,'p',ok?'ok':'',(ok?'✓ ':pending?'◆ ':'○ ')+label);
    }
    const hint=el(body,'details');el(hint,'summary','','展開提示');note(hint,p[3]);
  }
@@ -40703,6 +40723,7 @@ document.addEventListener('DOMContentLoaded',()=>{
  function problem(i){
    const [,race,,,own,hand,grave,opponent]=problems[i],d={sides:[blank(race),blank('進化野人')]};
    d.phase=problems[i][9]||2;
+   if(problems[i][10]==='attack')d.resolveAttack=true;
    d.sides[0].hand=[...hand];d.sides[0].grave=[...grave];
    for(const [p,slots] of [own,opponent].entries()){
      const s=d.sides[p];s.deck=['野人','野人','野人','野人'];
@@ -40737,7 +40758,7 @@ document.addEventListener('DOMContentLoaded',()=>{
    const [,,start,end]=groups.find(([k])=>k===tier);
    if(tier==='counter')note(body,'對手會依照手牌與場上能力回應。留意下方的威脅提示，決定哪些牌值得保護。');
    if(tier==='defense')note(body,'敵軍已斜放進攻。每題只有一次防守階段，對手會反制。戰鬥依第 1 至第 5 戰線結算。');
-   else note(body,'本回合內達成所有目標，按「檢查解答」。回合結束也會自動判定。');
+   else note(body,'本回合內達成所有目標，按「檢查解答」。回合結束也會自動判定。'+(tier==='basic'?'「跨越八分」須結束回合，等待戰鬥結算。':''));
    const grid=div(body,'jGrid');
    for(let i=start;i<end;i++){
      const [name,race,goal,,slots,hand,grave]=problems[i],encounter=encounters.get(i);
@@ -40789,17 +40810,19 @@ document.addEventListener('DOMContentLoaded',()=>{
  function judge(d,deadline=false){
    if(!d?.training||d.training.mode!=='puzzle'||d!==DUEL||d.gameResult)return false;
    if(d.training.initial.phase===1&&(!deadline||!d.training.defenseFinished))return false;
+   // 有進攻時讓引擎照常換手，由對手防守完畢後再判定。未進攻則本回合直接失敗。
+   if(d.training.initial.resolveAttack&&!d.training.defenseFinished&&(!deadline||hasAttackers(1)))return false;
    if(!deadline&&(PENDING||!xlwBattleEffectsSettled()||d.entryPick||d.fusionPhase||d._endPhaseOwner||d._battleSequence)){
      alert('請先完成目前的選擇與效果結算。');return false;
    }
-   const i=d.training.index,success=!!problems[i][8](d.p1,d.p2);
+   const i=d.training.index,success=(!d.training.initial.resolveAttack||d.training.defenseFinished)&&!!problems[i][8](d.p1,d.p2);
    if(!deadline&&!success){if(i>=trainingCount)objectives(d);else alert('尚未達成目標。'+problems[i][2]);return false}
-   finalizeGameScore(success?'殘局挑戰成功':d.training.initial.phase===1?'防守結束，未達成殘局目標':'回合結束，未達成殘局目標',success?1:2);return true;
+   finalizeGameScore(success?'殘局挑戰成功':d.training.defenseFinished?'防守結束，未達成殘局目標':'回合結束，未達成殘局目標',success?1:2);return true;
  }
  function finish(d){
    if(d.gameResult.winner!==1)return;
    const t=d.training;
-   if(t.initial.phase===1&&!t.defenseFinished)return;
+   if((t.initial.phase===1||t.initial.resolveAttack)&&!t.defenseFinished)return;
    if(t.mode==='puzzle'&&problems[t.index][8](d.p1,d.p2)&&!clears().includes(t.index)){
      if(write('puzzles',validClears([...clears(),t.index])))syncPuzzles();
    }
@@ -40814,7 +40837,7 @@ document.addEventListener('DOMContentLoaded',()=>{
    const [name,,goal]=problems[t.index];
    el(bar,'strong','',name+' · '+goal);
    btn(bar,'查看目標',()=>objectives(d));
-   if(!d.gameResult&&t.initial.phase!==1)btn(bar,'檢查解答',()=>judge(d),'jGold');
+   if(!d.gameResult&&t.initial.phase!==1&&!t.initial.resolveAttack)btn(bar,'檢查解答',()=>judge(d),'jGold');
    function playAgain(index){
      if(DUEL!==d)return;
      if(!d.gameResult){
@@ -41290,7 +41313,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 // Durations and offsets are milliseconds. Accelerate envelopes, not pitch.
 (()=>{
   if(typeof window==='undefined'||typeof window.requestAnimationFrame!=='function')return;
-  const lengths={notice:160,attack:395,pierce:490,destroy:400,block:490,resist:490,deploy:560,transform:720,summon:640,magic:680,
+  const lengths={reward:600,notice:160,attack:395,pierce:490,destroy:400,block:490,resist:490,deploy:560,transform:720,summon:640,magic:680,
     parasite:750,machine:720,mecha:820,soul:720,goat:790,slide:490,push:460,tribute:680,shatter:550};
   const sampleRate=24000,tau=2*Math.PI;
   function render(kind,fast){
@@ -41353,6 +41376,8 @@ document.addEventListener('DOMContentLoaded',()=>{
         air(0,225,3700,1520,.51);
         for(const f of [643,650,1298])sweep(0,488,f*.79,f,.42,.1,1.2);
         sweep(27,290,216,336,.75,.21);break;
+      case 'reward': // 星屑碰撞的清亮金屬聲
+        metal(0,380,1150,.53);metal(67,530,1610,.36);air(0,180,3200,6400,.16);break;
       case 'deploy': // 短促落地重擊
         air(0,146,3600,320,.8,.72);hit(134,1.1);
         air(136,410,940,115,.5);metal(141,405,425,.36);break;
@@ -41535,7 +41560,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   }
   let auto=(navigator.hardwareConcurrency||4)<=4||(navigator.deviceMemory||8)<=4?'low':'high';
   const rank=q=>q==='auto'?auto:q;
-  const colors={attack:'#65dfff',pierce:'#7f9bff',destroy:'#ff9d42',block:'#40e2ee',resist:'#f5c559',
+  const colors={reward:'#ffcf52',attack:'#65dfff',pierce:'#7f9bff',destroy:'#ff9d42',block:'#40e2ee',resist:'#f5c559',
     goat:'#fff2a5',slide:'#50f0ff',push:'#ffab59',tribute:'#ff96e0',shatter:'#ff637a',
     deploy:'#ffc457',summon:'#65f2ff',transform:'#ff96ac',magic:'#da93ff',parasite:'#c87dff',machine:'#ffaa4d',mecha:'#63dfff',soul:'#67ffd0'};
   const names={block:'阻擋',resist:'破壞抗性',pierce:'貫穿'};
@@ -41568,7 +41593,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   function ring(r,color,width=2){
     ctx.beginPath();ctx.arc(0,0,r,0,tau);ctx.lineWidth=width;ctx.strokeStyle=color;ctx.stroke();
   }
-  const durations={goat:790,slide:490,push:460,tribute:680,shatter:550,deploy:560,transform:720,summon:640,magic:680,parasite:750,machine:720,mecha:820,soul:720};
+  const durations={reward:1250,goat:790,slide:490,push:460,tribute:680,shatter:550,deploy:560,transform:720,summon:640,magic:680,parasite:750,machine:720,mecha:820,soul:720};
   function polygon(n,r,phase,color,width=1.6){
     ctx.beginPath();
     for(let i=0;i<n;i++){
@@ -41821,7 +41846,41 @@ document.addEventListener('DOMContentLoaded',()=>{
     }
     ctx.restore();
   }
+  function drawReward(e,t){
+    // 盤面可能在加分後同步重建，第一幀才讀取實際獎勵欄位置。
+    if(e.locate){
+      const rect=e.locate();delete e.locate;
+      if(rect?.width&&rect.bottom>0&&rect.top<innerHeight){
+        e.tx=rect.left+rect.width/2;e.ty=rect.top+rect.height/2;
+      }
+    }
+    const gold=colors.reward,low=e.level==='low',compact=innerWidth<520;
+    const x=Math.max(86,Math.min(innerWidth-86,e.tx)),dir=e.ty<innerHeight/2?1:-1;
+    const y=Math.max(28,Math.min(innerHeight-28,e.ty+dir*(28+18*(1-(1-t)**3))));
+    ctx.save();
+    ctx.globalAlpha=clamp(t*12)*clamp((1-t)*4);
+    if(!low)halo(e.tx,e.ty,32+26*t,gold);
+    ctx.translate(x,y);
+    const n=low?6:e.level==='high'?16:10;
+    for(let i=0;i<n;i++){
+      const a=tau*i/n,r=1-(1-t)**4;
+      const px=Math.cos(a)*(53+35*r),py=Math.sin(a)*(15+27*r);
+      const size=(i%3+2)*(1-t)*1.5;
+      line(px-size,py,px+size,py,1.8,gold);line(px,py-size,px,py+size,2,'#fff4b9');
+    }
+    const zoom=.82+.18*clamp(t*8)+.12*Math.sin(Math.PI*clamp(t*4));
+    ctx.scale(zoom,zoom);
+    const label='P'+e.player+'  獎勵 +'+e.amount;
+    ctx.font='900 '+(compact?18:21)+'px system-ui,sans-serif';
+    ctx.textAlign='center';ctx.textBaseline='middle';
+    const w=ctx.measureText(label).width/2+17;
+    ctx.beginPath();ctx.moveTo(-w,0);ctx.lineTo(12-w,-19);ctx.lineTo(w-12,-19);
+    ctx.lineTo(w,0);ctx.lineTo(w-12,19);ctx.lineTo(12-w,19);ctx.closePath();
+    ctx.fillStyle='#301c09f5';ctx.fill();ctx.strokeStyle=gold;ctx.lineWidth=2;ctx.stroke();
+    ctx.fillStyle='#ffe58b';ctx.fillText(label,0,1);ctx.restore();
+  }
   function draw(e,t){
+    if(e.kind==='reward')return drawReward(e,t);
     if(e.kind==='slide'||e.kind==='push')return drawMove(e,t);
     if(e.kind==='goat'||e.kind==='tribute'||e.kind==='shatter')return drawChange(e,t);
     if(durations[e.kind])return drawSkill(e,t);
@@ -41918,7 +41977,18 @@ document.addEventListener('DOMContentLoaded',()=>{
     const {quality,speed}=settings;
     if(!colors[kind]||!to?.width||!levels.includes(quality)||quality==='off'||speed==='off'||document.hidden||reduced())return;
     const level=rank(quality),rate=speed==='fast' ? .5 : 1,now=performance.now();
+    if(kind==='reward'&&(!(extra?.amount>0)||![1,2].includes(extra.player)))return;
     if(!layer(parent,level))return;
+    if(kind==='reward'){
+      const current=list.find(e=>e.kind==='reward'&&e.player===extra.player);
+      if(current&&now-current.start<current.duration*.6){
+        current.amount+=extra.amount;
+        if(now-current.start>260*rate)current.start=now-150*rate;
+        current.locate=extra.locate;
+        return;
+      }
+      if(current)list.splice(list.indexOf(current),1);
+    }
     const outcome=!from||!!durations[kind];
     const start=['deploy','summon','transform','magic'].includes(kind)?now:outcome?Math.max(now,impact):Math.max(now,Math.min(next,now+640*rate));
     if(!outcome){next=start+215*rate;impact=start+145*rate;}
@@ -41928,7 +41998,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     if(!from?.width)from=to;
     const third=extra?.width?{x:extra.left+extra.width/2,y:extra.top+extra.height/2}:null;
     const duration=(durations[kind]||(kind==='attack'?395:kind==='destroy'?400:490))*rate;
-    list.push({kind,third,level,auto:quality==='auto',start,duration,x:from.left+from.width/2,y:from.top+from.height/2,
+    list.push({kind,third,level,...(kind==='reward'?{amount:extra.amount,player:extra.player,locate:extra.locate}:{}),auto:quality==='auto',start,duration,x:from.left+from.width/2,y:from.top+from.height/2,
       tx:to.left+to.width/2,ty:to.top+to.height/2,r:kind==='magic'?to.width*.89:Math.min(durations[kind]?100:64,Math.max(18,to.width*(durations[kind] ? .66 : .55)))});
     if(list.length>16)list.shift();
     if(!raf)raf=requestAnimationFrame(frame);
