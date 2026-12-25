@@ -4933,8 +4933,11 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=n
   if(profile){
     const parent=profile.parent;
     const plain={...learningRule};delete plain.lineLab;
-    const manual=cores?.manual||{shared:[],common:[],lines:AI_LINES[race].map(()=>[]),bans:[]};
-    const lines=manual.lines.map((names,i)=>i===parent?[...new Set([...names,...profile.cards])]:names);
+    const manual=cores?.manual||{shared:[],common:[],lines:[],bans:[]};
+    // Older manual settings only have two slots. Expand a copy for this deck
+    // so later lines inherit the same locks without rewriting stored rules.
+    const lines=AI_LINES[race].map((_,i)=>manual.lines[i]||[]);
+    lines[parent]=[...new Set([...lines[parent],...profile.cards])];
     const pins=[...manual.shared,...manual.common,...lines[parent]];
     if(!manual.bans.some(pair=>pair.every(n=>pins.includes(n)))){
       const config={learned:Array.isArray(cores)?cores:cores?.learned,manual:{...manual,lines}};

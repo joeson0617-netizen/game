@@ -821,6 +821,14 @@ export function createLearningInbox(sql,atomic){
         const retired=jobs(s).filter(j=>j.id&&Number.isSafeInteger(j.revision)).map(j=>({
           id:j.id,revision:j.revision,build:s.build,simulator:s.simulator
         }));
+        // An in-flight screen has no result to reuse. Preserve the nomination
+        // for a fresh screen, without counting a slot or carrying over scores.
+        for(const job of jobs(s))if(job.track==='line'&&job.lineTest&&s.lineCycle){
+          const {level,race}=job;
+          s.lineCycle.history.unshift({...job.lineTest,level,race,key:level+'|'+race,at:Date.now(),
+            build:s.build,interrupted:true,passed:false,reason:'版本更新，等待重新初選'});
+          s.lineCycle.history.length=Math.min(s.lineCycle.history.length,60);
+        }
         if(retired.length){
           s.retiredTrials=[...retired,...(s.retiredTrials||[])].slice(0,12);
           s.versionPause={at:Date.now(),runnerBuild:s.build,workerBuild:BUILD,count:retired.length};
@@ -1033,6 +1041,27 @@ export function createLearningInbox(sql,atomic){
       const index=Array.from({length:n},(_,i)=>i).sort((a,b)=>age(a).at-age(b).at)[0];
       options.push({level,race,key,index,manual,current,...age(index),used:cycle.last[key]?.at||0});
     }
+    function issue({race,key},{test,variant}){
+      s.lineCycle=cycle;
+      const lineTest={...test,start:cycle.start,coreVersion:s.coreVersion||0};
+      return issueTrial(s,null,{level,race,key,track:'line',variants:[variant],lineTest});
+    }
+    // Newest outcome wins. Re-screen an interrupted proposal even when the
+    // discovery slots are past or its evidence has left the recent window.
+    // Respect the runner's defer list, the two slots per level and live bans.
+    const seen=new Set();
+    for(const h of cycle.history){
+      if(h.level!==level)continue;
+      const id=JSON.stringify([h.key,h.discover?h.title:h.index]);
+      if(seen.has(id))continue;
+      seen.add(id);
+      if(!h.errors&&!h.interrupted)continue;
+      if(h.retryOf&&h.start===cycle.start&&h.build===BUILD)continue;
+      const option=options.find(o=>o.key===h.key);
+      if(!option)continue;
+      const proposal=lineProposal({...option,catalog,discover:h.discover,retry:h});
+      if(proposal)return issue(option,proposal);
+    }
     // Process the recent reports once. No deck, raw event or identifier goes
     // to the public policy, history or the validation runner.
     const reports=sql(`SELECT body FROM studies s WHERE EXISTS
@@ -1045,11 +1074,7 @@ export function createLearningInbox(sql,atomic){
       const evidence=samples.get(race).filter(row=>!fresh||!cycle.history.some(h=>h.key===key&&h.discover&&
         h.title.includes(row.cards.join('＋'))&&h.support>=row.count&&h.build===BUILD&&Date.now()-h.at<14*86400000));
       const proposal=lineProposal({...o,catalog,evidence,discover:fresh});
-      if(!proposal)continue;
-      s.lineCycle=cycle;
-      const {test,variant}=proposal;
-      const lineTest={...test,start:cycle.start,coreVersion:s.coreVersion||0};
-      return issueTrial(s,null,{level,race,key,track:'line',variants:[variant],lineTest});
+      if(proposal)return issue(o,proposal);
     }
     return null;
   }

@@ -369,7 +369,7 @@ export function lineEvidence(race,reports,catalog){
 
 // One isolated challenger at a time. Other policies must retain all previously
 // accepted line changes. A new branch competes against its nearest ancestor.
-export function lineProposal({race,current,manual,catalog,evidence,index,round,discover}){
+export function lineProposal({race,current,manual,catalog,evidence,index,round,discover,retry}){
   const groups=OPENINGS[race],n=groups.length;
   const old=current?.lineLab||{},extra=[...(old.extra||[])],edits={...old.edits};
   function fits(parent,cards){
@@ -378,7 +378,29 @@ export function lineProposal({race,current,manual,catalog,evidence,index,round,d
       !manual?.bans.some(pair=>pair.every(c=>forced.includes(c)));
   }
   let parent,sample,cards,pressure;
-  if(discover){
+  if(retry){
+    // Rebuild only the interrupted profile on top of today's policy and locks.
+    // v201 stored the two cards and stance only in the generated title.
+    parent=retry.parent;
+    if(!groups[parent])return null;
+    if(retry.profile){
+      ({cards,pressure}=retry.profile);
+    }else if(retry.build===201){
+      const [,names,stance]=retry.title.split(' · ');
+      cards=names===LINE_NAMES[race][parent]?[]:names.split('＋');
+      pressure=stance==='進攻'?1.12:.9;
+    }else return null;
+    if(!Array.isArray(cards)||cards.length>2||![1.12,.9].includes(pressure)||!fits(parent,cards))return null;
+    if(discover){
+      if(retry.support<3||cards.length!==2||extra.length>=90||
+         [...extra,...Object.values(edits)].some(v=>cards.every(c=>v.cards.includes(c))))return null;
+      index=n+extra.length;
+    }else{
+      index=retry.index;
+      if((index<n?index:extra[index-n]?.parent)!==parent)return null;
+    }
+    sample={count:retry.support};
+  }else if(discover){
     for(const row of evidence){
       if(groups.some(line=>row.cards.every(c=>line.includes(c)))||
         [...extra,...Object.values(edits)].some(v=>row.cards.every(c=>v.cards.includes(c))))continue;
@@ -406,6 +428,8 @@ export function lineProposal({race,current,manual,catalog,evidence,index,round,d
   const profile={parent,cards,pressure};
   if(index<n)edits[index]=profile;else extra[index-n]=profile;
   const title=(discover?'新流派':'流派優化')+' · '+(cards.join('＋')||LINE_NAMES[race][parent])+(pressure>1?' · 進攻':' · 守勢');
+  if(retry&&title!==retry.title)return null;
   const variant={key:title,rule:{...blank(),...current,lineLab:{edits,extra}}};
-  return {variant,test:{index,parent,baseIndex:discover?parent:index,discover,title,support:sample?.count||0}};
+  return {variant,test:{index,parent,baseIndex:discover?parent:index,discover,title,support:sample?.count||0,
+    profile,...(retry&&{retryOf:retry.at})}};
 }

@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="zh-TW">
 <head>
-<meta name="xtcg-build" content="201">
-<meta name="xtcg-cache" content="xtcg-20261225-updates-210">
+<meta name="xtcg-build" content="202">
+<meta name="xtcg-cache" content="xtcg-20261225-updates-211">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>星靈王XTCG非官方線上版</title>
@@ -6970,8 +6970,11 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=n
   if(profile){
     const parent=profile.parent;
     const plain={...learningRule};delete plain.lineLab;
-    const manual=(yield cores?.manual)||{shared:[],common:[],lines:(yield battleIter(AI_LINES[race],"map",()=>{return battleRun((function*(){return ([]);}).call(this));})),bans:[]};
-    const lines=(yield battleIter(manual.lines,"map",(names,i)=>{return battleRun((function*(){return (i===parent?[...new Set([...names,...profile.cards])]:names);}).call(this));}));
+    const manual=(yield cores?.manual)||{shared:[],common:[],lines:[],bans:[]};
+    // Older manual settings only have two slots. Expand a copy for this deck
+    // so later lines inherit the same locks without rewriting stored rules.
+    const lines=(yield battleIter(AI_LINES[race],"map",(_,i)=>{return battleRun((function*(){return (manual.lines[i]||[]);}).call(this));}));
+    lines[parent]=[...new Set([...lines[parent],...profile.cards])];
     const pins=[...manual.shared,...manual.common,...lines[parent]];
     if(!(yield battleIter(manual.bans,"some",pair=>{return battleRun((function*(){return ((yield battleIter(pair,"every",n=>{return battleRun((function*(){return ((yield pins.includes(n)));}).call(this));})));}).call(this));}))){
       const config={learned:(yield Array.isArray(cores))?cores:(yield cores?.learned),manual:{...manual,lines}};
@@ -37330,6 +37333,10 @@ document.addEventListener('DOMContentLoaded',()=>{
 document.addEventListener('DOMContentLoaded',()=>{
   // Add the newest entry first. The button, date groups and read marker all use this list.
   const releases=[
+    {version:202,date:'2026-12-25',title:"AI 流派優化與中斷重驗",items:[
+      "沿用舊版核心卡設定時，第三、第四流派也能參加優化與交叉對戰，保留原有的指定核心卡與禁止混搭設定。",
+      "中斷的流派候選會優先重新初選，通過獨立驗證後才會採用。"
+    ]},
     {version:201,date:'2026-12-25',title:"流派自動優化與交叉對戰",items:[
       "每兩天輪流驗證普通與困難流派，參考匿名玩家主牌與前期打法，讓各派輪換先後手交戰。",
       "新流派和既有流派改善都須通過獨立對戰驗證才會自動採用。學習中心可查看進度與採用紀錄，單機及試打維持等機率抽選。"
@@ -38159,7 +38166,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 </style>
 <script>
 (()=>{
-  const build=/* LEARNING_BUILD */201;
+  const build=/* LEARNING_BUILD */202;
   const choice=document.getElementById('learnSolo'),status=document.getElementById('learnStatus');
   const key='xtcg-learning-opt-in-v1';
   const enabled=()=>{try{return localStorage.getItem(key)==='yes'}catch{return false}};
@@ -39691,7 +39698,7 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>xtcg-foil{scale:1.08}
 #starHome nav [data-resume]::after{grid-area:1/3/3/4;justify-self:start;margin-right:10px}
 #starHome [data-resume] small{display:block;grid-area:2/2;color:#a0f6ed;letter-spacing:normal;font:500 12px/1.55 system-ui}
 </style>
-<dialog id="checkpointDialog" data-build="201" aria-labelledby="checkpointTitle">
+<dialog id="checkpointDialog" data-build="202" aria-labelledby="checkpointTitle">
   <h2 id="checkpointTitle">繼續未完成的對戰</h2>
   <p id="checkpointInfo"></p>
   <small id="checkpointNote"></small>
@@ -40151,9 +40158,9 @@ document.addEventListener('DOMContentLoaded',()=>{
   function snapshot(b,lines){
     const d=b||DUEL,me=b?roomView.seat+1:1;
     const names=pile=>(pile||[]).map(c=>typeof c==='string'?c:c?.name).filter(n=>typeof n==='string');
-    const detail={format:'xtcg-public-1',build:201,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
+    const detail={format:'xtcg-public-1',build:202,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
       mode:b?'連線':d.adventure?'冒險':'單機',actions:lines.slice(-100),sides:[]};
-    const header=['v201 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
+    const header=['v202 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
     for(const p of [1,2]){
       const s=b?b.sides[p-1]:getP(p),field=b?s.field:s.fieldCard?.name;
       const side={race:s.race,score:b?s.score:calcScore(p).total,reward:s.reward,field:field||null,

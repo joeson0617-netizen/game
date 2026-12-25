@@ -669,7 +669,7 @@ function renderLineStats({lineStats:stats,paused,lineEvolution:lab}){
       elStudy('p','生效調整 '+lab.active.length+' 項，含新增 '+lab.active.filter(x=>x.branch).length+' 派。新增流派沿用來源流派的人工核心及禁配。'),
       ...lab.active.map(x=>elStudy('small',title(x)+' · '+x.name+'（'+(x.branch?'衍生自 '+stats.names[x.race][x.parent]:'優化')+'） · '+x.cards.join(' → ')+(x.pressure>1?'／進攻':'／守勢'))));
     if(lab.history.length)panel.append(studyTable(['時間','難度與種族','驗證方案','支持牌組','對照／候選勝場','結果'],
-      lab.history.slice(0,12).map(x=>[fmt(x.at),title(x),x.title+(x.repeat?' · 複驗':''),x.support?x.support+' 副':'內建調整',
+      lab.history.slice(0,12).map(x=>[fmt(x.at),title(x),x.title+(x.repeat?' · 複驗':x.retryOf?' · 重新初選':''),x.support?x.support+' 副':'內建調整',
         x.pairs?x.baseWins+'／'+x.candidateWins+'（各 '+x.pairs+' 場）':'—',x.passed?'已採用':x.reason])));
     root.prepend(panel);
   }
