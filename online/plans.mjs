@@ -1,7 +1,7 @@
 // Only aggregated, repeatable hypotheses go to the runner. Keep human
 // examples separate from the AI's own setbacks, including in small cohorts.
 import {propose,risks,failureSummary} from './strategy.mjs';
-import {OPENINGS,STYLE_PACKS} from './learning-version.mjs';
+import {OPENINGS,STYLE_PACKS,CORE_CHOICES,LINE_NAMES} from './learning-version.mjs';
 import {tune} from './study-model.mjs';
 export const screenPairs=152; // 19 opponents × four line combinations × two starting orders.
 const blank=()=>({attack:0,play:[],keep:[],include:[],spells:[],counters:[],pairs:[],protect:[],chains:[],avoid:[],caution:[],matchups:[]});
@@ -335,4 +335,77 @@ export function leaguePlan(input){
     add(lead+(book.length&&i===0?'與真人戰術':'配牌')+(prefer?' · 重演線索':''),rule);
   }
   return variants;
+}
+
+// Only aggregate votes leave this function. Count a full legal human main
+// deck once per route, even across replays, skins and extra-zone changes.
+export function lineEvidence(race,reports,catalog){
+  const routes=new Map();
+  const eligible=n=>CORE_CHOICES[n]?.[0]===race&&catalog.cards[n]?.unit;
+  for(const r of reports)for(const p of r.mode==='online'?[1,2]:[1]){
+    const d=r.decks[p-1];
+    if(d?.race!==race)continue;
+    const main=Object.entries(d.cards).filter(([n])=>!catalog.cards[n]?.extra).sort(([a],[b])=>a<b?-1:1);
+    if(main.reduce((s,[,k])=>s+k,0)!==20)continue;
+    const id=JSON.stringify(main);
+    const turns=r.events.filter(e=>e.actor===p&&e.turn<=4);
+    const units=turns.filter(e=>['play','summon'].includes(e.kind)&&eligible(e.card)&&d.cards[e.card]);
+    const aggressive=turns.some(e=>['attackWin','attackLoss'].includes(e.kind));
+    for(const [j,a] of units.entries()){
+      if(a.turn>3||!catalog.cards[a.card].free)continue;
+      const b=units.slice(j+1).find(e=>e.card!==a.card&&e.turn-a.turn<=1);
+      if(!b)continue;
+      const cards=[a.card,b.card],key=JSON.stringify(cards);
+      if(!routes.has(key))routes.set(key,{cards,decks:new Set(),wins:0,attacks:0});
+      const row=routes.get(key);
+      if(row.decks.has(id))continue;
+      row.decks.add(id);row.wins+=Number(r.winner===p);row.attacks+=Number(aggressive);
+    }
+  }
+  return [...routes.values()].filter(r=>r.decks.size>=3)
+    .map(({cards,decks,wins,attacks})=>({cards,count:decks.size,wins,attacks}))
+    .sort((a,b)=>b.count-a.count||b.wins-a.wins);
+}
+
+// One isolated challenger at a time. Other policies must retain all previously
+// accepted line changes. A new branch competes against its nearest ancestor.
+export function lineProposal({race,current,manual,catalog,evidence,index,round,discover}){
+  const groups=OPENINGS[race],n=groups.length;
+  const old=current?.lineLab||{},extra=[...(old.extra||[])],edits={...old.edits};
+  function fits(parent,cards){
+    const forced=[...cards,...(manual?.shared||[]),...(manual?.common||[]),...(manual?.lines[parent]||[])];
+    return cards.every(c=>CORE_CHOICES[c]?.[0]===race&&(CORE_CHOICES[c][1]&(1<<parent)))&&
+      !manual?.bans.some(pair=>pair.every(c=>forced.includes(c)));
+  }
+  let parent,sample,cards,pressure;
+  if(discover){
+    for(const row of evidence){
+      if(groups.some(line=>row.cards.every(c=>line.includes(c)))||
+        [...extra,...Object.values(edits)].some(v=>row.cards.every(c=>v.cards.includes(c))))continue;
+      parent=groups.map((line,i)=>({i,score:row.cards.filter(c=>line.includes(c)).length}))
+        .filter(x=>fits(x.i,row.cards)).sort((a,b)=>b.score-a.score)[0]?.i;
+      if(parent==null)continue;
+      sample=row;cards=row.cards;break;
+    }
+    if(!cards||extra.length>=90)return null;
+    index=n+extra.length;
+  }else{
+    const previous=index<n?edits[index]:extra[index-n];
+    parent=index<n?index:previous.parent;
+    sample=evidence.find(row=>row.cards.some(c=>groups[parent].includes(c))&&fits(parent,row.cards));
+    const pool=groups[parent].filter(c=>catalog.cards[c]?.unit&&fits(parent,[c]));
+    const open=pool.filter(c=>catalog.cards[c].free);
+    const first=open[round%open.length];
+    const follow=pool.filter(c=>c!==first);
+    cards=index>=n?previous.cards:sample?.cards||[first,follow[round%follow.length]].filter(Boolean);
+    if(!fits(parent,cards))return null;
+    if(index>=n)sample=evidence.find(row=>row.cards.every((v,i)=>v===cards[i]));
+    if(previous)pressure=previous.pressure>1?.9:1.12;
+  }
+  pressure??=(sample?sample.attacks*2>=sample.count:round%2===0)?1.12:.9;
+  const profile={parent,cards,pressure};
+  if(index<n)edits[index]=profile;else extra[index-n]=profile;
+  const title=(discover?'新流派':'流派優化')+' · '+(cards.join('＋')||LINE_NAMES[race][parent])+(pressure>1?' · 進攻':' · 守勢');
+  const variant={key:title,rule:{...blank(),...current,lineLab:{edits,extra}}};
+  return {variant,test:{index,parent,baseIndex:discover?parent:index,discover,title,support:sample?.count||0}};
 }

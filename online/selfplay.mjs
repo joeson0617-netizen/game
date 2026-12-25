@@ -6,7 +6,7 @@ import {availableParallelism} from 'node:os';
 import assert from 'node:assert/strict';
 import {BUILD,LINE_NAMES} from './learning-version.mjs';
 
-import {fixture} from './screen.mjs';
+import {fixture,lineFixture} from './screen.mjs';
 
 // The game shuffles in object-key order. Adding one learned flex card earlier
 // than another would otherwise permute many unchanged cards under the same
@@ -173,10 +173,13 @@ function createArena(job){
     }
     return cache.get(key);
   }
-  const {level,race,base,seed}=job;
+  const {level,race,base,seed,lineTest}=job;
+  const roster=lineTest&&opponents.flatMap(other=>Array.from({length:LINE_NAMES[other].length+
+    (base[level][other]?.lineLab?.extra?.length||0)},(_,i)=>[other,i]));
   return function match(i,policy,branch=null){
     probe=branch;
-    const setup=fixture(seed>>>0,i,opponents,level==='easy'?2:LINE_NAMES[race].length,job.league||level==='easy'?null:LINE_NAMES);
+    const testing=lineTest&&policy!==base;
+    const setup=lineTest?lineFixture(seed,i,roster,lineTest.baseIndex):fixture(seed>>>0,i,opponents,level==='easy'?2:LINE_NAMES[race].length,job.league||level==='easy'?null:LINE_NAMES);
     const {other,ownRound,enemyRound}=setup;
     ({seat,first}=setup);
     const enemyRule=base[level]?.[other]||null,ownRule=policy[level]?.[race]||null;
@@ -187,7 +190,9 @@ function createArena(job){
     const enemy=deck(other,level,reference,enemyRound,enemyRule,style);
     if(job.league)setup.style=style??enemyRound;
     const original=deck(race,level,enemy,ownRound,incumbent);
-    const own=alignSlots(original,deck(race,level,enemy,ownRound,ownRule));
+    const challenger=deck(race,level,enemy,testing?lineTest.index:ownRound,ownRule);
+    if(testing&&!challenger.aiProfile)throw Error('流派與核心限制不相容');
+    const own=alignSlots(original,challenger);
     nodes.clear();tasks.length=time=0;random=(seed+Math.imul(i,2654435761))>>>0;
     g.DUEL=g.PENDING=null;g.MULL_SEL={};g.EFFECT_ENGINE.eventSeq=0;
     if(track)trace=[];
@@ -371,7 +376,7 @@ export async function simulateVariants(job,variants,progress){
   if(job.league)assert.ok(pairs===304&&measureCoverage&&!job.focus&&['normal','hard'].includes(level));
   const batch=await Promise.all(Array.from({length:stride},(_,start)=>new Promise((resolve,reject)=>{
     const w=new Worker(new URL(import.meta.url),{env:{},execArgv:[],workerData:{
-      xtcgTrial:true,observe:!!progress,job:{cores:job.cores,league:job.league,reference:job.reference,focus:job.focus,control:job.control,race,level,build,base,pairs,seed,diagnostics,measureLines,measureChanges,measureCoverage},variants,start,stride}});
+      xtcgTrial:true,observe:!!progress,job:{cores:job.cores,lineTest:job.lineTest,league:job.league,reference:job.reference,focus:job.focus,control:job.control,race,level,build,base,pairs,seed,diagnostics,measureLines,measureChanges,measureCoverage},variants,start,stride}});
     const timeout=setTimeout(()=>{w.terminate();reject(Error('超過驗證時間'))},25*60*1000);
     const stop=()=>{clearTimeout(timeout);w.terminate();reject(signal.reason)};
     signal?.addEventListener('abort',stop,{once:true});

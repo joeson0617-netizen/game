@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="zh-TW">
 <head>
-<meta name="xtcg-build" content="200">
-<meta name="xtcg-cache" content="xtcg-20261225-updates-209">
+<meta name="xtcg-build" content="201">
+<meta name="xtcg-cache" content="xtcg-20261225-updates-210">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>星靈王XTCG非官方線上版</title>
@@ -5962,8 +5962,8 @@ function aiArenaDeck(id){return battleRun((function*(id){
 var aiArenaRound=0;
 // Draw only once, after the race is known. Neither previews nor learned
 // matchups change the odds, and consecutive draws may repeat.
-function aiRandomLine(race){return battleRun((function*(race){
-  return (yield Math.floor((yield Math.random())*AI_LINES[race].length));
+function aiRandomLine(race,rule){return battleRun((function*(race,rule){
+  return (yield Math.floor((yield Math.random())*(AI_LINES[race].length+((yield rule?.lineLab?.extra?.length)||0))));
 }).apply(this,arguments));}
 // Learning never sees the opponent. Freeze the active policy at the start of a game.
 function aiLearningPolicy(p){return battleRun((function*(p){
@@ -6053,8 +6053,9 @@ function aiSetupOpponent(playerId,id,level=document.getElementById('aiDifficulty
       return index<0?null:(yield aiBuildRaceDeck(id,level,null,index));
     }
     const rival=level==='hard'?STORE.list[playerId]:level==='normal'?{race:(yield STORE.list[playerId]?.race)}:null;
-    const round=level==='easy'||AI_ENABLED[1]?aiArenaRound:(yield aiRandomLine(id));
-    return (yield aiBuildRaceDeck(id,level,rival,round,(yield window.XtcgLearning?.rule(level,id)),false,null,persona,(yield window.XtcgLearning?.cores?.(id))));
+    const rule=(yield window.XtcgLearning?.rule(level,id));
+    const round=level==='easy'||AI_ENABLED[1]?aiArenaRound:(yield aiRandomLine(id,rule));
+    return (yield aiBuildRaceDeck(id,level,rival,round,rule,false,null,persona,(yield window.XtcgLearning?.cores?.(id))));
   }
   // Only the simulation drivers may supply an arbitrary deck ID.
   if(!AI_ENABLED[1])return null;
@@ -6961,6 +6962,29 @@ function aiApplyCoreRules(deck,config,byName,rule,other,hard,answer){return batt
   return result;
 }).apply(this,arguments));}
 function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=null,classic=false,style=null,persona=null,cores=null){return battleRun((function*(){
+  // A learned branch inherits its parent's compatibility rules, locks and extra zone.
+  const lab=!classic&&style==null&&level!=='easy'&&(yield learningRule?.lineLab);
+  const count=(yield AI_LINES[race]?.length)||0;
+  const index=round%(count+((yield lab?.extra?.length)||0));
+  const profile=lab&&(index<count?(yield lab.edits?.[index]):(yield lab.extra?.[index-count]));
+  if(profile){
+    const parent=profile.parent;
+    const plain={...learningRule};delete plain.lineLab;
+    const manual=(yield cores?.manual)||{shared:[],common:[],lines:(yield battleIter(AI_LINES[race],"map",()=>{return battleRun((function*(){return ([]);}).call(this));})),bans:[]};
+    const lines=(yield battleIter(manual.lines,"map",(names,i)=>{return battleRun((function*(){return (i===parent?[...new Set([...names,...profile.cards])]:names);}).call(this));}));
+    const pins=[...manual.shared,...manual.common,...lines[parent]];
+    if(!(yield battleIter(manual.bans,"some",pair=>{return battleRun((function*(){return ((yield battleIter(pair,"every",n=>{return battleRun((function*(){return ((yield pins.includes(n)));}).call(this));})));}).call(this));}))){
+      const config={learned:(yield Array.isArray(cores))?cores:(yield cores?.learned),manual:{...manual,lines}};
+      const deck=(yield aiBuildRaceDeck(race,level,playerDeck,parent,plain,false,null,persona,config));
+      if(deck&&(yield battleIter(pins,"every",n=>{return battleRun((function*(){return (deck.cards[n]);}).call(this));}))&&!(yield battleIter(manual.bans,"some",pair=>{return battleRun((function*(){return ((yield battleIter(pair,"every",n=>{return battleRun((function*(){return (deck.cards[n]);}).call(this));})));}).call(this));}))){
+        deck.aiProfile=profile;
+        if(index>=count){deck.aiBranch=10+index-count;deck.name=race+' · '+(yield profile.cards.join('＋'));}
+        return deck;
+      }
+    }
+    // A later manual edit always wins over the tested package.
+    return (yield aiBuildRaceDeck(race,level,playerDeck,parent,plain,false,null,persona,cores));
+  }
   const lists=(yield Array.isArray(cores))?cores:(yield cores?.learned);
   const byName=new Map();
   for(const c of CARDS)(yield byName.set(c.name,c));
@@ -7208,6 +7232,7 @@ function buildPState(deckOrId){return battleRun((function*(deckOrId){
   dk=(yield battleIter(dk,"map",function(c){return battleRun((function*(c){return (yield xlw43DuelArt(c,d))}).apply(this,arguments));}));ex=(yield battleIter(ex,"map",function(c){return battleRun((function*(c){return (yield xlw43DuelArt(c,d))}).apply(this,arguments));}));
   return{
     name:d.name,race:d.race,deck:dk,hand:(yield dk.splice(0,4)),extra:ex,
+    ...(d.aiProfile?{aiProfile:d.aiProfile,aiBranch:d.aiBranch}:{}),
     ...(d.aiLine!=null?{aiLine:d.aiLine}:{}),...(d.studyStyle?{studyStyle:d.studyStyle}:{}),...(d.aiPersona?{aiPersona:d.aiPersona}:{}),
     grave:[],exile:[],wheel:[],fieldCard:null,slots:{},
     reward:0,energy:0,mullDone:false
@@ -11956,6 +11981,11 @@ function aiLineBonus(p,c,opening){return battleRun((function*(p,c,opening){
   const line=(yield aiActiveLine(p));
   if(!line||c.card_type!=='單位卡')return 0;
   const side=(yield getP(p));
+  const route=(yield side.aiProfile?.cards);
+  if(route){
+    if(c.name===route[0]&&!(yield handTributeCost(side,c)))return opening?24:19;
+    if(!opening&&c.name===route[1]&&(yield battleIter((yield paUnits(p)),"some",([,u])=>{return battleRun((function*(){return (u.card.name===route[0]);}).call(this));})))return 28;
+  }
   if(opening){
     if(c.name==='觀光阿姨'&&(yield aiMachineCover(line,(yield aiCompetitive(p)))))return 32;
     if(side.aiLine===1&&c.name==='機械美杜莎'&&(yield battleIter(side.hand,"some",x=>{return battleRun((function*(){return (x.name==='X-200');}).call(this));})))return 35;
@@ -11986,7 +12016,8 @@ function aiLineBonus(p,c,opening){return battleRun((function*(p,c,opening){
 function aiPlan(p,guardLead=false){return battleRun((function*(){
   const prior=(yield DUEL?.aiDifficulty)==='hard'?AI_PLANS[AI_RACE_PLAN[(yield getP(p)).race]]||AI_PLANS.base:AI_PLANS.base;
   const line=(yield aiActiveLine(p));
-  const base=line?{...prior,attack:guardLead?1:prior.attack*line.pressure,risk:prior.risk/line.pressure}:prior;
+  const pressure=(yield line?.pressure)*((yield getP(p).aiProfile?.pressure)||1);
+  const base=line?{...prior,attack:guardLead?1:prior.attack*pressure,risk:prior.risk/pressure}:prior;
   const learned=(yield aiLearningPolicy(p)),match=(yield aiLearnedMatch(p,learned));
   const cap=(yield DUEL?.aiDifficulty)==='easy'?3:(yield DUEL?.aiDifficulty)==='normal'?6:10;
   const weight=match?(yield Math.max(-cap,(yield Math.min(cap,match.attack+(learned.attack||0)*.5)))):(yield learned?.attack);
@@ -37299,6 +37330,10 @@ document.addEventListener('DOMContentLoaded',()=>{
 document.addEventListener('DOMContentLoaded',()=>{
   // Add the newest entry first. The button, date groups and read marker all use this list.
   const releases=[
+    {version:201,date:'2026-12-25',title:"流派自動優化與交叉對戰",items:[
+      "每兩天輪流驗證普通與困難流派，參考匿名玩家主牌與前期打法，讓各派輪換先後手交戰。",
+      "新流派和既有流派改善都須通過獨立對戰驗證才會自動採用。學習中心可查看進度與採用紀錄，單機及試打維持等機率抽選。"
+    ]},
     {version:200,date:'2026-12-25',title:"獎勵加分提示與殘局戰鬥修正",items:[
       "單機與連線獲得獎勵時，金色提示會顯示得分方與實際加分，連續加分合併顯示。可在特效預覽試看與試聽。",
       "殘局「跨越八分」改在戰鬥結算後判定，旅巨人擊破石巨人並取得領先才算過關。"
@@ -38124,7 +38159,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 </style>
 <script>
 (()=>{
-  const build=/* LEARNING_BUILD */200;
+  const build=/* LEARNING_BUILD */201;
   const choice=document.getElementById('learnSolo'),status=document.getElementById('learnStatus');
   const key='xtcg-learning-opt-in-v1';
   const enabled=()=>{try{return localStorage.getItem(key)==='yes'}catch{return false}};
@@ -38169,7 +38204,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   // Read the actual opponent, never the next rotation or the current menu.
   function style(d){
     if(d.adventure||d.training||!['normal','hard'].includes(d.aiDifficulty))return {};
-    return {aiLine:d.p2.studyStyle??d.p2.aiLine??-1,...(d.p2.aiPersona?{aiPersona:d.p2.aiPersona}:{})};
+    return {aiLine:d.p2.aiBranch??d.p2.studyStyle??d.p2.aiLine??-1,...(d.p2.aiPersona?{aiPersona:d.p2.aiPersona}:{})};
   }
   function start(d){
     const live=rule(d.aiDifficulty,d.p2.race);
@@ -39656,7 +39691,7 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>xtcg-foil{scale:1.08}
 #starHome nav [data-resume]::after{grid-area:1/3/3/4;justify-self:start;margin-right:10px}
 #starHome [data-resume] small{display:block;grid-area:2/2;color:#a0f6ed;letter-spacing:normal;font:500 12px/1.55 system-ui}
 </style>
-<dialog id="checkpointDialog" data-build="200" aria-labelledby="checkpointTitle">
+<dialog id="checkpointDialog" data-build="201" aria-labelledby="checkpointTitle">
   <h2 id="checkpointTitle">繼續未完成的對戰</h2>
   <p id="checkpointInfo"></p>
   <small id="checkpointNote"></small>
@@ -40116,9 +40151,9 @@ document.addEventListener('DOMContentLoaded',()=>{
   function snapshot(b,lines){
     const d=b||DUEL,me=b?roomView.seat+1:1;
     const names=pile=>(pile||[]).map(c=>typeof c==='string'?c:c?.name).filter(n=>typeof n==='string');
-    const detail={format:'xtcg-public-1',build:200,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
+    const detail={format:'xtcg-public-1',build:201,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
       mode:b?'連線':d.adventure?'冒險':'單機',actions:lines.slice(-100),sides:[]};
-    const header=['v200 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
+    const header=['v201 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
     for(const p of [1,2]){
       const s=b?b.sides[p-1]:getP(p),field=b?s.field:s.fieldCard?.name;
       const side={race:s.race,score:b?s.score:calcScore(p).total,reward:s.reward,field:field||null,

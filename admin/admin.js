@@ -605,7 +605,7 @@ function startWatch(data){
   }
   updated();schedule();
 }
-function renderLineStats({lineStats:stats,paused}){
+function renderLineStats({lineStats:stats,paused,lineEvolution:lab}){
   const root=$('studyMatchups');
   if(!stats){root.textContent='等待流派統計資料。';return}
   const filters=elStudy('div'),table=elStudy('div'),note=elStudy('p');
@@ -631,7 +631,8 @@ function renderLineStats({lineStats:stats,paused}){
     note.textContent=arena?(paused?'驗證暫停中。':'前兩派各滿 12 場後比較，新增流派各滿 12 場加入比較。領先至少 10 個百分點且超過抽樣波動才標示優勢。')+
       ' 僅計正式驗證中現行策略的對局。單機與試打等機率抽選流派，勝率不影響機率。':'只計現行流派的分享對局，勝率以 AI 為準，僅供參考。';
     const grid=elStudy('table'),head=grid.createTHead().insertRow(),body=grid.createTBody();
-    for(const title of ['對手',...stats.names[race.value]])head.append(elStudy('th',title));
+    const branches=(lab?.active||[]).filter(x=>!arena&&x.branch&&x.race===race.value&&x.level===level.value);
+    for(const title of ['對手',...stats.names[race.value],...branches.map(x=>x.name)])head.append(elStudy('th',title));
     for(const other of choice.value?[choice.value]:races){
       const row=stats.rows.find(r=>r.level===level.value&&r.race===race.value&&r.other===other);
       const tr=body.insertRow(),name=elStudy('th',other);
@@ -647,11 +648,31 @@ function renderLineStats({lineStats:stats,paused}){
           cell.append(elStudy('small','驗證優勢'));
         }
       }
+      for(const branch of branches){
+        const x=row?.branches?.[branch.branch],cell=tr.insertCell();
+        cell.textContent=x?.games?(100*x.wins/x.games).toFixed(1)+'%':'尚無對局';
+        if(x?.games)cell.append(elStudy('small',x.wins+' 勝 / '+x.games+' 場'));
+      }
     }
     table.replaceChildren(grid);
   }
   const top=root.querySelector('.lineTable')?.scrollTop||0;
   draw();root.replaceChildren(filters,note,table);
+  if(lab){
+    const title=x=>(x.level==='normal'?'普通':'困難')+' · '+x.race;
+    const fmt=ms=>new Date(ms).toLocaleString('zh-TW',{hour12:false});
+    const status=paused?'已暫停':!lab.start?'待首次一般驗證':lab.done<lab.limit?'分批驗證中':
+      Date.now()>=lab.next?'等待排程領取':'下輪最早 '+fmt(lab.next);
+    const panel=elStudy('div');
+    panel.append(elStudy('h3','流派自動優化 · '+lab.done+' / '+lab.limit+' · '+status),
+      elStudy('p','每 48 小時普通、困難各兩項。優先探索至少 3 副不同真人主牌組出現的開局連動，並輪流調整既有流派。對戰各派並交換先後手，另以 512 組獨立配對驗證，提升至少 2 個百分點且通過統計檢定才採用。'),
+      elStudy('p','生效調整 '+lab.active.length+' 項，含新增 '+lab.active.filter(x=>x.branch).length+' 派。新增流派沿用來源流派的人工核心及禁配。'),
+      ...lab.active.map(x=>elStudy('small',title(x)+' · '+x.name+'（'+(x.branch?'衍生自 '+stats.names[x.race][x.parent]:'優化')+'） · '+x.cards.join(' → ')+(x.pressure>1?'／進攻':'／守勢'))));
+    if(lab.history.length)panel.append(studyTable(['時間','難度與種族','驗證方案','支持牌組','對照／候選勝場','結果'],
+      lab.history.slice(0,12).map(x=>[fmt(x.at),title(x),x.title+(x.repeat?' · 複驗':''),x.support?x.support+' 副':'內建調整',
+        x.pairs?x.baseWins+'／'+x.candidateWins+'（各 '+x.pairs+' 場）':'—',x.passed?'已採用':x.reason])));
+    root.prepend(panel);
+  }
   table.scrollTop=top;
 }
 function renderLearningOverview(data){
@@ -882,6 +903,7 @@ function renderPolicyDetails(policy){
 }
 const studyLevels=['easy','normal','hard'];
 const validationPaths={
+  line:['流派自動優化','玩家主牌組與出牌連動產生候選，和各流派輪換先後手，通過獨立驗證才加入。'],
   league:['四組對練','最多四套候選牌組，對戰 19 族的第一派、第二派及搶攻、守勢對照組。初選 304 組，正式配對重新抽取開局。'],
   explore:['組牌探索','普通、困難可試驗冷門卡、費用配置、連動及局勢戰術。'],
   weak:['弱勢補強','最近一次完整的一般驗證中，現行打法勝率低於五成，優先嘗試新方案。'],
@@ -2191,12 +2213,14 @@ function studyPersona(r){
 }
 function studyStyle(r){
   if(r.mode!=='solo'||!['normal','hard'].includes(r.level))return '';
+  if(r.build>=201&&r.aiLine>=10&&r.aiPersona)return 'branch'+r.aiLine;
   if(r.build>=199&&r.aiLine>=2&&r.aiPersona)return r.aiLine===2?'third':'fourth';
   return [-1,0,1,2,3].includes(r.aiLine)?String(r.aiLine):'unknown';
 }
 function styleTitle(r){
   const key=studyStyle(r);
   if(!key)return '';
+  if(key.startsWith('branch'))return '學習流派 · '+(studyData.lineEvolution?.active.find(x=>x.level===r.level&&x.race===r.decks[1].race&&x.branch===r.aiLine)?.name||r.aiLine);
   if(key==='unknown')return '未記錄流派';
   if(key==='-1')return '經典配牌';
   if(key==='2')return '第三流派 · 搶攻';

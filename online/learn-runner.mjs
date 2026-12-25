@@ -39,7 +39,7 @@ async function compare(job,play,playVariants,progress){
   const {variants,screenPairs,screenSeed,base,level,build,race,seed,pairs}=job;
   if(!Array.isArray(variants)||!variants.length||variants.length>4||
       !Number.isInteger(screenPairs)||(job.direct?screenPairs!==0:screenPairs<1||screenPairs>2000))throw Error('驗證工作格式錯誤');
-  const common={base,level,build,race,signal:progress.signal,focus:job.focus,...(job.cores&&{cores:job.cores})};
+  const common={base,level,build,race,signal:progress.signal,focus:job.focus,...(job.lineTest&&{lineTest:job.lineTest}),...(job.cores&&{cores:job.cores})};
   // An audit or the pre-registered second stage has exactly one fixed arm.
   if(job.direct){
     if(variants.length!==1)throw Error('複查方案不符');
@@ -65,7 +65,7 @@ async function compare(job,play,playVariants,progress){
     screen=variants.map(()=>({...interrupted(screenPairs),changedDeck:0,changedActions:0,aliasOf:-1,improvedRaces:0,regressedRaces:0,affectedRaces:0}));
   }
   if(progress.signal.aborted)return;
-  const variant=chooseVariant(screen,screenPairs,job.batchId?variants:null);
+  const variant=chooseVariant(screen,screenPairs,job.batchId?variants:null,job.lineTest);
   if(variant<0&&screen.every(row=>!row.errors))return {screen,variant,...(study&&{study}),result:null};
   let result,lineWins,control;
   if(job.focus&&variant>=0){
@@ -81,7 +81,7 @@ async function compare(job,play,playVariants,progress){
   if(variant>=0){
     try{
       progress.mark('trial',0,variant);
-      result=await play({...common,pairs,seed,measureLines:!job.focus&&!job.selectionId&&!job.batchId&&level!=='easy',candidate:variants[variant].candidate},done=>progress.mark('trial',done,variant));
+      result=await play({...common,pairs,seed,measureLines:!job.lineTest&&!job.focus&&!job.selectionId&&!job.batchId&&level!=='easy',candidate:variants[variant].candidate},done=>progress.mark('trial',done,variant));
       if(result?.lineWins){
         ({lineWins,...result}=result);
       }
@@ -92,7 +92,7 @@ async function compare(job,play,playVariants,progress){
 }
 
 // No training samples leave the database. Workers receive only aggregate weights.
-export async function train({origin,key,level,selectedOnly=false,videos=false,research=false,league=false,play=arena.simulate,playVariants=arena.simulateVariants,request=fetch}){
+export async function train({origin,key,level,selectedOnly=false,videos=false,research=false,league=false,evolve=false,play=arena.simulate,playVariants=arena.simulateVariants,request=fetch}){
   if(level!==undefined&&!['easy','normal','hard'].includes(level))throw Error('驗證難度不符');
   if(selectedOnly&&level)throw Error('指定驗證不能與整輪驗證並用');
   const endpoint=new URL('/api/learning',origin);
@@ -127,7 +127,7 @@ export async function train({origin,key,level,selectedOnly=false,videos=false,re
       console.log('本次排程已執行 60 分鐘，剩餘工作留待下次。');
       break;
     }
-    const claim=await call(selectedOnly?{action:'selectedTrial',selectionId}:{action:'trial',...(research&&{research:true,slot:n%10,...(league&&{league:true})}),...(videos&&{videos:true}),...(level?{level,exclude:visited}:deferredKeys.size?{defer:[...deferredKeys]}:{})});
+    const claim=await call(selectedOnly?{action:'selectedTrial',selectionId}:{action:'trial',...(evolve&&!level&&{evolve:true}),...(research&&{research:true,slot:n%10,...(league&&{league:true})}),...(videos&&{videos:true}),...(level?{level,exclude:visited}:deferredKeys.size?{defer:[...deferredKeys]}:{})});
     if(claim.versionChanged)return stopForUpgrade(claim);
     const {job,deferred,workerBuild,notice}=claim;
     if(deferred){console.log('房間服務 v'+workerBuild+' 使用不同的對戰程式，待更新排程後再驗證。');return decisions}
@@ -193,4 +193,4 @@ export async function train({origin,key,level,selectedOnly=false,videos=false,re
   if(!decisions.length)console.log('暫停中或目前無新候選策略。');
   return decisions;
 }
-if(import.meta.main)await train({selectedOnly:process.env.XTCG_SELECTED_ONLY==='true',videos:true,research:true,league:true,origin:process.env.XTCG_ORIGIN||'https://xtcg.pages.dev',level:process.env.XTCG_LEVEL||undefined,key:process.env.LEARNING_RUNNER_KEY});
+if(import.meta.main)await train({selectedOnly:process.env.XTCG_SELECTED_ONLY==='true',videos:true,research:true,league:true,evolve:true,origin:process.env.XTCG_ORIGIN||'https://xtcg.pages.dev',level:process.env.XTCG_LEVEL||undefined,key:process.env.LEARNING_RUNNER_KEY});

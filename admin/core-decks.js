@@ -816,6 +816,29 @@ function aiApplyCoreRules(deck,config,byName,rule,other,hard,answer){
   return result;
 }
 function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=null,classic=false,style=null,persona=null,cores=null){
+  // A learned branch inherits its parent's compatibility rules, locks and extra zone.
+  const lab=!classic&&style==null&&level!=='easy'&&learningRule?.lineLab;
+  const count=AI_LINES[race]?.length||0;
+  const index=round%(count+(lab?.extra?.length||0));
+  const profile=lab&&(index<count?lab.edits?.[index]:lab.extra?.[index-count]);
+  if(profile){
+    const parent=profile.parent;
+    const plain={...learningRule};delete plain.lineLab;
+    const manual=cores?.manual||{shared:[],common:[],lines:AI_LINES[race].map(()=>[]),bans:[]};
+    const lines=manual.lines.map((names,i)=>i===parent?[...new Set([...names,...profile.cards])]:names);
+    const pins=[...manual.shared,...manual.common,...lines[parent]];
+    if(!manual.bans.some(pair=>pair.every(n=>pins.includes(n)))){
+      const config={learned:Array.isArray(cores)?cores:cores?.learned,manual:{...manual,lines}};
+      const deck=aiBuildRaceDeck(race,level,playerDeck,parent,plain,false,null,persona,config);
+      if(deck&&pins.every(n=>deck.cards[n])&&!manual.bans.some(pair=>pair.every(n=>deck.cards[n]))){
+        deck.aiProfile=profile;
+        if(index>=count){deck.aiBranch=10+index-count;deck.name=race+' · '+profile.cards.join('＋');}
+        return deck;
+      }
+    }
+    // A later manual edit always wins over the tested package.
+    return aiBuildRaceDeck(race,level,playerDeck,parent,plain,false,null,persona,cores);
+  }
   const lists=Array.isArray(cores)?cores:cores?.learned;
   const byName=new Map();
   for(const c of CARDS)byName.set(c.name,c);
@@ -1095,7 +1118,7 @@ XLW41_PRESET_DECKS.push(
 );
 const paIsUnitCard = c => c.card_type === '單位卡';
 const paZeroTribute = c => !c.effect?.startsWith('★<')&&Number(c.tribute_cost || 0)===0;
-export const build=200;
+export const build=201;
 export function compareDecks(race,policy,lists){
   const main=new Map(CARDS.filter(c=>!c.is_extra_card).map(c=>[c.name,Number(c.mana_cost)||0]));
   const rivals=playableRaces(),personas=['guard','assault','adaptive'];

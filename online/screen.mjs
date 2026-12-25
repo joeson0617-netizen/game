@@ -46,11 +46,11 @@ export function validScreen(results,pairs,count,{allowErrors=false,requireCovera
 
 export const changed=row=>row.changedDeck>0||row.changedActions>0;
 
-export function chooseVariant(results,pairs,batch=null){
+export function chooseVariant(results,pairs,batch=null,lineTest=null){
   if(!validScreen(results,pairs,results?.length))return -1;
   // No change in wins is still meaningful when the actual decisions
   // differ. An identical replay never competes with an active proposal.
-  const eligible=(r,i)=>!batch||(
+  const eligible=(r,i)=>lineTest?(r.better>r.worse&&r.changedActions>0&&(!lineTest.discover||r.changedDeck>0)):!batch||(
     batch[i].key==='組牌'?r.changedDeck>0:
     batch[i].key==='打法'?r.changedActions>0:changed(r));
   const anyGain=results.some((r,i)=>eligible(r,i)&&r.better>r.worse);
@@ -84,6 +84,15 @@ export function fixture(seed,i,races,ownCount=2,opponentLines=null){
   return {seat,first:i%2?3-seat:seat,other,
     ownRound:ownCount>2?(visit+slot+(seed>>>1))%ownCount:(visit^(visit>>1)^(slot>>1)^(seed>>1))&1,
     enemyRound:enemyCount>2?(visit+Math.floor(visit/ownCount)+slot+(seed>>>2))%enemyCount:((visit>>1)^(visit>>2)^(slot>>2)^(seed>>2))&1};
+}
+
+// Cycle through every active line in both starting orders before repeating.
+// Both arms see the same rival and the same seed, including mirror matches.
+export function lineFixture(seed,i,opponents,ownRound){
+  const pair=Math.floor(i/2),n=opponents.length,lap=Math.floor(pair/n);
+  const seat=1+((pair^lap^seed)&1);
+  const [other,enemyRound]=opponents[(pair+(seed>>>1))%n];
+  return {seat,first:i%2?3-seat:seat,other,ownRound,enemyRound};
 }
 
 // Aggregate-only research telemetry. It is never part of the holdout.

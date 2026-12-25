@@ -3923,8 +3923,8 @@ function aiArenaDeck(id){
 var aiArenaRound=0;
 // Draw only once, after the race is known. Neither previews nor learned
 // matchups change the odds, and consecutive draws may repeat.
-function aiRandomLine(race){
-  return Math.floor(Math.random()*AI_LINES[race].length);
+function aiRandomLine(race,rule){
+  return Math.floor(Math.random()*(AI_LINES[race].length+(rule?.lineLab?.extra?.length||0)));
 }
 // Learning never sees the opponent. Freeze the active policy at the start of a game.
 function aiLearningPolicy(p){
@@ -4014,8 +4014,9 @@ function aiSetupOpponent(playerId,id,level=document.getElementById('aiDifficulty
       return index<0?null:aiBuildRaceDeck(id,level,null,index);
     }
     const rival=level==='hard'?STORE.list[playerId]:level==='normal'?{race:STORE.list[playerId]?.race}:null;
-    const round=level==='easy'||AI_ENABLED[1]?aiArenaRound:aiRandomLine(id);
-    return aiBuildRaceDeck(id,level,rival,round,window.XtcgLearning?.rule(level,id),false,null,persona,window.XtcgLearning?.cores?.(id));
+    const rule=window.XtcgLearning?.rule(level,id);
+    const round=level==='easy'||AI_ENABLED[1]?aiArenaRound:aiRandomLine(id,rule);
+    return aiBuildRaceDeck(id,level,rival,round,rule,false,null,persona,window.XtcgLearning?.cores?.(id));
   }
   // Only the simulation drivers may supply an arbitrary deck ID.
   if(!AI_ENABLED[1])return null;
@@ -4924,6 +4925,29 @@ function aiApplyCoreRules(deck,config,byName,rule,other,hard,answer){
   return result;
 }
 function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=null,classic=false,style=null,persona=null,cores=null){
+  // A learned branch inherits its parent's compatibility rules, locks and extra zone.
+  const lab=!classic&&style==null&&level!=='easy'&&learningRule?.lineLab;
+  const count=AI_LINES[race]?.length||0;
+  const index=round%(count+(lab?.extra?.length||0));
+  const profile=lab&&(index<count?lab.edits?.[index]:lab.extra?.[index-count]);
+  if(profile){
+    const parent=profile.parent;
+    const plain={...learningRule};delete plain.lineLab;
+    const manual=cores?.manual||{shared:[],common:[],lines:AI_LINES[race].map(()=>[]),bans:[]};
+    const lines=manual.lines.map((names,i)=>i===parent?[...new Set([...names,...profile.cards])]:names);
+    const pins=[...manual.shared,...manual.common,...lines[parent]];
+    if(!manual.bans.some(pair=>pair.every(n=>pins.includes(n)))){
+      const config={learned:Array.isArray(cores)?cores:cores?.learned,manual:{...manual,lines}};
+      const deck=aiBuildRaceDeck(race,level,playerDeck,parent,plain,false,null,persona,config);
+      if(deck&&pins.every(n=>deck.cards[n])&&!manual.bans.some(pair=>pair.every(n=>deck.cards[n]))){
+        deck.aiProfile=profile;
+        if(index>=count){deck.aiBranch=10+index-count;deck.name=race+' · '+profile.cards.join('＋');}
+        return deck;
+      }
+    }
+    // A later manual edit always wins over the tested package.
+    return aiBuildRaceDeck(race,level,playerDeck,parent,plain,false,null,persona,cores);
+  }
   const lists=Array.isArray(cores)?cores:cores?.learned;
   const byName=new Map();
   for(const c of CARDS)byName.set(c.name,c);
@@ -5171,6 +5195,7 @@ function buildPState(deckOrId){
   dk=dk.map(function(c){return xlw43DuelArt(c,d)});ex=ex.map(function(c){return xlw43DuelArt(c,d)});
   return{
     name:d.name,race:d.race,deck:dk,hand:dk.splice(0,4),extra:ex,
+    ...(d.aiProfile?{aiProfile:d.aiProfile,aiBranch:d.aiBranch}:{}),
     ...(d.aiLine!=null?{aiLine:d.aiLine}:{}),...(d.studyStyle?{studyStyle:d.studyStyle}:{}),...(d.aiPersona?{aiPersona:d.aiPersona}:{}),
     grave:[],exile:[],wheel:[],fieldCard:null,slots:{},
     reward:0,energy:0,mullDone:false
@@ -9926,6 +9951,11 @@ function aiLineBonus(p,c,opening){
   const line=aiActiveLine(p);
   if(!line||c.card_type!=='單位卡')return 0;
   const side=getP(p);
+  const route=side.aiProfile?.cards;
+  if(route){
+    if(c.name===route[0]&&!handTributeCost(side,c))return opening?24:19;
+    if(!opening&&c.name===route[1]&&paUnits(p).some(([,u])=>u.card.name===route[0]))return 28;
+  }
   if(opening){
     if(c.name==='觀光阿姨'&&aiMachineCover(line,aiCompetitive(p)))return 32;
     if(side.aiLine===1&&c.name==='機械美杜莎'&&side.hand.some(x=>x.name==='X-200'))return 35;
@@ -9956,7 +9986,8 @@ function aiLineBonus(p,c,opening){
 function aiPlan(p,guardLead=false){
   const prior=DUEL?.aiDifficulty==='hard'?AI_PLANS[AI_RACE_PLAN[getP(p).race]]||AI_PLANS.base:AI_PLANS.base;
   const line=aiActiveLine(p);
-  const base=line?{...prior,attack:guardLead?1:prior.attack*line.pressure,risk:prior.risk/line.pressure}:prior;
+  const pressure=line?.pressure*(getP(p).aiProfile?.pressure||1);
+  const base=line?{...prior,attack:guardLead?1:prior.attack*pressure,risk:prior.risk/pressure}:prior;
   const learned=aiLearningPolicy(p),match=aiLearnedMatch(p,learned);
   const cap=DUEL?.aiDifficulty==='easy'?3:DUEL?.aiDifficulty==='normal'?6:10;
   const weight=match?Math.max(-cap,Math.min(cap,match.attack+(learned.attack||0)*.5)):learned?.attack;
