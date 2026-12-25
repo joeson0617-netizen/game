@@ -391,15 +391,26 @@ function aiBalanceMagic(deck,byName,free,hard,offensive,scout,vsOrcs,vsCats,answ
   }
   let top=null;
   for(let drop=0;drop<=flexible.length;drop++){
-    const pkg=best[replace.length+drop][budget];
+    // Keep the anti-ambush unit when 13–14 mana already buys a legal
+    // response. Prefer a full 15 if it fits without sacrificing that unit.
+    const packages=best[replace.length+drop];
+    const protect=hard&&vsCats&&flexible[drop]==='潔白女神 處女座';
+    const pkg=packages[budget]||(protect&&(packages[budget-1]||packages[budget-2]));
     if(!pkg)continue;
+    if(protect){
+      if(!top)top={drop,names:pkg.names};
+      break;
+    }
     const spells=Object.keys(cards).filter(n=>isMagicCard(byName.get(n))).length+drop;
     const score=pkg.score-drop*(hard?33:40)-Math.max(0,spells-9)*95-
       85*flexible.slice(0,drop).filter(n=>['觀光阿姨','流浪巨人','挑釁獸人','潔白女神 處女座'].includes(n)).length;
     if(top&&drop&&secondary.includes(flexible[drop-1]))break;
     if(!top||score>top.score)top={score,drop,names:pkg.names};
   }
-  if(!top)return false;
+  if(!top){
+    const spent=Object.entries(cards).reduce((sum,[n,k])=>sum+k*Number(byName.get(n).mana_cost||0),0);
+    return spent>=13&&spent<=15;
+  }
   for(const name of replace)if(!top.names.includes(name))delete cards[name];
   for(const name of flexible.slice(0,top.drop))delete cards[name];
   for(const name of top.names)cards[name]=1;
@@ -569,7 +580,7 @@ function aiCoreNames(deck,lists,byName){
     return c&&!c.is_extra_card&&!c.is_god_card&&n!=='小旅人'&&getCardLimit(c)>0&&
       isCardAllowed(c,deck.race)&&aiFitsLine(deck,c)&&
       (own.includes(n)||![...peer.open,...peer.follow].includes(n));
-  }).slice(0,6);
+  }).slice(0,13);
 }
 function aiCoreLocks(deck,rule,other,answer,hard,names){
   const line=AI_LINES[deck.race][deck.aiLine];
@@ -677,7 +688,118 @@ function aiRetainCores(deck,names,other,policy,byName,answer,hard){
   if(best)replace(best.drop,best.add);
   return deck;
 }
+const AI_SHARED_CORES={
+  植物園:['施肥者','播種小童'],勇者公會:['公平勇者','小魔護士'],馬戲團:['喵草','壯膽觀眾'],
+  歡樂島:['綠繡眼','旺來酥'],虛擬世界:[],碳碳族:['吹碳子','一雙免洗筷'],發電獸:['天然氣發電獸','用愛發電獸'],
+  妖怪村莊:['九尾妖狐','雪女'],山羊族:['紅山羊','旅人騎羊'],蒸汽世界:['通電道具 電能方塊','蒸汽火砲兵'],
+  骷髏人:['墓園園長 阿古拉','骷髏拳擊手'],機械軍團:['抗性機器人','磁場搗亂機'],甜點王國:['水晶糖','甜點將軍'],
+  獸人:['女獸人 卡煞','破甲獸人'],喵喵賊:['醫療喵','公關姐姐喵'],特殊旅人:['機械旅人','中旅人'],
+  進化野人:['寶寶野人','學會投擲的野人'],藝術品:['三腳鼎','拿波崙'],妖精:['妖精預言家','風流妖精']
+};
+function aiCoreGroups(race,i,config,byName){
+  const lists=Array.isArray(config)?config:config?.learned;
+  const rule=config?.manual,deck={race,aiLine:i},line=AI_LINES[race][i];
+  const marked=new Set(),pins=[...(rule?.shared||[]),...(rule?.lines[i]||[]),...(rule?.common||[])];
+  const learned=aiCoreNames(deck,lists,byName);
+  const tribal=learned.filter(n=>byName.get(n).race===race);
+  const shared=tribal.filter(n=>lists?.[1-i]?.includes(n)&&aiFitsLine({race,aiLine:1-i},byName.get(n)));
+  function group(manual,auto,limit){
+    const result=[];
+    for(const n of [...(manual||[]),...auto]){
+      if(result.length>=limit)break;
+      const c=byName.get(n);
+      if(!c||marked.has(n)||!aiFitsLine(deck,c)||c.is_extra_card||c.is_god_card||!getCardLimit(c))continue;
+      if(!manual?.includes(n)&&(pins.includes(n)||rule?.bans.some(pair=>pair.includes(n)&&pair.some(k=>pins.includes(k)||marked.has(k)))))continue;
+      result.push(n);marked.add(n);
+    }
+    return result;
+  }
+  return {
+    shared:group(rule?.shared,[...(AI_SHARED_CORES[race]||[]),...shared],4),
+    line:group(rule?.lines[i],[...line.open,...line.follow,...tribal],5),
+    common:group(rule?.common,[...learned.filter(n=>byName.get(n).race!==race),'魔法反制','山羊術'],4)
+  };
+}
+function aiApplyCoreRules(deck,config,byName,rule,other,hard){
+  const manual=config?.manual;
+  const i=deck.aiLine,race=deck.race;
+  const pins=manual?[...manual.shared,...manual.lines[i],...manual.common]:[];
+  const bans=manual?.bans||[];
+  const groups=aiCoreGroups(race,i,config,byName);
+  const required=[...new Set([...pins,...groups.shared])];
+  const clashes=(n,present)=>bans.some(([a,b])=>a===n&&present(b)||b===n&&present(a));
+  const original=Object.keys(deck.cards);
+  const main=original.filter(n=>!byName.get(n).is_extra_card);
+  const budget=main.reduce((sum,n)=>sum+deck.cards[n]*Number(byName.get(n).mana_cost||0),0);
+  if(budget>=13&&required.every(n=>deck.cards[n])&&!bans.some(([a,b])=>deck.cards[a]&&deck.cards[b]))return deck;
+  const keep=aiCoreLocks(deck,rule||{},other,null,hard,[]);
+  const lines=AI_LINES[race][i],priority=[...required,...lines.open,...lines.follow,...main.filter(n=>keep.has(n)),...groups.line,...groups.common];
+  const cards=Object.fromEntries(original.filter(n=>byName.get(n).is_extra_card).map(n=>[n,deck.cards[n]]));
+  let size=0,mana=0,tribal=0;
+  function add(n,limit){
+    const c=byName.get(n),cost=Number(c?.mana_cost)||0;
+    if(!c||size>=20||cards[n]||c.is_extra_card||mana+cost>15||!aiFitsLine(deck,c)||!isCardAllowed(c,race)||
+       !getCardLimit(c)||clashes(n,k=>cards[k]))return;
+    const count=Math.min(limit,20-size,cost?Math.floor((15-mana)/cost):limit);
+    if(count<1)return;
+    cards[n]=count;size+=count;mana+=count*cost;
+    if(c.race===race)tribal+=count;
+  }
+  for(const n of required)add(n,1);
+  // Keep paid cards ahead of interchangeable free slots. If a manual spell
+  // needs space, lower-priority spells yield first, never a user's pinned card.
+  const preferred=[...new Set([...priority,...main])].filter(n=>deck.cards[n]);
+  for(const n of preferred)if(priority.includes(n)||Number(byName.get(n).mana_cost))add(n,deck.cards[n]);
+  for(const n of preferred)add(n,deck.cards[n]);
+  // A 13/14 point deck keeps its synergies. Only repair a real shortfall.
+  const reserve=['魔法反制','法力回收壺','山羊術','法術保護','地震術','招魂','復活術','削弱藥水','大雷擊','終極無效化'];
+  const pool=[...new Set([...priority,...lines.core,...main,...reserve,...byName.keys()])].filter(n=>{
+    const c=byName.get(n);
+    return c&&!c.is_extra_card&&!c.is_god_card&&n!=='小旅人'&&isCardAllowed(c,race)&&aiFitsLine(deck,c)&&getCardLimit(c)>0;
+  });
+  if(!tribal)for(const n of pool){if(tribal)break;if(byName.get(n).race===race)add(n,1)}
+  const paid=pool.filter(n=>Number(byName.get(n).mana_cost)>0);
+  while(mana<13){
+    let n;
+    if(size===20){
+      // At the manual limit all seven flexible slots can already be spells.
+      // Upgrade a cheap spell if no free unit can yield its slot.
+      const drops=Object.keys(cards).reverse().filter(k=>{
+        const c=byName.get(k);
+        return !c.is_extra_card&&!required.includes(k)&&(c.race!==race||tribal>1);
+      });
+      const cost=k=>Number(byName.get(k).mana_cost)||0;
+      drops.sort((a,b)=>cost(a)-cost(b));
+      const drop=drops.find(k=>{
+        n=paid.find(x=>!cards[x]&&cost(x)>cost(k)&&mana-cost(k)+cost(x)<=15&&
+          !clashes(x,y=>cards[y]&&(y!==k||cards[y]>1)));
+        return !!n;
+      });
+      if(!drop)break;
+      mana-=cost(drop);
+      if(!--cards[drop])delete cards[drop];
+      if(byName.get(drop).race===race)tribal--;
+      size--;
+    }else{
+      n=paid.find(k=>!cards[k]&&Number(byName.get(k).mana_cost)+mana<=15&&!clashes(k,x=>cards[x]));
+      if(!n)break;
+    }
+    add(n,1);
+  }
+  for(const n of pool){if(size===20)break;add(n,1)}
+  const result={...deck,cards};
+  if(mana<13||!pins.every(n=>cards[n])||validateOfficialDeck(result).length)return null;
+  return result;
+}
 function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=null,classic=false,style=null,persona=null,cores=null){
+  const lists=Array.isArray(cores)?cores:cores?.learned;
+  const byName=new Map();
+  for(const c of CARDS)byName.set(c.name,c);
+  const deck=aiBaseRaceDeck(race,level,playerDeck,round,learningRule,classic,style,persona,lists,byName);
+  if(!deck||level==='easy'||classic||deck.aiLine==null)return deck;
+  return aiApplyCoreRules(deck,cores,byName,learningRule,playerDeck?.race,level==='hard');
+}
+function aiBaseRaceDeck(race,level,playerDeck,round,learningRule,classic,style,persona,cores,byName){
   if(!playableRaces().includes(race))return null;
   if(level==='easy'){
     // Use an isolated copy of the complete printed starter, including its own extra cards.
@@ -689,8 +811,6 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=n
   }
   if(!classic&&['normal','hard'].includes(level)&&(style===2||style===3))round=style-2;
   else style=null;
-  const byName=new Map();
-  for(const card of CARDS)byName.set(card.name,card);
   const hard=level==='hard',s=aiScoutDeck(hard?playerDeck:null,byName);
   const deck={race,name:race+' · 電腦自組',cards:{}};
   let main=0,mana=0,god=false,spells=0,free=0;
@@ -748,7 +868,11 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=n
     const budget=aiCatBudgetDeck(deck,playerDeck?.race,variant);
     if(budget)return aiPersonaDeck(budget,persona,playerDeck?.race,learningRule,byName,null,hard);
   }
-  const wanted=line&&!style?aiCoreNames(deck,cores,byName):[];
+  // Give each category its own budget. Remaining slots retain the usual
+  // matchup responses, research and tactical personality adjustments.
+  const picked=line&&!style?aiCoreNames(deck,cores,byName):[];
+  const plan=picked.length?aiCoreGroups(race,variant,cores,byName):null;
+  const wanted=plan?[...plan.shared,...plan.line,...plan.common].filter(n=>picked.includes(n)):[];
   const core=initialCore.slice();
   if(pick&&level!=='easy'&&!lineCore?.length){
     const substitutions=AI_ARENA_UNITS[race];
@@ -869,18 +993,18 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=n
   }
   if(level!=='easy'){
     if(mana<15&&!aiBalanceMagic(deck,byName,free,hard,offensive,s,vsOrcs,vsCats,firstAnswer,learnedCard,wanted)){
-      // A learned flex card is optional if it would prevent a legal 15-point package.
+      // A learned flex card is optional if it would prevent a legal 13–15 point package.
       if(wanted.length){
-        const base=aiBuildRaceDeck(race,level,playerDeck,round,learningRule,classic,style,persona,null);
+        const base=aiBaseRaceDeck(race,level,playerDeck,round,learningRule,classic,style,persona,null,byName);
         return base?aiRetainCores(base,wanted,playerDeck?.race,learningRule,byName,firstAnswer,hard):null;
       }
-      if(learnedCard)return aiBuildRaceDeck(race,level,playerDeck,round,null,classic,style,persona,cores);
+      if(learnedCard)return aiBaseRaceDeck(race,level,playerDeck,round,null,classic,style,persona,cores,byName);
       return null;
     }
     completeExtraZone(deck);
   }
   if(wanted.length&&(![...line.open,...line.follow].every(n=>deck.cards[n])||validateOfficialDeck(deck).length))
-    return aiBuildRaceDeck(race,level,playerDeck,round,learningRule,classic,style,persona,null);
+    return aiBaseRaceDeck(race,level,playerDeck,round,learningRule,classic,style,persona,null,byName);
   if(validateOfficialDeck(deck).length)return null;
   const compatible=(candidate,fallback)=>Object.keys(candidate.cards).every(n=>aiFitsLine(candidate,byName.get(n)))?candidate:fallback;
   const tested=learningRule?.adaptive&&level!=='easy'?compatible(aiTestDeckChoice(deck,playerDeck?.race,learningRule,byName,firstAnswer,hard),deck):deck;
@@ -942,19 +1066,63 @@ XLW41_PRESET_DECKS.push(
 );
 const paIsUnitCard = c => c.card_type === '單位卡';
 const paZeroTribute = c => !c.effect?.startsWith('★<')&&Number(c.tribute_cost || 0)===0;
-export const build=197;
+export const build=198;
 export function compareDecks(race,policy,lists){
-  const main=new Set(CARDS.filter(c=>!c.is_extra_card).map(c=>c.name));
+  const main=new Map(CARDS.filter(c=>!c.is_extra_card).map(c=>[c.name,Number(c.mana_cost)||0]));
   const rivals=playableRaces(),personas=['guard','assault','adaptive'];
   return [0,1].map(line=>{
-    const counts={normal:{},hard:{},total:rivals.length*personas.length};
+    const counts={normal:{},hard:{},mana:{},total:rivals.length*personas.length};
     for(const level of ['normal','hard'])for(const foe of rivals)for(const persona of personas){
       const rival=level==='normal'?{race:foe}:raceStarters(foe)[0];
       if(!rival)throw Error('缺少預組 '+foe);
       const deck=aiBuildRaceDeck(race,level,rival,line,policy?.[level]?.[race],false,null,persona,lists);
       if(!deck||deck.aiLine!==line||validateOfficialDeck(deck).length)throw Error('配牌失敗 '+[race,line,level,foe,persona]);
-      for(const n of Object.keys(deck.cards))if(main.has(n))counts[level][n]=(counts[level][n]||0)+1;
+      if(lists?.manual?.bans.some(([a,b])=>deck.cards[a]&&deck.cards[b]))throw Error('禁配衝突');
+      let mana=0;
+      for(const [n,k] of Object.entries(deck.cards))if(main.has(n)){
+        counts[level][n]=(counts[level][n]||0)+1;
+        mana+=main.get(n)*k;
+      }
+      if(mana<13||mana>15)throw Error('主牌法力超出 13～15 點');
+      counts.mana[mana]=(counts.mana[mana]||0)+1;
     }
     return counts;
   });
+}
+export function coreChoices(){
+  const entries=[];
+  for(const c of CARDS){
+    if(c.is_extra_card||c.is_god_card||!getCardLimit(c)||c.name==='小旅人')continue;
+    const r=NEUTRAL_RACES.includes(c.race)?'':c.race;
+    if(r&&!Object.hasOwn(AI_LINES,r))continue;
+    const mask=[0,1].reduce((m,i)=>aiFitsLine({race:r,aiLine:i},c)?m|(1<<i):m,0);
+    if(mask)entries.push([c.name,[r,mask,Number(c.mana_cost)||0]]);
+  }
+  return Object.fromEntries(entries);
+}
+export function coreGroups(race,i,config){
+  return aiCoreGroups(race,i,config,new Map(CARDS.map(c=>[c.name,c])));
+}
+export function checkCoreRule(race,rule,options){
+  if(!rule||typeof rule!=='object'||Object.keys(rule).sort().join()!=='bans,common,lines,shared'||
+     !Array.isArray(rule.lines)||rule.lines.length!==2||!Array.isArray(rule.bans)||rule.bans.length>12)return '核心設定格式錯誤或禁配超過 12 組';
+  const known=n=>typeof n==='string'&&Object.hasOwn(options,n)&&(options[n][0]===''||options[n][0]===race);
+  for(const [names,max,mask,neutral] of [[rule.shared,4,3,false],[rule.common,4,3,true],[rule.lines[0],5,1,false],[rule.lines[1],5,2,false]]){
+    if(!Array.isArray(names)||names.length>max||new Set(names).size!==names.length)return '指定張數超過上限或有重複卡名';
+    if(names.some(n=>!known(n)||(!options[n][0])!==neutral||(options[n][1]&mask)!==mask))return '請選擇符合種族、流派及分類的合法主牌';
+  }
+  const pairs=new Set();
+  for(const pair of rule.bans){
+    if(!Array.isArray(pair)||pair.length!==2||!pair.every(known)||pair[0]===pair[1])return '禁配必須選兩張不同的合法主牌';
+    const key=JSON.stringify([...pair].sort());
+    if(pairs.has(key))return '禁配組合重複';
+    pairs.add(key);
+  }
+  for(const line of rule.lines){
+    const forced=[...rule.shared,...line,...rule.common];
+    if(new Set(forced).size!==forced.length)return '同一卡不可重複指定為種族與流派核心';
+    if(forced.reduce((sum,n)=>sum+options[n][2],0)>15)return '指定卡的法力總和超過 15';
+    if(rule.bans.some(([a,b])=>forced.includes(a)&&forced.includes(b)))return '同一流派不可同時指定禁止混搭的兩張卡';
+  }
+  return '';
 }

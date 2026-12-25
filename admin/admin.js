@@ -450,6 +450,7 @@ function closeStudy(){
   importingHistory=historyChanged=false;
   $('learning').hidden=$('studyLoaded').hidden=true;
   $('studyImportBox').hidden=$('studyReceipt').hidden=true;
+  $('coreEditor')?.replaceChildren();
   for(const id of ['researchBatch','studySelection','studyOverview','studyProgress','studyMatchups','studyVideos','studyReplay','studyStats','studyLines','studyTables','studyPolicy','studyHistory','studyState','studyMessage','studyRace','studyBuild','studyReceipt','studyEligible'])$(id).replaceChildren();
   for(const id of ['studySource','studyLevel','studySeat','studyStyle','studyPersona'])$(id).selectedIndex=0;
   $('learnTab').textContent='AI 學習中心';
@@ -820,7 +821,7 @@ async function loadStudy(action){
     text('studyEligible',data.eligible+' 份舊版回報可補入學習中心');
     renderStudyPolicy(data);
     const combined=data.reports.concat(data.manual);
-    renderProgress(data);renderSelection(data);renderResearch(data);
+    coreEditor(data);renderProgress(data);renderSelection(data);renderResearch(data);
     studyOptions('studyRace','全部種族',[...new Set(combined.flatMap(r=>r.decks.map(d=>d.race)))].sort());
     studyOptions('studyBuild','全部版本',[...new Set([data.build,...combined.map(r=>r.build)])].sort((a,b)=>b-a),n=>'v'+n);
     renderStudy();$('studyLoaded').hidden=false;
@@ -1594,10 +1595,146 @@ function renderVideoStudies(data){
   root.append(elStudy('p','普通與困難分開測試。指定驗證只測所選方案，一般排程比較打法、組牌和兩者搭配。每案初選 152 組，入選後另測 512 組，必要時再複驗一次。當次通過後仍可能被替換或還原，現況請看「採用策略」。'));
 }
 const coreComparisons=new Map();
+function coreConfig(data,race,manual=data.coreRules?.[race]){
+  const learned=data.cores?.[race]||data.provisional?.[race];
+  return manual?{manual,learned:learned||[[],[]]}:learned;
+}
+function coreEditor(data){
+  const root=$('coreEditor');
+  if(!root||!data.lineNames)return;
+  const racePick=elStudy('select'),body=studyBox('studyPanel'),notice=elStudy('p');
+  racePick.id='coreRace';racePick.setAttribute('aria-label','核心卡種族');
+  notice.setAttribute('role','status');
+  for(const name of Object.keys(data.lineNames))racePick.add(new Option(name,name));
+  const open=elStudy('button','編輯與預覽');
+  open.type='button';
+  root.replaceChildren(elStudy('p','適用普通與困難的 AI 雙流派自組牌。種族必備與通用卡兩派共用，流派核心只套用在該派。手動指定優先，空位沿用學習與內建建議，其餘主牌依對手和戰術調整。自組牌以 13～15 點法力為目標。'),racePick,open,notice,body);
+  body.hidden=true;
+  let version,activeRace,dirty=false,api;
+  racePick.onchange=()=>{
+    if(dirty&&!confirm('放棄本族尚未儲存的修改？')){racePick.value=activeRace;return}
+    dirty=false;if(!body.hidden)edit();
+  };
+  open.onclick=async()=>{
+    open.disabled=true;
+    try{
+      api=await import('./core-decks.js?v='+data.build);
+      if(api.build!==data.build)throw Error();
+      if(data!==studyData)return;
+      open.hidden=true;body.hidden=false;edit();
+    }catch{notice.textContent='無法讀取同版本組牌程式，請重新整理。'}
+    finally{open.disabled=false}
+  };
+  function edit(){
+    activeRace=racePick.value;
+    const race=activeRace,labels=data.lineNames[race];
+    version=data.coreVersion||0;
+    const blank=()=>({shared:[],lines:[[],[]],common:[],bans:[]});
+    let rule=structuredClone(data.coreRules?.[race]||blank());
+    const all=api.coreChoices(),names=Object.keys(all).filter(n=>!all[n][0]||all[n][0]===race)
+      .sort((a,b)=>Number(!!all[b][0])-Number(!!all[a][0])||a.localeCompare(b,'zh-Hant'));
+    notice.textContent='';
+    const label=elStudy('p','只提供合法主牌，排除神族、小旅人本體、額外及禁用卡。禁止混搭在兩個流派都生效，兩張卡最多保留其中一張。');
+    const grid=studyBox('coreGrid'),tools=studyBox('coreTools'),preview=studyBox('corePreview'),msg=elStudy('p');
+    msg.setAttribute('role','status');
+    const button=(title,run)=>{const b=elStudy('button',title);b.type='button';b.onclick=run;return b};
+    const field=(title,scope)=>{const s=elStudy('select');s.setAttribute('aria-label',title);
+      s.add(new Option('選擇卡牌',''));
+      for(const n of names.filter(scope))s.add(new Option(n+(all[n][2]?' · '+all[n][2]+' 法力':''),n));
+      return s};
+    const inspect=button('預覽配牌',()=>compare());
+    const reset=button('恢復本族自動設定',()=>{rule=blank();change()});
+    const undo=button('捨棄修改',()=>{dirty=false;edit()});
+    const save=button('儲存本族設定',async()=>{
+      if(studyRequest||data!==studyData||!token||!dirty||!compare())return;
+      if(version!==(data.coreVersion||0)){msg.textContent='設定已更新，請捨棄修改後再編輯。';return}
+      if(!confirm('儲存「'+race+'」的核心與禁配設定？將套用於重新取得策略後的新對戰與新驗證。已領取的工作和複驗沿用原設定。'))return;
+      stopWatch();
+      const ctl=studyRequest=new AbortController();
+      body.inert=true;racePick.disabled=true;msg.textContent='儲存中…';
+      try{
+        const result=await studyApi({action:'setCores',build:data.build,version,race,rule},ctl);
+        if(data!==studyData)return;
+        data.coreVersion=version=result.coreVersion;data.coreRules=result.coreRules;
+        dirty=false;save.disabled=true;undo.disabled=true;
+        coreComparisons.delete(race);
+        renderProgress(data);msg.textContent='已儲存「'+race+'」。其他種族和研究排程維持原狀。';
+      }catch(e){msg.textContent=e.message||'儲存失敗，請重新整理後確認。'}
+      finally{
+        body.inert=false;racePick.disabled=false;
+        if(studyRequest===ctl){studyRequest=null;updateControls();if(studyData===data&&data.stamp)startWatch(data)}
+      }
+    });
+    save.className='primary';
+    tools.append(inspect,save,undo,reset);
+    body.replaceChildren(label,grid,tools,msg,preview);
+    function change(){
+      dirty=true;preview.replaceChildren();msg.textContent='尚未儲存。';draw();
+    }
+    function draw(){
+      save.disabled=undo.disabled=!dirty;
+      grid.replaceChildren();
+      for(const [title,list,max,scope] of [
+        ['種族必備卡',rule.shared,4,n=>all[n][0]===race&&all[n][1]===3],
+        ...labels.map((name,i)=>['流派核心卡 · '+name,rule.lines[i],5,n=>all[n][0]===race&&(all[n][1]&(1<<i))]),
+        ['通用強力卡',rule.common,4,n=>!all[n][0]],
+        ['禁止混搭',rule.bans,12,()=>true]
+      ]){
+        const box=elStudy('div'),pair=list===rule.bans;
+        box.append(elStudy('h4',title+'　'+list.length+' / '+max));
+        list.forEach((item,i)=>{
+          const name=pair?item.join(' ＋ '):item;
+          const chip=button(name+' ×',()=>{list.splice(i,1);change()});
+          chip.setAttribute('aria-label','移除 '+name);box.append(chip);
+        });
+        const first=field(title+(pair?' 第一張':''),scope),second=pair?field(title+' 第二張',scope):null;
+        const add=button(pair?'加入禁配':'加入',()=>{
+          if(!first.value||pair&&!second.value){msg.textContent='請先選擇卡牌。';return}
+          list.push(pair?[first.value,second.value]:first.value);
+          const error=api.checkCoreRule(race,rule,all);
+          if(error){list.pop();msg.textContent=error;return}
+          change();
+        });
+        if(list.length<max){box.append(first);if(pair)box.append(second);box.append(add)}
+        grid.append(box);
+      }
+    }
+    function compare(){
+      preview.replaceChildren();
+      const error=api.checkCoreRule(race,rule,all);
+      if(error){msg.textContent=error;return false}
+      try{
+        const config=coreConfig(data,race,rule);
+        const results=api.compareDecks(race,data.policy,config);
+        preview.append(elStudy('p','每個流派各測普通和困難 57 副，顯示該卡放入的副數。自動候選可能因法力、對策及禁配而調整。'));
+        results.forEach(({total,normal,hard,mana},i)=>{
+          const groups=api.coreGroups(race,i,config);
+          const rows=[],used=new Set();
+          for(const [key,title] of [['shared','種族必備卡'],['line','流派核心卡'],['common','通用強力卡']]){
+            for(const n of groups[key]){
+              const pinned=rule.shared.includes(n)||rule.lines[i].includes(n)||rule.common.includes(n);
+              if(pinned&&(normal[n]!==total||hard[n]!==total))throw Error();
+              rows.push([title,n,pinned?'人工':'自動',normal[n]||0,hard[n]||0]);used.add(n);
+            }
+          }
+          const rest=[...new Set([...Object.keys(normal),...Object.keys(hard)])].filter(n=>!used.has(n));
+          rest.sort((a,b)=>(normal[b]||0)+(hard[b]||0)-(normal[a]||0)-(hard[a]||0));
+          for(const n of rest)rows.push(['自適應卡',n,'自動',normal[n]||0,hard[n]||0]);
+          const budget=[13,14,15].map(n=>n+' 點 '+(mana[n]||0)+' 副').join('、');
+          preview.append(elStudy('h4',labels[i]),elStudy('p','主牌法力合計（普通與困難）　'+budget),studyTable(['分類','主牌','來源','普通','困難'],rows));
+        });
+        msg.textContent=(dirty?'尚未儲存。':'')+'已檢查 228 副牌組。';
+        return true;
+      }catch{msg.textContent='配牌未通過檢查，請減少指定卡或禁配組合。';return false}
+    }
+    draw();compare();
+  }
+}
+
 function coreComparison(data,r){
   const race=r.race,groups=r.coreStats,all=groups[0];
   const lists=data.cores?.[race]||data.provisional?.[race];
-  const key=JSON.stringify([data.build,data.revision,lists,data.paused]);
+  const key=JSON.stringify([data.build,data.revision,lists,data.paused,data.coreVersion]);
   const panel=studyBox('studyPanel'),button=elStudy('button','比較 AI 配牌'),result=studyBox('coreResults');
   button.type='button';
   result.setAttribute('aria-live','polite');
@@ -1631,7 +1768,7 @@ function coreComparison(data,r){
       const {build,compareDecks}=await import('./core-decks.js?v='+data.build);
       if(build!==data.build)throw Error('版本不同');
       if(!panel.isConnected)return;
-      const lines=compareDecks(race,data.policy,lists);
+      const lines=compareDecks(race,data.policy,coreConfig(data,race));
       coreComparisons.set(race,{key,lines});
       render(lines);
     }catch{
@@ -1728,7 +1865,7 @@ function renderProgress(data){
       const counts=groups.map(x=>x.scope+' '+x.total+' 副').join('、');
       const rows=groups.flatMap(x=>[...x.cards,...(x.provisional||[])].map(c=>[x.scope+(x.total<5?'（暫定）':''),c.name,c.count+'／'+x.total+'（'+Math.round(c.count/x.total*100)+'%）',
         [c.guide?'攻略':'',c.clips?'影像 '+c.clips+' 筆':''].filter(Boolean).join('、')||'—']));
-      section('主牌核心候選',counts+'。完整攻略與已分享的真人主牌按組成去重，不計額外區。滿 5 副且採用率達 70% 為正式候選。流派不足 5 副時參考全族，排除另一流派專用牌後優先考慮前 6 張。全族僅 2 至 4 副時，採用率達 75% 且有攻略、影像或內建連招佐證的本族主牌，每流派最多暫定 1 張。固定牌表不變。',
+      section('主牌核心候選',counts+'。完整攻略與已分享的真人主牌按組成去重，不計額外區。滿 5 副且採用率達 70% 為正式候選。流派不足 5 副時參考全族，排除另一流派專用牌後，分開評估種族必備、流派核心及通用強力卡。全族僅 2 至 4 副時，採用率達 75% 且有攻略、影像或內建連招佐證的本族主牌，每流派最多暫定 1 張。固定牌表不變。',
         ['範圍','卡牌','採用率','其他佐證'],rows);
       analysis.append(coreComparison(data,r));
     }
