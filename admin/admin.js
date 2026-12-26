@@ -675,6 +675,42 @@ function renderLineStats({lineStats:stats,paused,lineEvolution:lab}){
   }
   table.scrollTop=top;
 }
+function renderHumanResults(root,data){
+  const trend=data.overview?.human;
+  if(!trend)return;
+  const {versions,comparisons}=trend;
+  const box=studyBox('trialPanel');
+  box.id='studyHumanTrend';
+  box.append(elStudy('h3','AI 對真人勝率'),elStudy('p','只計已授權、雙方有行動且達第 3 回合的單機對戰。排除舊版手動匯入、冒險、連線及自我對戰。'));
+  const current=versions.filter(v=>v.build===data.build);
+  const tiles=studyBox('studyMetrics');
+  for(const level of ['easy','normal','hard']){
+    const x=current.find(v=>v.level===level),tile=studyBox('studyMetric');
+    tile.append(elStudy('span','v'+data.build+' · '+difficulties[level]),elStudy('strong',x?ratio(x.w,x.n):'尚無對局'),
+      elStudy('small',x?x.w+' 勝 / '+x.n+' 場'+(x.n<12?' · 樣本少':''):'等待真人戰況'));
+    tiles.append(tile);
+  }
+  const flags=comparisons.filter(r=>r.alert);
+  const alert=studyBox('studyMetric');
+  alert.append(elStudy('span','明顯退步組合'),elStudy('strong',flags.length+' 組'),elStudy('small','按難度與 AI 種族比較'));
+  tiles.append(alert);box.append(tiles);
+  const detail=elStudy('details');detail.open=renderHumanResults.expanded??flags.length>0;
+  detail.ontoggle=()=>{if(detail.isConnected)renderHumanResults.expanded=detail.open};
+  detail.append(elStudy('summary','查看各版本、先後手與退步複查'),
+    studyTable(['版本','難度','勝／場','AI 勝率','先攻勝率','後攻勝率'],versions.map(x=>['v'+x.build,difficulties[x.level],
+      x.w+'／'+x.n,ratio(x.w,x.n),ratio(x.firstWins,x.first),ratio(x.w-x.firstWins,x.n-x.first)])),
+    elStudy('h3','同條件勝率變化'),
+    elStudy('p','同難度與 AI 種族，比較本版與上一個有樣本的版本。按對手種族及先後手加權。可比樣本至少 12 場、下降至少 10 個百分點且超過抽樣門檻才提醒。已有採用策略時排入 512 組複查，保留現行策略。'),
+    studyTable(['AI 組合','對照版','可比樣本','變化','狀態'],comparisons.map(r=>{
+      const [level,race]=r.key.split('|');
+      const task=data.overview.queue.find(q=>q.key===r.key&&q.trendN);
+      const audit=data.overview.audits[r.key];
+      const status=!r.alert?(r.n<12?'樣本不足':'未達警示門檻'):task?(task.running?'複查中':data.paused?'已暫停':'等待複查'):
+        audit?.trendBuild===data.build?'已複查':'尚無已採用策略';
+      return [difficulties[level]+' · '+race,'v'+r.previous,r.n,(r.delta>0?'+':'')+(r.delta*100).toFixed(1)+' 個百分點',status];
+    }),'尚無可比較的跨版對局。'));
+  box.append(detail);root.append(box);
+}
 function renderLearningOverview(data){
   const root=$('studyOverview');
   if(!root)return;
@@ -700,7 +736,7 @@ function renderLearningOverview(data){
   const rows=repeat.map(q=>[label(q),q.label,trialChange(q.first.better-q.first.worse,q.first.pairs),
     q.running?'複驗中':data.paused?'已暫停':'等候排程']);
   const rest=queue.filter(q=>q.track!=='repeat');
-  const open=root.querySelector('details')?.open||false;
+  const open=root.querySelector(':scope > details')?.open||false;
   const more=elStudy('details');
   more.open=open;
   more.append(elStudy('summary','種族專項與定期複查（'+rest.length+' 項待處理）'),
@@ -711,6 +747,7 @@ function renderLearningOverview(data){
       return [label({level,race}),full.format(a.at),a.adopted?'—':trialChange(a.net,512),a.adopted?'已採用':a.alert?'需檢視':'保留'];
     }),'尚無複查紀錄。'));
   root.replaceChildren(metrics,note);
+  renderHumanResults(root,data);
   const alerts=Object.entries(audits).filter(([,a])=>a.alert);
   if(alerts.length)root.append(elStudy('strong','複查提醒 · '+alerts.map(([k])=>{const [level,race]=k.split('|');return label({level,race})}).join('、')));
   root.append(elStudy('h3','待複驗清單'),studyTable(['對戰組合','入選方案','首輪提升','進度'],rows,'目前沒有待複驗的策略。'),more);
@@ -891,13 +928,13 @@ function renderPolicyDetails(policy){
   const pairs=list=>(list||[]).map(pair=>pair.join(' → ')).join('、');
   for(const [level,map] of Object.entries(policy))for(const [race,rule] of Object.entries(map)){
     const heading=[difficulties[level],race];
-    if(rule.avoid?.length||rule.caution?.length||rule.chains?.length)
-      rules.push([...heading,pairs(rule.avoid),pairs(rule.caution),pairs(rule.chains)]);
+    if(rule.avoid?.length||rule.caution?.length||rule.chains?.length||rule.replayTargets?.length)
+      rules.push([...heading,pairs(rule.avoid),pairs(rule.caution),pairs(rule.chains),pairs(rule.replayTargets)]);
     for(const m of rule.matchups||[])matchups.push([...heading,m.race,m.attack+'%',m.play.join('、'),m.spells.join('、'),m.protect.join('、'),(m.answers||[]).join('、'),m.reserve||'']);
   }
   const target=$('studyPolicy');
   if(rules.length)target.append(elStudy('h3','失敗經驗與跨回合搭配'),
-    studyTable(['難度','種族','慎攻目標','我方魔法 → 敵方反制','跨回合連動'],rules));
+    studyTable(['難度','種族','慎攻目標','我方魔法 → 敵方反制','跨回合連動','敗局重演優先目標'],rules));
   if(matchups.length)target.append(elStudy('h3','已採用的種族對策'),
     studyTable(['難度','種族','敵方種族','進攻調整','優先出牌','施法','保護','組牌推薦','優先保留'],matchups));
 }
@@ -1054,6 +1091,13 @@ function renderHistory(history,videos=[]){
       detail.replaceChildren();
       const title=[pathLabel(h.track),topic(h),h.variant].filter(Boolean).join(' · ');
       if(title)detail.append(elStudy('h3',title));
+      if(h.trendN)detail.append(elStudy('p','真人勝率退步複查 · 可比樣本 '+h.trendN+' 場，保留現行策略。'));
+      if(h.mix){
+        detail.append(elStudy('h3','混合對戰驗證'),elStudy('p','以公開操作的彙總偏好模仿 '+h.mix.races+' 族玩家。歷史策略採用'+(h.mix.build?' v'+h.mix.build:'當前')+' 的設定，雙方均按當版規則對戰。缺少樣本時沿用現行對手。'));
+        const counts=[['初選',h.mixedScreen],['正式',h.mixedTrial]].filter(([,v])=>v);
+        if(counts.length)detail.append(studyTable(['配對','真人模仿','現行','歷史','進攻壓力'],counts.map(([t,v])=>[t,v.human,v.current,v.history,v.pressure])));
+      }
+      if(h.replay)detail.append(elStudy('p','模擬敗局重演 · 初選前 24 組中，從第 3 回合起改選第一次可攻擊的戰術。重演 '+h.replay.tested+' 場，轉勝 '+h.replay.rescued+' 場，中斷 '+h.replay.errors+' 場。只供檢討，不計驗證勝場。'));
       renderPairingCoverage(detail,h);
       if(Array.isArray(h.screen)&&h.screen.length)renderScreen(h,detail);
       if(screenOnly(h)){
@@ -2025,6 +2069,15 @@ function renderDecision(target,report,scene){
     b.onclick=()=>select(i);buttons.push(b);choices.append(b);
   }
   choices.append(actual);select(0);
+  if(report.mode==='solo'&&report.winner===1&&!o.win&&o.card===scene.card&&o.target===scene.target&&o.to===scene.to){
+    const best=options.slice(1).filter(x=>x.from&&x.win&&x.to!==scene.to&&x.score>0).sort((a,b)=>b.score-a.score)[0];
+    if(best){
+      const i=options.indexOf(best);
+      const compare=elStudy('button','重看關鍵選擇 · 方案 '+i+' 預估淨分 +'+best.score);
+      compare.type='button';compare.onclick=()=>select(i);
+      choices.append(compare,elStudy('small','僅推估當次戰鬥，無法判定整場能否翻盤。同種族、同難度的重複線索須另經驗證。'));
+    }
+  }
   layout.append(board,choices);
   target.replaceChildren(layout);
 }
@@ -2188,8 +2241,11 @@ function renderReplays(matches){
   if(!matches.length){root.append(elStudy('p','此條件尚無可重演的戰況。'));return}
   const header=studyBox('replaySelect'),body=studyBox('replayBody'),brief=elStudy('p');
   // 先列能比較 AI 選項的對局。只改顯示順序，不更動已授權的匯出內容。
-  const rows=matches.filter(r=>r.replays?.length).concat(matches.filter(r=>!r.replays?.length));
-  const match=studySelect('replayMatch','選擇戰況',rows.map((r,i)=>[i,(i+1)+' · '+(r.replays?.length?'有盤面 · ':'')+
+  const rows=matches.slice().sort((a,b)=>rank(b)-rank(a));
+  function rank(r){
+    return !r.replays?.length?0:r.mode==='solo'&&r.winner===1&&r.replays.some(t=>!t.outcome.win)?2:1;
+  }
+  const match=studySelect('replayMatch','選擇戰況',rows.map((r,i)=>[i,(i+1)+' · '+(rank(r)===2?'AI 敗局 · ':r.replays?.length?'有盤面 · ':'')+
     'v'+r.build+' · '+difficulties[r.level]+' · '+r.decks[0].race+' 對 '+r.decks[1].race+styleSuffix(r)]),header);
   const turn=studySelect('replayTurn','選擇回合',[],header);
   const coach=elStudy('section');
@@ -2202,7 +2258,8 @@ function renderReplays(matches){
     const turns=[...new Set([...r.events,...scenes,...decisions].map(e=>e.turn))].sort((a,b)=>a-b);
     const critical=new Set(r.events.filter(e=>['attackLoss','counterHit'].includes(e.kind)).map(e=>e.turn));
     turn.replaceChildren(...turns.map(t=>new Option('第 '+t+' 回合'+(scenes.some(s=>s.turn===t)?' · AI 進攻選項':critical.has(t)?' · 失利紀錄':''),t)));
-    turn.value=scenes[0]?.turn??[...critical].at(-1)??turns.at(-1);
+    const loss=rank(r)===2?scenes.find(t=>!t.outcome.win):null;
+    turn.value=loss?.turn??scenes[0]?.turn??[...critical].at(-1)??turns.at(-1);
     brief.textContent='P'+r.first+' 先手 · P'+r.winner+' 獲勝 · 總分 '+r.scores.join(' 比 ')+styleSuffix(r)+
       (r.source==='review'?' · 僅供檢閱':'')+(scenes.length?'':' · 本場僅有行動紀錄，無盤面與替代選項。');
     function draw(event){

@@ -2,12 +2,12 @@ import {coach} from './coach.mjs';
 import {filmStore} from './film.mjs';
 import {studyLessons} from './video-lessons.mjs';
 import {plan,reviewResearch,videoPlan,researchPlan,leaguePlan,lineEvidence,lineProposal,tacticBook,screenPairs,targetedRule} from './plans.mjs';
-import {screenPlan,finishScreen,validScreen,validStudy,makeFixtures,pairingCoverage} from './screen.mjs';
+import {screenPlan,finishScreen,validScreen,validStudy,makeFixtures,pairingCoverage,opponentCounts} from './screen.mjs';
 import {newModel,trainingRows,trainMatch} from './study-model.mjs';
 import catalog from './catalog.json' with {type:'json'};
 import {buildDeck} from './room.mjs';
 import {BUILD,SIMULATOR,LINE_NAMES,OPENINGS,CORE_CHOICES,checkCoreRule} from './learning-version.mjs';
-import {features,levels,gate,TRIAL_PAIRS,setbacks,failureSummary} from './strategy.mjs';
+import {features,levels,gate,TRIAL_PAIRS,setbacks,failureSummary,replayPairs,humanTrends,imitatePlayers} from './strategy.mjs';
 
 const send=(body,status=200)=>Response.json(body,{status,headers:{'cache-control':'private, no-store'}});
 const fail=(error,status=400)=>send({error},status);
@@ -487,8 +487,10 @@ export function createLearningInbox(sql,atomic){
   }
   const recent=race=>sql('SELECT seq,sample FROM observations WHERE race=? ORDER BY seq DESC,rowid DESC LIMIT 240',race)
     .map(r=>({...JSON.parse(r.sample),seq:r.seq}));
-  const negative=(race,level)=>sql('SELECT sample FROM ai_results WHERE race=? AND level=? ORDER BY seq DESC LIMIT 240',race,level)
-    .map(r=>JSON.parse(r.sample));
+  const negative=(race,level)=>sql(`SELECT a.sample, json_extract(s.body,'$.replays') scenes,
+      json_extract(s.body,'$.mode') mode,json_extract(s.body,'$.winner') winner
+      FROM ai_results a JOIN studies s ON s.seq=a.seq WHERE a.race=? AND a.level=? ORDER BY a.seq DESC LIMIT 240`,race,level)
+    .map(r=>({...JSON.parse(r.sample),replayPairs:replayPairs({...r,replays:JSON.parse(r.scenes||'[]')})}));
   const latestFor=(r,level)=>Math.max(r.latest,r.ai[level]||0);
   // A v114 holdout with no swings could have been a completely inactive
   // proposal. Give that combination one measured screen without re-opening
@@ -504,7 +506,7 @@ export function createLearningInbox(sql,atomic){
   function preview(label,rule,prior={}){
     const notes=[];
     const pretty=v=>Array.isArray(v)?v.join(' → '):v?.race||v;
-    for(const [key,name] of Object.entries({include:'組牌',keep:'留牌',play:'優先出牌',spells:'施法',counters:'反制',pairs:'搭配',chains:'跨回合',protect:'保護',avoid:'慎攻',caution:'反制風險',matchups:'種族對策'})){
+    for(const [key,name] of Object.entries({include:'組牌',keep:'留牌',play:'優先出牌',spells:'施法',counters:'反制',pairs:'搭配',chains:'跨回合',protect:'保護',avoid:'慎攻',replayTargets:'重演改選',caution:'反制風險',matchups:'種族對策'})){
       const values=rule[key]||[],old=prior[key]||[];
       if(JSON.stringify(values)===JSON.stringify(old))continue;
       notes.push(name+' · '+(values.length?values.slice(0,3).map(pretty).join('、')+(values.length>3?' 等 '+values.length+' 項':''):'移除原設定'));
@@ -750,9 +752,9 @@ export function createLearningInbox(sql,atomic){
       return {...lesson,status,choices};
     });
   }
-  const jobOptions=j=>j.track==='audit'?[{label:'現行策略對照內建打法',notes:['只標記退步，不自動停用']}]:j.variants.map(v=>preview(v.key,v.candidate[j.level][j.race],j.base[j.level][j.race]));
+  const jobOptions=j=>j.track==='audit'?[{label:j.trendN?'真人勝率退步複查':'現行策略對照內建打法',notes:['只標記退步，不自動停用']}]:j.variants.map(v=>preview(v.key,v.candidate[j.level][j.race],j.base[j.level][j.race]));
   const active=s=>jobs(s).map(j=>({batchId:j.batchId,selectionId:j.selectionId,level:j.level,race:j.race,track:j.track,options:jobOptions(j),
-    focus:j.focus,direct:j.direct,screenPairs:j.screenPairs,pairs:j.pairs,issued:j.issued,progress:j.progress}));
+    focus:j.focus,direct:j.direct,...(j.mix&&{mixed:true}),screenPairs:j.screenPairs,pairs:j.pairs,issued:j.issued,progress:j.progress}));
   // Exclude heartbeat ticks from the stamp so a live refresh reads only counters.
   const stamp=s=>[BUILD,s.revision,s.coreVersion||0,s.requestVersion||0,films.stamp(),Math.floor(Date.now()/86400000),s.scans||0,s.deferred?.at||0,s.versionPause?.at||0,s.lastRunner?.at||0,sql('SELECT max(seq) n FROM studies')[0].n||0].join('.');
   function progress(s){
@@ -948,6 +950,43 @@ export function createLearningInbox(sql,atomic){
   }
   // Checks share the existing authenticated job, heartbeat and revision protocol.
   // Only the server holds first-stage counts. A runner cannot nominate its own retry.
+  // Read only indexed, consented solo matches. Cache by the local study
+  // watermark, never mix the manual review archive into human win rates.
+  let trendCache,mixCache;
+  function trends(){
+    const mark=sql('SELECT count(*) n,max(seq) latest FROM ai_results')[0];
+    const id=mark.n+'|'+mark.latest;
+    if(trendCache?.id!==id){
+      const rows=sql(`SELECT s.build,a.level,a.race,json_extract(s.body,'$.decks[0].race') enemy,
+        json_extract(s.body,'$.first') AS first, json_extract(s.body,'$.winner')=2 AS win
+        FROM ai_results a JOIN studies s ON a.seq=s.seq
+        WHERE json_extract(s.body,'$.mode')='solo' AND json_extract(s.body,'$.source') IS NULL`);
+      trendCache={id,data:humanTrends(rows,BUILD)};
+    }
+    return trendCache.data;
+  }
+  function mixedPool(s,level){
+    if(level==='easy')return;
+    const mark=sql('SELECT count(*) n,max(seq) latest FROM observations')[0];
+    const id=mark.n+'|'+mark.latest;
+    if(mixCache?.id!==id){
+      const players={};
+      for(const race of catalog.races){
+        const profile=imitatePlayers(recent(race).slice(0,60));
+        if(profile)players[race]=profile;
+      }
+      mixCache={id,players};
+    }
+    if(!Object.keys(mixCache.players).length&&!s.reference)return;
+    return {players:mixCache.players,history:s.reference?.policy[level]||{},build:s.reference?.build};
+  }
+  function regressionChecks(s){
+    return trends().comparisons.filter(row=>{
+      const [level,race]=row.key.split('|'),done=s.audits?.[row.key];
+      return row.alert&&s.policy[level]?.[race]&&
+        !(done?.trendBuild===BUILD&&row.n<done.trendN+12);
+    });
+  }
   const auditInterval=30*86400000;
   function checks(s){
     const rows=[];
@@ -956,9 +995,11 @@ export function createLearningInbox(sql,atomic){
       if(x.simulator===SIMULATOR&&JSON.stringify(x.baseline[race])===JSON.stringify(s.policy[level][race]))
         rows.push({key,level,race,track:'repeat',focus:x.focus,first:x.first,at:x.at,label:x.label});
     }
+    const alerts=new Map(regressionChecks(s).map(row=>[row.key,row]));
     for(const level of levels)for(const race of Object.keys(s.policy[level])){
       const key=level+'|'+race,prior=s.audits?.[key];
-      if(!prior||Date.now()-prior.at>=auditInterval)
+      if(alerts.has(key))rows.push({key,level,race,track:'audit',at:-1,trendN:alerts.get(key).n,label:'真人勝率退步複查'});
+      else if(!prior||Date.now()-prior.at>=auditInterval)
         rows.push({key,level,race,track:'audit',at:prior?.at||0,label:'現行策略對照內建打法'});
     }
     for(const [slot,entry] of Object.entries(s.targets||{})){
@@ -970,7 +1011,7 @@ export function createLearningInbox(sql,atomic){
   function overview(s){
     const active=new Set(jobs(s).map(j=>[j.track,j.level,j.race,j.focus].join('|')));
     const queue=checks(s).map(row=>({...row,running:active.has([row.track,row.level,row.race,row.focus].join('|'))}));
-    return {queue,audits:s.audits||{},intervalDays:auditInterval/86400000};
+    return {queue,human:trends(),audits:s.audits||{},intervalDays:auditInterval/86400000};
   }
   function scheduleCheck(s,task,lane){
     const {level,race,track,key,focus,label}=task;
@@ -984,6 +1025,9 @@ export function createLearningInbox(sql,atomic){
     const job={id:crypto.randomUUID(),reportProgress:true,issued:Date.now(),build:BUILD,revision:s.revision,
       level,race,base,track,...(track==='repeat'?(retry.cores?{cores:retry.cores}:{}):coreSnapshot(s)),focus,direct:track!=='focus',variants:[{key:label,candidate}],candidate,
       screenPairs:track==='focus'?screenPairs:0,screenSeed,pairs:TRIAL_PAIRS,seed};
+    if(task.trendN)job.trendN=task.trendN;
+    if(track==='repeat'&&retry.mix)job.mix=retry.mix;
+    if(track==='audit'&&level!=='easy')job.mix=mixedPool(s,level);
     if(track==='repeat'&&retry.lineTest)job.lineTest=retry.lineTest;
     if(track==='repeat'&&retry.videoKey)job.videoKey=retry.videoKey;
     if(track==='repeat'&&retry.batchId)job.batchId=retry.batchId;
@@ -1261,6 +1305,7 @@ export function createLearningInbox(sql,atomic){
       trial.lineTest=lineTest;
       trial.screenPairs=Math.max(screenPairs,2*catalog.races.reduce((sum,r)=>sum+LINE_NAMES[r].length+(base[level][r]?.lineLab?.extra?.length||0),0));
     }
+    if(!lesson&&!lineTest&&!compete&&level!=='easy')trial.mix=mixedPool(s,level);
     if(lesson)trial.videoKey=key;
     if(experiment)trial.experiment={round};
     if(compete){
@@ -1432,6 +1477,18 @@ export function createLearningInbox(sql,atomic){
       }
       let outcome=skipped?{pairs:0,errors:0}:b.result;
       const extra=job.focus?{focus:job.focus}:{};
+      if(b.replay){
+        const {tested,rescued,errors}=b.replay;
+        if(!job.mix||job.direct||!exact(b.replay,['tested','rescued','errors'])||
+           ![tested,rescued,errors].every(x=>Number.isSafeInteger(x)&&x>=0)||
+           tested+errors>24||rescued>tested)return invalid();
+        extra.replay=b.replay;
+      }
+      if(job.mix){
+        if(!job.direct&&b.screen.every(r=>!r.errors))
+          extra.mixedScreen=opponentCounts({...job,seed:job.screenSeed},catalog.races,LINE_NAMES,job.screenPairs*(b.follow&&!b.follow.errors?2:1));
+        if(complete)extra.mixedTrial=opponentCounts(job,catalog.races,LINE_NAMES,job.pairs);
+      }
       if(plan.observe)extra.observe=true;
       if(b.follow){
         extra.follow=b.follow;
@@ -1459,7 +1516,7 @@ export function createLearningInbox(sql,atomic){
         // The challenger is the built-in AI. Regressions are warnings only.
         extra.alert=decision.passed;
         decision={passed:false,reason:extra.alert?'內建打法顯著較佳，建議檢視，保留現行策略':'未發現顯著退步，保留現行策略'};
-        (s.audits??={})[key]={at:Date.now(),build:BUILD,alert:extra.alert,net:b.result.baseWins-b.result.candidateWins};
+        (s.audits??={})[key]={at:Date.now(),build:BUILD,alert:extra.alert,net:b.result.baseWins-b.result.candidateWins,...(job.trendN&&{trendN:job.trendN,trendBuild:BUILD})};
       }else if(complete&&!decision.passed){
         const gain=(b.result.better-b.result.worse)/TRIAL_PAIRS;
         if(gain>=.02){
@@ -1467,7 +1524,7 @@ export function createLearningInbox(sql,atomic){
           decision.reason='改善證據不足，待新一批 512 組複驗';
           (s.retests??={})[key]={first:b.result,id:s.revision+1,seed:job.seed,screenSeed:job.screenSeed,
             baseline:job.base[job.level],...(job.cores&&{cores:job.cores}),simulator:SIMULATOR,at:Date.now(),
-            label:job.variants[index].key,rule:job.variants[index].candidate[job.level][job.race],
+            ...(job.mix&&{mix:job.mix}),label:job.variants[index].key,rule:job.variants[index].candidate[job.level][job.race],
             focus:job.focus,videoKey:job.videoKey,selectionId:job.selectionId,batchId:job.batchId,lineTest:job.lineTest,experiment:job.experiment};
         }else if(gain>=.01){
           extra.observe=true;
@@ -1488,7 +1545,8 @@ export function createLearningInbox(sql,atomic){
           labels:options.map(o=>o.label),selected:index,styles,forks,unavailable,
           ...(version&&{version,from:job.reference.build})};
       }
-      const metadata={track:job.track,variant:skipped?'全數略過':job.variants[index]?.key||'初選中斷',
+      const metadata={track:job.track,...(job.trendN&&{trendN:job.trendN}),
+        ...(job.mix&&{mix:{races:Object.keys(job.mix.players).length,build:job.mix.build}}),variant:skipped?'全數略過':job.variants[index]?.key||'初選中斷',
         screen:b.screen.map(({pairs,baseWins,candidateWins,errors,changedDeck,changedActions,aliasOf,improvedRaces,regressedRaces,affectedRaces,better,worse},i)=>
           ({...options[i],pairs,baseWins,candidateWins,errors,changedDeck,changedActions,aliasOf,improvedRaces,regressedRaces,affectedRaces,better,worse}))};
       if(decision.passed){

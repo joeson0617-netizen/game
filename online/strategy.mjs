@@ -33,6 +33,79 @@ function outcomes(report,p){
   return {losses:ones(lost),wins:ones(wins),countered:ones(countered),casts:ones(casts)};
 }
 
+// One opportunity per finished solo loss and pair. A recorded alternative is
+// a hypothesis about this exchange only, never a win in the training set.
+export function replayPairs(report){
+  if(report.mode!=='solo'||report.winner!==1)return [];
+  const found=new Set();
+  for(const t of report.replays||[]){
+    const o=t.outcome;
+    if(o.win||o.card!==t.card||o.target!==t.target||o.to!==t.to)continue;
+    const choice=t.options.slice(1).filter(x=>x.from&&x.win&&x.score>0&&x.to!==t.to)
+      .sort((a,b)=>b.score-a.score)[0];
+    if(!choice)continue;
+    const card=(p,k)=>t.board.find(([side,key])=>side===p&&key===k)?.[2];
+    const a=card(2,choice.from),b=card(1,choice.to);
+    if(a&&b&&b!==t.target)found.add(pair(a,b));
+  }
+  return [...found];
+}
+
+// 同難度、AI 種族、對手種族、先後手逐層配對。最近兩個有樣本的版本只作警示，
+// 不以真人勝率直接撤銷或採用策略。輸入只含已授權單機的彙總欄位。
+export function humanTrends(rows,build){
+  const groups=new Map(),totals=new Map();
+  for(const r of rows){
+    const key=r.level+'|'+r.race;
+    const group=groups.get(key)||new Map();groups.set(key,group);
+    const versions=group.get(r.build)||new Map();group.set(r.build,versions);
+    const stratum=r.enemy+'|'+r.first;
+    const cell=versions.get(stratum)||{n:0,w:0};versions.set(stratum,cell);
+    cell.n++;cell.w+=r.win;
+    const id=r.build+'|'+r.level;
+    const total=totals.get(id)||{build:r.build,level:r.level,n:0,w:0,first:0,firstWins:0};
+    totals.set(id,total);total.n++;total.w+=r.win;
+    if(r.first===2){total.first++;total.firstWins+=r.win;}
+  }
+  const comparisons=[];
+  for(const [key,versions] of groups){
+    const current=versions.get(build),previous=Math.max(...[...versions.keys()].filter(b=>b<build));
+    if(!current||!Number.isFinite(previous))continue;
+    let n=0,old=0,now=0;
+    for(const [id,r] of current){
+      const before=versions.get(previous)?.get(id);
+      if(!before)continue;
+      const weight=Math.min(r.n,before.n);
+      old+=weight*before.w/before.n;now+=weight*r.w/r.n;n+=weight;
+    }
+    if(!n)continue;
+    const delta=(now-old)/n;
+    // Conservative lower bound on sample size and a two-proportion screen.
+    const pooled=(old+now)/(2*n);
+    const alert=n>=12&&delta<=-.10&&-delta>=1.96*Math.sqrt(2*pooled*(1-pooled)/n);
+    comparisons.push({key,previous,n,delta,alert});
+  }
+  return {versions:[...totals.values()].sort((a,b)=>b.build-a.build||levels.indexOf(a.level)-levels.indexOf(b.level)),
+    comparisons:comparisons.sort((a,b)=>Number(b.alert)-Number(a.alert)||a.delta-b.delta)};
+}
+
+// Learn a bounded style from repeated public moves, not individual deck lists.
+export function imitatePlayers(rows){
+  const samples=[...new Map(rows.map(r=>[r.seq,r])).values()];
+  if(samples.length<3)return null;
+  function common(field,limit){
+    const count=new Map();
+    for(const row of samples)for(const name of new Set(row[field]||[]))
+      if(name!=='小旅人')count.set(name,(count.get(name)||0)+1);
+    return [...count].filter(([,n])=>n>=Math.max(3,Math.ceil(samples.length*.2)))
+      .sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).slice(0,limit).map(([name])=>name);
+  }
+  const pace=samples.reduce((v,r)=>v+Math.sign((r.attacks||0)-(r.arrange||0)),0);
+  const rule={play:common('play',4),keep:common('keep',3),spells:common('spells',3),
+    protect:common('protect',3),include:common('include',5),attack:Math.round(8*pace/samples.length)};
+  return Object.values(rule).some(x=>x?.length)?rule:null;
+}
+
 // Solo/adventure only. A simulated alternative may strengthen a repeated,
 // observed loss. It can never supply an extra sample or become an action label.
 export function setbacks(report){

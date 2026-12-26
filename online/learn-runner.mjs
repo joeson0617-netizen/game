@@ -39,7 +39,7 @@ async function compare(job,play,playVariants,progress){
   const {variants,screenPairs,screenSeed,base,level,build,race,seed,pairs}=job;
   if(!Array.isArray(variants)||!variants.length||variants.length>4||
       !Number.isInteger(screenPairs)||(job.direct?screenPairs!==0:screenPairs<1||screenPairs>2000))throw Error('驗證工作格式錯誤');
-  const common={base,level,build,race,signal:progress.signal,focus:job.focus,...(job.lineTest&&{lineTest:job.lineTest}),...(job.cores&&{cores:job.cores})};
+  const common={base,level,build,race,...(job.mix&&{mix:job.mix}),signal:progress.signal,focus:job.focus,...(job.lineTest&&{lineTest:job.lineTest}),...(job.cores&&{cores:job.cores})};
   // An audit or the pre-registered second stage has exactly one fixed arm.
   if(job.direct){
     if(variants.length!==1)throw Error('複查方案不符');
@@ -79,7 +79,7 @@ async function compare(job,play,playVariants,progress){
     console.log(level,race,'初選加測',follow.pairs,follow.baseWins,'→',follow.candidateWins,'錯誤',follow.errors);
   }
   const {index:variant,interrupted:failed}=finishScreen(job,screen,follow);
-  const receipt={screen,variant,...(follow&&{follow}),...(study&&{study})};
+  const receipt={screen,variant,...(screen.replay&&{replay:screen.replay}),...(follow&&{follow}),...(study&&{study})};
   if(variant<0&&!failed&&screen.every(row=>!row.errors))return {...receipt,result:null};
   let result,lineWins,control;
   if(job.focus&&variant>=0){

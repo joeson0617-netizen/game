@@ -6,7 +6,7 @@ import {availableParallelism} from 'node:os';
 import assert from 'node:assert/strict';
 import {BUILD,LINE_NAMES} from './learning-version.mjs';
 
-import {makeFixtures} from './screen.mjs';
+import {makeFixtures,opponentKind} from './screen.mjs';
 
 // The game shuffles in object-key order. Adding one learned flex card earlier
 // than another would otherwise permute many unchanged cards under the same
@@ -137,12 +137,13 @@ export function createArena(job,fixtureAt=null){
   // Never clone a live duel or export a snapshot. Re-run the seeded match
   // to the same legal choice, checking both the board and random stream.
   let probe;
-  if(job.league){
+  if(job.league||job.mix){
     const select=g.selectTactic;
     g.selectTactic=mode=>{
       const d=g.DUEL;
       if(!probe||probe.used||d.active!==seat||d.phIdx!==3||d.tacticMode||
          !g.canSelectMainAction(seat)||!g.hasLegalAttack(seat))return select(mode);
+      if(job.mix&&d.turn<3)return select(mode);
       const signature=JSON.stringify([random,d.turn,d.firstPlayer,d.countdown,d.stars,d.p1,d.p2]);
       if(probe.expected){
         assert.equal(mode,probe.expected.mode);
@@ -183,7 +184,18 @@ export function createArena(job,fixtureAt=null){
     const race=fixtureAt?setup.race:job.race;
     const {other,ownRound,enemyRound}=setup;
     ({seat,first}=setup);
-    const enemyRule=base[level]?.[other]||null,ownRule=policy[level]?.[race]||null;
+    const current=base[level]?.[other]||null,ownRule=policy[level]?.[race]||null;
+    const kind=fixtureAt?'current':opponentKind(job,i,other);
+    // Preserve the current legal line grid and manual core rules. Only the
+    // opponent's policy changes. No raw player list enters an Actions run.
+    const fallback={attack:0,keep:[],play:[],spells:[],pairs:[],protect:[],chains:[],include:[],counters:[],matchups:[]};
+    let enemyRule=current;
+    if(kind!=='current'){
+      const style=kind==='human'?job.mix.players[other]:kind==='history'?job.mix.history[other]:
+        {...current,attack:10,tempo:'rally'};
+      enemyRule=style||current?.lineLab?{...fallback,...style,lineLab:current?.lineLab}:null;
+      setup.opponentKind=kind;
+    }
     const incumbent=base[level]?.[race]||null;
     // Freeze the adversary against the incumbent's opening list in both arms.
     const reference=level==='hard'?deck(race,level,null,ownRound,incumbent):{race};
@@ -298,6 +310,7 @@ function summarizeCoverage(out){
 if(!isMainThread&&workerData?.xtcgTrial){
   const {job,start,stride,variants,observe}=workerData,match=createArena(job);
   const results=variants.map(()=>counters(job));
+  if(job.mix&&job.measureChanges&&!job.offset)results[0].replay={tested:0,rescued:0,errors:0};
   if(job.league){
     results[0].study={forks:zero(),unavailable:0,...(job.reference&&{version:zero()})};
     for(const out of results)out.styles=Object.fromEntries([0,1,2,3].map(n=>[n,{base:0,wins:0}]));
@@ -311,8 +324,17 @@ if(!isMainThread&&workerData?.xtcgTrial){
   }
   for(let i=start;i<job.pairs;i+=stride){
     let a;
-    const branch=job.league&&i<38?{}:null;
+    const review=results[0].replay;
+    const branch=(job.league&&i<38||review&&i<24)?{}:null;
     try{a=match(i,job.base,branch)}catch(e){for(const out of results)failure(out,i,e,'base');continue}
+    if(review&&branch?.used&&!a.win){
+      // Revisit a lost seeded game. This extra play is diagnostic only.
+      try{
+        const fork={expected:branch.used},alt=match(i,job.base,fork);
+        if(!fork.used)throw Error('未抵達原決策');
+        review.tested++;review.rescued+=alt.win;
+      }catch{review.errors++}
+    }
     if(job.league){
       const lab=results[0].study;
       if(branch){
@@ -381,7 +403,7 @@ export async function simulateVariants(job,variants,progress){
   if(job.league)assert.ok(pairs===304&&measureCoverage&&!job.focus&&['normal','hard'].includes(level));
   const batch=await Promise.all(Array.from({length:stride},(_,start)=>new Promise((resolve,reject)=>{
     const w=new Worker(new URL(import.meta.url),{env:{},execArgv:[],workerData:{
-      xtcgTrial:true,observe:!!progress,job:{offset:job.offset,cores:job.cores,lineTest:job.lineTest,league:job.league,reference:job.reference,focus:job.focus,control:job.control,race,level,build,base,pairs,seed,diagnostics,measureLines,measureChanges,measureCoverage},variants,start,stride}});
+      xtcgTrial:true,observe:!!progress,job:{mix:job.mix,offset:job.offset,cores:job.cores,lineTest:job.lineTest,league:job.league,reference:job.reference,focus:job.focus,control:job.control,race,level,build,base,pairs,seed,diagnostics,measureLines,measureChanges,measureCoverage},variants,start,stride}});
     const timeout=setTimeout(()=>{w.terminate();reject(Error('超過驗證時間'))},25*60*1000);
     const stop=()=>{clearTimeout(timeout);w.terminate();reject(signal.reason)};
     signal?.addEventListener('abort',stop,{once:true});
@@ -403,6 +425,10 @@ export async function simulateVariants(job,variants,progress){
       return stats;
     });
     results.study=study;
+  }
+  if(results[0].replay){
+    results.replay=results[0].replay;
+    delete results[0].replay;
   }
   if(measureCoverage)results.forEach(summarizeCoverage);
   return results;

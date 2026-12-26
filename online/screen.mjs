@@ -97,6 +97,21 @@ export function finishScreen(job,rows,follow){
 
 // Visit each race once per sweep, retiring individual races once every
 // pairing is covered. Swap seats on each subsequent cycle.
+// Keep both seats and both variants on the same opponent. Unsupported
+// profiles fall back to the incumbent rather than inventing player evidence.
+export function opponentKind(job,i,other){
+  const m=job.mix;
+  if(!m||job.level==='easy'||job.focus||job.league||job.lineTest)return 'current';
+  const slot=(Math.floor((i+(job.offset||0))/2)+(job.seed%10))%10;
+  if(slot<4&&m.players?.[other])return 'human';
+  if((slot===7||slot===8)&&m.build)return 'history';
+  return slot===9?'pressure':'current';
+}
+export function opponentCounts(job,races,names,n){
+  const grid=makeFixtures(job,races,names),counts={human:0,current:0,history:0,pressure:0};
+  for(let i=0;i<n;i++)counts[opponentKind(job,i,grid.at(i).other)]++;
+  return counts;
+}
 export function makeFixtures(job,races,names){
   const {level,race,seed,base,lineTest,league,focus,control}=job;
   const opponents=focus?races.filter(r=>control?r!==focus:r===focus):races;

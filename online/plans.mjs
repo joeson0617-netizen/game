@@ -84,7 +84,13 @@ export function plan({race,level,games,samples,negative,rows,model,catalog,curre
   const base=full?propose(level,samples,catalog,negative):null;
   const prior={...blank(),...current};
   delete prior.adaptive;
-  const track=full?'human':has(positive)?'pilot':defense?'defense':'waiting';
+  const alternatives=new Map();
+  if(level!=='easy')for(const row of negative)for(const pair of new Set(row.replayPairs||[]))
+    alternatives.set(pair,(alternatives.get(pair)||0)+1);
+  const replayTargets=[...alternatives].filter(([,n])=>n>=3)
+    .sort((a,b)=>b[1]-a[1]).map(([pair])=>JSON.parse(pair))
+    .filter(([a,b])=>catalog.cards[a]?.unit&&catalog.cards[b]?.unit).slice(0,3);
+  const track=full?'human':has(positive)?'pilot':defense||replayTargets.length?'defense':'waiting';
   const variants=[];
   if(track==='waiting')return {track,variants};
   const reserve=defense?clean(defense,use):null;
@@ -104,6 +110,7 @@ export function plan({race,level,games,samples,negative,rows,model,catalog,curre
     seen.add(signature(rule));
     variants.push({key,rule:{...rule,adaptive:true}});
   }
+  if(replayTargets.length)add('敗局重演改選目標',{...prior,replayTargets});
   add('綜合調整',combined);
   if(has(positive)||base){
     const action={...combined,include:prior.include,matchups:combined.matchups.map(({answers,...m})=>m)};
@@ -144,6 +151,7 @@ export function plan({race,level,games,samples,negative,rows,model,catalog,curre
         targets.set(entry.race,entry);
     }
     const next={...rule,matchups:prior.matchups};
+    if(!next.replayTargets&&prior.replayTargets)next.replayTargets=prior.replayTargets;
     for(const k of ['research','tempo'])if(prior[k])next[k]=prior[k];
     const id=signature({...next,adaptive:undefined});
     if(has(next)&&!signatures.has(id)){general.push({key,rule:next});signatures.add(id)}
