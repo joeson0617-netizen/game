@@ -451,6 +451,7 @@ function closeStudy(){
   $('learning').hidden=$('studyLoaded').hidden=true;
   $('studyImportBox').hidden=$('studyReceipt').hidden=true;
   $('coreEditor')?.replaceChildren();
+  $('lineBatch')?.replaceChildren();
   for(const id of ['researchBatch','studySelection','studyOverview','studyProgress','studyMatchups','studyVideos','studyReplay','studyStats','studyLines','studyTables','studyPolicy','studyHistory','studyState','studyMessage','studyRace','studyBuild','studyReceipt','studyEligible'])$(id).replaceChildren();
   for(const id of ['studySource','studyLevel','studySeat','studyStyle','studyPersona'])$(id).selectedIndex=0;
   $('learnTab').textContent='AI 學習中心';
@@ -573,6 +574,10 @@ function startWatch(data){
         }
       }
       if(!fullUpdate){
+        for(const job of patch.active)if(job.linePosition!=null){
+          const meter=$('lineLive-'+job.level);
+          if(meter)paintLive(meter,job);
+        }
         for(const job of patch.active)if(job.batchId){
           const meter=$('researchLive-'+job.level);
           if(meter)paintLive(meter,job);
@@ -604,6 +609,85 @@ function startWatch(data){
     }
   }
   updated();schedule();
+}
+async function lineBatchAction(data,op){
+  if(data!==studyData||studyRequest||!token)return;
+  const batch=data.lineBatch;
+  if(op==='start'&&!confirm('將 '+batch.size/2+' 個內建流派的普通與困難共 '+batch.size+' 項加入一般驗證？\n分批交叉對戰，通過正式門檻會自動採用。原有研究與自動輪替會繼續。'))return;
+  if(op==='cancel'&&!confirm('取消本批尚未領取的流派？執行中、待複驗、已採用與其他研究均保留。'))return;
+  stopWatch();
+  const ctl=studyRequest=new AbortController();
+  const panel=$('lineBatch');
+  panel.setAttribute('aria-busy','true');
+  for(const btn of panel.querySelectorAll('button'))btn.disabled=true;
+  text('lineNotice','正在更新流派批次…');
+  let note='';
+  try{
+    const result=await studyApi({action:'lineBatch',build:data.build,revision:data.revision,version:batch.version,op},ctl);
+    data.lineBatch=result.lineBatch;
+    note={start:'已加入一般排程，關閉網頁後會繼續排隊。',pause:'已暫停領取新項目。',resume:'已恢復流派批次。',cancel:'已取消未領取項目。'}[op];
+  }catch(e){note=e.message+'，請重新整理確認進度。'}
+  finally{
+    if(studyRequest===ctl){
+      studyRequest=null;
+      panel.removeAttribute('aria-busy');
+      if(studyData===data){
+        releasePanel(data);renderLineBatch(data);text('lineNotice',note);startWatch(data);
+      }
+    }
+  }
+}
+function renderLineBatch(data){
+  const root=$('lineBatch'),batch=data.lineBatch;
+  if(!root)return;
+  if(!batch){root.textContent='等待新版學習服務提供流派批次。';return}
+  const rows=batch.rows,total=rows.length;
+  const box=studyBox('researchPanel'),controls=studyBox('studyActions'),info=studyBox('researchInfo');
+  const labels={queued:'排隊中',running:'驗證中',repeat:'待複驗',adopted:'已採用',rejected:'未採用',skipped:'已略過',cancelled:'已取消'};
+  const counts=Object.fromEntries(Object.keys(labels).map(k=>[k,rows.filter(x=>x.state===k).length]));
+  const left=counts.queued+counts.running+counts.repeat,closed=total-left-counts.cancelled;
+  const status=elStudy('div');status.id='lineNotice';status.setAttribute('role','status');
+  box.append(elStudy('p','每個內建流派各測普通與困難。系統會分批安排先後手交叉對戰，優先保留人工核心與禁配。這批另計，不占每 48 小時的 4 個自動優化名額。'));
+  if(total){
+    const summary=(left?'本批':'上批')+' · '+full.format(batch.at)+' · '+closed+' / '+total+' 已結案 · 尚餘 '+left+
+      (counts.cancelled?' · 已取消 '+counts.cancelled:'')+(left&&(batch.paused||data.paused)?' · 暫停領取':'');
+    const bar=elStudy('progress');bar.max=total;bar.value=closed;bar.setAttribute('aria-label','流派批次已結案數');
+    info.append(elStudy('strong',summary),bar);
+    const metrics=studyBox('researchMetrics');
+    for(const [key,label] of Object.entries(labels)){
+      const tile=studyBox('researchCount');tile.append(elStudy('b',String(counts[key])),elStudy('small',label));metrics.append(tile);
+    }
+    box.append(metrics);
+    for(const job of data.active||[])if(job.linePosition!=null){
+      const row=rows[job.linePosition],meter=studyBox('liveTrial');meter.id='lineLive-'+job.level;
+      if(row){info.append(elStudy('b',difficulties[row.level]+' · '+row.race+' · '+row.name),meter);paintLive(meter,job)}
+    }
+  }else info.append(elStudy('strong',batch.size/2+' 個流派 · 普通與困難共 '+batch.size+' 項'));
+  info.append(elStudy('small','由一般驗證排程分批領取。初選通過後另測 512 組，必要時再複驗 512 組，勝率提升至少 2 個百分點且通過統計檢定才採用。'));
+  function action(op,label){
+    const btn=elStudy('button',label);btn.type='button';btn.id='lineBatch-'+op;
+    btn.disabled=op==='start'&&data.paused;
+    if(op==='start')btn.className='primary';
+    btn.onclick=()=>lineBatchAction(data,op);controls.append(btn);
+  }
+  if(!left)action('start','全部流派加入一般排程（'+batch.size+' 項）');
+  else if(counts.queued){
+    if(batch.paused)action('resume','繼續流派批次');else action('pause','暫停流派批次');
+    action('cancel','取消未領取流派');
+    info.append(elStudy('small','暫停或取消只影響本批未領取項目。已開始的驗證及複驗仍會完成。'));
+  }
+  box.append(info,controls,status);
+  if(total){
+    const list=elStudy('details'),old=root.querySelector('details'),scroll=old?.querySelector('.studyScroll')?.scrollTop||0;
+    list.open=!!old?.open;
+    const table=studyTable(['難度','種族','流派','狀態','方案與來源','對照／候選勝場','說明'],rows.map(r=>[
+      difficulties[r.level],r.race,r.name,r.errors&&r.state==='queued'?'中斷待重試':labels[r.state],
+      (r.title||'')+(r.support?' · '+(r.source==='club'?'社團':'真人')+' '+r.support+' 副':''),
+      r.score?r.score[0]+'／'+r.score[1]+'（各 '+r.score[2]+' 場）':'',r.reason||''
+    ]));
+    list.append(elStudy('summary','查看 '+total+' 項流派進度與結果'),table);
+    box.append(list);root.replaceChildren(box);table.scrollTop=scroll;
+  }else root.replaceChildren(box);
 }
 function renderLineStats({lineStats:stats,paused,lineEvolution:lab}){
   const root=$('studyMatchups');
@@ -762,8 +846,10 @@ function releasePanel(data){
   while(next.getTime()<=Date.now())next.setUTCHours(next.getUTCHours()+12);
   const jobs=data.active??data.pendingJobs??[];
   const queued=data.research?.rows.filter(r=>r.state==='queued').length||0;
+  const lineWaiting=data.lineBatch?.rows.filter(r=>r.state==='queued').length||0;
   const state=data.paused?'已暫停':jobs.length?'正在驗證':data.versionPause?'因版本更新暫停驗證':data.deferred?'驗證延後，請核對版本':
-    data.research?.batch?.paused&&queued?'研究批次已暫停':queued?'等待驗證':'目前沒有執行中的驗證';
+    (lineWaiting&&!data.lineBatch.paused||queued&&!data.research?.batch?.paused)?'等待驗證':
+    lineWaiting?'流派批次已暫停':queued?'研究批次已暫停':'目前沒有執行中的驗證';
   const cards=elStudy('div');cards.className='release-grid';
   const add=(name,value)=>{
     const box=elStudy('div');box.append(elStudy('small',name),elStudy('strong',value));cards.append(box);
@@ -778,6 +864,7 @@ function releasePanel(data){
   add('下次預定排程',full.format(next));
   add('執行中組合',String(jobs.length));
   add('研究批次排隊中',String(queued));
+  if(data.lineBatch)add('流派批次排隊中',String(lineWaiting));
   root.replaceChildren(cards);
 }
 async function checkReleaseHealth(){
@@ -810,6 +897,7 @@ if($('releaseCheck'))$('releaseCheck').onclick=checkReleaseHealth;
 function renderStudyStatus(data){
     releasePanel(data);
     renderLearningOverview(data);
+    renderLineBatch(data);
     renderLineStats(data);
     const jobs=data.pendingJobs??(data.pending?[data.pending]:[]);
     const status=data.paused?'驗證已暫停':jobs.length?(data.active?'驗證工作 · ':'待驗證 · ')+jobs.map(job=>difficulties[job.level]+' '+job.race).join('、'):data.versionPause?'因版本更新暫停驗證':'開放驗證';
@@ -1363,7 +1451,7 @@ async function researchAction(data,fields,history){
         version:data.research.version,...fields},ctl);
       data.research=result.research;
       note={start:'批次已加入一般排程，可關閉網頁。',pause:'已暫停領取新項目。',resume:'已恢復領取。',cancel:'已取消尚未領取的批次項目。'}[fields.op];
-      renderResearch(data);renderSelection(data);
+      renderResearch(data);renderSelection(data);releasePanel(data);
     }
   }catch(e){note=e.message||'請重新整理確認批次狀態。'}
   finally{

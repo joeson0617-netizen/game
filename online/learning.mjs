@@ -753,10 +753,10 @@ export function createLearningInbox(sql,atomic){
     });
   }
   const jobOptions=j=>j.track==='audit'?[{label:j.trendN?'真人勝率退步複查':'現行策略對照內建打法',notes:['只標記退步，不自動停用']}]:j.variants.map(v=>preview(v.key,v.candidate[j.level][j.race],j.base[j.level][j.race]));
-  const active=s=>jobs(s).map(j=>({batchId:j.batchId,selectionId:j.selectionId,level:j.level,race:j.race,track:j.track,options:jobOptions(j),
+  const active=s=>jobs(s).map(j=>({...(j.lineTest?.manualId&&{linePosition:j.lineTest.position}),batchId:j.batchId,selectionId:j.selectionId,level:j.level,race:j.race,track:j.track,options:jobOptions(j),
     focus:j.focus,direct:j.direct,...(j.mix&&{mixed:true}),screenPairs:j.screenPairs,pairs:j.pairs,issued:j.issued,progress:j.progress}));
   // Exclude heartbeat ticks from the stamp so a live refresh reads only counters.
-  const stamp=s=>[BUILD,s.revision,s.coreVersion||0,s.requestVersion||0,films.stamp(),Math.floor(Date.now()/86400000),s.scans||0,s.deferred?.at||0,s.versionPause?.at||0,s.lastRunner?.at||0,sql('SELECT max(seq) n FROM studies')[0].n||0].join('.');
+  const stamp=s=>[BUILD,s.revision,s.coreVersion||0,s.lineBatchVersion||0,s.requestVersion||0,films.stamp(),Math.floor(Date.now()/86400000),s.scans||0,s.deferred?.at||0,s.versionPause?.at||0,s.lastRunner?.at||0,sql('SELECT max(seq) n FROM studies')[0].n||0].join('.');
   function progress(s){
     const available=allLessons(),videoOutcomes=films.results(),stats=coreStats().detail;
     const network=model();
@@ -838,7 +838,7 @@ export function createLearningInbox(sql,atomic){
         }));
         // An in-flight screen has no result to reuse. Preserve the nomination
         // for a fresh screen, without counting a slot or carrying over scores.
-        for(const job of jobs(s))if(job.track==='line'&&job.lineTest&&s.lineCycle){
+        for(const job of jobs(s))if(job.track==='line'&&job.lineTest&&!job.lineTest.manualId&&s.lineCycle){
           const {level,race}=job;
           s.lineCycle.history.unshift({...job.lineTest,level,race,key:level+'|'+race,at:Date.now(),
             build:s.build,interrupted:true,passed:false,reason:'版本更新，等待重新初選'});
@@ -867,7 +867,7 @@ export function createLearningInbox(sql,atomic){
       for(const [key,item] of Object.entries(s.retests||{})){
         if(item.simulator===SIMULATOR)continue;
         if(item.videoKey)discardRepeat(s,item);
-        else if(item.lineTest&&s.lineCycle){
+        else if(item.lineTest&&!item.lineTest.manualId&&s.lineCycle){
           // Restart with fresh seed and simulator. Never pool the old holdout
           // or erase a race's ordinary human-learning watermark.
           const c=s.lineCycle;
@@ -875,7 +875,7 @@ export function createLearningInbox(sql,atomic){
           for(const h of c.history)if(h.retest&&h.key===key&&h.start===item.lineTest.start){
             h.retest=false;h.reason='版本更新，保留歷史結果，待重新驗證';
           }
-        }else if(!item.experiment)delete s.seen[key];
+        }else if(!item.experiment&&!item.lineTest)delete s.seen[key];
         delete s.retests[key];
       }
       // A queued request names a particular lesson revision. Retain compatible
@@ -1087,6 +1087,98 @@ export function createLearningInbox(sql,atomic){
     s.scans=(s.scans||0)+1;
     return issueTrial(s,lane,{level,race,track:'video',key,lesson,variants:[option],selectionId:id});
   }
+  // The roster is frozen by name at enrollment. Candidate cards, evidence and
+  // manual constraints are resolved at claim time against the latest policy.
+  function lineRoster(){
+    const rows=[];
+    const count=Math.max(...Object.values(LINE_NAMES).map(names=>names.length));
+    for(let i=0;i<count;i++)for(const race of catalog.races){
+      const name=LINE_NAMES[race][i];
+      if(name)for(const level of videoLevels)rows.push({race,level,name});
+    }
+    return rows;
+  }
+  function lineBatchView(s){
+    const batch=s.lineBatch;
+    const slots=new Map();
+    for(const [list,state] of [[Object.values(s.retests||{}),'repeat'],[jobs(s),'running']]){
+      for(const j of list){
+        const t=j.lineTest;
+        if(batch&&t?.manualId===batch.id)slots.set(t.position,{state,title:t.title});
+      }
+    }
+    const rows=(batch?.rows||[]).map((r,i)=>({state:'queued',...r,...slots.get(i)}));
+    return {version:s.lineBatchVersion||0,size:lineRoster().length,at:batch?.at||0,paused:!!batch?.paused,rows};
+  }
+  function manageLineBatch(s,b){
+    if(!exact(b,['action','build','revision','version','op'])||b.action!=='lineBatch'||
+       !['start','pause','resume','cancel'].includes(b.op))return fail('流派批次操作無效');
+    const view=lineBatchView(s);
+    if(b.build!==BUILD||b.revision!==s.revision||b.version!==view.version)return conflict();
+    const waiting=view.rows.filter(r=>r.state==='queued');
+    if(b.op==='start'){
+      if(s.paused||waiting.length||view.rows.some(r=>['running','repeat'].includes(r.state)))
+        return fail('請先恢復驗證或完成現有流派批次。',409);
+      s.lineBatch={id:crypto.randomUUID(),at:Date.now(),paused:false,rows:lineRoster()};
+    }else{
+      if(!waiting.length)return conflict();
+      if(b.op==='cancel'){
+        view.rows.forEach((r,i)=>{if(r.state==='queued')s.lineBatch.rows[i].state='cancelled'});
+        s.lineBatch.paused=false;
+      }else{
+        if(view.paused===(b.op==='pause'))return conflict();
+        s.lineBatch.paused=b.op==='pause';
+      }
+    }
+    // Do not advance the live policy revision or invalidate a research request.
+    s.lineBatchVersion=view.version+1;
+    save(s);
+    return ok({lineBatch:lineBatchView(s)});
+  }
+  function claimLineBatch(s,excluded){
+    const batch=s.lineBatch;
+    if(!batch||batch.paused)return null;
+    let reports,changed=false;
+    for(const [position,row] of batch.rows.entries()){
+      const {level,race,name}=row,key=level+'|'+race;
+      if(row.state||excluded(level,race)||s.retests?.[key])continue;
+      const index=LINE_NAMES[race]?.indexOf(name)??-1;
+      const id=JSON.stringify([level,race,name]);
+      if(index<0){
+        row.state='skipped';row.reason='流派名稱已變更，保留原策略';changed=true;continue;
+      }
+      reports??=lineReports();
+      const round=s.lineRounds?.[id]||0;
+      const proposal=lineProposal({race,index,round,catalog,current:s.policy[level][race],
+        manual:s.coreRules?.[race],evidence:lineEvidence(race,reports,catalog),discover:false});
+      if(!proposal){
+        row.state='skipped';row.reason='無符合目前核心與禁配的方案';changed=true;continue;
+      }
+      const lineTest={...proposal.test,manualId:batch.id,position,coreVersion:s.coreVersion||0};
+      return issueTrial(s,null,{level,race,key,track:'line',variants:[proposal.variant],lineTest});
+    }
+    if(changed){s.lineBatchVersion=(s.lineBatchVersion||0)+1;save(s)}
+    return null;
+  }
+  function finishLineBatch(s,job,outcome,decision,extra){
+    const t=job.lineTest,batch=s.lineBatch,row=batch?.rows[t.position];
+    if(!row||t.manualId!==batch.id||row.state||row.level!==job.level||row.race!==job.race)throw Error('流派批次不符');
+    // Open rows stay queued across upgrades, interrupted screens and holdouts.
+    // Running / repeat are derived, never independent leases.
+    row.title=t.title;row.source=t.source|| (t.support?'live':'builtin');row.support=t.support;
+    row.reason=decision.reason;row.at=Date.now();
+    if(outcome.errors){row.errors=(row.errors||0)+1;return}
+    if(extra.queued)return;
+    row.state=decision.passed?'adopted':decision.skipped?'skipped':'rejected';
+    if(outcome.pairs)row.score=[outcome.baseWins,outcome.candidateWins,outcome.pairs];
+    const id=JSON.stringify([row.level,row.race,row.name]);
+    const rounds=s.lineRounds??={};
+    rounds[id]=(rounds[id]||0)+1;
+  }
+  function lineReports(){
+    return sql(`SELECT body FROM studies s WHERE EXISTS
+      (SELECT 1 FROM observations o WHERE o.seq=s.seq) ORDER BY seq DESC LIMIT 240`).map(row=>JSON.parse(row.body));
+  }
   // Four reserved slots per 48 hours inside the regular runner. Completing
   // or skipping a screen advances the rotation. Interrupted work stays due.
   const interval=48*3600000;
@@ -1139,8 +1231,7 @@ export function createLearningInbox(sql,atomic){
     }
     // Process the recent reports once. No deck, raw event or identifier goes
     // to the public policy, history or the validation runner.
-    const reports=sql(`SELECT body FROM studies s WHERE EXISTS
-      (SELECT 1 FROM observations o WHERE o.seq=s.seq) ORDER BY seq DESC LIMIT 240`).map(row=>JSON.parse(row.body));
+    const reports=lineReports();
     options.sort((a,b)=>a.at-b.at||a.used-b.used);
     const samples=new Map();
     for(const fresh of discover?[true,false]:[false])for(const o of options){
@@ -1154,6 +1245,7 @@ export function createLearningInbox(sql,atomic){
     return null;
   }
   function finishLine(s,job,outcome,decision,extra){
+    if(job.lineTest.manualId)return finishLineBatch(s,job,outcome,decision,extra);
     const cycle=s.lineCycle,t=job.lineTest,key=job.level+'|'+job.race,at=Date.now();
     if(!cycle)return;
     if(job.track!=='repeat'&&!outcome.errors&&cycle.start===t.start){
@@ -1244,6 +1336,13 @@ export function createLearningInbox(sql,atomic){
     }
     // Reserve alternating claims for ordinary lessons and audits. A batch
     // can fill otherwise idle slots but cannot consume the selected-only lane.
+    // Keep the automatic 48-hour cycle and research slots independent.
+    // A manual sweep uses odd slots and otherwise idle regular capacity only.
+    const sweep=evolve&&!lane&&slot!==null&&s.lineBatch&&!s.lineBatch.paused;
+    if(sweep&&[1,5,7].includes(slot)){
+      const manual=claimLineBatch(s,excluded);
+      if(manual)return manual;
+    }
     if(videos&&(slot===null||slot%2===0||(!tasks.length&&!waiting.length))){
       const scheduled=claimResearch(s,lane,excluded);
       if(scheduled)return scheduled;
@@ -1289,6 +1388,10 @@ export function createLearningInbox(sql,atomic){
     }
     const next=checks(s).find(t=>(!lane||lane===t.level)&&!excluded(t.level,t.race));
     if(next)return scheduleCheck(s,next,lane);
+    if(sweep){
+      const manual=claimLineBatch(s,excluded);
+      if(manual)return manual;
+    }
     save(s);
     return null;
   }
@@ -1366,6 +1469,7 @@ export function createLearningInbox(sql,atomic){
       save(s);
       return ok({coreVersion:s.coreVersion,coreRules:rules});
     }
+    if(path==='lineBatch')return manageLineBatch(s,b);
     if(path==='researchBatch')return manageResearch(s,b);
     if(path==='researchHistory'){
       if(!exact(b,['action','build','key'])||b.build!==BUILD||typeof b.key!=='string'||b.key.length>250)return fail('研究編號無效');
@@ -1384,7 +1488,7 @@ export function createLearningInbox(sql,atomic){
     if(path==='watch'){
       const tick={stamp:stamp(s),active:active(s)};
       if(b.stamp===tick.stamp)return ok(tick);
-      return ok({...tick,...current(s),research:researchBoard(s),requests:selectionList(s),overview:overview(s),lineStats:lineStats(s),progress:progress(s),videos:videoStudies(s),history:s.history,paused:s.paused,
+      return ok({...tick,...current(s),lineBatch:lineBatchView(s),lineEvolution:lineOverview(s),research:researchBoard(s),requests:selectionList(s),overview:overview(s),lineStats:lineStats(s),progress:progress(s),videos:videoStudies(s),history:s.history,paused:s.paused,
         canRollback:!!s.previous,training:summary(),lastRunner:s.lastRunner||null,deferred:s.deferred||null,versionPause:s.versionPause||null});
     }
     if(path==='dashboard'){
@@ -1395,7 +1499,7 @@ export function createLearningInbox(sql,atomic){
       const total=sql('SELECT count(*) n FROM studies')[0].n;
       reindex(s);backfill(s);
       const pendingJobs=jobs(s).map(({race,level})=>({race,level}));
-      return ok({...current(s),...(b.before==null?{lineNames:LINE_NAMES,lineEvolution:lineOverview(s),research:researchBoard(s),requests:selectionList(s),overview:overview(s),lineStats:lineStats(s),progress:progress(s),videos:videoStudies(s),lastRunner:s.lastRunner||null,deferred:s.deferred||null,versionPause:s.versionPause||null,training:summary(),stamp:stamp(s),active:active(s)}:{}),manualHistory:b.manualHistory===true,total,paused:s.paused,canRollback:!!s.previous,history:s.history,pendingJobs,pending:pendingJobs[0]||null,next,
+      return ok({...current(s),...(b.before==null?{lineNames:LINE_NAMES,lineEvolution:lineOverview(s),lineBatch:lineBatchView(s),research:researchBoard(s),requests:selectionList(s),overview:overview(s),lineStats:lineStats(s),progress:progress(s),videos:videoStudies(s),lastRunner:s.lastRunner||null,deferred:s.deferred||null,versionPause:s.versionPause||null,training:summary(),stamp:stamp(s),active:active(s)}:{}),manualHistory:b.manualHistory===true,total,paused:s.paused,canRollback:!!s.previous,history:s.history,pendingJobs,pending:pendingJobs[0]||null,next,
         ...pageReviews(rows.slice(0,30))});
     }
     if(path==='selectedTrial'){
@@ -1592,6 +1696,7 @@ export function createLearningInbox(sql,atomic){
           films.saveResult(s,job.videoKey,result);
         }
       }else if(job.lineTest){
+        if(job.lineTest.manualId)metadata.manualLine=s.lineBatch.rows[job.lineTest.position].name;
         finishLine(s,job,outcome,decision,extra);
       }else if(job.experiment){
         if(skipped||complete)(s.experiments??={})[key]={at:Date.now(),round:job.experiment.round+1};
@@ -1623,6 +1728,7 @@ export function createLearningInbox(sql,atomic){
         if(result?.state==='retest')films.saveResult(s,item.videoKey,{...result,state:'rejected',reason:'管理員已取消複驗'});
       }
       sql("UPDATE research_queue SET stage='cancelled' WHERE stage='queued'");
+      if(s.lineBatch)for(const row of s.lineBatch.rows)if(!row.state)row.state='cancelled';
       s.requests=[];s.retests={};s.targets={};s.audits={};s.scopeScan=[];
     }
     cancelTrials(s);s.revision++;save(s);

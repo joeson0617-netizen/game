@@ -574,7 +574,16 @@ h4{color:var(--gold);font-size:14px;font-weight:650;margin:22px 0 6px}
 .researchList summary b{font-weight:500;overflow-wrap:anywhere}
 .researchList summary small{color:var(--teal);text-align:right}
 .researchList details :is(p,button){margin:6px 0}
-#researchNotice{color:var(--gold)}
+#lineBatch .researchPanel{grid-template-columns:minmax(0,1fr)}
+#lineBatch details{min-width:0}
+#lineBatch .studyScroll td:first-child{min-width:4em;white-space:nowrap}
+#lineBatch .studyScroll{max-height:360px;overflow:auto;overscroll-behavior:contain}
+#lineBatch .studyScroll table{min-width:760px}
+#lineBatch summary{cursor:pointer;color:var(--blue);padding:10px 0}
+#lineBatch .studyActions{display:flex;flex-wrap:wrap;gap:10px}
+#lineBatch button{min-height:44px;max-width:100%;white-space:normal}
+#lineNotice:empty{display:none}
+#researchNotice,#lineNotice{color:var(--gold)}
 #researchNotice:empty{display:none}
 @media(max-width:680px){
 .researchMetrics{grid-template-columns:repeat(4,minmax(0,1fr))}
