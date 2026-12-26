@@ -103,7 +103,9 @@ class SimulationFault extends Error{
   }
 }
 
-function createArena(job){
+// Local regression fixtures use the same engine. Worker jobs never supply a
+// callback and keep the scheduled opponent grid and policy unchanged.
+export function createArena(job,fixtureAt=null){
   const root=new URL('../',import.meta.url);
   const html=readFileSync(new URL(existsSync(new URL('index.html',root))?'index.html':'game/index.html',root),'utf8');
   assert.ok(html.includes('/* LEARNING_BUILD */'+BUILD+';'));
@@ -172,12 +174,13 @@ function createArena(job){
     }
     return cache.get(key);
   }
-  const {level,race,base,seed,lineTest}=job;
-  const grid=makeFixtures(job,races,LINE_NAMES);
+  const {level,base,seed,lineTest}=job;
+  const grid=fixtureAt?null:makeFixtures(job,races,LINE_NAMES);
   return function match(i,policy,branch=null){
     probe=branch;
     const testing=lineTest&&policy!==base;
-    const setup=grid.at(i+(job.offset||0));
+    const setup=fixtureAt?fixtureAt(i):grid.at(i+(job.offset||0));
+    const race=fixtureAt?setup.race:job.race;
     const {other,ownRound,enemyRound}=setup;
     ({seat,first}=setup);
     const enemyRule=base[level]?.[other]||null,ownRule=policy[level]?.[race]||null;
@@ -185,7 +188,11 @@ function createArena(job){
     // Freeze the adversary against the incumbent's opening list in both arms.
     const reference=level==='hard'?deck(race,level,null,ownRound,incumbent):{race};
     const style=job.league&&i>=152?2+enemyRound:null;
-    const enemy=deck(other,level,reference,enemyRound,enemyRule,style);
+    const enemy=fixtureAt?setup.enemy:deck(other,level,reference,enemyRound,enemyRule,style);
+    if(fixtureAt){
+      assert.equal(enemy.race,other);
+      assert.ok(!g.validateOfficialDeck(enemy).length,'回歸牌組不合法');
+    }
     if(job.league)setup.style=style??enemyRound;
     const original=deck(race,level,enemy,ownRound,incumbent);
     const challenger=deck(race,level,enemy,testing?lineTest.index:ownRound,ownRule);

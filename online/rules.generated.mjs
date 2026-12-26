@@ -4667,6 +4667,20 @@ function aiPersonaDeck(deck,persona,other,policy,byName,answer,hard,manual){
   }
   return out;
 }
+function aiScorePlanning(p){
+  return aiPlansAssault(p)&&!DUEL.adventure&&!DUEL.training&&!window.xlwRoomChoice;
+}
+// Only override the race's normal plan when the midgame deficit is
+// material. Keep close games, established leads and end conditions intact.
+function aiMidgame(p,gap){
+  return aiScorePlanning(p)&&DUEL.turn>=3&&DUEL.turn<=5&&!DUEL.countdown&&
+    !getP(p).earlyCondition&&!getP(3-p).earlyCondition&&
+    (gap??(calcScore(p).total-calcScore(3-p).total))<=-3;
+}
+function aiScoreEngine(u){
+  return aiBoardEngines.has(u.card.name)||u.captives?.length>0||
+    ['馬戲團團長','打鼓猴子','節目主持人','野人傳教士','醫療喵','葉靈訓練師 米兒','菇菇魔法師'].includes(u.card.name);
+}
 function aiTacticalMode(p){
   if(!DUEL||!aiPlansAssault(p)||DUEL.adventure||DUEL.training||window.xlwRoomChoice)return null;
   const side=getP(p),persona=side.aiPersona;
@@ -4676,6 +4690,19 @@ function aiTacticalMode(p){
   const foe=getP(3-p),mine=Object.values(side.slots).filter(Boolean),theirs=Object.values(foe.slots).filter(Boolean);
   const gap=calcScore(p).total-calcScore(3-p).total;
   if(DUEL.countdown)return gap>0?'guard':'assault';
+  // 落後時先看差距來自關鍵單位或單純數量。站位與攻擊力仍由戰術階段重算。
+  // 普通只在數量劣勢會把戰術鎖在控制型時改判，其他場面沿用流派節奏。
+  if(aiMidgame(p,gap)&&(aiCompetitive(p)||theirs.length>=mine.length+2)){
+    const priority=theirs.some(u=>aiScoreEngine(u)||aiUnitScore(3-p,u)>=5);
+    if(!mine.length&&theirs.filter(u=>aiUnitScore(3-p,u)>=3).length>=2)return 'control';
+    if(gap<=-4){
+      if(priority)return 'control';
+      const ready=mine.some(u=>u.state==='up'&&!unitForbidsAttack(u,p)&&aiUnitPower(u)>0);
+      if(ready&&theirs.some(u=>aiUnitScore(3-p,u)>=2))return 'assault';
+      return side.hand.some(c=>paIsUnitCard(c)&&!handTributeCost(side,c))?'combo':'balanced';
+    }
+    if(!priority&&theirs.length>=mine.length+2&&side.hand.length>=2)return 'combo';
+  }
   if(foe.earlyCondition||theirs.length>=mine.length+2)return 'control';
   if(gap>=4||gap>0&&side.hand.length<=2)return 'guard';
   if(gap<=-4&&mine.length)return 'assault';
@@ -5149,6 +5176,33 @@ function aiLineSupport(deck,config,byName,policy,other,answer,hard){
   const result={...deck,cards};
   return swaps&&!validateOfficialDeck(result).length?result:deck;
 }
+// 組牌只在完成核心、流派及對局配額後，以同費中立魔法補足一張防牌。
+const aiBattleGuards=['盾牌人偶','睡眠反擊拳','削弱藥水','地震術'];
+function aiDeckGuard(deck,config,rule,other,hard,answer,byName){
+  if(!deck||aiBattleGuards.some(n=>deck.cards[n])||rule?.catBudget||rule?.research)return deck;
+  const line=AI_LINES[deck.race][deck.aiLine],m=config?.manual;
+  const groups=aiCoreGroups(deck.race,deck.aiLine,config,byName);
+  const pins=[...line.signature,...line.core,...groups.shared,...groups.line,...groups.common,
+    ...(m?.shared||[]),...(m?.common||[]),...(m?.lines[deck.aiLine]||[]),
+    ...aiCoreNames(deck,Array.isArray(config)?config:config?.learned,byName)];
+  const locked=aiCoreLocks(deck,rule||{},other,answer,hard,pins);
+  for(const n of aiProtectedAnswers(deck,other,rule||{},answer,hard))locked.add(n);
+  for(const name of aiBattleGuards){
+    const add=byName.get(name);
+    if(!add||!aiFitsLine(deck,add)||!isCardAllowed(add,deck.race))continue;
+    for(const old of Object.keys(deck.cards).reverse()){
+      const c=byName.get(old);
+      if(locked.has(old)||c.race!=='中立魔法'||c.is_extra_card||deck.cards[old]!==1||
+          Number(c.mana_cost)!==Number(add.mana_cost))continue;
+      const cards={...deck.cards,[name]:1};
+      delete cards[old];
+      if(m?.bans.some(pair=>pair.every(k=>cards[k])))continue;
+      const next={...deck,cards};
+      if(!validateOfficialDeck(next).length)return next;
+    }
+  }
+  return deck;
+}
 function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=null,classic=false,style=null,persona=null,cores=null){
   // A learned branch inherits its parent's compatibility rules, locks and extra zone.
   const lab=!classic&&style==null&&level!=='easy'&&learningRule?.lineLab;
@@ -5185,7 +5239,8 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=n
   const deck=aiBaseRaceDeck(race,level,playerDeck,round,learningRule,classic,style,later?null:persona,lists,byName,selection);
   if(!deck||level==='easy'||classic||deck.aiLine==null)return deck;
   const result=aiApplyCoreRules(deck,cores,byName,learningRule,playerDeck?.race,level==='hard',selection.answer);
-  return result&&later?aiPersonaDeck(result,persona,playerDeck?.race,learningRule,byName,selection.answer,level==='hard',cores?.manual):result;
+  const styled=result&&later?aiPersonaDeck(result,persona,playerDeck?.race,learningRule,byName,selection.answer,level==='hard',cores?.manual):result;
+  return persona&&style==null?aiDeckGuard(styled,cores,learningRule,playerDeck?.race,level==='hard',selection.answer,byName):styled;
 }
 function aiBaseRaceDeck(race,level,playerDeck,round,learningRule,classic,style,persona,cores,byName,selection={}){
   if(!playableRaces().includes(race))return null;
@@ -12261,8 +12316,15 @@ function aiLineMulligan(p,baseline,rule){
 }
 function aiMulliganIndices(p){
   const rule=aiLearningPolicy(p);
-  const out=aiLineMulligan(p,aiPolicyMulligan(p,rule),rule);
-  const hand=getP(p).hand;
+  let out=aiLineMulligan(p,aiPolicyMulligan(p,rule),rule);
+  const side=getP(p),hand=side.hand;
+  // 留有免祭品三星以上單位才額外保留一張回應，並至少換一張找連動。
+  if(aiScorePlanning(p)&&out.length>1&&hand.some((c,i)=>!out.includes(i)&&paIsUnitCard(c)&&
+     Number(c.star)>=3&&!handTributeCost(side,c)&&!aiReservedBomber(p,c))&&
+     !hand.some((c,i)=>!out.includes(i)&&aiBattleGuards.includes(c.name))){
+    const guard=out.find(i=>aiBattleGuards.includes(hand[i].name));
+    if(guard!==undefined)out=out.filter(i=>i!==guard);
+  }
   if(getP(p).race==='歡樂島'&&aiActiveLine(p)&&hand.some(c=>c.name==='沒花鹿'||c.name==='珍珠ㄋㄟ茶')){
     // 起手有展示來源時留一張觸發牌，其他牌仍可調度尋找前期單位。
     const trigger=hand.findIndex(aiIslandTrigger);
@@ -19074,6 +19136,18 @@ function aiExpectsCounter(p,intel,card){
   return card.mana_cost!=null&&card.mana_cost!==''&&intel.wheel.length-1>Number(card.mana_cost)&&
     circleMageOptions(opp,w).length>0;
 }
+// Only bank a last shield for a replaceable forest token. Preserve the
+// original response to multi-target attacks, triggers and end conditions.
+function aiBankShield(p,gain){
+  if(!aiScorePlanning(p)||gain<=0||gain>19||DUEL.countdown||getP(p).earlyCondition||getP(3-p).earlyCondition||
+     getP(p).hand.filter(c=>aiBattleGuards.includes(c.name)).length!==1||!canUseTraveler(p))return false;
+  const pairs=incomingPairs(p);
+  if(pairs.length!==1)return false;
+  const {attacker,defender,from}=pairs[0];
+  return defender.isToken&&isSmallTraveler(defender.card)&&aiUnitScore(p,defender)<=1&&
+    !attacker.trophyAim&&!xlw46HasEffect(attacker,'貫穿')&&!canSneak(3-p,from,attacker)&&
+    !fixedBattleRewards.has(attacker.card.name)&&paUnits(p).some(([,u])=>aiScoreEngine(u)||aiUnitScore(p,u)>=3);
+}
 function aiMagicChoices(p,allowed){
   const options=getP(p).hand.map((card,index)=>({card,index})).filter(o=>{
     if(allowed&&!allowed.includes(o.card.name)||!canDeclareSpell(p,o.card))return false;
@@ -19099,7 +19173,10 @@ function aiMagicChoices(p,allowed){
     }
     if(aiPlansAssault(p)&&isAttackPotion(o.card))o.priority=5;
     if(needsCover&&['招魂','振奮藥水'].includes(o.card.name)&&canDeclareSpell(p,goat.card,o.card))o.priority=38;
-    if(usesAiDefenseTargets(p,o.card))o.priority=aiDefenseSpellTargets(p,o.card,'plan')[0]?.gain??-1;
+    if(usesAiDefenseTargets(p,o.card)){
+      o.priority=aiDefenseSpellTargets(p,o.card,'plan')[0]?.gain??-1;
+      if(o.card.name==='盾牌人偶'&&aiBankShield(p,o.priority))o.priority=-1;
+    }
     else if(aiPlansAssault(p)&&DUEL.phIdx===1&&o.card.name==='地震術'){
       o.priority=Math.max(0,...redirectChoices(p,o.card).map(t=>aiRedirectGain(p,t)));
     }else if(intel&&o.priority>=0){
@@ -19176,7 +19253,8 @@ function aiDefenseOutcome(p,attacker,key,atkDelta=0,defDelta=0,forcedWin=null){
     if(attacker.card.name==='導遊喵'||attacker.card.name==='雙子喵')sneakRisk+=14;
     if(aiCompetitive(p))sneakRisk+=Math.min(30,aiCatRelay(3-p,attacker)*3);
   }
-  return (enemyLoss?aiFieldValue(3-p,attacker):0)-(ownLoss?aiFieldValue(p,defender):0)-10*reward-sneakRisk;
+  const preserve=ownLoss&&aiScorePlanning(p)&&(aiScoreEngine(defender)||aiUnitScore(p,defender)>=4)?18:0;
+  return (enemyLoss?aiFieldValue(3-p,attacker):0)-(ownLoss?aiFieldValue(p,defender)+preserve:0)-10*reward-sneakRisk;
 }
 function usesAiDefenseTargets(p,card){
   return DUEL?.phIdx===1&&DUEL.active===p&&(['削弱藥水','睡眠反擊拳','盾牌人偶','以小博大','大大術'].includes(card?.name)||
@@ -19990,6 +20068,7 @@ function aiAttackCandidates(onlySlot){
     if(u.state!=='atk')continue;
     for(const key of u.multiTargets||[currentAttackPosition(aiP,from)])committed.add(key);
   }
+  const midgame=aiMidgame(aiP);
   const sources=onlySlot?[onlySlot]:Object.keys(st.slots);
   return sources.flatMap(k=>legalAttackPositions(aiP,k).map(target=>({target})).concat(slideAttacks(aiP,k).filter(o=>o.target)).map(function(option){
     const targetKey=option.target;
@@ -20016,6 +20095,11 @@ function aiAttackCandidates(onlySlot){
     if(exposed&&!poisoned&&forecast.poison)score-=risk*chance*forecast.poison;
     const winReward=trophy?0:aiBattleReward(aiP,option.to||k,attacker,targetKey,target,true);
     const lossReward=trophy?0:aiBattleReward(aiP,option.to||k,attacker,targetKey,target,false);
+    // Net points exclude personality, pressure and attack bonuses.
+    const expectedPoints=(canRemove&&!trophy?aiUnitScore(3-aiP,target)*(lethal?1-forecast.stopped:chance):0)
+      +chance*winReward+lossChance*lossReward
+      -aiUnitScore(aiP,attacker)*(exposed?(poisoned?1-forecast.stopped:lossChance+chance*(forecast.poison||0)):(forecast.destroy||0));
+    if(midgame&&!trophy&&canRemove&&aiScoreEngine(target))score+=chance*12;
     score+=10*(chance*winReward+lossChance*lossReward);
     // 抽牌、變羊、封墓等收益不是固定獎勵。選牌和實戰採用相同的戰鬥成功機率。
     if(intel&&canWin&&!trophy&&!committed.has(targetKey)){
@@ -20161,7 +20245,7 @@ function aiAttackCandidates(onlySlot){
     const safeLead=!!intel&&canWin&&!trophy&&atk>=def+3&&reply===0&&!forecast.poison&&canRemove&&!redirectLoss;
     const warning=redirectLoss?'，可能被轉向 '+redirect.to.toUpperCase():'';
     return {key:k,slide:option.to,targetKey,rearTarget,target,canWin,safeLead,protectedStrike,reply,projectedAttack:atk,projectedDefense:def,pressure,
-      score:score+shared-redirectLoss,redirectLoss,replyLoss:replyLoss-shared,cup,
+      score:score+shared-redirectLoss,redirectLoss,replyLoss:replyLoss-shared,cup,expectedPoints,canRemove,lethal,
       reason:'目標價值 '+targetValue+'，己方風險 '+risk+'，預估'+(canWin?'有利':'不利')+(priority?'，優先處理'+priority.label:'')+warning};
   })).sort(function(a,b){return b.score-a.score||a.key.localeCompare(b.key)});
 }
@@ -20223,6 +20307,66 @@ function aiTempoFactor(style,gap,turn,countdown,hand,units,canDeploy,canWin){
   return Math.max(.8,Math.min(1.2,1+bias));
 }
 
+// Price one next-turn tribute using only the current hand and public units.
+// The marginal gain excludes material that was already available this turn.
+function aiNextTributeGain(p,material){
+  const st=getP(p),open=k=>entryLaneAllowed(p,k)&&!st.slots[k];
+  const key=queenPositions(p,open)[0]||['f','b'].flatMap(row=>LANES_LR.map(n=>row+n)).find(open);
+  if(!key)return 0;
+  const added={card:material,state:'up'};
+  let best=0;
+  for(const c of st.hand){
+    if(c===material||!paIsUnitCard(c)||c.name==='羊頭惡魔 大巴')continue;
+    const need=handTributeCost(st,c);
+    if(!Number.isInteger(need)||need<=0||need>20||!legalTribute(c,added,key,p))continue;
+    const paid=tributeValue(st,c,added);
+    const costs=Array(need+1).fill(Infinity);
+    costs[0]=0;
+    for(const [k,u] of paUnits(p)){
+      if(!legalTribute(c,u,k,p))continue;
+      const n=tributeValue(st,c,u);
+      for(let i=need;i>0;i--)costs[i]=Math.min(costs[i],costs[Math.max(0,i-n)]+aiUnitScore(p,u));
+    }
+    const value=offFieldStat(c.star)||0;
+    const after=value-costs[Math.max(0,need-paid)]-(offFieldStat(material.star)||0);
+    best=Math.max(best,after-Math.max(0,value-costs[need]));
+  }
+  return Math.min(3,best);
+}
+function aiMidgameChoice(p,attack,summons,forest){
+  if(!aiMidgame(p)||!hasFreeSlot(p)||entryLimitReached(p)||!attack.line?.length)return null;
+  const st=getP(p),lead=attack.first;
+  if(!st.slots[lead.key]||aiCheapAttacker(p,st.slots[lead.key]))return null;
+  if(attack.line.some(o=>o.cup||o.rearTarget||o.protectedStrike||o.lethal||!Number.isFinite(o.expectedPoints)))return null;
+  const candidates=summons.filter(c=>!crossFieldCat(c)&&!crossFieldUnit(c)&&!aiHoldIslandReveal(p,c));
+  if(forest)candidates.push(forestTravelerCard(p));
+  let deploy=0;
+  for(const c of candidates){
+    if(!c)continue;
+    const points=offFieldStat(c.star)||0;
+    deploy=Math.max(deploy,points+.55*aiNextTributeGain(p,c)+(aiScoreEngine({card:c}) ? .8 : 0));
+  }
+  if(!deploy)return null;
+  let swing=attack.line.reduce((s,o)=>s+o.expectedPoints+
+    (o.canWin&&o.canRemove&&aiScoreEngine(o.target)?1.5*(1-o.reply):0),0);
+  // Compare the opponent's next legal scoring options with and without
+  // the defenders we can reliably remove. A freed slot can also help them.
+  const removed=new Set(attack.line.filter(o=>o.canWin&&o.canRemove&&!o.redirectLoss&&o.reply<.3).map(o=>o.target));
+  const enemy=calcScore(3-p).total;
+  if(removed.size&&(enemy>=12||aiCompetitive(p))){
+    const intel=aiOpponentIntel(p);
+    const reply=lost=>Math.max(0,...aiNextScoringPlays(p,intel,lost).map(a=>
+      (a.tribute!==undefined?a.tribute+a.follow:a.first+a.next)+a.reduction));
+    const before=reply(new Set()),after=reply(removed);
+    swing+=.7*(before-after);
+    const lostStars=[...removed].reduce((n,u)=>n+aiUnitScore(3-p,u),0);
+    if(enemy+before>=20&&enemy+after-lostStars<20&&swing>0&&attack.score>=20)return 'attack';
+  }
+  if(lead.canWin&&lead.canRemove&&!lead.redirectLoss&&swing>=deploy+1&&attack.score>=24)return 'attack';
+  if(attack.line.length===1&&deploy>=swing+1&&lead.score<Math.min(45,deploy*10)&&
+     !aiScoreEngine(lead.target)&&!fixedBattleRewards.has(st.slots[lead.key]?.card.name))return 'arrange';
+  return null;
+}
 function aiChooseTactic(preview){
   const p=DUEL.active,st=getP(p),op=getP(3-p),options=preview?.options||aiAttackCandidates(),attack=preview?.attack||aiAttackPlan(options);
   // 森林受限且只有魔法炸彈客可打出時，保留反制，優先選擇進攻。
@@ -20242,6 +20386,10 @@ function aiChooseTactic(preview){
     if(lanes.size>=2)return 'attack';
   }
   if(aiChiefDeck(p)&&aiChiefArrange(p,attack.first))return 'arrange';
+  const summons=st.hand.filter(c=>c.card_type==='單位卡'&&!aiReservedBomber(p,c)&&standardMaterials(p,c,true)&&
+    !handTributeCost(st,c)&&!aiReserveUnit(p,c,[]));
+  const mid=aiMidgameChoice(p,attack,summons,canUseTraveler(p));
+  if(mid)return mid;
   if(aiPlansAssault(p)&&!DUEL.countdown&&!op.earlyCondition){
     if(attack.first.cup&&attack.score>=30)return 'attack';
     if(attack.first.pressure&&attack.first.score>=9&&(!st.earlyCondition||attack.first.reply===0))return 'attack';
@@ -20252,8 +20400,6 @@ function aiChooseTactic(preview){
      st.slots[attack.first.key]?.paMods?.some(m=>m.spellResist)&&
      !aiVulnerableAttacker(p,attack.first.key))return 'attack';
   const units=Object.keys(st.slots).length-Object.keys(op.slots).length;
-  const summons=st.hand.filter(c=>c.card_type==='單位卡'&&!aiReservedBomber(p,c)&&standardMaterials(p,c,true)&&
-    !handTributeCost(st,c)&&!aiReserveUnit(p,c,[]));
   const stars=Math.max(canUseTraveler(p)?1:0,...summons.map(c=>Number(c.star)||0));
   const canDeploy=hasFreeSlot(p)&&(summons.length||canUseTraveler(p));
   const hard=DUEL.aiDifficulty==='hard',normal=DUEL.aiDifficulty==='normal';
@@ -21432,7 +21578,15 @@ function aiSummon(isTactic,skipGraveGuard=false){
     if(c.name==='偽裝喵'&&!hasFreeSlot(aiP)&&DUEL.phIdx===2)needed=1;
     needed-=handSpiritTributeLimit(aiP,c,needed);
     const plan=aiTributePlan(aiP,c,materials,needed);
-    if(plan)candidates.push({i,c,tributes:plan.keys,score:aiPrintedValue(aiP,c,plan.keys)-plan.loss+aiDeploymentBonus(aiP,c,plan.keys,!!intel)+aiLineBonus(aiP,c,false,plan.keys)});
+    if(plan){
+      const gain=(offFieldStat(c.star)||0)-plan.keys.reduce((sum,k)=>sum+aiUnitScore(aiP,st.slots[k]),0);
+      // Printed stars are already included in the base score. Without the
+      // hard entry preview, only adjust for a net loss of tribute points.
+      const mid=aiMidgame(aiP)&&(aiCompetitive(aiP)||gain<0)?
+        Math.max(-16,Math.min(16,4*gain))+(aiScoreEngine({card:c})?7:0):0;
+      candidates.push({i,c,tributes:plan.keys,score:aiPrintedValue(aiP,c,plan.keys)-plan.loss+mid+
+        aiDeploymentBonus(aiP,c,plan.keys,!!intel)+aiLineBonus(aiP,c,false,plan.keys)});
+    }
   }
   for(const option of skeletonPlays(aiP)){
     const tribute=option.tributes?.[0];

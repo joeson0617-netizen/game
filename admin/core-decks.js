@@ -912,6 +912,32 @@ function aiLineSupport(deck,config,byName,policy,other,answer,hard){
   const result={...deck,cards};
   return swaps&&!validateOfficialDeck(result).length?result:deck;
 }
+const aiBattleGuards=['盾牌人偶','睡眠反擊拳','削弱藥水','地震術'];
+function aiDeckGuard(deck,config,rule,other,hard,answer,byName){
+  if(!deck||aiBattleGuards.some(n=>deck.cards[n])||rule?.catBudget||rule?.research)return deck;
+  const line=AI_LINES[deck.race][deck.aiLine],m=config?.manual;
+  const groups=aiCoreGroups(deck.race,deck.aiLine,config,byName);
+  const pins=[...line.signature,...line.core,...groups.shared,...groups.line,...groups.common,
+    ...(m?.shared||[]),...(m?.common||[]),...(m?.lines[deck.aiLine]||[]),
+    ...aiCoreNames(deck,Array.isArray(config)?config:config?.learned,byName)];
+  const locked=aiCoreLocks(deck,rule||{},other,answer,hard,pins);
+  for(const n of aiProtectedAnswers(deck,other,rule||{},answer,hard))locked.add(n);
+  for(const name of aiBattleGuards){
+    const add=byName.get(name);
+    if(!add||!aiFitsLine(deck,add)||!isCardAllowed(add,deck.race))continue;
+    for(const old of Object.keys(deck.cards).reverse()){
+      const c=byName.get(old);
+      if(locked.has(old)||c.race!=='中立魔法'||c.is_extra_card||deck.cards[old]!==1||
+          Number(c.mana_cost)!==Number(add.mana_cost))continue;
+      const cards={...deck.cards,[name]:1};
+      delete cards[old];
+      if(m?.bans.some(pair=>pair.every(k=>cards[k])))continue;
+      const next={...deck,cards};
+      if(!validateOfficialDeck(next).length)return next;
+    }
+  }
+  return deck;
+}
 function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=null,classic=false,style=null,persona=null,cores=null){
   // A learned branch inherits its parent's compatibility rules, locks and extra zone.
   const lab=!classic&&style==null&&level!=='easy'&&learningRule?.lineLab;
@@ -948,7 +974,8 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=n
   const deck=aiBaseRaceDeck(race,level,playerDeck,round,learningRule,classic,style,later?null:persona,lists,byName,selection);
   if(!deck||level==='easy'||classic||deck.aiLine==null)return deck;
   const result=aiApplyCoreRules(deck,cores,byName,learningRule,playerDeck?.race,level==='hard',selection.answer);
-  return result&&later?aiPersonaDeck(result,persona,playerDeck?.race,learningRule,byName,selection.answer,level==='hard',cores?.manual):result;
+  const styled=result&&later?aiPersonaDeck(result,persona,playerDeck?.race,learningRule,byName,selection.answer,level==='hard',cores?.manual):result;
+  return persona&&style==null?aiDeckGuard(styled,cores,learningRule,playerDeck?.race,level==='hard',selection.answer,byName):styled;
 }
 function aiBaseRaceDeck(race,level,playerDeck,round,learningRule,classic,style,persona,cores,byName,selection={}){
   if(!playableRaces().includes(race))return null;
@@ -1222,7 +1249,7 @@ XLW41_PRESET_DECKS.push(
 );
 const paIsUnitCard = c => c.card_type === '單位卡';
 const paZeroTribute = c => !c.effect?.startsWith('★<')&&Number(c.tribute_cost || 0)===0;
-export const build=210;
+export const build=211;
 export function compareDecks(race,policy,lists){
   const main=new Map(CARDS.filter(c=>!c.is_extra_card).map(c=>[c.name,Number(c.mana_cost)||0]));
   const rivals=playableRaces(),personas=['guard','assault','adaptive'];
