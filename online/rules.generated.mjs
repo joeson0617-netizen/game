@@ -1213,7 +1213,8 @@ function renderDeckSelectors(){
     const edited=p&&(d.name!==p.name||d.race!==p.race||cards.length!==Object.keys(p.cards).length||
       cards.some(([name,n])=>p.cards[name]!==n));
     const label=(edited?'已修改 · ':'')+d.name+' ('+d.race+'·'+total+')';
-    return '<option value="'+xlw71Escape(id)+'"'+(id===STORE.cur?' selected':'')+'>'+xlw71Escape(label)+'</option>';
+    const literal=d.name===p?.name?'':' data-locale-literal="'+xlw71Escape(d.name)+'"';
+    return '<option value="'+xlw71Escape(id)+'"'+literal+(id===STORE.cur?' selected':'')+'>'+xlw71Escape(label)+'</option>';
   }
   const options={mine:mine.map(option).join(''),starters:starters.map(option).join('')};
   document.getElementById('selDeck').innerHTML=options[current];
@@ -1345,7 +1346,7 @@ function renderTravelerGallery(){
   const prints=[...travelerPrints].sort(([a],[b])=>Number(b===defaultTravelerArt)-Number(a===defaultTravelerArt));
   for(const [id,{name,variant}] of prints){
     const code=variant.raw_code||id;
-    if(query&&![name,code,id,variant.rarity].some(s=>String(s||'').toLowerCase().includes(query)))continue;
+    if(query&&![name,code,id,variant.rarity].some(s=>globalThis.XtcgLocale?.contains(String(s||'').toLowerCase(),query)??String(s||'').toLowerCase().includes(query)))continue;
     const entry=document.createElement('article'),pick=document.createElement('button'),view=document.createElement('button');
     const label=name+'（'+code+'）',image=document.createElement('img'),title=document.createElement('b');
     pick.className='traveler-pick';pick.dataset.artId=id;pick.type='button';pick.title=label;
@@ -1407,7 +1408,7 @@ function renderCards(){
       type&&type!=='額外區'&&c.card_type!==type)return false;
     if(kw){
       var h=[catalogSearchName(c),c.base_code,c.effect,displayRuling(c)].concat(c.sub_types||[],c.magic_types||[],(c.variants||[]).map(v=>v.raw_code)).join(' ').toLowerCase();
-      if(h.indexOf(kw)===-1)return false;
+      if(!(globalThis.XtcgLocale?.contains(h,kw)??h.includes(kw)))return false;
     }
     return true;
   });
@@ -2613,6 +2614,7 @@ function renderOnlineRoom(){
       const sideName=i===v.seat?'self':'opponent';
       const s=b.sides[i],hud=document.createElement('div'),identity=document.createElement('strong');hud.dataset.side=sideName;
       hud.className='room-player-hud';hud.dataset.scorePlayer=i+1;
+      identity.dataset.localeLiteral=v.players[i]?.displayName||'';
       identity.textContent=(i===v.seat?'我方':'對手')+' P'+(i+1)+' · '+s.race+(v.players[i]?.displayName?' · '+v.players[i].displayName:'');
       identity.title=identity.textContent;
       hud.appendChild(identity);
@@ -18501,7 +18503,7 @@ function renderDuelBoard(){
       const source=magic?[...magic.stack.map(s=>s.card.name).reverse(),magic.card.name]:[entry?.unit?.card?.name];
       // Only read already rendered choices. Never scan either hand for responses.
       const labels=Array.from(panel?.querySelectorAll('button')||[],button=>
-        button.textContent.replace(/^(發動|使用)/,'').split('：')[0]);
+        (globalThis.XtcgLocale?.raw(button)??button.textContent).replace(/^(發動|使用)/,'').split('：')[0]);
       globalThis.XtcgLibrary.responses(panel,source,labels,false);
     }
     if(magic&&!EFFECT_TARGET_PICKER)globalThis.mountSpellCounter?.(document.querySelector('#duelArea .battle-decisions'),
