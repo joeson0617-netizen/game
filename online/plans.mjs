@@ -370,6 +370,34 @@ export function leaguePlan(input){
 
 // Only aggregate votes leave this function. Count a full legal human main
 // deck once per route, even across replays, skins and extra-zone changes.
+// compile-club-v214.mjs，僅供既有流派產生待測方案，不能當成真人實戰或新流派證據。
+const clubPairs={
+  "植物園":[[],[]],
+  "勇者公會":[[["小魔寶箱","這個怪物",3,1],["小魔寶箱","揹著牢籠的巨魔",3,1],["小魔寶箱","公平勇者",3,1]],[["小魔寶箱","揹著牢籠的巨魔",3,1],["公平勇者","揹著牢籠的巨魔",3,1],["藥水NPC","揹著牢籠的巨魔",3,1]],[["公平勇者","這個怪物",3,1],["小魔寶箱","公平勇者",3,1],["藥水NPC","小魔寶箱",3,1]],[["藥水NPC","小魔寶箱",3,1],["藥水NPC","這個怪物",3,1],["藥水NPC","揹著牢籠的巨魔",3,1]]],
+  "馬戲團":[[["喵草","馬戲團團長",4,1],["火圈巨熊","馬戲團團長",3,1],["鐵桶猴子","馬戲團團長",3,1]],[["喵草","興奮噁心的觀眾",3,1],["火圈巨熊","興奮噁心的觀眾",3,1],["馬戲團好夥伴","興奮噁心的觀眾",3,1]],[["火圈巨熊","馬戲團好夥伴",3,1],["喵草","馬戲團深夜小丑",4,1],["喵草","馬戲團好夥伴",3,1]]],
+  "歡樂島":[[["女王石","好大雞排",3,1],["刈包","好大雞排",3,1],["沒花鹿","刈包",2,1]],[["西小弟","萬字大叔",1,0],["西小弟","詐胡牌",1,0],["西小弟","東大哥",1,0]],[["紅中哥","萬字大叔",1,0],["紅中哥","詐胡牌",1,0],["紅中哥","龍虎派師姐",1,0]]],
+  "虛擬世界":[[["做夢冒險者","闆娘助手",4,-1],["闆娘追隨者","女武神",4,1],["闆娘助手","闆娘追隨者",4,-1]],[["小骨灰","迷你骨灰",6,0],["小骨灰","亡靈病患兄弟",6,0],["小骨灰","亡靈護士長",6,0]]],
+  "碳碳族":[[["大樹","吹碳子",1,1],["大樹","吸管接龍",1,1],["大樹","旅人電動車",1,1]],[["大樹","綠碳子",1,1],["大樹","吹碳子",1,1],["大樹","吸管接龍",1,1]]],
+  "發電獸":[[["風力發電獸","地熱發電獸",2,1],["風力發電獸","-2度C 冷氣旅人",2,1],["碳排放收集獸","天然氣發電獸",1,1]],[["碳排放收集獸","燃油發電獸",4,1],["碳排放收集獸","燃煤發電獸",3,0],["碳排放收集獸","核能發電獸",2,0]]],
+  "妖怪村莊":[[["牆壁妖怪","九尾妖狐",5,0],["雨傘妖怪","九尾妖狐",5,0],["長脖子的女人","九尾妖狐",5,0]],[["牆壁妖怪","雨傘妖怪",7,-1],["牆壁妖怪","雪女",8,-1],["牆壁妖怪","長脖子的女人",7,-1]]],
+  "山羊族":[[["飛天山羊","魔法山羊",2,1],["盜版山羊","魔法山羊",2,1],["黑山羊","魔法山羊",2,1]],[["紅山羊","魔法山羊",1,1],["紅山羊","呆山羊",1,1],["紅山羊","黑山羊",1,1]]],
+  "蒸汽世界":[[["小烏鴉","蒸汽半械人",2,1],["黑暗道具 充能增幅器","蒸汽半械人",2,1],["維修員 阿莫德","蒸汽半械人",2,1]],[["黑暗道具 充能增幅器","維修員 阿莫德",2,1],["維修員 阿莫德","黑暗商人 皮皮",2,1],["維修員 阿莫德","蒸汽半械人",2,1]]],
+  "骷髏人":[[["除屍雞","炸骷",3,0],["炸骷","老骷",3,0],["炸骷","骷妖",2,1]],[["除屍雞","惡靈幫騎士",1,-1],["炸骷","惡靈幫騎士",1,-1],["惡靈幫騎士","饒舌骷",1,-1]],[["除屍雞","迷你骷",2,1],["炸骷","迷你骷",2,1],["除屍雞","骷髏頭",1,0]]],
+  "機械軍團":[[["X-200","人口安全局審查員",1,1],["抗性機器人","人口安全局審查員",1,1],["磁場搗亂機","人口安全局審查員",1,1]],[["鋼鐵哥","X-200",3,1],["X-200","抗性機器人",3,1],["X-200","磁場搗亂機",3,1]],[["鋼鐵哥","X-200",3,1],["鋼鐵哥","抗性機器人",3,1],["X-200","抗性機器人",3,1]]],
+  "甜點王國":[[["水晶糖","千層派",3,1],["巧克大力士","千層派",2,1],["麻鼠","千層派",2,1]],[["小熊軟糖","大熊軟糖",5,1],["小熊軟糖","水晶糖",3,1],["幻影軟糖","科學怪薑餅人",2,1]]],
+  "獸人":[[["女獸人 卡煞","符咒獸人",2,1],["女獸人 卡煞","獸人弓箭手",2,1],["符咒獸人","獸人血戰幫 嗜血獸人",1,1]],[["找不到飛斧的飛斧獸人","委託者 戴比",2,1],["找不到飛斧的飛斧獸人","獸人爺爺",2,1],["符咒獸人","獸人武器商",1,1]],[["符咒獸人","獸人爺爺",3,1],["女獸人 卡煞","符咒獸人",2,1],["獸人弓箭手","符咒獸人",2,1]]],
+  "喵喵賊":[[["喵女","虎老大",5,-1],["喵女","次元突擊喵",5,-1],["喵女","老喵",4,-1]],[["喵女","虎老大",5,-1],["騎士喵","導遊喵",4,-1],["喵女","次元突擊喵",5,-1]],[["幽靈喵","醫療喵",4,-1],["喵女","老喵",4,-1],["幽靈喵","黑喵",4,-1]],[["靴喵","導遊喵",1,-1],["靴喵","忍喵",1,-1],["靴喵","騎士喵",1,-1]]],
+  "特殊旅人":[[["機械旅人","惡魔旅人",3,1],["旅店常客","樹葉旅人",2,1],["旅店常客","惡魔旅人",2,1]],[["機械旅人","惡魔旅人",3,1],["旅店常客","革命旅人",2,1],["旅店常客","樹葉旅人",2,1]],[["機械旅人","惡魔旅人",3,1],["旅店常客","惡魔旅人",2,1],["泡澡旅人","惡魔旅人",2,1]]],
+  "進化野人":[[["學會做盾牌的野人","學會做長矛的野人",6,-1],["學會投資的野人","學會做長矛的野人",5,-1],["學會戰術的野人","學會做長矛的野人",5,-1]],[["超級賽野人","超級賽野人II",5,0],["超級賽野人","智慧野人",4,-1],["超級賽野人","巨大野人",4,-1]],[["超級賽野人","寶寶野人",2,1],["寶寶野人","超級賽野人II",2,1],["寶寶野人","智慧野人",2,1]],[["寶寶野人","神父野人",1,1],["寶寶野人","野人傳教士",1,1],["寶寶野人","打造神殿的野人",1,1]]],
+  "藝術品":[[["拿波崙","尿尿小男童",4,0],["牆壁上的香蕉","尿尿小男童",4,0],["尿尿小男童","梵老爹",3,-1]],[["牆壁上的香蕉","大鵰 像",11,-1],["牆壁上的香蕉","最後的早餐",9,-1],["牆壁上的香蕉","沉思的男人",8,-1]],[["牆壁上的香蕉","大鵰 像",11,-1],["牆壁上的香蕉","沉思的男人",8,-1],["牆壁上的香蕉","頸部痠痛的女人",8,-1]]],
+  "妖精":[[["風流妖精","妖精女王 梅瑟琳",3,-1],["妖精女孩 小英","妖精女王 梅瑟琳",3,-1],["妖精戰士長 葛登","妖精女王 梅瑟琳",2,-1]],[["黑妖精女王護衛隊","黑妖精長老 奧爾",1,-1],["黑妖精女王護衛隊","黑妖精貪婪者 絲娜",1,-1],["黑妖精女王護衛隊","黑妖精女王 莫拉娜",1,-1]],[["風流妖精","妖精司令 艾文",3,-1],["妖精女孩 小英","妖精司令 艾文",3,-1],["淨化老妖精","妖精司令 艾文",2,0]]]
+};
+export function clubCandidates(race,parent,catalog){
+  return (clubPairs[race]?.[parent]||[]).filter(([a,b])=>catalog.cards[a]?.free&&
+    [a,b].every(n=>catalog.cards[n]?.unit&&!catalog.cards[n].extra&&!catalog.cards[n].banned&&
+      CORE_CHOICES[n]?.[0]===race&&(CORE_CHOICES[n][1]&(1<<parent))))
+    .map(([a,b,count,bias])=>({cards:[a,b],count,bias,source:'club'}));
+}
 export function lineEvidence(race,reports,catalog){
   const routes=new Map();
   const eligible=n=>CORE_CHOICES[n]?.[0]===race&&catalog.cards[n]?.unit;
@@ -430,7 +458,7 @@ export function lineProposal({race,current,manual,catalog,evidence,index,round,d
       index=retry.index;
       if((index<n?index:extra[index-n]?.parent)!==parent)return null;
     }
-    sample={count:retry.support};
+    sample={count:retry.support,source:retry.source};
   }else if(discover){
     for(const row of evidence){
       if(groups.some(line=>row.cards.every(c=>line.includes(c)))||
@@ -445,7 +473,14 @@ export function lineProposal({race,current,manual,catalog,evidence,index,round,d
   }else{
     const previous=index<n?edits[index]:extra[index-n];
     parent=index<n?index:previous.parent;
-    sample=evidence.find(row=>row.cards.some(c=>groups[parent].includes(c))&&fits(parent,row.cards));
+    // 真人開局有實際出牌順序，社團只有主牌共現與攻略傾向，分開輪試、絕不合計票數。
+    const live=evidence.filter(row=>row.cards.some(c=>groups[parent].includes(c))&&fits(parent,row.cards));
+    const club=clubCandidates(race,parent,catalog).filter(row=>fits(parent,row.cards));
+    const sources=[live,club].filter(rows=>rows.length);
+    if(sources.length){
+      const rows=sources[round%sources.length];
+      sample=rows[Math.floor(round/sources.length)%rows.length];
+    }
     const pool=groups[parent].filter(c=>catalog.cards[c]?.unit&&fits(parent,[c]));
     const open=pool.filter(c=>catalog.cards[c].free);
     const first=open[round%open.length];
@@ -453,14 +488,16 @@ export function lineProposal({race,current,manual,catalog,evidence,index,round,d
     cards=index>=n?previous.cards:sample?.cards||[first,follow[round%follow.length]].filter(Boolean);
     if(!fits(parent,cards))return null;
     if(index>=n)sample=evidence.find(row=>row.cards.every((v,i)=>v===cards[i]));
-    if(previous)pressure=previous.pressure>1?.9:1.12;
+    if(previous&&cards.join('|')===previous.cards.join('|'))pressure=previous.pressure>1?.9:1.12;
   }
-  pressure??=(sample?sample.attacks*2>=sample.count:round%2===0)?1.12:.9;
+  const aggressive=sample?.source==='club'?(sample.bias?sample.bias>0:round%2===0):
+    sample?sample.attacks*2>=sample.count:round%2===0;
+  pressure??=aggressive?1.12:.9;
   const profile={parent,cards,pressure};
   if(index<n)edits[index]=profile;else extra[index-n]=profile;
   const title=(discover?'新流派':'流派優化')+' · '+(cards.join('＋')||LINE_NAMES[race][parent])+(pressure>1?' · 進攻':' · 守勢');
   if(retry&&title!==retry.title)return null;
   const variant={key:title,rule:{...blank(),...current,lineLab:{edits,extra}}};
   return {variant,test:{index,parent,baseIndex:discover?parent:index,discover,title,support:sample?.count||0,
-    profile,...(retry&&{retryOf:retry.at})}};
+    profile,...(sample?.source==='club'&&{source:'club'}),...(retry&&{retryOf:retry.at})}};
 }

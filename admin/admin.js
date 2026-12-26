@@ -665,11 +665,11 @@ function renderLineStats({lineStats:stats,paused,lineEvolution:lab}){
       Date.now()>=lab.next?'等待排程領取':'下輪最早 '+fmt(lab.next);
     const panel=elStudy('div');
     panel.append(elStudy('h3','流派自動優化 · '+lab.done+' / '+lab.limit+' · '+status),
-      elStudy('p','每 48 小時普通、困難各兩項。優先探索至少 3 副不同真人主牌組出現的開局連動，並輪流調整既有流派。對戰各派並交換先後手，另以 512 組獨立配對驗證，提升至少 2 個百分點且通過統計檢定才採用。'),
+      elStudy('p','每 48 小時普通、困難各兩項。優先探索至少 3 副不同真人主牌組出現的開局連動，既有流派輪流測試真人開局、戰術社團主牌搭配與內建方案。社團副數只計主牌共現，不代表勝場或實際出牌順序。對戰各派並交換先後手，另以 512 組獨立配對驗證，提升至少 2 個百分點且通過統計檢定才採用。'),
       elStudy('p','生效調整 '+lab.active.length+' 項，含新增 '+lab.active.filter(x=>x.branch).length+' 派。新增流派沿用來源流派的人工核心及禁配。'),
       ...lab.active.map(x=>elStudy('small',title(x)+' · '+x.name+'（'+(x.branch?'衍生自 '+stats.names[x.race][x.parent]:'優化')+'） · '+x.cards.join(' → ')+(x.pressure>1?'／進攻':'／守勢'))));
     if(lab.history.length)panel.append(studyTable(['時間','難度與種族','驗證方案','支持牌組','對照／候選勝場','結果'],
-      lab.history.slice(0,12).map(x=>[fmt(x.at),title(x),x.title+(x.repeat?' · 複驗':x.retryOf?' · 重新初選':''),x.support?x.support+' 副':'內建調整',
+      lab.history.slice(0,12).map(x=>[fmt(x.at),title(x),x.title+(x.repeat?' · 複驗':x.retryOf?' · 重新初選':''),x.support?(x.source==='club'?'社團 ':'真人 ')+x.support+' 副':'內建調整',
         x.pairs?x.baseWins+'／'+x.candidateWins+'（各 '+x.pairs+' 場）':'—',x.passed?'已採用':x.reason])));
     root.prepend(panel);
   }
