@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="zh-TW">
 <head>
-<meta name="xtcg-build" content="205">
-<meta name="xtcg-cache" content="xtcg-20261226-updates-216">
+<meta name="xtcg-build" content="207">
+<meta name="xtcg-cache" content="xtcg-20261226-updates-218">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>星靈王XTCG非官方線上版</title>
@@ -6419,7 +6419,10 @@ const AI_LINES={
     aiLine('雙斧突擊','寶寶野人|學會投擲的野人','雙斧野人|學會做長矛的野人',1.13),
     aiLine('超級賽野人進化','超級賽野人|寶寶野人','超級賽野人II|學會工藝的野人',.96,
       '超級賽野人|寶寶野人|學會魔法的野人|學會做盾牌的野人|野人兄弟幫 聲援野人|學會投擲的野人|學會造飛行器的野人|超級賽野人II|學會工藝的野人|雙斧野人|學會做長矛的野人'),
-    aiLine('野神殿','打造神殿的野人|寶寶野人','逃離神殿的野神|野神殿',.93,'打造神殿的野人|寶寶野人|逃離神殿的野神|野人傳教士|學會投資的野人|採集毒蘑菇的野人|學會投擲的野人|野人兄弟幫 聲援野人|雙斧野人|巨大野人|學會造飛行器的野人|智慧野人','打造神殿的野人|野神殿|野人傳教士')],
+    aiLine('野神殿','打造神殿的野人|寶寶野人','逃離神殿的野神|野神殿',.93,'打造神殿的野人|寶寶野人|逃離神殿的野神|野人傳教士|學會投資的野人|採集毒蘑菇的野人|學會投擲的野人|野人兄弟幫 聲援野人|雙斧野人|巨大野人|學會造飛行器的野人|智慧野人','打造神殿的野人|野神殿|野人傳教士'),
+    aiLine('後花園回召','打造神殿的野人|野人傳教士','野神殿的後花園|教皇野人|神父野人',1.14,
+      '打造神殿的野人|野人傳教士|教皇野人|神父野人|學會投擲的野人|學會滑板的野人|學會魔法的野人|雙斧野人|學會做長矛的野人|學會投資的野人|殭屍野人|野人兄弟幫 聲援野人',
+      '打造神殿的野人|野人傳教士|野神殿的後花園|教皇野人|神父野人|招魂')],
   藝術品:[
     aiLine('博物館守分','摩艾石巨像|尿尿小男童','博物館保全|兩位陌生人',.9),
     aiLine('始皇帝佈陣','牆壁上的香蕉|魁儡操縱師','始皇帝|害羞的斑點南瓜',1.03,
@@ -6465,6 +6468,7 @@ function aiFitsLine(deck,c){return battleRun((function*(deck,c){
     if(i===0)return !(yield t.includes('亡靈'))&&!(yield /亡靈|骨灰/.test(n))&&!(yield c.effect?.includes('還魂'));
     return !(yield t.includes('酒客'))&&!(yield /酒館|酒醉|闆娘|啤酒|醉拳|虛擬大蘑菇王/.test(n));
   }
+  if(deck.race==='進化野人'&&i===3&&(yield ['野神殿','逃離神殿的野神','野人獨旅洞穴'].includes(n)))return false;
   // Isolated tile finishers and upgrades without their base cannot pay off.
   if(deck.race==='歡樂島'&&(yield ['小四喜',...windTileNames].includes(n)))return i===1;
   if(deck.race==='甜點王國'&&(yield ['糕點分切師','千層派','抹茶蛋糕','草莓蛋糕'].includes(n)))return i===0;
@@ -7003,7 +7007,7 @@ function aiCoreGroups(race,i,config,byName){return battleRun((function*(race,i,c
   return {
     shared:(yield group((yield rule?.shared),[...(AI_SHARED_CORES[race]||[]),...shared],4)),
     line:(yield group((yield rule?.lines[i]),[...line.open,...line.follow,...tribal],5)),
-    common:(yield group((yield rule?.common),[...(yield battleIter(learned,"filter",n=>{return battleRun((function*(){return ((yield byName.get(n)).race!==race);}).call(this));})),'魔法反制','山羊術'],4))
+    common:(yield group((yield rule?.common),[...(line.title==='後花園回召'?['招魂']:[]),...(yield battleIter(learned,"filter",n=>{return battleRun((function*(){return ((yield byName.get(n)).race!==race);}).call(this));})),'魔法反制','山羊術'],4))
   };
 }).apply(this,arguments));}
 // Apply constraints after scouting, experiments and personality swaps. Work on
@@ -7142,6 +7146,7 @@ const AI_LINE_PLANS={
   樂園回召:aiLinePlan('build','黃金旅人|多頭機械旅人','金白藍旅人'),
   雙斧突擊:aiLinePlan('rush','學會滑板的野人|學會踢擊的野人|左撇子野人','逃離神殿的野神|野人傳教士|超級賽野人|巨大野人'),
   超級賽野人進化:aiLinePlan('build','學會做盾牌的野人|學會投資的野人','學會做長矛的野人|左撇子野人'),
+  後花園回召:aiLinePlan('rush','學會投擲的野人|學會滑板的野人|學會魔法的野人','巨大野人|吃了毒蘑菇的野人|女野人'),
   野神殿:aiLinePlan('build','學會投資的野人|學會自我灌溉的野人','巨大野人|雙斧野人'),
   博物館守分:aiLinePlan('counter','鎧甲擺件|博物館','頸部痠痛的女人'),
   始皇帝佈陣:aiLinePlan('build','守護的斷臂雕像|四季大天使 慕夏','沉思的男人'),
@@ -9855,7 +9860,9 @@ for(const [name,eligible,destination] of [
 ]){
   registerCardEffect(name,{timing:'immediate',sourceOnly:true,actions:[{type:'CUSTOM',run(ctx){return battleRun((function*(ctx){
     const side=(yield getP(ctx.owner));
-    const index=name==='北小妹'&&(yield aiWindLine(ctx.owner))?
+    const index=name==='打造神殿的野人'&&(yield aiWildGarden(ctx.owner))?
+      (yield aiBestEligibleIndex(side.deck,eligible,c=>{return battleRun((function*(){return ((yield Number(c.name==='野神殿的後花園')));}).call(this));})):
+      name==='北小妹'&&(yield aiWindLine(ctx.owner))?
       (yield aiWindSearch(ctx.owner,side.deck,eligible)):
       name==='除屍雞'&&(yield aiHardRace(ctx.owner,'骷髏人'))?
       (yield aiBestEligibleIndex(side.deck,eligible,c=>{return battleRun((function*(){return ((yield aiSkullMilling(ctx.owner,c)));}).call(this));})):
@@ -11740,7 +11747,8 @@ function xlw44RecoverFromGrave(ctx,type){return battleRun((function*(ctx,type){
  }
  if(AI_ENABLED[ctx.owner]&&ctx.card.name==='招魂'){
    const unit=(yield aiFinalRecall(ctx.owner));
-   const i=unit?(yield battleIter(choices,"findIndex",x=>{return battleRun((function*(){return (x.card===unit.card);}).call(this));})):-1;
+   const preferred=(yield aiWildGarden(ctx.owner))&&(yield aiWildRecall(ctx.owner));
+   const i=preferred?(yield battleIter(choices,"findIndex",x=>{return battleRun((function*(){return (x.card.name===preferred);}).call(this));})):unit?(yield battleIter(choices,"findIndex",x=>{return battleRun((function*(){return (x.card===unit.card);}).call(this));})):-1;
    if(i>=0)choice=i;
  }
  if(AI_ENABLED[ctx.owner]&&ctx.card.name==='法力回收壺')choice=(yield aiPotChoice(ctx.owner,choices));
@@ -12210,8 +12218,10 @@ function aiWindReturn(p){return battleRun((function*(p){
 // Only count partners still on the board after paying the proposed cost.
 function aiLineBonus(p,c,opening,tributes=[]){return battleRun((function*(){
   const line=(yield aiActiveLine(p)),plan=line&&AI_LINE_PLANS[line.title];
+  if(c.name==='野神殿的後花園'&&(yield aiWildGarden(p)))return opening?38:(yield aiFieldUtility(p,c));
   if(!plan||c.card_type!=='單位卡')return 0;
   const side=(yield getP(p)),base=(yield aiBaseLineBonus(p,c,opening,tributes));
+  if((yield aiWildGarden(p)))return base+(yield aiWildPriority(p,c,opening,tributes));
   if(!opening&&(yield aiUpgradeLine(p)))return base+(yield aiUpgradeSetup(p,c,tributes));
   if(base<0||(yield side.aiProfile?.cards?.includes(c.name)))return base;
   const held=names=>{return battleRun((function*(){return ((yield battleIter(side.hand,"some",x=>{return battleRun((function*(){return (x!==c&&(yield names.includes(x.name)));}).call(this));})));}).call(this));};
@@ -12710,6 +12720,102 @@ function aiHasEntrySpace(p,count,vacated=[]){return battleRun((function*(){
     if((!slots[key]||(yield vacated.includes(key)))&&(yield entryLaneAllowed(p,key))&&++room>=count)return true;
   }
   return false;
+}).apply(this,arguments));}
+function aiWildGarden(p){return battleRun((function*(p){
+  return (yield aiActiveLine(p))===AI_LINES.進化野人[3];
+}).apply(this,arguments));}
+function aiWildKeeper(c){return battleRun((function*(c){
+  return (yield c?.name)==='野人傳教士'||(yield c?.name)==='教皇野人';
+}).apply(this,arguments));}
+function aiWildFinal(p){return battleRun((function*(p){
+  const declared=(yield getP(3-p)).earlyCondition;
+  return !!(DUEL.countdown&&(yield DUEL.stars?.[2])&&!DUEL.rewindAfterTurn||declared&&(yield checkEarlyCond(3-p,declared)));
+}).apply(this,arguments));}
+function aiWildStock(side){return battleRun((function*(side){
+  return (yield ['野神殿的後花園','野神殿'].includes((yield side.fieldCard?.name)))?(yield templeCount(side)):0;
+}).apply(this,arguments));}
+function aiWildPriority(p,c,opening,tributes){return battleRun((function*(p,c,opening,tributes){
+  const side=(yield getP(p)),field=(yield side.fieldCard?.name)==='野神殿的後花園';
+  if(opening){
+    if(c.name==='打造神殿的野人'&&!(yield battleIter(side.hand,"some",x=>{return battleRun((function*(){return (x.name==='野神殿的後花園');}).call(this));})))return 55;
+    if(c.name==='野人傳教士')return 38;
+    if(c.name==='神父野人'||c.name==='教皇野人')return -20;
+    return 0;
+  }
+  const allies=(yield battleIter((yield paUnits(p)),"filter",([key])=>{return battleRun((function*(){return (!(yield tributes.includes(key)));}).call(this));}));
+  const pure=(yield battleIter(allies,"every",([,u])=>{return battleRun((function*(){return ((yield wildCard(u.card)));}).call(this));}));
+  const final=(yield aiWildFinal(p)),stock=(yield aiWildStock(side));
+  if(c.name==='神父野人'){
+    if(stock>=2&&(yield aiHasEntrySpace(p,3,tributes)))return final?240:75;
+    return final&&stock&&(yield aiHasEntrySpace(p,2,tributes))?52:-80;
+  }
+  if(c.name==='教皇野人')return pure&&allies.length>=2?72+10*allies.length:-48;
+  if(c.name==='野人傳教士')return stock?88:field?48:20;
+  if(c.name==='打造神殿的野人')return !field&&!(yield battleIter(side.hand,"some",x=>{return battleRun((function*(){return (x.name==='野神殿的後花園');}).call(this));}))&&
+    (yield battleIter(side.deck,"some",x=>{return battleRun((function*(){return (x.name==='野神殿的後花園');}).call(this));}))?80:field?23:0;
+  if(!(yield wildCard(c)))return pure&&(yield battleIter(allies,"some",([,u])=>{return battleRun((function*(){return (u.card.name==='教皇野人');}).call(this));}))?-120:-25;
+  return 12;
+}).apply(this,arguments));}
+// 招魂回手可再次觸發立即效果，後花園的通常召喚不會觸發。
+function aiWildRecall(p){return battleRun((function*(p){
+  const side=(yield getP(p));
+  const order=(yield aiWildFinal(p))&&(yield aiWildStock(side))>=2?
+    ['神父野人','野人傳教士','教皇野人']:['野人傳教士','神父野人','教皇野人','打造神殿的野人'];
+  return (yield battleIter(order,"find",name=>{return battleRun((function*(){return ((yield battleIter(side.grave,"some",c=>{return battleRun((function*(){return (c.name===name);}).call(this));})));}).call(this));}));
+}).apply(this,arguments));}
+function aiWildCanRecallOne(p){return battleRun((function*(p){
+  const side=(yield getP(p)),stock=(yield aiWildStock(side));
+  if(!stock||(yield entryLimitReached(p)))return false;
+  // 最後一次部署留兩張給神父。較早的回合可先回召，讓下次後花園補充。
+  if(stock===2&&(yield aiWildFinal(p))&&(yield battleIter(side.hand,"some",c=>{return battleRun((function*(){return (c.name==='神父野人'&&(yield standardMaterials(p,c,true)));}).call(this));}))&&
+     (yield aiHasEntrySpace(p,2))&&(!DUEL.stdSummonDone&&DUEL.phIdx===2||DUEL.phIdx===3&&!DUEL.tacticDeployDone&&DUEL.tacticMode!=='attack'))return false;
+  return true;
+}).apply(this,arguments));}
+function aiWildSummonValue(p,c){return battleRun((function*(p,c){
+  const side=(yield getP(p));
+  const pure=(yield battleIter((yield paUnits(p)),"every",([,u])=>{return battleRun((function*(){return ((yield wildCard(u.card)));}).call(this));}));
+  if(c.name==='教皇野人'&&pure)return 90;
+  if(c.name==='野人傳教士'&&(yield aiWildStock(side))>1)return 80;
+  return 5*(yield offFieldStat(c.star))+(yield offFieldStat(c.attack));
+}).apply(this,arguments));}
+function aiWildStorage(p,options){return battleRun((function*(p,options){
+  const side=(yield getP(p)),units=(yield paUnits(p));
+  const preacher=(yield battleIter(units,"some",([,u])=>{return battleRun((function*(){return ((yield fieldUnitName(u))==='野人傳教士');}).call(this));}));
+  const father=(yield battleIter(side.hand,"some",c=>{return battleRun((function*(){return (c.name==='神父野人');}).call(this));}));
+  const recall=(yield battleIter(side.hand,"some",c=>{return battleRun((function*(){return (c.name==='招魂');}).call(this));}))&&(yield aiWildRecall(p));
+  const stock=(yield aiWildStock(side));
+  const need=(preacher?1:0)+(father?2:0);
+  const eligible=(yield battleIter(options,"filter",o=>{return battleRun((function*(){
+    if(!o.key)return o.card.name!==recall;
+    const u=side.slots[o.key];
+    return u.state==='rest'&&!(yield aiWildKeeper(u.card))&&u.card.name!=='打造神殿的野人'&&
+      !u.card.fusionBase&&!(yield u.card.fusionMaterials?.length)&&!(yield u.captives?.length);
+  }).call(this));}));
+  const value=o=>{return battleRun((function*(){return (o.key?-(yield offFieldStat(o.card.star)):100+(yield aiWildSummonValue(p,o.card)));}).call(this));};
+  (yield eligible.sort((a,b)=>{return battleRun((function*(){return ((yield value(b))-(yield value(a)));}).call(this));}));
+  // 墓地優先。僅收能回召的橫放單位，神父還需留祭品。
+  const take=[];
+  for(const o of eligible){
+    if(take.length===2)break;
+    if(o.key&&(stock+take.length>=need||!(yield aiHasEntrySpace(p,1,[o.key]))||
+       units.length-(yield battleIter(take,"filter",x=>{return battleRun((function*(){return (x.key);}).call(this));})).length<=(father?1+(yield Number(preacher)):0)))continue;
+    (yield take.push(o));
+  }
+  return take;
+}).apply(this,arguments));}
+function aiWildSafeCell(p,card,keys,vacated=[]){return battleRun((function*(){
+  if(!(yield aiWildKeeper(card))||!(yield aiWildGarden(p)))return null;
+  const side=(yield getP(p)),enemy=(yield getP(3-p)),risks=(yield aiEntryRisks(p,card,keys,vacated));
+  const cost=k=>{return battleRun((function*(){
+    const lane=k[1],front='f'+lane;
+    const covered=k[0]==='b'&&side.slots[front]&&!(yield vacated.includes(front));
+    const exposed=(yield battleIter(['f','b'],"some",row=>{return battleRun((function*(){
+      const foe=enemy.slots[row+lane];
+      return foe&&(!covered||(yield isRanged(foe))||(yield hasKw(foe.card,'貫穿')));
+    }).call(this));}));
+    return ((yield risks.get(k))||0)+(exposed?35:0)-(covered?15:0);
+  }).call(this));};
+  return (yield (yield keys.slice()).sort((a,b)=>{return battleRun((function*(){return ((yield cost(a))-(yield cost(b)));}).call(this));}))[0];
 }).apply(this,arguments));}
 function aiBabyWildReady(p,baby){return battleRun((function*(p,baby){
   const hand=(yield getP(p)).hand;
@@ -20494,6 +20600,7 @@ function aiFieldUtility(p,card){return battleRun((function*(p,card){
   const units=(yield paUnits(p)),side=(yield getP(p));
   const count=matches=>{return battleRun((function*(){return ((yield battleIter(units,"filter",([k,u])=>{return battleRun((function*(){return ((yield matches(u,k)));}).call(this));})).length);}).call(this));};
   switch(card.name){
+    case '野神殿的後花園':return (yield aiWildGarden(p))?28:3+10*((yield Number(card.star))||0);
     case '河童':return -6;
     case '博物館':return 4*(yield count(u=>{return battleRun((function*(){return (u.card.race==='藝術品');}).call(this));}));
     case '前線號角':return 3*(yield count((u,k)=>{return battleRun((function*(){return (k[0]==='f'&&u.state!=='rest'&&!(yield isBlocking(u,side.slots,k)));}).call(this));}));
@@ -20727,6 +20834,8 @@ function aiShouldCast(p,card){return battleRun((function*(p,card){
   if(!card||!(yield xlw43MagicTiming(card,p)))return false;
   const side=(yield getP(p)),enemy=(yield getP(3-p)),name=card.name;
   if((yield isFieldCard(card)))return (yield aiWantsField(p,card));
+  if(name==='招魂'&&(yield aiWildGarden(p))&&!(yield aiWildFinal(p))&&!(yield aiWildRecall(p))&&
+     (yield battleIter(side.hand,"some",c=>{return battleRun((function*(){return ((yield wildCard(c))&&(yield paIsUnitCard(c))&&(yield standardMaterials(p,c,true)));}).call(this));})))return false;
   if((yield aiVsOrcs(p))){
     if(name==='和平巨人')return (yield aiUsePeaceAgainstOrcs(p));
     if(name==='法力回收壺'&&(yield battleIter(side.grave,"some",c=>{return battleRun((function*(){return (c.name==='和平巨人');}).call(this));}))&&
@@ -21135,6 +21244,7 @@ function aiTakeTurn(delay=500){return battleRun((function*(){
       if(graveOrc&&(yield useOrcGrave(aiP,graveOrc)))return (yield aiTakeTurn(500));
       const ability=(yield battleIter((yield mainUnitOptions(aiP)),"find",o=>{return battleRun((function*(){
         if(o.cancelsAttack)return false;
+        if((yield aiWildGarden(aiP))&&(yield fairyName((yield getP(aiP)).slots[o.slot]))==='野人傳教士')return (yield aiWildCanRecallOne(aiP));
         if(!(yield aiPlansHospital(aiP))||(yield fairyName((yield getP(aiP)).slots[o.slot]))!=='亡靈護士長')return true;
         // 沒有召喚空位時先等獻祭。可以先湊到第二個亡靈時，避免把唯一目標還回手牌。
         return (yield aiHasEntrySpace(aiP,1))&&((yield aiHospitalReserve(aiP,[5]))||
@@ -21965,6 +22075,12 @@ function aiAttackCandidates(onlySlot){return battleRun((function*(onlySlot){
       }
       if(mode==='combo'&&!safeBattle&&(yield aiComboPiece(aiP,attacker.card)))score-=10;
     }
+    if((yield aiWildGarden(aiP))&&!lethal){
+      if((yield aiWildKeeper(attacker.card)))score-=canWin&&!poisoned&&reply<.1?20:95;
+      else if((yield wildCard(attacker.card))&&canWin&&!poisoned&&!(yield committed.has(targetKey))&&reply<.45){
+        score+=(yield aiWildStock(st))||(yield st.fieldCard?.name)==='野神殿的後花園'?18:10;
+      }
+    }
     const redirect=(yield preview?.redirect);
     const redirectLoss=redirect?(yield Math.max(0,score+shared-redirect.value)):0;
     // Resistance only covers targeted spells. Redirects, poison and buffs on the defender still matter.
@@ -22050,6 +22166,13 @@ function aiChooseTactic(preview){return battleRun((function*(preview){
        (yield isLegalEffectTarget(p,k,{owner:p,sourceCard:robot}))&&(yield aiSupportAttack(p,k,robot))>=30);}).call(this));})))return 'attack';
   }
   if(!attack.first)return 'arrange';
+  if((yield aiWildGarden(p))&&!(yield aiWildFinal(p))&&!op.earlyCondition){
+    if((yield battleIter((yield paUnits(p)),"some",([,u])=>{return battleRun((function*(){return (u.card.name==='教皇野人');}).call(this));}))&&(yield battleIter((yield paUnits(p)),"every",([,u])=>{return battleRun((function*(){return ((yield wildCard(u.card)));}).call(this));}))&&
+       !(yield battleIter(st.hand,"some",c=>{return battleRun((function*(){return ((yield wildCard(c))&&(yield standardMaterials(p,c,true)));}).call(this));}))&&attack.first.canWin)return 'attack';
+    const lanes=new Set((yield battleIter((yield battleIter(options,"filter",o=>{return battleRun((function*(){return (o.canWin&&o.score>0&&o.reply<.4&&!o.redirectLoss&&
+      !(yield aiWildKeeper((yield st.slots[o.key]?.card))));}).call(this));})),"map",o=>{return battleRun((function*(){return (o.key[1]);}).call(this));})));
+    if(lanes.size>=2)return 'attack';
+  }
   if((yield aiChiefDeck(p))&&(yield aiChiefArrange(p,attack.first)))return 'arrange';
   if((yield aiPlansAssault(p))&&!DUEL.countdown&&!op.earlyCondition){
     if(attack.first.cup&&attack.score>=30)return 'attack';
@@ -22332,6 +22455,8 @@ function aiEntryRisks(p,card,keys,vacated=[],resting=false){return battleRun((fu
 function aiRankEntryCells(p,card,cells,resting=false){return battleRun((function*(){
   if(!card||cells.length<2)return;
   const keys=(yield battleIter(cells,"map",c=>{return battleRun((function*(){return (c.name);}).call(this));})),guard=(yield aiBlockerFront(p,card,keys,[],resting));
+  const cover=(yield aiWildSafeCell(p,card,keys));
+  if(cover){(yield cells.unshift(...(yield cells.splice((yield keys.indexOf(cover)),1))));return;}
   if(card.name==='鬥山羊'&&(yield aiPlansFlock(p))){
     const ram=(yield aiRamEntry(p,card,keys));
     if(ram){(yield cells.unshift(...(yield cells.splice((yield keys.indexOf(ram)),1))));return;}
@@ -22401,6 +22526,12 @@ function aiFindEmptyFront(vacated=[],card){return battleRun((function*(){
   if((yield card?.name)==='鬥山羊'&&(yield aiPlansFlock(aiP))){
     const ram=(yield aiRamEntry(aiP,card,forced.length?forced:front));
     if(ram)return ram;
+  }
+  if((yield aiWildKeeper(card))&&(yield aiWildGarden(aiP))){
+    const rear=!front.length||(yield canEnterRear(aiP,card,new Map((yield battleIter(vacated,"map",k=>{return battleRun((function*(){return ([k,st.slots[k]]);}).call(this));})))));
+    const keys=forced.length?forced:rear?(yield front.concat((yield battleIter((yield battleIter(LANES_LR,"map",n=>{return battleRun((function*(){return ('b'+n);}).call(this));})),"filter",open)))):front;
+    const cover=(yield aiWildSafeCell(aiP,card,keys,vacated));
+    if(cover)return cover;
   }
   const guard=(yield aiBlockerFront(aiP,card,forced.length?forced:front,vacated));
   if(guard)return guard;
@@ -22508,6 +22639,11 @@ function aiTributePlan(p,card,materials,needed){return battleRun((function*(p,ca
   const side=(yield getP(p)),needsSpace=!(yield hasFreeSlot(p)),options=(yield battleIter(materials,"map",key=>{return battleRun((function*(){
     const u=side.slots[key];
     let loss=(yield aiFieldValue(p,u));
+    if((yield aiWildGarden(p))){
+      if((yield aiWildKeeper(u.card)))loss+=u.card.name==='教皇野人'?100:65;
+      if(u.card.name==='打造神殿的野人'&&side.fieldCard)loss+=24;
+      if(!(yield wildCard(u.card))&&(card.name==='教皇野人'||(yield battleIter((yield paUnits(p)),"some",([,x])=>{return battleRun((function*(){return (x.card.name==='教皇野人');}).call(this));}))))loss-=85;
+    }
     const line=(yield aiActiveLine(p)),plan=line&&AI_LINE_PLANS[line.title];
     if(plan&&!DUEL.countdown&&!(yield u.card.effect?.includes('被獻祭'))&&
        ((yield line.open.includes(u.card.name))||(yield plan.support.includes(u.card.name)))&&
@@ -23079,6 +23215,7 @@ function aiHoldIslandReveal(p,c,tributes=[]){return battleRun((function*(){
 }).apply(this,arguments));}
 function aiReserveUnit(p,c,tributes){return battleRun((function*(p,c,tributes){
   if((yield aiHoldImmediate(p,c,tributes)))return true;
+  if((yield aiWildGarden(p))&&(yield wildCard(c)))return false;
   const side=(yield getP(p)),enemy=(yield getP(3-p));
   if(!(yield aiPlansAssault(p))||window.xlwRoomChoice||enemy.earlyCondition||side.earlyCondition||
      !(yield canUseTraveler(p))||!(yield hasFreeSlot(p)))return false;
@@ -23235,10 +23372,27 @@ function aiSummon(isTactic,skipGraveGuard=false){return battleRun((function*(){
     const o=candidates[i];
     if(!o.skeleton&&((yield aiHoldImmediate(aiP,o.c,o.tributes))||(yield aiHoldIslandReveal(aiP,o.c,o.tributes))))(yield candidates.splice(i,1));
   }
-  const forest=key&&(yield canUseTraveler(aiP));
+  const garden=(yield aiWildGarden(aiP));
+  let forest=key&&(yield canUseTraveler(aiP));
+  if(garden){
+    const alternatives=(yield battleIter(candidates,"some",o=>{return battleRun((function*(){return ((yield wildCard(o.c))&&o.c.name!=='神父野人'&&o.c.name!=='教皇野人');}).call(this));}));
+    for(const o of candidates){
+      const left=(yield battleIter((yield paUnits(aiP)),"filter",([k])=>{return battleRun((function*(){return (!(yield o.tributes.includes(k)));}).call(this));}));
+      const pure=(yield battleIter(left,"every",([,u])=>{return battleRun((function*(){return ((yield wildCard(u.card)));}).call(this));}));
+      if(o.c.name==='神父野人'&&!(yield aiWildFinal(aiP))&&
+          (alternatives||forest&&!(yield battleIter(left,"some",([,u])=>{return battleRun((function*(){return (u.card.name==='教皇野人');}).call(this));}))))o.hold=true;
+      if(o.c.name==='教皇野人'&&(!pure||left.length<2)&&alternatives)o.hold=true;
+    }
+    // 教皇已在場且僅有野人時，避免森林小旅人或中立單位使全隊失去加星。
+    if((yield battleIter((yield paUnits(aiP)),"some",([,u])=>{return battleRun((function*(){return (u.card.name==='教皇野人');}).call(this));}))&&(yield battleIter((yield paUnits(aiP)),"every",([,u])=>{return battleRun((function*(){return ((yield wildCard(u.card)));}).call(this));}))&&
+       (yield battleIter(candidates,"some",o=>{return battleRun((function*(){return (!o.hold&&(yield wildCard(o.c))&&!(yield battleIter(o.tributes,"some",k=>{return battleRun((function*(){return ((yield st.slots[k]?.card.name)==='教皇野人');}).call(this));})));}).call(this));}))){
+      forest=false;
+      for(const o of candidates)if(!(yield wildCard(o.c))||(yield battleIter(o.tributes,"some",k=>{return battleRun((function*(){return ((yield st.slots[k]?.card.name)==='教皇野人');}).call(this));})))o.hold=true;
+    }
+  }
   if(intel&&candidates.length)(yield aiRankDeployments(aiP,candidates,forest?key:null,intel));
   (yield candidates.sort((a,b)=>{return battleRun((function*(){return (b.score-a.score||a.i-b.i);}).call(this));}));
-  const best=intel?(yield battleIter(candidates,"find",o=>{return battleRun((function*(){return (!o.hold);}).call(this));})):(yield battleIter(candidates,"find",o=>{return battleRun((function*(){return (!forest||o.score>=0&&(o.skeleton||o.daba||!(yield aiReserveUnit(aiP,o.c,o.tributes))));}).call(this));}));
+  const best=intel?(yield battleIter(candidates,"find",o=>{return battleRun((function*(){return (!o.hold);}).call(this));})):(yield battleIter(candidates,"find",o=>{return battleRun((function*(){return (!o.hold&&(!forest||o.score>=0&&(o.skeleton||o.daba||!(yield aiReserveUnit(aiP,o.c,o.tributes)))));}).call(this));}));
   if(best&&!best.forest){
     if(best.skeleton){
       if(!(yield startSkeletonPlay(aiP,best.c.name)))return false;
@@ -23410,6 +23564,7 @@ function aiDefensePositionScore(slots,threats,stats,plan,rankGuards,forecast){re
       score+=10*value.star+(u.state==='up'?1.2:.25)*(yield Math.max(0,value.power));
     }
     if(front&&rear&&!(yield reachable?.has('b'+lane))&&!(yield risk?.has('b'+lane))){
+      if((yield aiWildKeeper(rear.card))&&(yield aiWildGarden(p)))score+=rear.card.name==='野人傳教士'?28:20;
       if(mode==='guard'&&(yield stats.get(front)).block)score+=6;
       if(mode==='combo'&&(yield aiComboPiece(p,rear.card)))score+=4;
       if(mode==='control'&&(yield aiPersonaValue(p,rear.card)))score+=3;
@@ -27030,7 +27185,9 @@ function templeSummons(ctx,n){return battleRun((function*(ctx,n){
   const played=(yield battleIter((yield paUnits(p)),"some",([,u])=>{return battleRun((function*(){return ((yield fieldUnitName(u))==='逃離神殿的野神');}).call(this));}));
   (yield paQueue(ctx,(yield Array.from({length:n},()=>{return battleRun((function*(){return ({type:'CUSTOM',run(){return battleRun((function*(){
     if(side.fieldCard!==field||!(yield hasFreeSlot(p)))return;
-    const cards=side.fieldContents||[],i=(yield chooseZoneCard(p,(yield battleIter(cards,"map",m=>{return battleRun((function*(){return (m.card);}).call(this));})),wildCard,'選擇野神殿下方的野人'));
+    const cards=side.fieldContents||[],pool=(yield battleIter(cards,"map",m=>{return battleRun((function*(){return (m.card);}).call(this));}));
+    const i=(yield aiWildGarden(p))?(yield aiBestEligibleIndex(pool,wildCard,c=>{return battleRun((function*(){return ((yield aiWildSummonValue(p,c)));}).call(this));})):
+      (yield chooseZoneCard(p,pool,wildCard,'選擇野神殿下方的野人'));
     if(i<0)return;
     const part=(yield cards.splice(i,1))[0];
     (yield summonEffectUnit({...ctx,originalOwner:part.owner},false,played,[part.card],0));
@@ -30175,8 +30332,9 @@ for(const name of ['野神殿','野神殿的後花園'])paOwnPhase(name,'main_ph
     if(!(yield isLegalEffectTarget(p,key,{owner:p,sourceCard:ctx.card,controller:'self'})))continue;
     for(const [i,m] of (yield (yield storageParts(p,u)).entries()))if((yield valid(m.card)))(yield options.push({key,i,card:m.card,name:key+' '+m.card.name}));
   }
-  const chosen=[];
-  while(options.length&&chosen.length<2){
+  const garden=(yield aiWildGarden(p));
+  const chosen=garden?(yield aiWildStorage(p,options)):[];
+  while(!garden&&options.length&&chosen.length<2){
     if(AI_ENABLED[p]&&options[0].key&&!(yield battleIter((yield paUnits(p)),"some",([,u])=>{return battleRun((function*(){return ((yield fieldUnitName(u))==='逃離神殿的野神');}).call(this));})))break;
     const i=(yield chooseZoneCard(p,options,()=>{return battleRun((function*(){return (true);}).call(this));},'選擇至多兩張野人單位卡（已選 '+chosen.length+' 張）',!AI_ENABLED[p]));
     if(i<0)break;
@@ -37737,6 +37895,14 @@ document.addEventListener('DOMContentLoaded',()=>{
 document.addEventListener('DOMContentLoaded',()=>{
   // Add the newest entry first. The button, date groups and read marker all use this list.
   const releases=[
+    {version:207,date:'2026-12-26',title:"高清卡圖與全螢幕檢視",items:[
+      "圖鑑、組牌及對戰詳情會先顯示縮圖，再按需載入高清卡圖。已快取的高清圖可離線檢視，載入失敗仍保留縮圖。",
+      "點選詳情大圖即可全螢幕查看。手機可用雙指縮放與拖曳，桌機支援滾輪和加減按鈕。"
+    ]},
+    {version:206,date:'2026-12-26',title:"進化野人新增後花園回召流派",items:[
+      "普通與困難 AI 新增第四種進化野人打法，保護野人傳教士，利用後花園回召野人並多線進攻。",
+      "中期以教皇野人爭取提早結束，最後一次己方回合優先讓神父野人召回兩隻野人。"
+    ]},
     {version:205,date:'2026-12-26',title:"防守階段橫放、打鼓猴子與歡樂島配牌",items:[
       "單機與連線對戰中，進攻單位在防守階段完成橫放後，才會顯示召喚階段。行動紀錄也會依序顯示。",
       "歡樂島夜市美食流派固定搭配沒花鹿、珍珠ㄋㄟ茶、V領黑熊、旺來酥、刈包與女王石。普通與困難 AI 會優先保留有展示效果的手牌。",
@@ -38585,7 +38751,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 </style>
 <script>
 (()=>{
-  const build=/* LEARNING_BUILD */205;
+  const build=/* LEARNING_BUILD */207;
   const choice=document.getElementById('learnSolo'),status=document.getElementById('learnStatus');
   const key='xtcg-learning-opt-in-v1';
   const enabled=()=>{try{return localStorage.getItem(key)==='yes'}catch{return false}};
@@ -39422,6 +39588,244 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>xtcg-foil{scale:1.08}
 
 </script>
 <style>
+img[data-hd]{cursor:zoom-in;touch-action:manipulation}
+img[data-hd]:focus-visible{outline:3px solid #ffe29e;outline-offset:2px}
+button.hd-enlarge{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;margin:2px 0 6px;min-height:32px;max-width:100%;font-size:13px;font-weight:600;color:#f6dfa5;border:1px solid #927443;background:#202635;border-radius:18px;width:fit-content}
+button.hd-enlarge svg{width:16px;height:16px;flex:none}
+#artViewer{inset:0;position:fixed;margin:0;border:0;padding:0;width:100%;height:100%;height:100dvh;max-width:none;max-height:none;background:radial-gradient(ellipse at 50% 40%,#202c46,#080e1c 70%);color:#f6f3ea;overscroll-behavior:none;overflow:hidden;box-sizing:border-box}
+#artViewer[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+#artViewer::backdrop{background:#070b13}
+#artViewer button{border-radius:50%;display:grid;place-items:center;background:#202b41;border:1px solid #45516b;color:#f3f4f9;width:44px;height:44px;min-width:44px;padding:0;font:500 24px/1 system-ui;touch-action:manipulation}
+#artViewer button:disabled{opacity:.38}
+#artViewer button:focus-visible{outline:2px solid #ffd381}
+#artViewer .hd-bar{display:flex;align-items:center;gap:10px;padding:calc(env(safe-area-inset-top) + 8px) max(14px,env(safe-area-inset-right)) 6px max(14px,env(safe-area-inset-left))}
+#artName{margin:0;font-size:clamp(15px,2.6vw,19px);font-weight:650;color:#ffe0a0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1}
+#artQuality{font-size:12px;color:#c1cbdf;white-space:nowrap}
+#artStage{overflow:hidden;position:relative;display:grid;place-items:center;min-height:0;touch-action:none;user-select:none;-webkit-touch-callout:none;cursor:zoom-in}
+#artStage img{position:absolute;display:block;width:100%;height:100%;object-fit:contain;max-width:none;max-height:none;pointer-events:none;transform-origin:center}
+#artViewer .hd-tools{display:flex;justify-content:center;align-items:center;gap:12px;padding:10px 0 calc(10px + env(safe-area-inset-bottom))}
+#artViewer #artScale{font-size:14px;font-weight:650;width:86px;border-radius:25px;color:#ffe2a2;border-color:#97794b;font-variant-numeric:tabular-nums}
+#artViewer #artFit{font-size:14px;min-width:66px;border-radius:24px}
+#artViewer #artScreen[hidden]{display:none}
+@media(max-height:500px) and (orientation:landscape){
+  #artViewer[open]{display:block}
+  #artStage{height:100%}
+  #artViewer .hd-bar,#artViewer .hd-tools{position:absolute;z-index:1;right:max(5px,env(safe-area-inset-right));padding:0;flex-direction:column;gap:6px}
+  #artViewer .hd-bar{top:6px;flex-direction:row}
+  #artViewer .hd-tools{right:auto;left:max(5px,env(safe-area-inset-left));bottom:8px}
+  #artName,#artQuality{display:none}
+}
+</style>
+<dialog id="artViewer" aria-labelledby="artName">
+  <div class="hd-bar"><h2 id="artName">卡圖</h2><span id="artQuality" role="status"></span>
+    <button type="button" id="artScreen" title="切換全螢幕" aria-label="切換全螢幕" hidden>⛶</button>
+    <button type="button" id="artClose" aria-label="關閉卡圖" autofocus>×</button>
+  </div>
+  <div id="artStage"><img alt="" draggable="false"></div>
+  <div class="hd-tools">
+    <button type="button" id="artMinus" aria-label="縮小">−</button>
+    <button type="button" id="artScale" title="還原尺寸" aria-label="還原尺寸">100%</button>
+    <button type="button" id="artPlus" aria-label="放大">＋</button>
+    <button type="button" id="artFit" title="原圖尺寸">原寸</button>
+  </div>
+</dialog>
+<script>
+(()=>{
+  const dialog=document.getElementById('artViewer');
+  if(!dialog?.showModal||!window.HTMLImageElement)return;
+  // Only the print already displayed is eligible. Never select a variant by name.
+  const prints={"card_0000.jpg":"96e5a45f9f03df9cc9f8","card_0001.jpg":"3ce0ff8575c2e21d907a","card_0002.jpg":"9129a3770442d3296b26","card_0003.jpg":"b698ba305bc279c9fb19","card_0004.jpg":"6d685b52db3cfa0ff6f7","card_0005.jpg":"829d93eb184edd295b17","card_0006.jpg":"48ce73db6e135470ac9e","card_0007.jpg":"ecd7e647dddc132cc988","card_0008.jpg":"5aeca24bce1f580b8162","card_0009.jpg":"8e39765f6a3494daa2eb","card_0010.jpg":"0c51baa793546ddeb333","card_0011.jpg":"270bcde3d990c2e28e90","card_0012.jpg":"3e73f9ea50d19b19c900","card_0013.jpg":"d2ee8588d5b08cf3fb12","card_0014.jpg":"19ca22c8875a82c8c4e1","card_0015.jpg":"dcc3b772e6fd029ae580","card_0016.jpg":"e253196e6e3c89788fcb","card_0017.jpg":"f2f8715beca719094e6b","card_0018.jpg":"2bc7c957a5624da176f0","card_0019.jpg":"b55411f35c51b8007575","card_0020.jpg":"d0e6128fdacd369efcb1","card_0021.jpg":"8783416c419e21d6130c","card_0022.jpg":"70950b961407393c0b13","card_0023.jpg":"585729f6ca79a2ed22ee","card_0024.jpg":"809d29eef2ec1155956b","card_0025.jpg":"2e2fb976f7c49df83fd9","card_0026.jpg":"6b77692d3a3c3874a769","card_0027.jpg":"e170a2b5eb1d64916abf","card_0028.jpg":"c399981cf18b6f24ee75","card_0029.jpg":"a457aca4cc003b2f1b3f","card_0030.jpg":"77302432945eb7570915","card_0031.jpg":"faaa1c561c41c8240bdb","card_0032.jpg":"d1cb7fed6ef7f9d76ca9","card_0033.jpg":"63fb7a383a7472994ede","card_0034.jpg":"13703a667131c3eb2068","card_0035.jpg":"17f54d62fd1ac8a4077d","card_0036.jpg":"6fea6d0229d9a0c7431c","card_0037.jpg":"2d71b3c053b30b9847de","card_0038.jpg":"63ee55f6dde3d1d69396","card_0039.jpg":"5fcf87fee5245cde8d69","card_0040.jpg":"a04611064791fe4ee80c","card_0041.jpg":"ff465474b246b423c3e3","card_0042.jpg":"e6af150cfa7a5b17463e","card_0043.jpg":"6a3786be44782206cc6c","card_0044.jpg":"14c1859efe89e2b6e65b","card_0045.jpg":"3f27703b287b1e558fa5","card_0046.jpg":"2fe9f897380f4794c9c2","card_0047.jpg":"8969e1ef4666ececabe3","card_0048.jpg":"7104a87ebc8ce440a93f","card_0049.jpg":"bad027b29d643ca69752","card_0050.jpg":"a49a28aa49b5c05c8802","card_0051.jpg":"11b9438ce15e0ec48ba7","card_0052.jpg":"03d0972228ac4de37a4b","card_0053.jpg":"c80cda197c4eb2ca0b1f","card_0054.jpg":"eb069451f3d64fe45f68","card_0055.jpg":"8431338f9c1eaaa3d9a0","card_0056.jpg":"fc67e06d13d5c221b995","card_0057.jpg":"637f0fa2fbf6970a9393","card_0058.jpg":"b2064005ed2f5517734c","card_0059.jpg":"c1444269de79d8cd3e0b","card_0060.jpg":"36ecbda4fa1b901aca82","card_0061.jpg":"82cc710ae6dc1cbf0ead","card_0062.jpg":"d02fdcd71437bf8a9ebe","card_0063.jpg":"f20b0964b97dfb75c7e7","card_0064.jpg":"835b27f969dc1f89c2ad","card_0065.jpg":"9fcf2b8dcba45d135d3a","card_0066.jpg":"52a936d1ec979e13bdc5","card_0067.jpg":"cd351f90a7c82715733d","card_0068.jpg":"849c0b9e6ed2296ec894","card_0069.jpg":"3c1013b86401641756a5","card_0070.jpg":"4a7a91c74eac3f769e94","card_0071.jpg":"2072210bebd062c4a432","card_0072.jpg":"04f882f510fb60d8c2ca","card_0073.jpg":"de74e377d5f1eb174edf","card_0074.jpg":"257dbefb57e59f56f459","card_0075.jpg":"97af3b0d934781c65792","card_0076.jpg":"5fd56dbbc8c03285a0a0","card_0077.jpg":"e4404d6ce8f5d339f497","card_0078.jpg":"134b63efe0e0ec2b9ca5","card_0079.jpg":"3803f534ab9a66929306","card_0080.jpg":"d3929e400c8ecef47a84","card_0081.jpg":"4438a3dc84f58fae170f","card_0082.jpg":"39281c4c776a4b1f49d5","card_0083.jpg":"4f4fc0a88b0bee5ce88b","card_0084.jpg":"37891498bb998d45cea3","card_0085.jpg":"ac0ab430fc3b852cfaf2","card_0086.jpg":"80a9483878188797f31f","card_0087.jpg":"175dc84bd250481ae55d","card_0088.jpg":"cc4d9e2961d619c02b7a","card_0089.jpg":"1e198aa9bc93d11f8f37","card_0090.jpg":"8459457488a57d904c68","card_0091.jpg":"7106a256de8c1d2788b5","card_0092.jpg":"89cc8357e1b25e21d1fe","card_0093.jpg":"fe04cd541ee855a5c65f","card_0094.jpg":"f3168188008ec218274f","card_0095.jpg":"c4690d7334425aca811c","card_0096.jpg":"326ad95a7e2a373b8b41","card_0097.jpg":"1cb9d3ab12a7ae3ce188","card_0098.jpg":"d7107297d54a335eccb5","card_0099.jpg":"2cda363d392e21beccec","card_0100.jpg":"e3a47df9b127def98be6","card_0101.jpg":"b233b706e1e4eba968e1","card_0102.jpg":"bae9e6a75c920cfd3368","card_0103.jpg":"61624aec8e57b9d91cc1","card_0104.jpg":"df57fbe6ab96e2439f7d","card_0105.jpg":"f36583034d584e785a2d","card_0106.jpg":"c514390578a5b8cc9593","card_0107.jpg":"4064c57795ccf98ea9fd","card_0108.jpg":"9de39c5cbb63ba4d7da1","card_0109.jpg":"09c78a58c2d4ce4cf383","card_0110.jpg":"b51d7f30756f997591d2","card_0111.jpg":"cf8f48642e09200ff8cd","card_0112.jpg":"567ed3eff0c6dfcf90c6","card_0113.jpg":"ac9c1976ef285e40dd60","card_0114.jpg":"295e8bceb31e4732942a","card_0115.jpg":"96fc407e42e85e05442a","card_0116.jpg":"3ce02aed24781476734d","card_0117.jpg":"428a203ca4bd2982067c","card_0118.jpg":"b6fb81e5d2f03f3fe668","card_0119.jpg":"a5a351f7062dd33d298a","card_0120.jpg":"ea08ecdd532722604876","card_0121.jpg":"9c30d9601760730165a4","card_0122.jpg":"446fc63bc2a82b4f8869","card_0123.jpg":"16788055c5173832b770","card_0124.jpg":"a8520f5174f142ca9211","card_0125.jpg":"58f7bc2eeaa23507de24","card_0126.jpg":"27f763a656569b27392a","card_0127.jpg":"e9c0302dc6e9bb35eafa","card_0128.jpg":"e32167b041debd264fb8","card_0129.jpg":"ffa29d9d5d79be640cbd","card_0130.jpg":"6f694ca98c7c448f02fb","card_0131.jpg":"cc66d1f4b1698079ebd7","card_0132.jpg":"e3a85e28ec0c9c7f4754","card_0133.jpg":"c88c61273030a59f82e1","card_0134.jpg":"25c50ef2dcdbbddac060","card_0135.jpg":"b3a1d0ef4f448081cb64","card_0136.jpg":"43520bccd895ced762dc","card_0137.jpg":"3b3bbb3c95cafedca1be","card_0138.jpg":"ca4869311ea9c9844ebd","card_0139.jpg":"9ec1a2fd7c248e883af8","card_0140.jpg":"2be46e694b1f9730ca51","card_0141.jpg":"7ff80b97b83dd36afe15","card_0142.jpg":"2b776aca186889b2a83c","card_0143.jpg":"ca9ddac33516489a4e99","card_0144.jpg":"e2656ee911949a7199d7","card_0145.jpg":"32c0dbd4f2235717b05d","card_0146.jpg":"c1bff823cf632a15e696","card_0147.jpg":"f3453decc19ecefe7482","card_0148.jpg":"d71f2bd75341b78102d3","card_0149.jpg":"e747100aa50cf0abc389","card_0150.jpg":"1cc5ff39ba3f8a74263b","card_0151.jpg":"8a4dde2434023cd90bac","card_0152.jpg":"f53fb1b71900eeb25afe","card_0153.jpg":"5a104f4ec7ea25af61f0","card_0154.jpg":null,"card_0155.jpg":"25c1136bc33cf45c76ce","card_0156.jpg":"39b80cf991a234362d6b","card_0157.jpg":"b82f7a8fcb469f74310c","card_0158.jpg":"de113dcc9195c31823cb","card_0159.jpg":"836793f55da89c02ac06","card_0160.jpg":"963fffdd49ba839ba1ab","card_0161.jpg":"53694ac473a170227843","card_0162.jpg":"21dc93505c4b29ae6a52","card_0163.jpg":"89fe5470c07b00696dde","card_0164.jpg":"7b25de99f53b096a4935","card_0165.jpg":"3bc95c98a5c5551fb5ce","card_0166.jpg":"b14b2848ba5db2780efc","card_0167.jpg":"31d4e119bfecc9d2071c","card_0168.jpg":"d6d41a0dd6496311acb8","card_0169.jpg":"a5db01f2a8e47d81c27c","card_0170.jpg":"c2b4383588aed2c9eeba","card_0171.jpg":"ecd1b486f19d3a8d8a30","card_0172.jpg":"2e81de54b46dc75baa22","card_0173.jpg":"06303a8c5cde403195a2","card_0174.jpg":"20db2df9a4b81c298598","card_0175.jpg":"dba38b5ef9e8ca7a7227","card_0176.jpg":"22590a51077d8027c8ba","card_0177.jpg":"24df8694f2af34327403","card_0178.jpg":"bff66e89ed5eadeccd64","card_0179.jpg":"6b4f04ffd70e7eb8a38d","card_0180.jpg":"209d0fff04d563147f48","card_0181.jpg":null,"card_0182.jpg":null,"card_0183.jpg":null,"card_0184.jpg":"c4d0adb7f6bdc96b89f4","card_0185.jpg":"0389955ab652f6387bd7","card_0186.jpg":"c58ef145ccb26e14e07c","card_0187.jpg":"bfd602a41a8a26c941f9","card_0188.jpg":"14f58d2c64e7824b8183","card_0189.jpg":"6d122bf8882f8026541e","card_0190.jpg":"a62cdcda5bd4544646a7","card_0191.jpg":"9b714cacd61573998283","card_0192.jpg":"0ba535e7fd1b50d0baf9","card_0193.jpg":"9415415dad823f3e6324","card_0194.jpg":"a5347b2ad0f434547819","card_0195.jpg":"7c36af38f6b0cba3b104","card_0196.jpg":"253e40089502020c90b2","card_0197.jpg":"64c39e260df5c4d3f096","card_0198.jpg":"776f002b9fce19dbff75","card_0199.jpg":"d703995e982bab16aa45","card_0200.jpg":"7fb855083ac79af52450","card_0201.jpg":"30f977d1a59691b27e5b","card_0202.jpg":"f385efc29597aa63e4ce","card_0203.jpg":"cbf9ceab68bdf0d15367","card_0204.jpg":"5a778e86fe7969e1b5ec","card_0205.jpg":"47a0de1199197c814852","card_0206.jpg":"7d606adc5265e4d08998","card_0207.jpg":"941c59a66e3c3017573b","card_0208.jpg":"ac2ba2bdbe18980669ba","card_0209.jpg":"57c946469ccd26a94199","card_0210.jpg":"453c2d8d019fff12835d","card_0211.jpg":"428a94019578a9ec2ae6","card_0212.jpg":"11b8a42acd5b4f56804c","card_0213.jpg":"17bb521517491e280e55","card_0214.jpg":"8100a43b9644901e53ba","card_0215.jpg":"234e3485bced2e2f19e9","card_0216.jpg":"946a4b8844549c5ca6fa","card_0217.jpg":"66191b6c9c91d5de2bde","card_0218.jpg":"820106802f91e8e02a8c","card_0219.jpg":"30eb0ada6f65b77cab71","card_0220.jpg":"4044ab4f6320717c38b0","card_0221.jpg":"b4a2237a9fca74e444e6","card_0222.jpg":"aebb1e5d94ffbb78e4e5","card_0223.jpg":"9040eaa48b79f955af49","card_0224.jpg":"cb4cf4bde30b32e52377","card_0225.jpg":"5823c04ace4eb9cfc39f","card_0226.jpg":"6cc0896a6ff9c64ab6ef","card_0227.jpg":"e378a54f33af9c1ab671","card_0228.jpg":"d1059dd4b92066aa4097","card_0229.jpg":"d523c7dcdaf59ed4f2cb","card_0230.jpg":"e37a988801e8e229ce74","card_0231.jpg":"cf81b218f05d6812d946","card_0232.jpg":"86c7a5437ac09387169c","card_0233.jpg":"5d77cb0f6b7ebf0a8dc2","card_0234.jpg":"ee7b992d790059feed7a","card_0235.jpg":"595feb25e42f1d6fd9fc","card_0236.jpg":"c5f870e74c788c3cc59c","card_0237.jpg":"383379fdcd470731ebf7","card_0238.jpg":"dd2b00db0cb07081f215","card_0239.jpg":"deccc64396b96a89c311","card_0240.jpg":"f9c4bc4dc140110f702e","card_0241.jpg":"406220d3fc8e2ee53be1","card_0242.jpg":"9783eb35797d1b2e266d","card_0243.jpg":"ccee5d8ce8fdb8d8b322","card_0244.jpg":"d5bd353524ce6fafd424","card_0245.jpg":"8829ae0fbcd9bd543082","card_0246.jpg":"ea1d03790dc953cdd9c4","card_0247.jpg":"86d7b02e4e259c3b5f52","card_0248.jpg":"69d2d9b3225622b873ef","card_0249.jpg":"487b928b9a55f4dd8348","card_0250.jpg":"e06c333b3a35bf06b4e1","card_0251.jpg":"c32bbb3af4cc8360cc2d","card_0252.jpg":"96ca8e80aee44dc23ab3","card_0253.jpg":"9ef3fe2864b24f71c823","card_0254.jpg":"032e7bd60209a21ef0bb","card_0255.jpg":"258f38f3b033cc6329e8","card_0256.jpg":"60db392c2638aff1a593","card_0257.jpg":"5584d8d4288b51f33f70","card_0258.jpg":"3b5cceda6988416056f7","card_0259.jpg":"da7d04a90abbaf66bbe4","card_0260.jpg":"d9098678b5a2c9371ce9","card_0261.jpg":"1245b37cac6ee683a525","card_0262.jpg":"86438d25f2eb727bb925","card_0263.jpg":"1c4420ca77f543cd2bd1","card_0264.jpg":"4894d0d8396f8fb4458c","card_0265.jpg":"156cc3bc909ef0362b99","card_0266.jpg":"475f521948663b4886e2","card_0267.jpg":"7da459caba082f46473e","card_0268.jpg":"21d7a95facccb3fb28ab","card_0269.jpg":"c5cc76f9b15cb814ec8b","card_0270.jpg":"971e85601b93057fcde9","card_0271.jpg":"350fef7e9f48587f056b","card_0272.jpg":"5127dee24805f23523ed","card_0273.jpg":"3e46ce11617bddf00916","card_0274.jpg":"67510c4d4bf397081f20","card_0275.jpg":"9585cffb3bc597e75b75","card_0276.jpg":"a8ff81a9eeecf6c24b8f","card_0277.jpg":"2a071522a380af8d9a39","card_0278.jpg":"06e46be5b4409bfc6916","card_0279.jpg":"c1d7c7beb9314a0d8880","card_0280.jpg":"15ec6469286d8d7bee3d","card_0281.jpg":"5a499e159bd3e3c19e82","card_0282.jpg":"0e2e76f2143fe2793ca9","card_0283.jpg":"c7ac560b4a1abcb23e4c","card_0284.jpg":"ebffe2f9134a1b0a92a7","card_0285.jpg":"765db7c08d344a78bfd6","card_0286.jpg":"a78430480770d3f0fa0c","card_0287.jpg":"18331b9f4b2d8590ce3d","card_0288.jpg":"108a41f2faa35ab4b223","card_0289.jpg":"47636715b0538a6e2329","card_0290.jpg":"2275eb62226970a2513a","card_0291.jpg":"533e64bba1099aa50f02","card_0292.jpg":"506f8d205c8faaece232","card_0293.jpg":"8eab3d1a5241460071c4","card_0294.jpg":"0d3e08be58ccf08b684d","card_0295.jpg":"f9562b2276bd30bcafec","card_0296.jpg":"1fc204479ea9b26261ee","card_0297.jpg":"a1c1ca443f8c7e875868","card_0298.jpg":"4a008567637225d2d8bd","card_0299.jpg":"fc1cbd2d94398a5f6547","card_0300.jpg":"1beab56a5d70d0826160","card_0301.jpg":"0b560b1ee33776b55e56","card_0302.jpg":"53c713b7f45433f5ae36","card_0303.jpg":"a955c1e0d1e0c6b107ce","card_0304.jpg":"4ab35288f0fb4806f269","card_0305.jpg":"37306d44f5f84db0ad34","card_0306.jpg":"64f1b99585ed8e06141d","card_0307.jpg":"a17b49b07db69df0a18f","card_0308.jpg":"35acf3a5451d42616ffe","card_0309.jpg":"3af5282ddfc8354d0db7","card_0310.jpg":"1836c32334b7af40477d","card_0311.jpg":"64e7eb0a1885a8654728","card_0313.jpg":"bd1a66ad2dc74e4d4247","card_0314.jpg":"4059861cfb7d2a83015d","card_0315.jpg":"312fe6498e4364d26c56","card_0316.jpg":"4e40783bffbc595e0265","card_0317.jpg":"4d14ce07c793fac1974b","card_0318.jpg":"6aafba4257e91abee645","card_0319.jpg":"5a41242da11ccd049ca0","card_0320.jpg":"706e92e1b902d945a980","card_0321.jpg":"e803d77105c1efb25ad9","card_0322.jpg":"66274fa5451671f1c66d","card_0323.jpg":"93a6893ca50aeaab2421","card_0324.jpg":"9d46bc88a45174594762","card_0325.jpg":"1efb25469bf42db67174","card_0326.jpg":"47fd8446d5ee521d328f","card_0327.jpg":"1f5887f53093618f1cac","card_0328.jpg":"2f6d596a69256efe0879","card_0329.jpg":"531e043cbe55b791145a","card_0330.jpg":"505855c69adc3a0059a2","card_0331.jpg":"13e90d38642b89b8be69","card_0332.jpg":"65bce53f6ce91cfd820b","card_0333.jpg":"125a1fabf4e672d18f01","card_0334.jpg":"0ea63437eb9ee46c7e2b","card_0335.jpg":"64261abcd78a1baf5cb9","card_0336.jpg":"837f04849d92fcc91640","card_0337.jpg":"0461f8e2b5235b6e1041","card_0338.jpg":"88a8bd936f7a84049f5e","card_0339.jpg":"b9f2a6bdb3b7b17841fc","card_0340.jpg":"eaa0db8fe16b239b551a","card_0341.jpg":"2c026c1e733dfd1442e3","card_0342.jpg":"8a21c52e624bebd7064f","card_0343.jpg":"0b3400dbc692d448c363","card_0344.jpg":"8080e3aaeeb503dd19bf","card_0345.jpg":"3a44a3329416b4b0c5c9","card_0346.jpg":"26a99647a49e8ced9046","card_0347.jpg":"fd04e5094f64e9833efc","card_0348.jpg":"cf1135d8dffa05fd9090","card_0349.jpg":"d0ce41a99f2563f4ef74","card_0350.jpg":"5b4b7764e01cc5458e35","card_0351.jpg":"087041456f73fc901644","card_0352.jpg":"118171317bf988906d57","card_0353.jpg":"418edda5d10ae96a6d6c","card_0354.jpg":"2e825fe414ebc8c1a6b6","card_0355.jpg":"327bf2ce455cac4e70df","card_0356.jpg":"5166e88cd64001e7871a","card_0357.jpg":"09e63f2f647c398dd841","card_0358.jpg":"9d61a07889f9f66bcbd4","card_0359.jpg":"b8489840215a12085f57","card_0360.jpg":"2cbea43da1eb4f1b0502","card_0361.jpg":"ebf25c7a22a09ec3dd4f","card_0362.jpg":"52c7771197b9377eb4f9","card_0363.jpg":"0be898067143dc34da03","card_0364.jpg":"29193aa12f8b9f93b436","card_0365.jpg":"b6bd2229a3e51d63aed6","card_0366.jpg":"d4086310a3a198e4918a","card_0367.jpg":"9afc511c8789a4184ba9","card_0368.jpg":"e784a06d8f279c3f638c","card_0369.jpg":"1877059b5081f61b06fe","card_0370.jpg":"b4d7cb1f7d3c55977902","card_0371.jpg":"13f755fb432f64a26aa2","card_0372.jpg":"62ae1e5f3e68caceb2cd","card_0373.jpg":"fbc001008a7f6bc7c4c5","card_0374.jpg":"cb62dd13db869551c95a","card_0375.jpg":"1391eb9715321a45071c","card_0376.jpg":"af1d5da538512e1a4dbc","card_0377.jpg":"4928e7a00188764be2db","card_0378.jpg":"d24acbb8483ecdb42a25","card_0379.jpg":"e43cb8e631e518800ba1","card_0380.jpg":"34b231ee90c584975dd3","card_0381.jpg":"65ba13383b5983572983","card_0382.jpg":"f098fe2050f71b0ef40e","card_0383.jpg":"be79e79053d4d84e115f","card_0384.jpg":"bf1c639bb6968641a949","card_0385.jpg":"ca064118a78770fa4063","card_0386.jpg":"baf12918b7c053a97314","card_0387.jpg":"36b3a89c20bf20d9d523","card_0388.jpg":"6e3235d179ad881bb342","card_0389.jpg":"9db7b7fcf283f451cf8a","card_0390.jpg":"f8ae34d1afd32a36b00b","card_0391.jpg":"130f143e3163e4fff4bd","card_0392.jpg":"e72f5c462679381fb5a8","card_0393.jpg":"15fe6d756bba9ddd6b0c","card_0394.jpg":"027b2053ff8faddb92b0","card_0395.jpg":"1bc53b355f1398f22c60","card_0396.jpg":"1fa6b25b8047f92443f9","card_0397.jpg":"3fd8547f668e115fc516","card_0398.jpg":"12c2b327594bc2944ce2","card_0399.jpg":"f34409fd650141cd7763","card_0400.jpg":"4145f8587d3d438058e6","card_0401.jpg":"af00434fc009c031175f","card_0402.jpg":"eda1c8dbd9d85981e639","card_0403.jpg":"11c9516cc64330eb704f","card_0404.jpg":"6a6521f305f4b6b6c623","card_0405.jpg":"09e6002109b2c25d8e43","card_0406.jpg":"12ef29b54fa00be3bfb2","card_0407.jpg":"0152f5e02a380fc8bfd9","card_0408.jpg":"ab608aaf688907de468e","card_0409.jpg":"1427a3006e354b6449d7","card_0410.jpg":"0f7645d964606be7841c","card_0411.jpg":"f88dbadabf1a9f4af9dc","card_0412.jpg":"158a50c06ae6262fb0e7","card_0413.jpg":"135085cb50c22ea97117","card_0414.jpg":"1d8198dda0da2638201d","card_0415.jpg":"acbbc197df7629e13ddf","card_0416.jpg":"a8cb4d8c7d5cd85dec1f","card_0417.jpg":"b34d20066ea02dd8be28","card_0418.jpg":"3e5a4f144ffe40b5b1f3","card_0419.jpg":"cd71a1abaad1d89124f5","card_0420.jpg":"39e468f1ff2c75b8b31b","card_0424.jpg":"8d9ae62d681005abe1c9","card_0425.jpg":"2384a659fbe3b994ee89","card_0426.jpg":"16ff88c94d2a8687497b","card_0427.jpg":"425f672c5fd4a8a1521e","card_0428.jpg":"a4d6912ae7c764507532","card_0429.jpg":"a818985193d8d4f59c93","card_0430.jpg":"1e1850615adfe186a86c","card_0431.jpg":"a4d378dc6203321607da","card_0432.jpg":"8210a4ed940674e555e9","card_0433.jpg":"d5dd166d579155968823","card_0434.jpg":"608cfb886423e98f3723","card_0435.jpg":"37e8c0abbe96607ac9f1","card_0436.jpg":"dbecb72e5300115bea2d","card_0437.jpg":"7893b65f9f75e0166b03","card_0438.jpg":"7cd18d61e02bf339b6ef","card_0439.jpg":"8217a66aaa4d6872bf50","card_0440.jpg":"86111cb1459602885d75","card_0441.jpg":"5b60f9efd3307d8f3f17","card_0442.jpg":"3e0f59fdd849e481716a","card_0443.jpg":"78debba0e9408c6432dd","card_0444.jpg":"7c50ddc5424429d1e647","card_0445.jpg":"92afb797c64a0886d66e","card_0446.jpg":"07628695ee6b64203a85","card_0447.jpg":"d2372374acfc1d0ae169","card_0448.jpg":"a9e325a267a62f761373","card_0449.jpg":"6a36b1e647db12a36513","card_0450.jpg":"cda4587559fa15f3bbaa","card_0451.jpg":"8d3ea35f55767ddb4be0","card_0452.jpg":"9836fd71ea4eedc6e626","card_0453.jpg":"b77af67397c091478c7a","card_0454.jpg":"dca89daf9875788d6ddd","card_0455.jpg":"b745fd4972414f98cdc6","card_0456.jpg":"cc9652a47ff2e3190ed9","card_0457.jpg":"876f5fb914af949c4e85","card_0458.jpg":"0b6e96ba48f23c0dd3fe","card_0459.jpg":"713f13c6e7f0ac1c9de4","card_0460.jpg":"5c2fa9567d411cae8d32","card_0461.jpg":"32d8157adb615f8c1f77","card_0462.jpg":"61d5af4c897ce27afeec","card_0463.jpg":"86b7116772cf934964e3","card_0464.jpg":"8100295a3fa0d9b5636a","card_0465.jpg":"4b43a15263b2a18cee94","card_0466.jpg":"838be7863c0760d5514d","card_0467.jpg":"e810dd25a634818dbbbd","card_0468.jpg":"19570ff5f449519a79e8","card_0469.jpg":"b38141e410bbc1d03547","card_0470.jpg":"c846783a2f6de96091e1","card_0471.jpg":"f2f545c76a9888d8f5a7","card_0472.jpg":"d2da5f35d5ebf0459036","card_0473.jpg":"10c62145a553eb3eb0d1","card_0474.jpg":"dc0f1273ff7d58761b18","card_0475.jpg":"8a1339868f3770229ea7","card_0476.jpg":"3578fbd1f5e6886d5bfd","card_0477.jpg":"54ce600b0a376a299beb","card_0478.jpg":"44b85cf8a4392d162311","card_0479.jpg":"fa660503324f19b889d3","card_0480.jpg":"551dbcfa623e2d1e4ec1","card_0481.jpg":"cc9bdfd8ea24591649de","card_0482.jpg":"59a98fde42e489cc4619","card_0483.jpg":"ac513c1cf60cd67865a1","card_0484.jpg":"36f2814b0729a096d573","card_0485.jpg":"40351d32287ff27ff7e1","card_0486.jpg":"f5eb9380420975bc769c","card_0487.jpg":"4fc5ea5ba707c7f56248","card_0488.jpg":"0e8cac26bdb5f28020cf","card_0489.jpg":"a71783425ee3ecf52618","card_0490.jpg":"a0000cb1cfa4e531e67f","card_0491.jpg":"d04c22d39b030834dff0","card_0492.jpg":"bc00cbcf880cd9250ad7","card_0493.jpg":"72b333b8f0e1d1c369dd","card_0494.jpg":"db4105d84a02683778d8","card_0495.jpg":"1a2e7c86ac19448d551c","card_0496.jpg":"e0dc7f2afa9ab5352fde","card_0497.jpg":"85e2e3efba5afeab8f95","card_0498.jpg":"1d817908a48807b40edd","card_0499.jpg":"ae07c1d8b984c5042e42","card_0500.jpg":"05abaa4a12eb149bba27","card_0501.jpg":"e4f8ce554bed57c19176","card_0502.jpg":"66a28659f86bc20ba83b","card_0503.jpg":"af5ffac9a477e734af20","card_0504.jpg":"906bf04618ad45ae3dc0","card_0505.jpg":"eca68302d9ee1b17dae1","card_0506.jpg":"115cd839c2d000adb8c6","card_0507.jpg":"05fa9dd1df6dbab562b9","card_0508.jpg":"01dcbcb9bc6c1cb48072","card_0509.jpg":"e502a68a4337f028f8c1","card_0510.jpg":"10c13811175050a9933c","card_0511.jpg":"8726ca14490afd931998","card_0512.jpg":"e2e76ff019970b83fd42","card_0513.jpg":"2b29d2d722fc237d608e","card_0514.jpg":"abdd6c9df673e60c230f","card_0515.jpg":"56b600bf5f79473f1feb","card_0516.jpg":"0ed38e708e5fc506b020","card_0517.jpg":"d30efb5fd315a7f47d98","card_0518.jpg":"1ec78eb49f662fe4e096","card_0519.jpg":"6baeec6571ba93c1478a","card_0520.jpg":"0f524c4c5598ddcf9a6e","card_0521.jpg":"75a21d48dd6536b63fde","card_0522.jpg":"470b51f33b514bd1cfd1","card_0523.jpg":"a99978cf850ee707dc53","card_0524.jpg":"8c59d6616b1a4158361c","card_0525.jpg":"fde57255bcc819d8f832","card_0526.jpg":"94ba6959d8f4a4a9bccd","card_0527.jpg":"36d32feb6c9efb7d12d7","card_0528.jpg":"d00e48858364992fe087","card_0529.jpg":"6e82414474a7ef9b7d43","card_0530.jpg":"9d60c14970274b867385","card_0531.jpg":"c205d385bd940fa8d526","card_0532.jpg":"97527b68b601a99bd566","card_0533.jpg":"9989f78b3a64f1c0a089","card_0534.jpg":"67f51b7ed4c87ffbae30","card_0535.jpg":"652bff216da10769c96e","card_0536.jpg":"583996babf3a06d1c5cf","card_0537.jpg":"4126326bbc2c5cbae4cd","card_0538.jpg":"3de8552c3d889c605115","card_0539.jpg":"e60ee0b4a75fb311e130","card_0540.jpg":"6f9591daf10340ccf1a0","card_0541.jpg":"7642455dfd662b9d7fe8","card_0542.jpg":"6a80ace20c8c6e12d6d2","card_0543.jpg":"6ce60331ccea20654ccc","card_0544.jpg":"f3146255da3cbe815d3d","card_0545.jpg":"9bc3fdba66fdc7fbe5bb","card_0546.jpg":"9b582b9e8af20261b8bf","card_0547.jpg":"5155dcd536d52b446be5","card_0548.jpg":"aabe4dc45977d19f11fe","card_0549.jpg":"cb8c224c23849ba41682","card_0550.jpg":"5092e684a04f85e31a4d","card_0551.jpg":"dc7816129cfe6839f6db","card_0552.jpg":"1026de2ef39b4e5c119d","card_0553.jpg":"cc7e277a3582ec05a143","card_0554.jpg":"0613fbe09d8cc70e5087","card_0555.jpg":"196b1db652fe0b606629","card_0556.jpg":"45a3b8f4f09484fc88f5","card_0557.jpg":"cc8b56185dc788690779","card_0558.jpg":"1ea3f9c019cea3691436","card_0559.jpg":"b107564b4e1257a3b514","card_0560.jpg":"cc4f8bee9b8d209af18b","card_0561.jpg":"5bad0fc6487189b5a318","card_0562.jpg":"81a3496e8d0a1e45cc34","card_0563.jpg":"934959ee249e512d8f24","card_0564.jpg":"a38b4f01e0120dc24385","card_0565.jpg":"947863568b371e63a016","card_0566.jpg":"8e0bbdcf3ffc611824cd","card_0567.jpg":"e175005c1bd29729ff16","card_0568.jpg":"1ec45a0754a21135f64c","card_0569.jpg":"cf783d8d3b14de9ee181","card_0570.jpg":"b688e3bd91963cff8ce9","card_0571.jpg":"4b460349e9e26b70d9fa","card_0572.jpg":"cac08aaf286b9ec8fb41","card_0573.jpg":"6a0cbe0dd0eb08136722","card_0574.jpg":"c09e4e48adf5d8df18d0","card_0575.jpg":"51c15507535db03b7c88","card_0576.jpg":"5d786e1d6f006954b2cc","card_0577.jpg":"a958c83a5965653e2822","card_0578.jpg":"0fd6ffc62586ab045ce4","card_0579.jpg":"4d8617986a2bb4673907","card_0580.jpg":"11185632a669c309a9cc","card_0581.jpg":"56de94a86c4488047bca","card_0582.jpg":"da1c53528086a0304287","card_0583.jpg":"e396e909db597502d285","card_0584.jpg":"0969975f167c5f08ca2a","card_0585.jpg":"19cb40c9ef9d1e8e6116","card_0586.jpg":"f318020a034b36966c9b","card_0587.jpg":"8cc580393cc522b84017","card_0588.jpg":"133fef85a037a94e4783","card_0589.jpg":"2a4f02fddfbbf8f27908","card_0590.jpg":"71a6bbf8c1a7e554bca2","card_0591.jpg":"bf10e630c5ba13ea64ea","card_0592.jpg":"12866949dff64569479a","card_0593.jpg":"de2a350af174eee71104","card_0594.jpg":"0a95078cda82737d2d5c","card_0595.jpg":"eed883c3881328501303","card_0596.jpg":"449784388f54a272a24e","card_0597.jpg":"0d8d7aedf26b192f0b1f","card_0598.jpg":"2e745e9d8132ac5eea54","card_0599.jpg":"da899691320a4346d6e2","card_0600.jpg":"ce020c9aed715aae0e2a","card_0601.jpg":"f91f485958aba576ef08","card_0602.jpg":"c71857802a965a2e2512","card_0603.jpg":"4d617be1d8ba0482b8b3","card_0604.jpg":"b7581a6631ffb24bdd45","card_0605.jpg":"4b2127d4205c6cbf7df3","card_0606.jpg":"45b1854681e0fc355544","card_0607.jpg":"52e99c21b12964b70ace","card_0608.jpg":"a88f43e392d227b9f5a9","card_0609.jpg":"739870fac7ad37e11603","card_0610.jpg":"1578fbe82e4c9a43826f","card_0611.jpg":"5b6df36ba0dfd89d966c","card_0612.jpg":"fb38d5883fe498b68d7a","card_0613.jpg":"8b764601ac4a247dfe5a","card_0614.jpg":"26aa55fbba77c28ade8e","card_0615.jpg":"ef16cdc74275203de211","card_0616.jpg":"1dd2d4c9c956ae3f2e83","card_0617.jpg":"bc68fce350b1051bf3eb","card_0618.jpg":"6478d2afa28378710f22","card_0619.jpg":"94b3a6a5561a7bcd5c62","card_0620.jpg":"2fde98838c2f1be137db","card_0621.jpg":"727c344b047b12384bc8","card_0622.jpg":"2a3b6078e2a7f3036433","card_0623.jpg":"4eaf70633d110281a973","card_0624.jpg":"29c2adb0f42594d0683d","card_0625.jpg":"5137345358f0f9d8af1b","card_0626.jpg":"9135a37ff41c96b34ea2","card_0627.jpg":"0c430abc0d0a49972247","card_0628.jpg":"3e1e11db6ef95dca7474","card_0629.jpg":"2ba95f9906abf83a445f","card_0630.jpg":"b354c63fc35530ea81da","card_0631.jpg":"98044aaa39e29d84f81e","card_0632.jpg":"3d09b6acddafa98bdbcc","card_0633.jpg":"a66841e33c8d996078c6","card_0634.jpg":"6b380e2f1151a4a9becc","card_0635.jpg":"27dd4f0081dbc0cebbb3","card_0636.jpg":"75cdb67329082e65b480","card_0637.jpg":"bd8c78e867c5500674f0","card_0638.jpg":"9c1191ae5c6cf17004fd","card_0639.jpg":"1acfe3ac4950f7dc0238","card_0640.jpg":"bcbe8f248ae4746349c0","card_0641.jpg":"fd735178265a91ba6ada","card_0642.jpg":"449d89df8b7a3d6c8812","card_0643.jpg":"186b292ee7e68a69ae40","card_0644.jpg":"537dcefd0f008c85ab9f","card_0645.jpg":"5d274f54c632754f1dc3","card_0646.jpg":"f1028716da8bde78c01c","card_0647.jpg":"7a477c9b3731c7644ea2","card_0648.jpg":"9139f2dccb747ffeef4b","card_0649.jpg":"06af40793f09d8a51687","card_0650.jpg":"d05f81060cdcfc9d7991","card_0651.jpg":"5a249af3db6de7920047","card_0652.jpg":"53a9aba220b186f0099b","card_0653.jpg":"9c3d6159ab2b0502dfbe","card_0654.jpg":"a5d4e150a4ebeca1bb21","card_0655.jpg":"7b26461cbea7bc43af56","card_0656.jpg":"6ca99929674c006eba10","card_0657.jpg":"73a52afe0adde0d6c3d7","card_0658.jpg":"81a7772d5ebb9da0cdbb","card_0659.jpg":"47be7316d7c43c46bdf6","card_0660.jpg":"d2d8317cd13018bb1a26","card_0661.jpg":"4d1b0f6bb2dc4aae234e","card_0662.jpg":"31a21d4bae7a293c68b7","card_0663.jpg":"003e0f2bcdc6b5b6f051","card_0664.jpg":"453843f385aff982f6e8","card_0665.jpg":"98aa2ce3cc98d93bdccf","card_0666.jpg":"8b2210369b957de1d6ea","card_0667.jpg":"1b534fe34840c28e0f41","card_0668.jpg":"01ad3132d0f92439ab3a","card_0669.jpg":"003cff04a4902af973f8","card_0670.jpg":"5e7cbadd4ac00e99653a","card_0671.jpg":"54dfb4d3387cc8931cf2","card_0672.jpg":"b0b473cbb2634000425b","card_0673.jpg":"49781d4a39d6ad76e3e9","card_0674.jpg":"5057438253d95a428fc4","card_0675.jpg":"d805474900fae5e0bab2","card_0676.jpg":"4b33465a25a23b256f5d","card_0677.jpg":"6e3cdbd81362cba25603","card_0678.jpg":"1059f6d2f82582d6230c","card_0679.jpg":"f91a9dfc47a1353a409f","card_0680.jpg":"c09464ae85f52049913b","card_0681.jpg":"29f77961ff6e92cc5d79","card_0682.jpg":"35099f12cc806dd4a2ec","card_0683.jpg":"eff08b97b83aeeb79a89","card_0684.jpg":"205124223f93cc9f9f52","card_0685.jpg":"1944eec1270feddb273b","card_0686.jpg":"bbec4a6f1cd791b1c2e8","card_0687.jpg":"1b70b02c1d03659f9110","card_0688.jpg":"47f91ff941f153690dcd","card_0689.jpg":"7db1c13d10c6c456a173","card_0690.jpg":"6e01364d1881349dae89","card_0691.jpg":"8cabf112d0ea2cb6a56f","card_0692.jpg":"237eb8c1774f1536555a","card_0693.jpg":"a816983931710d9caaa3","card_0694.jpg":"cb5117cbd8a57a6350bb","card_0695.jpg":"67fb8b6e30e7361e59c8","card_0696.jpg":"39b6e0a9a9823f970b24","card_0697.jpg":"2dc6d82f82eae327b18c","card_0698.jpg":"1675b28fd5e160927e60","card_0699.jpg":"aff54a84714288074a3f","card_0700.jpg":"7b1d61bd4452c8d53776","card_0701.jpg":"3481eec39730aed55296","card_0702.jpg":"ef4811f504dc88de25f1","card_0703.jpg":"6f1225b75e2d814e6d0e","card_0704.jpg":"230bff6eeb3c093b9c49","card_0705.jpg":"56820df764a5a3ccd213","card_0706.jpg":"fabd9b9027e2d3396d1d","card_0707.jpg":"078462491d32c2b5bdae","card_0708.jpg":"62934fb5fbf84e124153","card_0709.jpg":"602b0cbee991ad520497","card_0710.jpg":"e601d9907152e31faf8e","card_0711.jpg":"886cfaa6bc4ce9760e47","card_0712.jpg":"097056dba026a6c34977","card_0713.jpg":"1f408fc05078aa4a66e7","card_0714.jpg":"cca397c4381257f6d62f","card_0715.jpg":"33785f077330f90bc79f","card_0716.jpg":"8ec896af9b8000a3aa01","card_0717.jpg":"ceae76170b9e8d938f4a","card_0718.jpg":"5598c47daee541e93f23","card_0719.jpg":"4fe132244f4e0f66e93f","card_0720.jpg":"d259b4a40a581571e89d","card_0721.jpg":"0016ea1b05daa2c419f1","card_0722.jpg":"e9ebf3b40553d99f2c6c","card_0723.jpg":"90ef9d198ccc078ae42e","card_0724.jpg":"48a1ca8d1c52756f4e6e","card_0725.jpg":"93864662eed0132e3163","card_0726.jpg":"c8fea19e78e0b1ab5a28","card_0727.jpg":"14eb3718f9ae27c60ec8","card_0728.jpg":"b654a6ee2382b6c59c40","card_0729.jpg":"0b89b6e4d192bf0e4007","card_0730.jpg":"e090ffb37ab403d35618","card_0731.jpg":"b80a57b2ff4c1538149e","card_0732.jpg":"4216da3f519480fa349e","card_0733.jpg":"304575c70cdbd4e3239e","card_0734.jpg":"ffc18f6b97ab184386c3","card_0735.jpg":"86098e9dc80ead932f90","card_0736.jpg":"10040cdea62fc232a77d","card_0737.jpg":"87de55c179949aced1f0","card_0738.jpg":"1beb33063c5006e2ab58","card_0739.jpg":"1b3127f15febd37432df","card_0740.jpg":"c86cfb7df0389e92b4cb","card_0741.jpg":"80922de163a217405985","card_0742.jpg":"df31e4e8faa9f7570761","card_0743.jpg":"e375362fc83f984ab4b9","card_0744.jpg":"33a7b23c7f2a6df3ed7e","card_0745.jpg":"98521c7ac4cdcbb3c97f","card_0746.jpg":"57c5644c9a7da5fd2425","card_0747.jpg":"32f55339b87ba724c834","card_0748.jpg":"b4f2d001503bedf93511","card_0749.jpg":"e73df552f09298e7872d","card_0750.jpg":"d03aa429d5bd9c655fd0","card_0751.jpg":"82564e381d157abfce42","card_0752.jpg":"95c9ff2b1b6ec7cbf2b4","card_0753.jpg":"90110bc40643b49abeee","card_0754.jpg":"1e4ccc8be954bbe516f0","card_0755.jpg":"b89f418adb304d3833cc","card_0756.jpg":"e4cd1943953963a217d4","card_0757.jpg":"6cf6e431a3d7f8912e08","card_0758.jpg":"34867b7a43f85fce846e","card_0759.jpg":"5ddfc0fde6701e0bbd7b","card_0760.jpg":"69a400610f1d80974c85","card_0761.jpg":"784bce7d694308cfc453","card_0762.jpg":"093dda9201f62202eb0d","card_0763.jpg":"cb70b68fc750684113f8","card_0764.jpg":"cd417dc1ddebc2b59db3","card_0765.jpg":"a7db58122d1b19aa1aec","card_0766.jpg":"ccd217d9e5f140819582","card_0767.jpg":"7e05271dadce842ea8c1","card_0768.jpg":"357a05294500cfe124ca","card_0769.jpg":"6b19814ac7e48b2876ba","card_0770.jpg":"6e7410a09bb894eb6f14","card_0771.jpg":"75361a0d2205b70aa1e7","card_0772.jpg":"e74addfa00ede04d68c5","card_0773.jpg":"4c84d93acfc548a2c35e","card_0774.jpg":"3f35c22a3484369910eb","card_0775.jpg":"93fc2512d9220ba31ae1","card_0776.jpg":"4b56b17af9e70fb8b2c6","card_0777.jpg":"f2dacf5eabf6b062d409","card_0778.jpg":"5625df3567575314e906","card_0779.jpg":"cbdc81ceb487b8853aa9","card_0780.jpg":"720c25acbd5b74469918","card_0781.jpg":"55d0da423a7665b5b955","card_0782.jpg":"a05bac776a7d7fe92861","card_0783.jpg":"2acd839a5453723ac3cd","card_0784.jpg":"2bc1046be21d015a3943","card_0785.jpg":"1793ca1eef599139b518","card_0786.jpg":"c49271ef0ff037f4645c","card_0787.jpg":"bbb037636e316236c8dd","card_0788.jpg":"d990764954a694305e7a","card_0789.jpg":"8d9ab7694b04bcefc425","card_0790.jpg":"6a32fc4b58497a7b57c0","card_0791.jpg":"5b1b8ff854371926eee7","card_0792.jpg":"819c344ac21ae6d53b16","card_0793.jpg":"8b08a88c5434c797cc49","card_0794.jpg":"1f15e7d06a63d79461e5","card_0795.jpg":"7cf6675681de9f96ec9f","card_0796.jpg":"8ccd867aca7411002c20","card_0797.jpg":"d286831595aea2916731","card_0798.jpg":"ca472c02acab9a4871cb","card_0799.jpg":"ce6cd5cd95c7ddc58513","card_0800.jpg":"4faad2fd3686174d5424","card_0801.jpg":"d07f98f9719e4d9c0f88","card_0802.jpg":"717c5a5ba86913d774e2","card_0803.jpg":"1043a546aa9c71453f87","card_0804.jpg":"7bc9b966304c0cc9e9c4","card_0805.jpg":"0f79084322949cbf33d6","card_0806.jpg":"dd1c949efdd32a50846d","card_0807.jpg":"168d0709e881e477c5df","card_0808.jpg":"d0f1cea816b96e5ea118","card_0809.jpg":"a0d19ecd2b7abc2cb71f","card_0810.jpg":"be9f2cc801c65bedac89","card_0811.jpg":"8487520797eb48200dfe","card_0812.jpg":"83ae04be205ee83400d5","card_0813.jpg":"e640dc0453351a1ca3ae","card_0814.jpg":"c882e96e02ca5f837497","card_0815.jpg":"1fe98a36db579ef295e2","card_0816.jpg":"92e0b68fe9e728a6f847","card_0817.jpg":"27d8dc894d3826bf9ec1","card_0818.jpg":"6acfca2f47abcd53da5b","card_0819.jpg":"3ef20699bc309ebe3446","card_0820.jpg":"17bd6e0fc3be79c6b002","card_0821.jpg":"8e0de2ccde6f188f741a","card_0822.jpg":"cff382aada2aafac98db","card_0823.jpg":"e526158e182fd95be08a","card_0824.jpg":"41a279a9f39dfb5c5ad3","card_0825.jpg":"0d8c242860ca66c84213","card_0826.jpg":"2f8a44877fc6c38a0345","card_0827.jpg":"40a60d431005cd2192b7","card_0828.jpg":"15baa10d0d8f43e716e8","card_0829.jpg":"3ecd144304e0d6b17895","card_0830.jpg":"e19097e611ab9ac34f80","card_0831.jpg":"8693000a31cd2ba159f6","card_0832.jpg":"159b0ccc71a35fc779ad","card_0833.jpg":"dfa83f3d99feabd9a099","card_0834.jpg":"f9db4d5755ec7bf2bd67","card_0835.jpg":"024fb75bfa842e71c623","card_0836.jpg":"53603fcc726ba673aa1a","card_0837.jpg":"300259f26f87e57e6804","card_0838.jpg":"e1fde6d8c31dec6271fa","card_0839.jpg":"9da47d057cdef8cd709e","card_0840.jpg":"1b0ce05b224ef9b35790","card_0841.jpg":"06633e0b7ef61499b3d2","card_0842.jpg":"7cf042a381f5ca113f84","card_0843.jpg":"ff9815c895d623003c88","card_0844.jpg":"aa425e057f98c05bc4cd","card_0845.jpg":"feb56f44058607ab366c","card_0846.jpg":"209eb343eaa09bbc7146","card_0847.jpg":"65350f8d83d8c33f346d","card_0848.jpg":"b97ae69af83e8055e712","card_0849.jpg":"79950ca5e64e1e518b8f","card_0850.jpg":"75180ba485255c6b51ab","card_0851.jpg":"ed7d6c4dd9e2bb97254b","card_0852.jpg":"e2244ed3e2f918847028","card_0853.jpg":"5e5a20e8f5d988db989e","card_0854.jpg":"1be281c10fe2e234e62c","card_0855.jpg":"2b1e346f0045d9c0a707","card_0856.jpg":"8a989e41d7213c0cfd79","card_0857.jpg":"def15ed2ab339552895d","card_0858.jpg":"5e659cf3918e3459a350","card_0859.jpg":"8429dddcce6ae1191bab","card_0860.jpg":"c15383bdde73235f0aca","card_0861.jpg":"e1adcfc24d65c24cf9c0","card_0862.jpg":"0aba26d74bc74c10a77d","card_0863.jpg":"1af4c1379813627d8f7f","card_0864.jpg":"6187164503473570e1ed","card_0865.jpg":"9c2490ee4e2c68211c07","card_0866.jpg":"5a5a5948efc4ffc0056f","card_0867.jpg":"11af042f52f7434c904f","card_0868.jpg":"058dc1967c3448905137","card_0869.jpg":"040ca9e837772c9047ab","card_0870.jpg":"de6e51a693f4a7c1e94c","card_0871.jpg":"fef3ba2af33efe140394","card_0872.jpg":"6f2bf00057c84d7aca36","card_0873.jpg":"924019538f42b2dc48a0","card_0874.jpg":"074ba3a8f7c5501401c4","card_0875.jpg":"c0d9c42fd3bd62bd9d57","card_0876.jpg":"3cbdcd044ca258784d57","card_0877.jpg":"446ce38c10c5407f6659","card_0878.jpg":"5acaa4721fdf4e86ed23","card_0879.jpg":"3fd7c3bc1deaf2a9049d","card_0880.jpg":"e35dae5ab07e42472782","card_0881.jpg":"df612d7110cb1044c0e6","card_0882.jpg":"043625c0d872613508e4","card_0883.jpg":"b061d67a1e004b4d6cce","card_0884.jpg":"d1e9d66a02e15a44e4a9","card_0885.jpg":"d75e5dd769685499ff5a","card_0886.jpg":"711314d1d5a85355503c","card_0887.jpg":"3c0d2e203d5cdf73399b","card_0888.jpg":"9863872fc6d6be475375","card_0889.jpg":"cb447d03f6b4291a288e","card_0890.jpg":"64b3130c0f5b41ddd36c","card_0891.jpg":"a1a61ac0514c8bb63204","card_0892.jpg":"da2f2e8572ad4070986e","card_0893.jpg":"bea605cf5f4de5d9ca38","card_0894.jpg":"f5a1034f3e7332001140","card_0895.jpg":"15fead45042caa0958e8","card_0896.jpg":"736c6a160fd2a4d7fecb","card_0897.jpg":"764d26a3ec988c731de5","card_0898.jpg":"b8a1dc5841d0d3c3c096","card_0899.jpg":"4af7d0187b54a3dd5f7e","card_0900.jpg":"9803d7594880680895f5","card_0901.jpg":"0d167b372baca9108056","card_0904.jpg":"195cdc0c5b59470a4dee","card_0905.jpg":"58007ba0b44c304a6ec2","card_0906.jpg":"0f6ef39039d19d39df97","card_0907.jpg":"0b443cf8857a38cd2c0e","card_0908.jpg":"28830b42ae00e41ad733","card_0909.jpg":"acbf2e576d4116dd032f","card_0910.jpg":"edc208ee42b83825e331","card_0911.jpg":"825e772b7ae256f86f9d","card_0912.jpg":"5080f5644303159358a2","card_0913.jpg":"298c7c6eec3b5f257340","card_0914.jpg":"cfe207095c277071cb8b","card_0915.jpg":"552f06ef6ee49df82a8e","card_0916.jpg":"499289e9218ad18986c3","card_0917.jpg":"faf9688ab225a4d77f21","card_0918.jpg":"a31d2b73f896a3a747d2","card_0919.jpg":"429f42db656706337494","card_0920.jpg":"e27fe95d6a7aa71df7a1","card_0921.jpg":"152268dabc37b710976a","card_0922.jpg":"49ae85e087b3589e047c","card_0923.jpg":"f4623f61e999de4189bd","card_0924.jpg":"a93b20b4d3833a31e8dc","card_0925.jpg":"f693eea5641a8e61c725","card_0926.jpg":"deba5cbc79cdf8408069","card_0927.jpg":"395288e49c6748a0d8d9","card_0928.jpg":"24e34c56e34376046603","card_0929.jpg":"66ffa5b2d10786968a3c","card_0930.jpg":"9568973c128aa05b4506","card_0931.jpg":"844062128d8a7b5de2e8","card_0932.jpg":"4bc56dcde3dc2bc87427","card_0933.jpg":"333791a6e16fc2f22bc7","card_0934.jpg":"0b228d0818f63ca037c6","card_0935.jpg":"65d33ef1f8022fc3c16e","card_0936.jpg":"8f9f54ffa342c4b71764","card_0937.jpg":"7ddac5b88234194e74a3","card_0938.jpg":"aa87ddbdcb9ffcfd6dbc","card_0939.jpg":"75fd8f82472b60cf52bd","card_0940.jpg":"8e67c03ccb5509088bbd","card_0941.jpg":"e21f990f3b7ced94dd6b","card_0942.jpg":"a4d83376c7e64c6bd061","card_0943.jpg":"85c9997d12bb6f69bf87","card_0944.jpg":"44a582b488604ee3b241","card_0945.jpg":"141d8bbd921566a4d497","card_0946.jpg":"5aa1204860809408ce59","card_0947.jpg":"8cfcd34e44b752ac2523","card_0948.jpg":"a296169133173b82cc46","card_0949.jpg":"7fb4bafcac0198ef111e","card_0950.jpg":"17c3cec10772bb639f81","card_0951.jpg":"3b27490f50c13b6948d4","card_0952.jpg":"f9b7863bcf24814c1e2b","card_0953.jpg":"89e6a0dc674d4e8edb96","card_0954.jpg":"d0a20cade434d8c7bfd6","card_0955.jpg":"71f1317d7d17473e9a17","card_0956.jpg":"0b5e0da12394c7076b95","card_0957.jpg":"d78003a4af5ba6ab7a4a","card_0958.jpg":"76149382741372da0ded","card_0959.jpg":"30da8fea580a8a939161","card_0960.jpg":"8ff13958a0b78ad5654d","card_0961.jpg":"1b7be9e326ceeac3dbc2","card_0962.jpg":"e9ec36b5aca91999c7ac","card_0963.jpg":"691a46bd4de8f1f61642","card_0964.jpg":"12d1f0892c1b9611dd6a","card_0965.jpg":"31484f620a80455d92e2","card_0966.jpg":"2b5316eafb0893270302","card_0967.jpg":"8233e7760be6f5086daa","card_0968.jpg":"0aee2d474df961441375","card_0969.jpg":"692042323954625ba388","card_0970.jpg":"20e823c44495e64d237c","card_0971.jpg":"f5bf6707d7da47e1d3ed","card_0972.jpg":"cb8bcb92d16af62f6b50","card_0973.jpg":"9822ed30d559472af250","card_0974.jpg":"51cea4fd5201f682d7ba","card_0975.jpg":"cf443d17bcc82e367671","card_0976.jpg":"18234cf63a87049473dd","card_0977.jpg":"7f9d737dc28b74b9005b","card_0978.jpg":"36b792cf78d406648b72","card_0979.jpg":"3c5e57fde667d93d1a81","card_0980.jpg":"cf1bd15ff7e0078678ac","card_0981.jpg":"6dd1bffe19173e0f432e","card_0982.jpg":"e644ffddf9d354f5f936","card_0983.jpg":"400c2c85445287aa33db","card_0984.jpg":"05c5e4878c140e343263","card_0985.jpg":"fd4228d636d978a40ed2","card_0986.jpg":"ca6a9d1cdec7da51b2ca","card_0987.jpg":"defce2a3d359021d2143","card_0988.jpg":"f31b627b96fdba9c8033","card_0989.jpg":"ea747ca5dcb73b87ebfe","card_0990.jpg":"33e6e3e724a89e5691ab","card_0991.jpg":"622026ad1632898ff2ac","card_0992.jpg":"1e02663000f9bfdc3594","card_0993.jpg":"7c90ac7b40199c1168b4","card_0994.jpg":"e5ae3cd9e1696b805a84","card_0995.jpg":"5b76b468ba55d42f1828","card_0996.jpg":"241aa5f284f6891beb07","card_0997.jpg":"5c5b38202a62ee40ef80","card_0998.jpg":"4db8d5ab61bbefe639c6","card_0999.jpg":"c195cfcf8e0bae0a588b","card_1000.jpg":"b37a9b38dad4866f9d79","card_1001.jpg":"1bf9d020b37a63b37980","card_1002.jpg":"8a19215cd1e3f512b5b9","card_1003.jpg":"48f9846e73702ca09167","card_1004.jpg":"bb9dc3912dffba6d8356","card_1005.jpg":"93d8fec5e161392cf802","card_1006.jpg":"02d560fd66c24df98145","card_1007.jpg":"5d37513547996a647e40","card_1008.jpg":"cf69d6f72ffd45e0dffa","card_1009.jpg":"bd7d363f4ccdfdf3bc3b","card_1010.jpg":"534d78bc400a1c29b09e","card_1011.jpg":"a859c78c578441816bc8","card_1012.jpg":"2f92abd81f74af41d274","card_1013.jpg":"0aac58088e7b31f027d0","card_1014.jpg":"8714e6df13f99fd4f51e","card_1015.jpg":"901d55611e79eb47ee4b","card_1016.jpg":"8e7ad58e0a5dda39405b","card_1017.jpg":"1b3dc2da6f1a6298c708","card_1018.jpg":"06142da1352653f73cb1","card_1019.jpg":"e4fd92eaeaafe0d0a7b5","card_1020.jpg":"ceac8ba02004c832e9a8","card_1021.jpg":"ade12727eed74a63df82","card_1022.jpg":"1636b8a092028d215123","card_1023.jpg":"d0136230a05695067508","card_1024.jpg":"4ac50d1ce456b9e99ce6","card_1025.jpg":"c9df59c33e79c5f99653","card_1026.jpg":"a4b4d7a53593be974d4a","card_1027.jpg":"e088755eed6ebb02f39a","card_1028.jpg":"f5d9f7cb3d5d378ef63e","card_1029.jpg":"8ece641a0d89e1f880d0","card_1030.jpg":"2078e236957a69f12f00","card_1031.jpg":"b3d4dc211da98fa625dd","card_1032.jpg":"a665de0b52870724197a","card_1033.jpg":"fe5812385122de027d9f","card_1034.jpg":"f3b68464e050d443f77e","card_1035.jpg":"b539765a403975543917","card_1036.jpg":"ddc83fe40ddced77c898","card_1037.jpg":"a50808c2ae899f367b33","card_1038.jpg":"97f72432b61907d27561","card_1039.jpg":"804a8015cc3c59434d04","card_1040.jpg":"04adfd435c795706aa27","card_1041.jpg":"bc7e085b2deaabcff3bd","card_1042.jpg":"b92b6518919807c304cd","card_1043.jpg":"164f815f17e0600a7763","card_1044.jpg":"b1cab80ba5cc9ccfe339","card_1045.jpg":"e1f5543d7fd6877821a9","card_1046.jpg":"f97e899819c3daff37f0","card_1047.jpg":"a9b403605c1a2e25db51","card_1048.jpg":"e9a63379a90ddc429240","card_1049.jpg":"073e2aa9cdd07f489944","card_1050.jpg":"3ea4317f35c22d9cdd73","card_1051.jpg":"96793134c127b0398d44","card_1052.jpg":"fbde1d3c299cfeafcbb1","card_1053.jpg":"55965f79096ff5c06649","card_1054.jpg":"b8ac46f8f684ac227352","card_1055.jpg":"c918284b935aba7517e3","card_1056.jpg":"36644b22752483735e87","card_1057.jpg":"54c44fdd874edbb28a8f","card_1058.jpg":"ceae8dcd1eaeb21b0936","card_1059.jpg":"fe1003bb4c64132f531c","card_1060.jpg":"4892bd23b58d3c223353","card_1061.jpg":"fb9e612bce9b4d8979e1","card_1062.jpg":"69e523ffc596825cc4e0","card_1063.jpg":"b7ee4e4e72d54443753c","card_1064.jpg":"bfbfa6d65e5395edc799","card_1065.jpg":"ca48a2e99dc379aba018","card_1066.jpg":"139bbf52239e6fa6f021","card_1067.jpg":"0a8723e8ca164b4aac35","card_1068.jpg":"9ddb7b9bc74cb05f05bd","card_1069.jpg":"b29a79222f0a8c7b7cd4","card_1070.jpg":"d642049e5280c46f5340","card_1071.jpg":"4d99f01b690230119975","card_1072.jpg":"80e6aac063a43ad3e54a","card_1073.jpg":"f795da04458f446e488a","card_1074.jpg":"12f3558ccb5104dd2b0f","card_1075.jpg":"c0c2fbdbbcd667763c9a","card_1076.jpg":"57eb169e9580bd925e25","card_1077.jpg":"fbf23ac3172b2a9e2344","card_1078.jpg":"e947357f2c1d354b19ed","card_1079.jpg":"4dfceb2dff0ef6d1d2b2","card_1080.jpg":"e6ad9d2f9c4066a2cb79","card_1081.jpg":"a0db85928769ba139680","card_1082.jpg":"dbd8dabef170c6aa5ff0","card_1083.jpg":"1723ac33d86233dfce97","card_1084.jpg":"5d2fbfb85adc0153f33d","card_1085.jpg":"ea1340ad6249962aff93","card_1086.jpg":"6972bae77cd7ae58c2fb","card_1087.jpg":"820745b9aade6a8bda0b","card_1088.jpg":"0efe7891680ff26f1f3a","card_1089.jpg":"d13640dd08ab7519e9bd","card_1090.jpg":"ce398e8939cd1bc4be9b","card_1091.jpg":"a24f28e14eec1ae4f145","card_1092.jpg":"8607afeb762166253e9a","card_1093.jpg":"0629e6d4d39b57cc9a69","card_1094.jpg":"74c58cfd314dffcadeff","card_1095.jpg":"4aee1b2889d34f878d04","card_1096.jpg":"3d1bf7b3bf65d338a217","card_1097.jpg":"3d1bf7b3bf65d338a217","card_1098.jpg":"1b4b6fbf49767ad11f7e","card_1099.jpg":"cf03d1481aa22d7db736","card_1100.jpg":"6bbfae32955a2146e371","card_1101.jpg":"852e53cc2cb33546703f","card_1102.jpg":"ca2a7225d64d9915b10b","card_1103.jpg":"432e0056a28eb634786d","card_1104.jpg":"8c33835b66d1755c0e00","card_1105.jpg":"6ff49076b6cbdacdcab0","card_1106.jpg":"c14639568bd3d89fe26b","card_1107.jpg":"7f56b270445681e98de3","card_1108.jpg":"b273632b19a0f310bdfd","card_1109.jpg":"3f3bee77177d079cc05e","card_1110.jpg":"cd296a7753908351530b","card_1111.jpg":"1d370e7c2d8052dce39e","card_1112.jpg":"5cefbc26189816d1f1ae","card_1113.jpg":"ca1ffc8a9c7ab3fb12f0","card_1114.jpg":"2933e9466bb654c942d4","card_1115.jpg":"1adc313c388dea7daeb6","card_1116.jpg":"e3060f039fd260807007","card_1117.jpg":"d55eaed3df58d7f7a5c0","card_1118.jpg":"55967e7310595b213b43","card_1119.jpg":"d3c04a899075941fc78a","card_1120.jpg":"70171247331b92c2b6b0","card_1121.jpg":"f7786bc2b87afd71f70f","card_1122.jpg":"72c223335edd30b9639f","card_1123.jpg":"13bd62d1c4f232a1e07f","card_1124.jpg":"ec8ec5a910203420bc0c","card_1125.jpg":"325c5f68085ea12712af","card_1126.jpg":"fa4eee3d6cc36ec2c5a1","card_1127.jpg":"ac3dba6006234423eafc","card_1128.jpg":"095e4c8bc4bb1a40e13e","card_1129.jpg":"5911d7c110ecbdc04890","card_1130.jpg":"4aa2ab780ee3c816294a","card_1131.jpg":"cd00701c036044f885e3","card_1132.jpg":"756b7e0fab9521d612f4","card_1133.jpg":"66e308e8c04bc313c31e","card_1134.jpg":"9a6cfdf74a9c33b7d130","card_1135.jpg":"180bce3296086a1f5670","card_1136.jpg":"ac43d04306ca35e1c491","card_1137.jpg":"26a3903f5ec89d396a92","card_1138.jpg":"41848e9ee2586b963c1e","card_1139.jpg":"debbaff5d90c7cf05180","card_1140.jpg":"4fbd1daedbd3c260175f","card_1141.jpg":"48da31b654b8f0bed70c","card_1142.jpg":"8cbaf431263e8e761068","card_1143.jpg":"2bbd6304980a76ff0108","card_1144.jpg":"ea2fcb14ff9ee411d170","card_1145.jpg":"ea2fcb14ff9ee411d170","card_1146.jpg":"9666e7775668bfccd75c","card_1147.jpg":"155d9e67b6d28dca0c2d","card_1148.jpg":"5c9582ea2f6be0e41fd7","card_1149.jpg":"6dcafa9af70d8ac1841d","card_1150.jpg":"9e13f82a7da27d929071","card_1151.jpg":"da497c010372303e1325","card_1152.jpg":"b544d9c1aef965e2b198","card_1153.jpg":"5d1239679d989666528d","card_1154.jpg":"f26517ed2a6e8424f70d","card_1155.jpg":"089a64aafc040aa8f494","card_1156.jpg":"ab9e0b60d4cc9c67cc6d","card_1157.jpg":"cb5ce52ae2c02cd32b01","card_1158.jpg":"b4bf639683425bb90396","card_1159.jpg":"126615b993f129bd1a64","card_1160.jpg":"cad8f38dd8d2cf2fc123","card_1161.jpg":"67bd635eadb11d676055","card_1162.jpg":"722a101c106df901dd24","card_1163.jpg":"15035731da3d25a0f9b4","card_1164.jpg":"860b7c914f54288f8ccb","card_1165.jpg":"dfc9a091978f0fb2d014","card_1166.jpg":"b53c641dffc9b64e2e30","card_1167.jpg":"574a62b40c6b0c1d2145","card_1168.jpg":"8b97311b2c6127fe6d2e","card_1169.jpg":"9ce1529b3cee054933a4","card_1170.jpg":"6d6696cb57f54245b078","card_1171.jpg":"578d6cbb62c05b24b09d","card_1172.jpg":"c4d5d5654365fa3d601d","card_1173.jpg":"9f3a944db84d7c7641d1","card_1174.jpg":"451605e080c07fe72e15","card_1175.jpg":"2dac71a28d76905ae918","card_1176.jpg":"a3ce36b2ac941fe57d78","card_1177.jpg":"dea4d82918e3027d4c5e","card_1178.jpg":"58783b13dd6ec4795e5e","card_1179.jpg":"f5ddf56655160a404742","card_1180.jpg":"7a45602d34ed2b74d1c8","card_1181.jpg":"f83f18106a5453650b28","card_1182.jpg":"1d252174ce347b16eaac","card_1183.jpg":"8819b753557aac03d485","card_1184.jpg":"041a23c1b487f9aae298","card_1185.jpg":"4f82e3e2a274f3b79aa6","card_1186.jpg":"34c741d039ba9c262163","card_1187.jpg":"74ef45eae8f849f9f6a8","card_1188.jpg":"c86302dbcb4b271a72f2","card_1189.jpg":"b127999947950e973130","card_1190.jpg":"2267d5022ac71c210c1e","card_1191.jpg":"0c40ed95be6b6dd582a7","card_1192.jpg":"7d39c610d03ee5bf63dd","card_1193.jpg":"f886091625d79021acad","card_1194.jpg":"3efaf0da0306d96fe4cf","card_1195.jpg":"bc0d45fc3c9cd93cde08","card_1196.jpg":"617448fe90f450f4f58e","card_1197.jpg":"b57ebc965018302ecc1e","card_1198.jpg":"c278868cf027c7680f99","card_1199.jpg":"9fbad2e7d59b27eea22b","card_1200.jpg":"7c6af50e68fc73c15805","card_1201.jpg":"01c3ddad5ece1b1af2b2","card_1202.jpg":"fb6f7af9f92b8d70a72b","card_1203.jpg":"7e98493af0f8d47ef744","card_1204.jpg":"4d98558171121f554695","card_1205.jpg":"d2311e78e6ebf83695ab","card_1206.jpg":"a461462334c347524653","card_1207.jpg":"966176cfba6d61fdceb1","card_1208.jpg":"83b0f88015df6f1a4680","card_1209.jpg":"6a120acde6c024053f65","card_1210.jpg":"9b7b69fb345d3f370204","card_1211.jpg":"f4bab8836ee5379e0756","card_1212.jpg":"3c317a70b6ef702a07d7","card_1213.jpg":"534767aaf6ed42be4620","card_1214.jpg":"00c7dab199928359b37f","card_1215.jpg":"bc8b90c8a04ac2291061","card_1216.jpg":"0681baf9d998ea801ef2","card_1217.jpg":"635b070c7a194341015a","card_1218.jpg":"6af3c6b0f23ab4baff73","card_1219.jpg":"25380809214335dec0ee","card_1220.jpg":"e48993ce4679232ef5d0","card_1221.jpg":"b9f8cd9b4e1b3e58e032","card_1222.jpg":"d076ce266f05be09abd6","card_1223.jpg":"564a657c9bc9b7301c59","card_1224.jpg":"cb5725df6f447fafbb14","card_1225.jpg":"758d02bb076dc45ee74a","card_1226.jpg":"5a4a4a66cc07f934008b","card_1227.jpg":"d1ae0e064f77eda63e50","card_1228.jpg":"ba9964bf40de1130b41e","card_1229.jpg":"5eac4db61baa6ff83fdc","card_1230.jpg":"1b0f89e3e133acb3ef77","card_1231.jpg":"09561e1c66949d481fd9","card_1232.jpg":"1ca30d0805ecf2968c68","card_1233.jpg":"7d239e9a63b29c9b5e16","card_1234.jpg":"79ed787e8185d71b71e3","card_1235.jpg":"95a96730d74502b8926d","card_1236.jpg":"4993613412ef8162f3ac","card_1237.jpg":"8619fca31a2e3d9946b9","card_1238.jpg":"7342137d092390d177d4","card_1239.jpg":"90b3cf8f6d7a68460ef0","card_1240.jpg":"4bb31412aa94ae0b562e","card_1241.jpg":"f09ae519b8f6cb531f07","card_1242.jpg":"771f3dc3f2bc6ccf4b44","card_1243.jpg":"eb72256455b1c99dbc7d","card_1244.jpg":"34c9388f9e153c29c444","card_1245.jpg":"707925315bb45958dca3","card_1246.jpg":"c32daa85231e1144a5e5","card_1247.jpg":"c2ed9446fe529df28354","card_1248.jpg":"987d2bdd16c1841decf3","card_1249.jpg":"a9f89e77885fd415f4f7","card_1250.jpg":"a2ffb816712b59a6f06f","card_1251.jpg":"f320e4c24458eb219473","card_1252.jpg":"c8a1e972a33c95c6e732","card_1253.jpg":"feba369624a0ec76a437","card_1254.jpg":"dd07e7851592373a546d","card_1255.jpg":"3b6b22f1f8890d72522f","card_1256.jpg":"127c2ea7d6931b8efa2e","card_1257.jpg":"c66d9aa1d4593e56f22f","card_1258.jpg":"40ef27754c887da1c80f","card_1259.jpg":"cc7365ba45812767e979","card_1260.jpg":"72290a133bafa115eb3b","card_1261.jpg":"6796292b39dd0343adfc","card_1262.jpg":"c1c8883c251d83c12079","card_1263.jpg":"b955c70765fbf18816ad","card_1264.jpg":"9ee7add2bb913fa61b30","card_1265.jpg":"c73292e0b5277710d684","card_1266.jpg":"de8e7178c1cbc5bd31a5","card_1267.jpg":"0b631f07ecffc63c4a7b","card_1268.jpg":"e6ba2759c43f625a442d","card_1269.jpg":"d438963dbe571898d3be","card_1270.jpg":"33f04fda27ebd9383a79","card_1271.jpg":"a83cb7f191898c2d21b2","card_1272.jpg":"3f27aea5f0bc6e882e0f","card_1273.jpg":"51f441320947cd4cdbed","card_1274.jpg":"a97266219ef0b9efe8f2","card_1275.jpg":"78ba55359e8805a61d25","card_1276.jpg":"59ca702a507b254765ba","card_1277.jpg":"b39b65acc4b6d657395a","card_1278.jpg":"5c76e5940ac8a124f982","card_1279.jpg":"ee0a8a6c62b188895dc4","card_1280.jpg":"1ed80f42a4b6bc6cac41","card_1281.jpg":"f4bb9d5be72e7f4e45e2","card_1282.jpg":"c45f0e5dc12a6926d985","card_1283.jpg":"a2df49da3da28146592c","card_1284.jpg":"5f75673923616db71a62","card_1285.jpg":"7461eef8eb77abca6fe9","card_1286.jpg":"6e1eb6c91d5e8ffd0bab","card_1287.jpg":"f8f3d41a44d7c3dd522f","card_1288.jpg":"79756adb50e01fb0cbbb","card_1289.jpg":"f903121d283d4fc0522f","card_1290.jpg":"515e6389942787688301","card_1291.jpg":"915056fc6d71bac9f62b","card_1292.jpg":"a7bf0fc0587f3fc45a71","card_1293.jpg":"a7bf0fc0587f3fc45a71","card_1294.jpg":"e70385c6b89395951925","card_1295.jpg":"684a1771864d396c8a8f","card_1296.jpg":"14d14c6e5a6704e8f49d","card_1297.jpg":"bdf26bf364f03dac4c8e","card_1298.jpg":"6607bebf469d223fbc2c","card_1299.jpg":"4fd0850c56c94065cdd1","card_1300.jpg":"bcdbaee281f1c636eb0d","card_1301.jpg":"23890e651b17b256bb2e","card_1302.jpg":"2b9d6fb2ce03bd30341c","card_1303.jpg":"c8c31cd3e54b1f3567a1","card_1304.jpg":"4cbbe3614707a0d35c82","card_1305.jpg":"a2c965a727fc7849ea5b","card_1306.jpg":"51ca2928c19c1eee2e56","card_1307.jpg":"2c214244856308cb24e6","card_1308.jpg":"d1a08a9f7e0c2e46d8bc","card_1309.jpg":"8cb195b830b0f14433c5","card_1310.jpg":"313353db36c64bf33ac0","card_1311.jpg":"0595dfdced6c10741b22","card_1312.jpg":"236dd17b54f0cef1db86","card_1313.jpg":"a1aad22f462075ccd355","card_1314.jpg":"300f641cacd522538261","card_1315.jpg":"9e856ce5ebf82740a03e","card_1316.jpg":"6dbe9bac569f9039d0ae","card_1317.jpg":"510c7097c73e70d23592","card_1318.jpg":"36052176ef5544047bbb","card_1319.jpg":"872235df24b28751a053","card_1320.jpg":"a3f6f753f8caff6bd015","card_1321.jpg":"d2ea5cb982aa030930da","card_1322.jpg":"5b39fc1bd6dfc0ef1ff5","card_1323.jpg":"cb91dcc3603629809318","card_1324.jpg":"140b9a036cbe75faa51d","card_1325.jpg":"fe8758ff0961973b623f","card_1326.jpg":"7f5e6d9004d47ced4568","card_1327.jpg":"274c140d907ee74ac126","card_1328.jpg":"c067cdd69bec8b8c2d38","card_1329.jpg":"8458e5da2fd36667eaec","card_1330.jpg":"1546b63eee81935185f8","card_1331.jpg":"587fbcd886f6bcbcf087","card_1332.jpg":"26a2aa0a3cdef5636284","card_1333.jpg":"017b81279d83e8698ee6","card_1334.jpg":"767bdc70234b54774ea2","card_1335.jpg":"1e2c1322dc753986120e","card_1336.jpg":"4fb520fc510f8dd67391","card_1337.jpg":"ba9d6451e94afad7c1c4","card_1338.jpg":"9a59194079545fcc968b","card_1339.jpg":"dd2589fb374de42860ce","card_1340.jpg":"f3bb4f7bdd37c678e7f4","card_1341.jpg":"93edb9de59ab3df4178e","card_1342.jpg":"0dd5b7fd7c93100ce945","card_1343.jpg":"ca7b28a73de9ad1aa008","card_1344.jpg":"9fd940f8152eed005de9","card_1345.jpg":"8483b3780a558e5b2bb4","card_1346.jpg":"7d24c65967a7ecb82bb5","card_1347.jpg":"78b8400efd4e2dfe9851","card_1348.jpg":"bf9237f2ddb5a1472b87","card_1349.jpg":"2df26325f8609b123dd7","card_1350.jpg":"71c04e5e21ee34f5ac7a","card_1351.jpg":"a49d06e8dcc884a3a486","card_1352.jpg":"2e27742063838a38f282","card_1353.jpg":"b4224488e67c2f865d27","card_1354.jpg":"2d5713954f87b1ab6c4d","card_1355.jpg":"462c9f171d4e065cb520","card_1356.jpg":"2086cd4bcec9c8d0cb71","card_1357.jpg":"d48111a924f3d53a6174","card_1358.jpg":"29100926c100010670b6","card_1359.jpg":"dc023480e440cb25ea00","card_1360.jpg":"ee024157458272e91e50","card_1361.jpg":"7560ca91699dd4dbe89a","card_1362.jpg":"bcf0987f0f962bb06570","card_1363.jpg":"563532b9d79302d5af69","card_1364.jpg":"283c913eb78a9f0f1eb8","card_1365.jpg":"f79c01a1fb3bd3233d71","card_1366.jpg":"0987adbf4e4eef90421f","card_1367.jpg":"2e88cfbae13f56983136","card_1368.jpg":"8b294a897cd046c79633","card_1369.jpg":"1b10bfe4870e6da6de19","card_1370.jpg":"9dfbd5b8c87799b37435","card_1371.jpg":"60de17ca17b66af22580","card_1372.jpg":"6306347510981a106501","card_1373.jpg":"15b403459d9927d7d300","card_1374.jpg":"eb0060aeb8d71836750d","card_1375.jpg":"9495d8e3404247bd6e51","card_1376.jpg":"9bb782cfbb0b45c59012","card_1377.jpg":"92871471093239c49e33","card_1378.jpg":"2f76d671b8635e8ae91e","card_1379.jpg":"cb8365db829ce0865f11","card_1380.jpg":"abb830b9de0b9e888d98","card_1381.jpg":"2bb2048418e0e36b71a3","card_1382.jpg":"b486be68395cdcecf29a","card_1383.jpg":"8ca1a2bc136aa0e7fe8c","card_1384.jpg":"6fd3ceb620b04b27075a","card_1385.jpg":"21a0e12b03ebe465ad65","card_1386.jpg":"98ec1e11297cc32d0a54","card_1387.jpg":"9d8007e6452dc03b3770","card_1388.jpg":"545194cfb9932e920543","card_1389.jpg":"963f3d22d3fee1580fce","card_1390.jpg":"57e4cbdefac6efed929d","card_1391.jpg":"219c4dc9be48d01bf024","card_1392.jpg":"4199c6cc545ee434899a","card_1393.jpg":"d65ea2fbbb1e648b62b9","card_1394.jpg":"98c0f55d70fb9a9b86b9","card_1395.jpg":"abbad648bdb2c9de94b1","card_1396.jpg":"ac74dd0bd9683da5ef32","card_1397.jpg":"ab07377e203af0db6777","card_1398.jpg":"1f82e71fd2ec51220267","card_1399.jpg":"6191ea86a45d1f9bfed2","card_1400.jpg":"8789e37494cb9ff77f00","card_1401.jpg":"027e4ed68e3210758032","card_1402.jpg":"99dc8c53be3710cb3b47","card_1403.jpg":"db3a6a54c63d3925ca1d","card_1404.jpg":"bc72834d0ccdff8c8cd8","card_1405.jpg":"fcf1bc29a68e9519983e","card_1406.jpg":"1c311a7950a6bfa49534","card_1407.jpg":"175bffce75e4f08f676a","card_1408.jpg":"928b06688129527d09e0","card_1409.jpg":"c926331a7317e0a650fe","card_1410.jpg":"c2d7121ac375b5406d62","card_1411.jpg":"df0c69b0a63999f1b4ca","card_1412.jpg":"10d0c41812816eb67906","card_1413.jpg":"47f6aea606474425ad11","card_1414.jpg":"62159d5d867366485a95","card_1415.jpg":"582f71671755e1e29a79","card_1416.jpg":"e111aa84e86376445c7d","card_1417.jpg":"44bb51d9f64009a61a4c","card_1418.jpg":"4d940bd11b5192607777","card_1419.jpg":"61fc7121df7906a04065","card_1420.jpg":"f7a4e0691fe666b931c5","card_1421.jpg":"23c3135c2d84d89ad728","card_1422.jpg":"6c35410f6c8522cfae2d","card_1423.jpg":"a7217569263a1cf19c51","card_1424.jpg":"e6fdaf6109c7ce5f4ba9","card_1425.jpg":"161934271a312e36beb4","card_1426.jpg":"ff8fd7496088d35b8dc8","card_1427.jpg":"26a4e1a515372cb5845c","card_1428.jpg":"aaf0aaa2fcd8afcd80cc","card_1429.jpg":"b3fb01bd910020f7c55c","card_1430.jpg":"676d748738d36204ade6","card_1431.jpg":"e7ec2a809557222a7390","card_1432.jpg":"2672296242b4328df848","card_1433.jpg":"b2496b4fd61693191441","card_1434.jpg":"c39ae8d065b7a5164787","card_1435.jpg":"c5601c3a9e41372ed57a","card_1436.jpg":"dd21d3f1f3bb72f8f10c","card_1437.jpg":"9d8db9734a549520e145","card_1438.jpg":"90e576c28f7d3382093b","card_1439.jpg":"c89de32ec002e63a4b05","card_1440.jpg":"dac30a018db418902fdc","card_1441.jpg":"c7000c4b49f0f6614b20","card_1442.jpg":"ec7172d99a2574c56084","card_1443.jpg":"fddd19fefdd64c629aa9","card_1444.jpg":"407c269d0daad2803574","card_1445.jpg":"6b2d18383c2bda730e1a","card_1446.jpg":"dba2a8df0559014de257","card_1447.jpg":"57a11929433de8dd66ed","card_1448.jpg":"6ccb793007bd0ddf574b","card_1449.jpg":"005bc9d81606b30f5d36","card_1450.jpg":"126acbe92c36d4e3525a","card_1451.jpg":"921b9d1f3f2421cf0c71","card_1452.jpg":"334db4b74e6da14ad21d","card_1453.jpg":"ad8385443d952c81da1e","card_1454.jpg":"c18aa9291f7650f1b9f7","card_1455.jpg":"25b161683a5fd6651611","card_1456.jpg":"d8a59bc61734600a00f4","card_1457.jpg":"41ecd606d31e12c81868","card_1458.jpg":"4332fe2476d9ef6d01c3","card_1459.jpg":"70ac51f5f02c82ce280c","card_1460.jpg":"4dc91b6a72dd8f5448ee","card_1461.jpg":"8ff347607c3edb4ac99f","card_1462.jpg":"c822e1715cbc06957f0e","card_1463.jpg":"e2f315bf190ec2f57e43","card_1464.jpg":"11d38aa4192389f92e9b","card_1465.jpg":"8e1de249bf5473df363a","card_1466.jpg":"7e8e76e295b57a71d2c3","card_1467.jpg":"7d8edf5f742d6b6ad63d","card_1468.jpg":"e21af9a2fd485f86ffb8","card_1469.jpg":"eea258d8e6257131a20e","card_1470.jpg":"989ac2b377bd09147d24","card_1471.jpg":"65c64ce0f03106bd8eb6","card_1472.jpg":"e576c90a3821bd066c2d","card_1473.jpg":"b42544bd688255bd90e8","card_1474.jpg":"2c75337db6eae6208afe","card_1475.jpg":"2c75337db6eae6208afe","card_1476.jpg":"3b01a9852140fc5d6d4b","card_1477.jpg":"f09793f341e0b1577aad","card_1478.jpg":"581e0c2266c3f80193e3","card_1479.jpg":"b1097b17a66857fa5298","card_1480.jpg":"f111cbaf6907e20ad0d1","card_1481.jpg":"523807651cb0fe67268e","card_1482.jpg":"b736df875fb342d03fa4","card_1483.jpg":"47f9d387dbf548ff2510","card_1484.jpg":"f2460958c51ed3853aa1","card_1485.jpg":"48ba48e9a2ff7b30a06e","card_1486.jpg":"812381c30ed74c8ad174","card_1487.jpg":"7d60282878f520f9b3b6","card_1488.jpg":"29b2047a6333ed442211","card_1489.jpg":"3ffdd75398ab108ff312","card_1490.jpg":"cdd92811a061b6bc234f","card_1491.jpg":"3b978e3125b48a1187ef","card_1492.jpg":"e9c96c6da3d627359c55","card_1493.jpg":"bec8e4656428b4fe19d2","card_1494.jpg":"add0b009cbd76ef4489f","card_1495.jpg":"c962b2ceb02dc4a2b13d","card_1496.jpg":"8b48b8ab1856bf186be6","card_1497.jpg":"9ecb4bdf73a85a7a94ca","card_1498.jpg":"324b39fd7228de56096b","card_1499.jpg":"94f87e5a2ec39f610f51","card_1500.jpg":"d1689327ef70c35798ef","card_1501.jpg":"1e9eee205fc47cb29b91","card_1502.jpg":"08c08fd8084f6cd45bc1","card_1503.jpg":"8ae3b601c9c89ca65220","card_1504.jpg":"33b80df67788e5ee3a71","card_1505.jpg":"760fa18a1c0916e100c9","card_1506.jpg":"1b4b4bca059b02c2f00a","card_1507.jpg":"5ed99b180716acb1fc0e","card_1508.jpg":"9fb1d60044ff0c2119d7","card_1509.jpg":"2f10c6824788a098fbe8","card_1510.jpg":"6d0a52d8df4efb23509a","card_1511.jpg":"36cac94caa1f611443a5","card_1512.jpg":"31fa9b81eccc8e65b609","card_1513.jpg":"fa92b02b43e26994da4f","card_1514.jpg":"ee91b53fa007c87c644e","card_1515.jpg":"14f739b53de04701f532","card_1516.jpg":"0c8cfa1d0d32a8282c20","card_1517.jpg":"6a452dde3f1900ad7cbc","card_1518.jpg":"842237def92a67818dec","card_1519.jpg":"842237def92a67818dec","card_1520.jpg":"422a63e20356febdb982","card_1521.jpg":"48a8850fec3729ad4e1c","card_1522.jpg":"275312342c0783572b35","card_1523.jpg":"e657d73f080583285975","card_1524.jpg":"d1ba207d8793ccf1f87f","card_1525.jpg":"41270bb2389df50e8dc4","card_1526.jpg":"e5d47e02c06e5cd68c0b","card_1527.jpg":"25231f39bbe0d1922e58","card_1528.jpg":"30c8932b9209c544ade8","card_1529.jpg":"44e14c1f94ae2b965818","card_1530.jpg":"425d95d97d6a2b2227c6","card_1531.jpg":"838bae59da3df9455312","card_1532.jpg":"cd43b3c574d342bbed35","card_1533.jpg":"60d54818828ac1543038","card_1534.jpg":"8fe2040cbc312aa7d822","card_1535.jpg":"7ecfd74cd426a179433f","card_1536.jpg":"e3833a2c1672a93c216d","card_1537.jpg":"301a772c9308c0a63ec7","card_1538.jpg":"ae664488f8b32f126262","card_1539.jpg":"1efc014816acd284f6a2","card_1540.jpg":"9e20153afada433b0f17","card_1541.jpg":"9f6e5688a71b90aea547","card_1542.jpg":"412a434f538549089d1e","card_1543.jpg":"f55fff2677b627907108","card_1544.jpg":"07d70cb8786489c0e1b8","card_1545.jpg":"783da286cbc99c6de133","card_1546.jpg":"c927d87149b4ba674ba5","card_1547.jpg":"475afa9f798755085bcb","card_1548.jpg":"10cb13315e5074f6b59d","card_1549.jpg":"cb41aaeb90c30e076d78","card_1550.jpg":"7878f4a81db2c0f8a62a","card_1551.jpg":"0755c092d3126b1734f4","card_1552.jpg":"79cb2e4648de77f11b13","card_1553.jpg":"31d9fb8a7d808a7c8850","card_1554.jpg":"b27509c95a4a96653556","card_1555.jpg":"f09f68d45e248eb138db","card_1556.jpg":"3e8428166f54d7a6709b","card_1557.jpg":"afc09cc8087b21ac4ad4","card_1558.jpg":"fd36cf16422f306dd55c","card_1559.jpg":"eaef87900b7d2552de3c","card_1560.jpg":"f55be25d85cd00f48dca","card_1561.jpg":"fdaa96bc293c96bd0bbe","card_1562.jpg":"e9063d39029d5a239983","card_1563.jpg":"1dcfd0bc69b14e3f5287","card_1564.jpg":"c0a3460a9d753555e5b7","card_1565.jpg":"e5c4d337592ced3b2608","card_1566.jpg":"189a89ab0f45a0ef74e2","card_1567.jpg":"ff4e69aa9691b8a66239","card_1568.jpg":"74ea05e7c80f485ed801","card_1569.jpg":"f85881984a341d5a0535","card_1570.jpg":"bab2e7d18b562fef366f","card_1571.jpg":"92ddc77064fa6ca8a9ef","card_1572.jpg":"49cf5a9f8b3aaf0caa58","card_1573.jpg":"f6e9fa2333d5788494a3","card_1574.jpg":"aa22ae30864052d66c75","card_1575.jpg":"27449deb4a87a1e556a9","card_1576.jpg":"43d011501578bbe86fd0","card_1577.jpg":"2a8ad9de7576593f366b","card_1578.jpg":"4c1f6c59bf5754aaae2c","card_1579.jpg":"330b2a097071871df9ca","card_1580.jpg":"4dbf466056dab735d7d5","card_1581.jpg":"4d316fb8540d2b99fe90","card_1582.jpg":"38b307e0b1b6fdf0f827","card_1583.jpg":"c5bdafd2ece45bd9ec10","card_1584.jpg":"d2fa374c34949b005b5d","card_1585.jpg":"41d8abacb1d5c4700c72","card_1586.jpg":"04b584f1f818b4ce2d61","card_1587.jpg":"a76f12886640bc971aca","card_1588.jpg":"ab7abed97654dbbfb081","card_1589.jpg":"6e51734205fe8cc8efdf","card_1590.jpg":"c10be6e4908cdc8b10e2","card_1591.jpg":"f92529f30525945f3581","card_1592.jpg":"556cf6c1583884bfa816","card_1593.jpg":"efd82aa282ecee06b1aa","card_1594.jpg":"f251c65fe38ece00307c","card_1595.jpg":"7333d064cc11d43be764","card_1596.jpg":"551c9cb47844ad9f4dc5","card_1597.jpg":"377eb08a7679fab896be","card_1598.jpg":"7a292f45ef486ef165d6","card_1599.jpg":"fad10f51e0e0949a218b","card_1600.jpg":"8f1a38e78c6c6a0c3207","card_1601.jpg":"3096fb2c12bdd364acb0","card_1602.jpg":"a1b40b93484a4d757526","card_1603.jpg":"adef99b61ae064e15f2b","card_1604.jpg":"207a89ad33f449f01b58","card_1605.jpg":"ec58c3174aadd05a7d07","card_1606.jpg":"1be04afe0ecc111354ff","card_1607.jpg":"92e0921de0b46d80ef50","card_1608.jpg":"e00beb587d6d00aebb98","card_1609.jpg":"4a9c605d2766db90226d","card_1610.jpg":"c8b975b7b98a509087e9","card_1611.jpg":"53963a4cbf2ac695c7a1","card_1612.jpg":"6091820758b0acaef5b4","card_1613.jpg":"ef93f457cab53cb2fcad","card_1614.jpg":"dc69fc63e9f01c3f86a5","card_1615.jpg":"0a2ac2e2ef0990341d4f","card_1616.jpg":"29c9cc18ca799f47345f","card_1617.jpg":"52c7fda0012cc3f2ba74","card_1618.jpg":"b61ee3ee46851ad1aa03","card_1619.jpg":"06d2386b5b88d42512c7","card_1620.jpg":"2a8112275d0e8777482e","card_1621.jpg":"8350831466898a3ec8a8","card_1622.jpg":"227ee87b22bf560d8258","card_1623.jpg":"4b6e9192e81535ca1832","card_1624.jpg":"3b178ce64dc214150fc7","card_1625.jpg":"18476e644299c6eac778","card_1626.jpg":"f37708ced537c2c53142","card_1627.jpg":"70a86174e154c6196d4d","card_1628.jpg":"22669766a15ee18ad101","card_1629.jpg":"a45262d736786717b897","card_1630.jpg":"b4be87c92e6509502538","card_1631.jpg":"a288872efcd1705078b5","card_1632.jpg":"cc1d6fc3f156ce1e9186","card_1633.jpg":"4db5561c156d3fec63c6","card_1634.jpg":"22be17840bd2094d686d","card_1636.jpg":"622a147f9f29df7cd099","card_1637.jpg":"1162553f440c57085216","card_1638.jpg":"ba4109bd95e90839cf25","card_1639.jpg":"428c9b5ad57242680893","card_1640.jpg":"3c85822401821cccb358","card_1641.jpg":"82170112f52120885636","card_1642.jpg":"143171535c5ec0d712e8","card_1643.jpg":"a0399732b1e37e583651","card_1644.jpg":"36d8f992481c749fd65e","card_1645.jpg":"31c3ef953afe3aafdbc1","card_1646.jpg":"65bae1ad413f7da0726f","card_1647.jpg":"cb43a7b1ad0790b5e40e","card_1648.jpg":"3864fb2c0116f6468dbd","card_1649.jpg":"976af1054b9f2064fa18","card_1650.jpg":"5e8d01a713ff0f0aaeb1","card_1651.jpg":"e16a740063ecc765b97c","card_1652.jpg":"8a612c2aec377489486e","card_1653.jpg":"e79310fe1bea139eca0f","card_1654.jpg":"b1e34e4e286fa1a4cc20","card_1655.jpg":"43b3d89967a7842ea1c5","card_1656.jpg":"d714675c56723bcf8ab8","card_1657.jpg":"648d9e092e3ded40cad1","card_1658.jpg":"c3ef51b6ded83b6007b4","card_1659.jpg":"839937bddb2c47b21ab8","card_1660.jpg":"f0455ab11b5b76e85b6d","card_1661.jpg":"b13db6c4807538f201a4","card_1662.jpg":"8d5e7820d0d1b54681b0","card_1663.jpg":"1d0ffeef2e3aec1c0667","card_1664.jpg":"9979053495862061a72f","card_1665.jpg":"8ad611c10431147de4cd","card_1666.jpg":"e51b764b8c0055378015","card_1667.jpg":"e51b764b8c0055378015","card_1668.jpg":"1d2ed84a91fc1d1e275b","card_1669.jpg":"deadfc68c46df50d96db","card_1670.jpg":"f21302d52d13413e20a8","card_1671.jpg":"df855cafd889b0520cae","card_1672.jpg":"d7282a2d9efd2ffd9342","card_1673.jpg":"c8d059ebb2747076efc0","card_1674.jpg":"688f219a0a3ebdb5815c","card_1675.jpg":"138312dda8467b44c0cb","card_1676.jpg":"9f9fcf89c6286272e79a","card_1677.jpg":"abf74caf496149e4a199","card_1678.jpg":"1d8ad2c5c3ee7658f67d","card_1679.jpg":"bc62b782c525886f1eb2","card_1680.jpg":"7616d2abeb6daf6e7687","card_1681.jpg":"9314faff054c87de945d","card_1682.jpg":"e28e5225f8c8648228cd","card_1683.jpg":"61d652f33c15c85e05b6","card_1684.jpg":"13e7e1041f7f51a4fa42","card_1685.jpg":"e2f2123d06a9f7a9d917","card_1686.jpg":"afddfc3bed390f1322ad","card_1687.jpg":"a74c445b85f993f957e5","card_1688.jpg":"d05c77922c578e2b0b84","card_1689.jpg":"28e322ee79030c627490","card_1690.jpg":"60da3936043c7e81de91","card_1691.jpg":"cf5cc4a6fca0941d04a0","card_1692.jpg":"d9571d1332d3a2a664d8","card_1693.jpg":"bfacd816e2660c072a5c","card_1694.jpg":"b66ef242c748701f4cd8","card_1695.jpg":"3f6a7bd335120668f291","card_1696.jpg":"0757e7531ad48cbd6c31","card_1697.jpg":"4d6a415ca8dbd373b7e5","card_1698.jpg":"52c48f875f81b89b05eb","card_1699.jpg":"ee698febf156ae7b61b7","card_1700.jpg":"e8635008880f8343a148","card_1701.jpg":"0ab515859ecd64d07fb0","card_1702.jpg":"afa581e0def3012b17db","card_1703.jpg":"578334815453124038f0","card_1704.jpg":"812b3059f741de3fb890","card_1705.jpg":"b31f4a5b8f346095aa99","card_1706.jpg":"c2d73ecda595c97acb38","card_1707.jpg":"4d27272567712aecaf4b","card_1708.jpg":"1504c5412e77dc0b330e","card_1709.jpg":"eec4a8d47b32ba100412","card_1710.jpg":"85dfa3f358237e336b93","card_1711.jpg":"78d55736036601248524","card_1712.jpg":"850b6bf215cbc425a421","card_1713.jpg":"4802b40ad5c54a8403ba","card_1714.jpg":"c226dc29388978a017f2","card_1715.jpg":"ee4de0f60d2704ceecb6","card_1716.jpg":"d131aaade59c0c1b7bf8","card_1717.jpg":"d131aaade59c0c1b7bf8","card_1718.jpg":"598c9c62d1c93322c10b","card_1719.jpg":"55ba07f6d2a28daa3f5a","card_1720.jpg":"611dd6d009689f9d4831","card_1721.jpg":"0a9a9596a031d75f93b7","card_1722.jpg":"00cbd117c461efd56dfa","card_1723.jpg":"7313d1096c96fab0aa46","card_1724.jpg":"b71520fbc962de5c6245","card_1725.jpg":"1bf607cf6882f0b10277","card_1726.jpg":"0cb1336599b9e2e7858e","card_1727.jpg":"573bf1dc3c24bacbbdcf","card_1728.jpg":"5e7339f51cb17a325eb7","card_1730.jpg":"1404b39c8eb16a4ff290","card_1731.jpg":"8cea4cb63c5144e8daf7","card_1732.jpg":"92d66b8f04ba882c4fff","card_1733.jpg":"6bb54ce22f9bc338b5de","card_1735.jpg":"7322515e2abdf6e19320","card_1736.jpg":"c30da3290cef577c625b","card_1738.jpg":"56e96679f8b622feb03a","card_1739.jpg":"25e8d9c47ad75a85aff9","card_1740.jpg":"eff8435ca8a3ebe3e51d","card_1741.jpg":"99eea578df91cf1bdc55","card_1742.jpg":"a1ea9c9f3368aca316ef","card_1743.jpg":"8aace0cade2b4d332f9b","card_1744.jpg":"4d33e22f7826fc31eb86","card_1745.jpg":"e8252a6bfcbdd2cd0f40","card_1746.jpg":"a852a3d4e5d7fdf535e2","card_1747.jpg":"9c4899afc7de2b5bc0b5","card_1748.jpg":"1e89d36c9c1ebe2a17d9","card_1749.jpg":"bf6fbb6aba9ab9e6b8e6","card_1750.jpg":"5d2b17a5fa983a21a238","card_1751.jpg":"f4c3ae0874a5b482ac84","card_1752.jpg":"40f055a9cb740bb20866","card_1753.jpg":"0dce7d8a03674b4d1570","card_1754.jpg":"eac6a912b81d73070671","card_1755.jpg":"d7f31f823549a4fafdc0","card_1756.jpg":"a80dc37f93a1b69f3876","card_1757.jpg":"cdfd7425aabd999d7c28","card_1758.jpg":"ffa685168766e8952ffb","card_1759.jpg":"8ac2c672dd38e4e313ae","card_1760.jpg":"2ac8c7c8f42819240ce3","card_1761.jpg":"523181d8cd842f975387","card_1762.jpg":"63ad2c4201712936894c","card_1763.jpg":"31f4162dc964b9b0c31b","card_1764.jpg":"6ec2a9e3d4cfd08f6d87","card_1765.jpg":"4a79092288267c0a99ba","card_1766.jpg":"6d38d3f82e5521e33fe5","card_1767.jpg":"317d005d83b39c6057cb","card_1768.jpg":"ea9c6aa9a9a9f32277e6","card_1769.jpg":"ccc53a76cfef6b4d701d","card_1770.jpg":"73ab673b1f966b61fab2","card_1771.jpg":"8276d9e145632f754a60","card_1772.jpg":"2af501e5e429e0e9c6ba","card_1773.jpg":"af04be2e1efafc83bdee","card_1774.jpg":"aded31683642f310d5cc","card_1775.jpg":"b3de1ac9e8781ad10830","card_1780.jpg":"dad0751ac4f071b8b717","card_1781.jpg":"e3f0ba82e607c1fcfa8c","card_1782.jpg":"a336b286c49f9578e564","card_1783.jpg":"a336b286c49f9578e564","card_1784.jpg":"165d8097c3fdd8a8c34e","card_1785.jpg":"165d8097c3fdd8a8c34e","card_1786.jpg":"382af4e3bb31ebfc606a","card_1787.jpg":"37300b3a9b46d792e6fa","card_1788.jpg":"e1c8d0c5818894035dcf","card_1789.jpg":"2a052f5aa4a8b8d1fa08","card_1790.jpg":"8b25dbfd4c19f8a714cc","card_1791.jpg":"6d4f23d98dab0c8774bb","card_1792.jpg":"b0d6fe660f10cc7e1ac6","card_1793.jpg":"dbf07a740bdcfaffcb83","card_1794.jpg":"c865b08f97f0d7c6c057","card_1795.jpg":"dbf07a740bdcfaffcb83","card_1796.jpg":"fc92a436f9444ecf9f7f","card_1797.jpg":"8140f6741078dccec582","card_1798.jpg":"de86d6df1f9be63927cb","card_1799.jpg":"a7fb9ac878dcad59e094","card_1800.jpg":"674d62a535479d28c772","card_1801.jpg":"9580b68f1e93e50aab60","card_1802.jpg":"0819621c6f0dabeb8a65","card_1803.jpg":"d10662ef7bda99e9d12a","card_1804.jpg":"85fd6f740fd8bfe99520","card_1805.jpg":"9b339423a0e0ed9e597c","card_1806.jpg":"900de9552f249c1a4c98","card_1807.jpg":"16bb4fe2d458556e1ca8","card_1808.jpg":"f3eb7a8018de742a378a","card_1809.jpg":"9b8c7a399ae02ac5eb72","card_1810.jpg":"54726d6ff95c91d2fb20","card_1811.jpg":"c4eb4ac4b8812d85d640","card_1812.jpg":"7b89fae57650cc26ba4f","card_1813.jpg":"34054f604cb3f05de6cc","card_1814.jpg":"eec9f9edbfe5b6dd1b4f","card_1815.jpg":"3966947cb7b21e19c8ea","card_1816.jpg":"767566569c873d45564d","card_1817.jpg":"bb5192fee2ee53d5aaf5","card_1818.jpg":"ee72bb76a805fa77117e","card_1819.jpg":"4df17656a7a1e40045f1","card_1820.jpg":"967a1eaeac6ad738e5c9","card_1821.jpg":"9a7bce7d3cb79e090da8","card_1822.jpg":"9814dab240a5434bc258","card_1823.jpg":"addab2252ced7e123a7b","card_1824.jpg":"7148d6b2d1c581c29645","card_1825.jpg":"ac9c63af484b5dd5565b","card_1826.jpg":"fd055327edb4481d272e","card_1827.jpg":"8927e10ca39550f554ee","card_1828.jpg":"59e6736838c515ed0c39","card_1829.jpg":"f7fe7923a7f3161d127f","card_1830.jpg":"5a722aba524ece4f3571","card_1831.jpg":"4bd974bffe56f0f72a94","card_1832.jpg":"c9216d835f7374075567","card_1833.jpg":"ff530393652a068f7205","card_1834.jpg":"52da388196237b312fbf","card_1835.jpg":"086fcdba0b3f101de2fb","card_1836.jpg":"2b8b8530eeaae177bfbb","official_21693.jpg":null,"official_21716.jpg":null,"official_21744.jpg":null,"official_21747.jpg":null,"official_21751.jpg":null,"official_21755.jpg":null,"official_21756.jpg":null,"official_21759.jpg":null,"official_21762.jpg":null,"official_21764.jpg":null,"official_21771.jpg":null,"official_21772.jpg":null,"official_21776.jpg":null,"official_21778.jpg":null,"official_21783.jpg":null,"official_21787.jpg":null,"official_21790.jpg":null,"official_21796.jpg":null,"official_21797.jpg":null,"official_21807.jpg":null,"official_21808.jpg":null,"official_21814.jpg":null,"official_21816.jpg":null,"official_21827.jpg":null,"official_21830.jpg":null};
+  const targets=['#modalBody>img','#travelerZoom>img','#xlw35Preview .xlw35-content>img',
+    '#choicePreview .lookup-intro img','#wheelViewer figure img','#ftCardViewer img','#adventure .advZoom'].join(',');
+  const $=id=>document.getElementById(id);
+  const stage=$('artStage'),picture=stage.querySelector('img'),quality=$('artQuality');
+  const active=new Map(),touches=new Map();
+  const cacheName='xtcg-hd-v1',cap=96;
+  let current=null,scale=1,x=0,y=0,ownScreen=false,writes=Promise.resolve();
+  // Only persist successfully decoded responses. Hash URLs survive unrelated releases.
+  function remember(cache,url,response){
+    writes=writes.then(async()=>{
+      await cache.put(url,response);
+      const keys=await cache.keys();
+      for(const k of keys.slice(0,Math.max(0,keys.length-cap)))await cache.delete(k);
+    }).catch(()=>{});
+  }
+  async function load(entry){
+    const {url,img}=entry;
+    if(!url){entry.state='ready';return update(entry)}
+    let objectURL,cache,saved;
+    try{
+      const file=location.protocol==='file:';
+      cache=!file&&await Promise.resolve().then(()=>caches.open(cacheName)).catch(()=>null);
+      saved=cache&&await cache.match(url).catch(()=>null);
+      let response;
+      if(!file){
+        response=saved||await fetch(url,{signal:AbortSignal.timeout(15000)});
+        if(!response.ok||!response.headers.get('content-type')?.startsWith('image/webp'))throw Error('format');
+        objectURL=URL.createObjectURL(await response.clone().blob());
+      }
+      const pre=new Image();
+      pre.src=objectURL||url;
+      await pre.decode();
+      if(pre.naturalWidth<=260)throw Error('resolution');
+      if(cache&&!saved)remember(cache,url,response);
+      if(active.get(img)!==entry||!img.isConnected||img.src!==entry.thumb)return;
+      entry.src=pre.src;
+      entry.objectURL=objectURL;objectURL=null;
+      // Preserve src for foil layers, preview identity, drag and deck export.
+      img.srcset=entry.src+' 1x';
+      entry.state='ready';
+    }catch{
+      if(saved)await cache.delete(url).catch(()=>{});
+      entry.state='fallback';
+    }finally{
+      if(objectURL)URL.revokeObjectURL(objectURL);
+      if(active.get(img)===entry)update(entry);
+    }
+  }
+  function update(entry){
+    entry.img.dataset.hd=entry.state;
+    if(current!==entry)return;
+    picture.src=entry.src||entry.thumb;
+    quality.textContent=entry.state==='ready'?'HD 高清':entry.state==='fallback'?'縮圖模式':'載入高清圖…';
+  }
+  function remove(entry){
+    if(current===entry)close();
+    active.delete(entry.img);
+    entry.button?.remove();
+    entry.img.removeAttribute('srcset');
+    delete entry.img.dataset.hd;
+    if(entry.objectURL)URL.revokeObjectURL(entry.objectURL);
+  }
+  function bind(img){
+    if(!(img instanceof HTMLImageElement)||!img.matches(targets)||!img.isConnected)return;
+    const key=img.src.split('/').pop(),id=prints[key];
+    if(id===undefined||active.get(img)?.thumb===img.src)return;
+    if(active.has(img))remove(active.get(img));
+    const entry={img,thumb:img.src,url:id?new URL('./hd/'+id+'.webp',document.baseURI).href:null,state:'loading'};
+    active.set(img,entry);
+    const heading=img.closest('#modalBody,.xlw35-content')?.querySelector('h2,h3');
+    entry.name=img.alt||heading?.textContent||'卡圖';
+    if(!img.closest('button,a')){
+      img.tabIndex=0;img.setAttribute('role','button');img.setAttribute('aria-haspopup','dialog');
+      img.setAttribute('aria-label','放大卡圖 '+entry.name);
+      img.title='點擊放大，可雙指縮放';
+      if(heading){
+        const button=document.createElement('button');
+        button.type='button';button.className='hd-enlarge';button.setAttribute('aria-haspopup','dialog');
+        button.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6M10 6v8M6 10h8"/></svg>放大卡圖';
+        button.onclick=()=>open(entry);heading.after(button);entry.button=button;
+      }
+    }
+    update(entry);load(entry);
+  }
+  document.addEventListener('load',event=>bind(event.target),true);
+  window.addEventListener('online',()=>{
+    for(const e of active.values())if(e.state==='fallback'&&e.img.getClientRects().length){
+      e.state='loading';update(e);load(e);
+    }
+  });
+  // A reused preview node may receive a different print while the old one is loading.
+  new MutationObserver(()=>{
+    for(const [img,e] of active){
+      if(!img.isConnected||img.src!==e.thumb||!img.matches(targets))remove(e);
+    }
+    if(current&&(!current.img.getClientRects().length||current.img.closest('[aria-hidden="true"]')))close();
+  }).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['src','hidden','aria-hidden']});
+  function open(entry){
+    if(dialog.open||active.get(entry.img)!==entry)return;
+    current=entry;
+    $('artName').textContent=entry.name;
+    picture.alt=entry.name;
+    if(entry.state==='fallback'&&navigator.onLine){entry.state='loading';load(entry)}
+    update(entry);dialog.showModal();reset();
+  }
+  function close(){
+    if(!current)return;
+    current=null;touches.clear();picture.removeAttribute('src');
+    if(ownScreen&&document.fullscreenElement)document.exitFullscreen().catch(()=>{});
+    ownScreen=false;
+    if(dialog.open)dialog.close();
+  }
+  dialog.addEventListener('close',()=>{if(!dialog.open)close()});
+  dialog.oncancel=e=>{e.preventDefault();close()};
+  $('artClose').onclick=close;
+  const screen=$('artScreen');
+  screen.hidden=!document.fullscreenEnabled;
+  screen.onclick=async()=>{
+    try{
+      if(document.fullscreenElement)await document.exitFullscreen();
+      else{await document.documentElement.requestFullscreen();ownScreen=true}
+    }catch{screen.hidden=true}
+  };
+  document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement)ownScreen=false});
+  function draw(){
+    const w=stage.clientWidth,h=stage.clientHeight,aspect=(current?.img.naturalWidth||260)/(current?.img.naturalHeight||357);
+    const maxX=Math.max(0,(Math.min(w,h*aspect)*scale-w)/2);
+    const maxY=Math.max(0,(Math.min(h,w/aspect)*scale-h)/2);
+    x=Math.max(-maxX,Math.min(x,maxX));y=Math.max(-maxY,Math.min(y,maxY));
+    picture.style.transform='translate3d('+x+'px,'+y+'px,0) scale('+scale+')';
+    stage.style.cursor=scale>1?'grab':'zoom-in';
+    $('artScale').textContent=Math.round(scale*100)+'%';
+    $('artMinus').disabled=scale<=1;$('artPlus').disabled=scale>=5;
+  }
+  function reset(){scale=1;x=y=0;draw()}
+  function zoom(next,center={x:0,y:0},move={x:0,y:0}){
+    next=Math.max(1,Math.min(5,next));
+    x=center.x+(x-center.x)*next/scale+move.x;
+    y=center.y+(y-center.y)*next/scale+move.y;
+    scale=next;draw();
+  }
+  $('artMinus').onclick=()=>zoom(scale/1.4);
+  $('artPlus').onclick=()=>zoom(scale*1.4);
+  $('artScale').onclick=reset;
+  $('artFit').onclick=()=>{
+    reset();
+    const fit=Math.min(stage.clientWidth/picture.naturalWidth,stage.clientHeight/picture.naturalHeight);
+    if(fit>0)zoom(1/fit);
+  };
+  const point=e=>{
+    const r=stage.getBoundingClientRect();
+    return {x:e.clientX-r.left-r.width/2,y:e.clientY-r.top-r.height/2};
+  };
+  function gesture(){
+    const [a,b=a]=touches.values();
+    return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.hypot(b.x-a.x,b.y-a.y)};
+  }
+  stage.onpointerdown=e=>{
+    if(e.button!==0||touches.size>=2)return;
+    stage.setPointerCapture(e.pointerId);touches.set(e.pointerId,point(e));
+  };
+  stage.onpointermove=e=>{
+    if(!touches.has(e.pointerId))return;
+    const from=gesture();touches.set(e.pointerId,point(e));const to=gesture();
+    zoom(from.d>1?scale*to.d/from.d:scale,from,{x:to.x-from.x,y:to.y-from.y});
+  };
+  stage.onlostpointercapture=stage.onpointerup=stage.onpointercancel=e=>touches.delete(e.pointerId);
+  stage.addEventListener('wheel',e=>{e.preventDefault();zoom(scale*Math.exp(-e.deltaY*.002),point(e))},{passive:false});
+  stage.ondblclick=e=>zoom(scale>1?1:2,point(e));
+  window.addEventListener('resize',()=>{if(current){touches.clear();draw()}});
+  window.addEventListener('click',e=>{
+    if(active.has(e.target)&&!e.target.closest('button,a')){
+      e.preventDefault();e.stopImmediatePropagation();open(active.get(e.target));
+    }
+  },true);
+  window.addEventListener('keydown',e=>{
+    if(!dialog.open){
+      if(active.has(e.target)&&(e.key==='Enter'||e.key===' ')){
+        e.preventDefault();e.stopImmediatePropagation();open(active.get(e.target));
+      }
+      return;
+    }
+    e.stopImmediatePropagation();
+    if(e.key==='Escape'){e.preventDefault();close()}
+    else if(e.key==='+'||e.key==='=')zoom(scale*1.4);
+    else if(e.key==='-')zoom(scale/1.4);
+    else if(e.key==='0')reset();
+  },true);
+})();
+</script>
+<style>
 #matchBook{margin:auto;inset:0;position:fixed;padding:0;color:#eaf0ff;background:linear-gradient(155deg,#182543,#0a0e1c 45%,#131124);border:1px solid #82735c;border-radius:20px;width:min(1000px,95vw);height:min(770px,92dvh);max-height:95dvh;overflow:hidden;color-scheme:dark}
 #matchBook::backdrop{background:#02030dd9;backdrop-filter:blur(3px)}
 #matchBook[open]{display:flex;flex-direction:column;text-align:left}
@@ -40117,7 +40521,7 @@ body[data-card-scale="large"] :is(.md-cell,.md-hcard)>xtcg-foil{scale:1.08}
 #starHome nav [data-resume]::after{grid-area:1/3/3/4;justify-self:start;margin-right:10px}
 #starHome [data-resume] small{display:block;grid-area:2/2;color:#a0f6ed;letter-spacing:normal;font:500 12px/1.55 system-ui}
 </style>
-<dialog id="checkpointDialog" data-build="205" aria-labelledby="checkpointTitle">
+<dialog id="checkpointDialog" data-build="207" aria-labelledby="checkpointTitle">
   <h2 id="checkpointTitle">繼續未完成的對戰</h2>
   <p id="checkpointInfo"></p>
   <small id="checkpointNote"></small>
@@ -40577,9 +40981,9 @@ document.addEventListener('DOMContentLoaded',()=>{
   function snapshot(b,lines){
     const d=b||DUEL,me=b?roomView.seat+1:1;
     const names=pile=>(pile||[]).map(c=>typeof c==='string'?c:c?.name).filter(n=>typeof n==='string');
-    const detail={format:'xtcg-public-1',build:205,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
+    const detail={format:'xtcg-public-1',build:207,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
       mode:b?'連線':d.adventure?'冒險':'單機',actions:lines.slice(-100),sides:[]};
-    const header=['v205 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
+    const header=['v207 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
     for(const p of [1,2]){
       const s=b?b.sides[p-1]:getP(p),field=b?s.field:s.fieldCard?.name;
       const side={race:s.race,score:b?s.score:calcScore(p).total,reward:s.reward,field:field||null,

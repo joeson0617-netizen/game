@@ -873,12 +873,12 @@ export function createLearningInbox(sql,atomic){
           return lesson&&videoPlan(lesson,x.level,catalog,s.policy[x.level][x.race]).some(v=>v.key===x.variant);
         });
       }
-      // v203 appended a fourth built-in guild line. Learned branches keep
-      // their public IDs (10+), but the rotation uses dense deck indices.
-      if(s.build<203&&s.lineCycle?.last){
+      // Public learned IDs stay at 10+. Rotate existing dense slots after the new fourth line.
+      for(const [build,race] of [[203,'勇者公會'],[206,'進化野人']]){
+        if(s.build>=build||!s.lineCycle?.last)continue;
         const last=s.lineCycle.last;
         for(const level of ['normal','hard']){
-          const prefix=level+'|勇者公會|';
+          const prefix=level+'|'+race+'|';
           const indices=Object.keys(last).filter(k=>k.startsWith(prefix))
             .map(k=>Number(k.slice(prefix.length))).filter(i=>Number.isInteger(i)&&i>=3);
           for(const i of indices.sort((a,b)=>b-a)){
@@ -1068,7 +1068,8 @@ export function createLearningInbox(sql,atomic){
       if(h.level!==level)continue;
       // Preserve the historical record. Resolve pre-v203 branch positions
       // only for scheduling and deduplication, never as a built-in edit.
-      const index=h.build<203&&h.race==='勇者公會'&&h.index>=3?h.index+1:h.index;
+      const shifted=h.build<203&&h.race==='勇者公會'||h.build<206&&h.race==='進化野人';
+      const index=shifted&&h.index>=3?h.index+1:h.index;
       const id=JSON.stringify([h.key,h.discover?h.title:index]);
       if(seen.has(id))continue;
       seen.add(id);

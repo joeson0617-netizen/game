@@ -216,7 +216,10 @@ const AI_LINES={
     aiLine('雙斧突擊','寶寶野人|學會投擲的野人','雙斧野人|學會做長矛的野人',1.13),
     aiLine('超級賽野人進化','超級賽野人|寶寶野人','超級賽野人II|學會工藝的野人',.96,
       '超級賽野人|寶寶野人|學會魔法的野人|學會做盾牌的野人|野人兄弟幫 聲援野人|學會投擲的野人|學會造飛行器的野人|超級賽野人II|學會工藝的野人|雙斧野人|學會做長矛的野人'),
-    aiLine('野神殿','打造神殿的野人|寶寶野人','逃離神殿的野神|野神殿',.93,'打造神殿的野人|寶寶野人|逃離神殿的野神|野人傳教士|學會投資的野人|採集毒蘑菇的野人|學會投擲的野人|野人兄弟幫 聲援野人|雙斧野人|巨大野人|學會造飛行器的野人|智慧野人','打造神殿的野人|野神殿|野人傳教士')],
+    aiLine('野神殿','打造神殿的野人|寶寶野人','逃離神殿的野神|野神殿',.93,'打造神殿的野人|寶寶野人|逃離神殿的野神|野人傳教士|學會投資的野人|採集毒蘑菇的野人|學會投擲的野人|野人兄弟幫 聲援野人|雙斧野人|巨大野人|學會造飛行器的野人|智慧野人','打造神殿的野人|野神殿|野人傳教士'),
+    aiLine('後花園回召','打造神殿的野人|野人傳教士','野神殿的後花園|教皇野人|神父野人',1.14,
+      '打造神殿的野人|野人傳教士|教皇野人|神父野人|學會投擲的野人|學會滑板的野人|學會魔法的野人|雙斧野人|學會做長矛的野人|學會投資的野人|殭屍野人|野人兄弟幫 聲援野人',
+      '打造神殿的野人|野人傳教士|野神殿的後花園|教皇野人|神父野人|招魂')],
   藝術品:[
     aiLine('博物館守分','摩艾石巨像|尿尿小男童','博物館保全|兩位陌生人',.9),
     aiLine('始皇帝佈陣','牆壁上的香蕉|魁儡操縱師','始皇帝|害羞的斑點南瓜',1.03,
@@ -256,6 +259,7 @@ function aiFitsLine(deck,c){
     if(i===0)return !t.includes('亡靈')&&!/亡靈|骨灰/.test(n)&&!c.effect?.includes('還魂');
     return !t.includes('酒客')&&!/酒館|酒醉|闆娘|啤酒|醉拳|虛擬大蘑菇王/.test(n);
   }
+  if(deck.race==='進化野人'&&i===3&&['野神殿','逃離神殿的野神','野人獨旅洞穴'].includes(n))return false;
   // Isolated tile finishers and upgrades without their base cannot pay off.
   if(deck.race==='歡樂島'&&['小四喜',...windTileNames].includes(n))return i===1;
   if(deck.race==='甜點王國'&&['糕點分切師','千層派','抹茶蛋糕','草莓蛋糕'].includes(n))return i===0;
@@ -734,7 +738,7 @@ function aiCoreGroups(race,i,config,byName){
   return {
     shared:group(rule?.shared,[...(AI_SHARED_CORES[race]||[]),...shared],4),
     line:group(rule?.lines[i],[...line.open,...line.follow,...tribal],5),
-    common:group(rule?.common,[...learned.filter(n=>byName.get(n).race!==race),'魔法反制','山羊術'],4)
+    common:group(rule?.common,[...(line.title==='後花園回召'?['招魂']:[]),...learned.filter(n=>byName.get(n).race!==race),'魔法反制','山羊術'],4)
   };
 }
 function aiApplyCoreRules(deck,config,byName,rule,other,hard,answer){
@@ -869,6 +873,7 @@ const AI_LINE_PLANS={
   樂園回召:aiLinePlan('build','黃金旅人|多頭機械旅人','金白藍旅人'),
   雙斧突擊:aiLinePlan('rush','學會滑板的野人|學會踢擊的野人|左撇子野人','逃離神殿的野神|野人傳教士|超級賽野人|巨大野人'),
   超級賽野人進化:aiLinePlan('build','學會做盾牌的野人|學會投資的野人','學會做長矛的野人|左撇子野人'),
+  後花園回召:aiLinePlan('rush','學會投擲的野人|學會滑板的野人|學會魔法的野人','巨大野人|吃了毒蘑菇的野人|女野人'),
   野神殿:aiLinePlan('build','學會投資的野人|學會自我灌溉的野人','巨大野人|雙斧野人'),
   博物館守分:aiLinePlan('counter','鎧甲擺件|博物館','頸部痠痛的女人'),
   始皇帝佈陣:aiLinePlan('build','守護的斷臂雕像|四季大天使 慕夏','沉思的男人'),
@@ -1217,7 +1222,7 @@ XLW41_PRESET_DECKS.push(
 );
 const paIsUnitCard = c => c.card_type === '單位卡';
 const paZeroTribute = c => !c.effect?.startsWith('★<')&&Number(c.tribute_cost || 0)===0;
-export const build=205;
+export const build=207;
 export function compareDecks(race,policy,lists){
   const main=new Map(CARDS.filter(c=>!c.is_extra_card).map(c=>[c.name,Number(c.mana_cost)||0]));
   const rivals=playableRaces(),personas=['guard','assault','adaptive'];

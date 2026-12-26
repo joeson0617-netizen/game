@@ -4373,7 +4373,10 @@ const AI_LINES={
     aiLine('雙斧突擊','寶寶野人|學會投擲的野人','雙斧野人|學會做長矛的野人',1.13),
     aiLine('超級賽野人進化','超級賽野人|寶寶野人','超級賽野人II|學會工藝的野人',.96,
       '超級賽野人|寶寶野人|學會魔法的野人|學會做盾牌的野人|野人兄弟幫 聲援野人|學會投擲的野人|學會造飛行器的野人|超級賽野人II|學會工藝的野人|雙斧野人|學會做長矛的野人'),
-    aiLine('野神殿','打造神殿的野人|寶寶野人','逃離神殿的野神|野神殿',.93,'打造神殿的野人|寶寶野人|逃離神殿的野神|野人傳教士|學會投資的野人|採集毒蘑菇的野人|學會投擲的野人|野人兄弟幫 聲援野人|雙斧野人|巨大野人|學會造飛行器的野人|智慧野人','打造神殿的野人|野神殿|野人傳教士')],
+    aiLine('野神殿','打造神殿的野人|寶寶野人','逃離神殿的野神|野神殿',.93,'打造神殿的野人|寶寶野人|逃離神殿的野神|野人傳教士|學會投資的野人|採集毒蘑菇的野人|學會投擲的野人|野人兄弟幫 聲援野人|雙斧野人|巨大野人|學會造飛行器的野人|智慧野人','打造神殿的野人|野神殿|野人傳教士'),
+    aiLine('後花園回召','打造神殿的野人|野人傳教士','野神殿的後花園|教皇野人|神父野人',1.14,
+      '打造神殿的野人|野人傳教士|教皇野人|神父野人|學會投擲的野人|學會滑板的野人|學會魔法的野人|雙斧野人|學會做長矛的野人|學會投資的野人|殭屍野人|野人兄弟幫 聲援野人',
+      '打造神殿的野人|野人傳教士|野神殿的後花園|教皇野人|神父野人|招魂')],
   藝術品:[
     aiLine('博物館守分','摩艾石巨像|尿尿小男童','博物館保全|兩位陌生人',.9),
     aiLine('始皇帝佈陣','牆壁上的香蕉|魁儡操縱師','始皇帝|害羞的斑點南瓜',1.03,
@@ -4419,6 +4422,7 @@ function aiFitsLine(deck,c){
     if(i===0)return !t.includes('亡靈')&&!/亡靈|骨灰/.test(n)&&!c.effect?.includes('還魂');
     return !t.includes('酒客')&&!/酒館|酒醉|闆娘|啤酒|醉拳|虛擬大蘑菇王/.test(n);
   }
+  if(deck.race==='進化野人'&&i===3&&['野神殿','逃離神殿的野神','野人獨旅洞穴'].includes(n))return false;
   // Isolated tile finishers and upgrades without their base cannot pay off.
   if(deck.race==='歡樂島'&&['小四喜',...windTileNames].includes(n))return i===1;
   if(deck.race==='甜點王國'&&['糕點分切師','千層派','抹茶蛋糕','草莓蛋糕'].includes(n))return i===0;
@@ -4958,7 +4962,7 @@ function aiCoreGroups(race,i,config,byName){
   return {
     shared:group(rule?.shared,[...(AI_SHARED_CORES[race]||[]),...shared],4),
     line:group(rule?.lines[i],[...line.open,...line.follow,...tribal],5),
-    common:group(rule?.common,[...learned.filter(n=>byName.get(n).race!==race),'魔法反制','山羊術'],4)
+    common:group(rule?.common,[...(line.title==='後花園回召'?['招魂']:[]),...learned.filter(n=>byName.get(n).race!==race),'魔法反制','山羊術'],4)
   };
 }
 // Apply constraints after scouting, experiments and personality swaps. Work on
@@ -5097,6 +5101,7 @@ const AI_LINE_PLANS={
   樂園回召:aiLinePlan('build','黃金旅人|多頭機械旅人','金白藍旅人'),
   雙斧突擊:aiLinePlan('rush','學會滑板的野人|學會踢擊的野人|左撇子野人','逃離神殿的野神|野人傳教士|超級賽野人|巨大野人'),
   超級賽野人進化:aiLinePlan('build','學會做盾牌的野人|學會投資的野人','學會做長矛的野人|左撇子野人'),
+  後花園回召:aiLinePlan('rush','學會投擲的野人|學會滑板的野人|學會魔法的野人','巨大野人|吃了毒蘑菇的野人|女野人'),
   野神殿:aiLinePlan('build','學會投資的野人|學會自我灌溉的野人','巨大野人|雙斧野人'),
   博物館守分:aiLinePlan('counter','鎧甲擺件|博物館','頸部痠痛的女人'),
   始皇帝佈陣:aiLinePlan('build','守護的斷臂雕像|四季大天使 慕夏','沉思的男人'),
@@ -7814,7 +7819,9 @@ for(const [name,eligible,destination] of [
 ]){
   registerCardEffect(name,{timing:'immediate',sourceOnly:true,actions:[{type:'CUSTOM',run(ctx){
     const side=getP(ctx.owner);
-    const index=name==='北小妹'&&aiWindLine(ctx.owner)?
+    const index=name==='打造神殿的野人'&&aiWildGarden(ctx.owner)?
+      aiBestEligibleIndex(side.deck,eligible,c=>Number(c.name==='野神殿的後花園')):
+      name==='北小妹'&&aiWindLine(ctx.owner)?
       aiWindSearch(ctx.owner,side.deck,eligible):
       name==='除屍雞'&&aiHardRace(ctx.owner,'骷髏人')?
       aiBestEligibleIndex(side.deck,eligible,c=>aiSkullMilling(ctx.owner,c)):
@@ -9702,7 +9709,8 @@ function xlw44RecoverFromGrave(ctx,type){
  }
  if(AI_ENABLED[ctx.owner]&&ctx.card.name==='招魂'){
    const unit=aiFinalRecall(ctx.owner);
-   const i=unit?choices.findIndex(x=>x.card===unit.card):-1;
+   const preferred=aiWildGarden(ctx.owner)&&aiWildRecall(ctx.owner);
+   const i=preferred?choices.findIndex(x=>x.card.name===preferred):unit?choices.findIndex(x=>x.card===unit.card):-1;
    if(i>=0)choice=i;
  }
  if(AI_ENABLED[ctx.owner]&&ctx.card.name==='法力回收壺')choice=aiPotChoice(ctx.owner,choices);
@@ -10172,8 +10180,10 @@ function aiWindReturn(p){
 // Only count partners still on the board after paying the proposed cost.
 function aiLineBonus(p,c,opening,tributes=[]){
   const line=aiActiveLine(p),plan=line&&AI_LINE_PLANS[line.title];
+  if(c.name==='野神殿的後花園'&&aiWildGarden(p))return opening?38:aiFieldUtility(p,c);
   if(!plan||c.card_type!=='單位卡')return 0;
   const side=getP(p),base=aiBaseLineBonus(p,c,opening,tributes);
+  if(aiWildGarden(p))return base+aiWildPriority(p,c,opening,tributes);
   if(!opening&&aiUpgradeLine(p))return base+aiUpgradeSetup(p,c,tributes);
   if(base<0||side.aiProfile?.cards?.includes(c.name))return base;
   const held=names=>side.hand.some(x=>x!==c&&names.includes(x.name));
@@ -10672,6 +10682,102 @@ function aiHasEntrySpace(p,count,vacated=[]){
     if((!slots[key]||vacated.includes(key))&&entryLaneAllowed(p,key)&&++room>=count)return true;
   }
   return false;
+}
+function aiWildGarden(p){
+  return aiActiveLine(p)===AI_LINES.進化野人[3];
+}
+function aiWildKeeper(c){
+  return c?.name==='野人傳教士'||c?.name==='教皇野人';
+}
+function aiWildFinal(p){
+  const declared=getP(3-p).earlyCondition;
+  return !!(DUEL.countdown&&DUEL.stars?.[2]&&!DUEL.rewindAfterTurn||declared&&checkEarlyCond(3-p,declared));
+}
+function aiWildStock(side){
+  return ['野神殿的後花園','野神殿'].includes(side.fieldCard?.name)?templeCount(side):0;
+}
+function aiWildPriority(p,c,opening,tributes){
+  const side=getP(p),field=side.fieldCard?.name==='野神殿的後花園';
+  if(opening){
+    if(c.name==='打造神殿的野人'&&!side.hand.some(x=>x.name==='野神殿的後花園'))return 55;
+    if(c.name==='野人傳教士')return 38;
+    if(c.name==='神父野人'||c.name==='教皇野人')return -20;
+    return 0;
+  }
+  const allies=paUnits(p).filter(([key])=>!tributes.includes(key));
+  const pure=allies.every(([,u])=>wildCard(u.card));
+  const final=aiWildFinal(p),stock=aiWildStock(side);
+  if(c.name==='神父野人'){
+    if(stock>=2&&aiHasEntrySpace(p,3,tributes))return final?240:75;
+    return final&&stock&&aiHasEntrySpace(p,2,tributes)?52:-80;
+  }
+  if(c.name==='教皇野人')return pure&&allies.length>=2?72+10*allies.length:-48;
+  if(c.name==='野人傳教士')return stock?88:field?48:20;
+  if(c.name==='打造神殿的野人')return !field&&!side.hand.some(x=>x.name==='野神殿的後花園')&&
+    side.deck.some(x=>x.name==='野神殿的後花園')?80:field?23:0;
+  if(!wildCard(c))return pure&&allies.some(([,u])=>u.card.name==='教皇野人')?-120:-25;
+  return 12;
+}
+// 招魂回手可再次觸發立即效果，後花園的通常召喚不會觸發。
+function aiWildRecall(p){
+  const side=getP(p);
+  const order=aiWildFinal(p)&&aiWildStock(side)>=2?
+    ['神父野人','野人傳教士','教皇野人']:['野人傳教士','神父野人','教皇野人','打造神殿的野人'];
+  return order.find(name=>side.grave.some(c=>c.name===name));
+}
+function aiWildCanRecallOne(p){
+  const side=getP(p),stock=aiWildStock(side);
+  if(!stock||entryLimitReached(p))return false;
+  // 最後一次部署留兩張給神父。較早的回合可先回召，讓下次後花園補充。
+  if(stock===2&&aiWildFinal(p)&&side.hand.some(c=>c.name==='神父野人'&&standardMaterials(p,c,true))&&
+     aiHasEntrySpace(p,2)&&(!DUEL.stdSummonDone&&DUEL.phIdx===2||DUEL.phIdx===3&&!DUEL.tacticDeployDone&&DUEL.tacticMode!=='attack'))return false;
+  return true;
+}
+function aiWildSummonValue(p,c){
+  const side=getP(p);
+  const pure=paUnits(p).every(([,u])=>wildCard(u.card));
+  if(c.name==='教皇野人'&&pure)return 90;
+  if(c.name==='野人傳教士'&&aiWildStock(side)>1)return 80;
+  return 5*offFieldStat(c.star)+offFieldStat(c.attack);
+}
+function aiWildStorage(p,options){
+  const side=getP(p),units=paUnits(p);
+  const preacher=units.some(([,u])=>fieldUnitName(u)==='野人傳教士');
+  const father=side.hand.some(c=>c.name==='神父野人');
+  const recall=side.hand.some(c=>c.name==='招魂')&&aiWildRecall(p);
+  const stock=aiWildStock(side);
+  const need=(preacher?1:0)+(father?2:0);
+  const eligible=options.filter(o=>{
+    if(!o.key)return o.card.name!==recall;
+    const u=side.slots[o.key];
+    return u.state==='rest'&&!aiWildKeeper(u.card)&&u.card.name!=='打造神殿的野人'&&
+      !u.card.fusionBase&&!u.card.fusionMaterials?.length&&!u.captives?.length;
+  });
+  const value=o=>o.key?-offFieldStat(o.card.star):100+aiWildSummonValue(p,o.card);
+  eligible.sort((a,b)=>value(b)-value(a));
+  // 墓地優先。僅收能回召的橫放單位，神父還需留祭品。
+  const take=[];
+  for(const o of eligible){
+    if(take.length===2)break;
+    if(o.key&&(stock+take.length>=need||!aiHasEntrySpace(p,1,[o.key])||
+       units.length-take.filter(x=>x.key).length<=(father?1+Number(preacher):0)))continue;
+    take.push(o);
+  }
+  return take;
+}
+function aiWildSafeCell(p,card,keys,vacated=[]){
+  if(!aiWildKeeper(card)||!aiWildGarden(p))return null;
+  const side=getP(p),enemy=getP(3-p),risks=aiEntryRisks(p,card,keys,vacated);
+  const cost=k=>{
+    const lane=k[1],front='f'+lane;
+    const covered=k[0]==='b'&&side.slots[front]&&!vacated.includes(front);
+    const exposed=['f','b'].some(row=>{
+      const foe=enemy.slots[row+lane];
+      return foe&&(!covered||isRanged(foe)||hasKw(foe.card,'貫穿'));
+    });
+    return (risks.get(k)||0)+(exposed?35:0)-(covered?15:0);
+  };
+  return keys.slice().sort((a,b)=>cost(a)-cost(b))[0];
 }
 function aiBabyWildReady(p,baby){
   const hand=getP(p).hand;
@@ -18491,6 +18597,7 @@ function aiFieldUtility(p,card){
   const units=paUnits(p),side=getP(p);
   const count=matches=>units.filter(([k,u])=>matches(u,k)).length;
   switch(card.name){
+    case '野神殿的後花園':return aiWildGarden(p)?28:3+10*(Number(card.star)||0);
     case '河童':return -6;
     case '博物館':return 4*count(u=>u.card.race==='藝術品');
     case '前線號角':return 3*count((u,k)=>k[0]==='f'&&u.state!=='rest'&&!isBlocking(u,side.slots,k));
@@ -18728,6 +18835,8 @@ function aiShouldCast(p,card){
   if(!card||!xlw43MagicTiming(card,p))return false;
   const side=getP(p),enemy=getP(3-p),name=card.name;
   if(isFieldCard(card))return aiWantsField(p,card);
+  if(name==='招魂'&&aiWildGarden(p)&&!aiWildFinal(p)&&!aiWildRecall(p)&&
+     side.hand.some(c=>wildCard(c)&&paIsUnitCard(c)&&standardMaterials(p,c,true)))return false;
   if(aiVsOrcs(p)){
     if(name==='和平巨人')return aiUsePeaceAgainstOrcs(p);
     if(name==='法力回收壺'&&side.grave.some(c=>c.name==='和平巨人')&&
@@ -19137,6 +19246,7 @@ function aiTakeTurn(delay=500){
       if(graveOrc&&useOrcGrave(aiP,graveOrc))return aiTakeTurn(500);
       const ability=mainUnitOptions(aiP).find(o=>{
         if(o.cancelsAttack)return false;
+        if(aiWildGarden(aiP)&&fairyName(getP(aiP).slots[o.slot])==='野人傳教士')return aiWildCanRecallOne(aiP);
         if(!aiPlansHospital(aiP)||fairyName(getP(aiP).slots[o.slot])!=='亡靈護士長')return true;
         // 沒有召喚空位時先等獻祭。可以先湊到第二個亡靈時，避免把唯一目標還回手牌。
         return aiHasEntrySpace(aiP,1)&&(aiHospitalReserve(aiP,[5])||
@@ -19967,6 +20077,12 @@ function aiAttackCandidates(onlySlot){
       }
       if(mode==='combo'&&!safeBattle&&aiComboPiece(aiP,attacker.card))score-=10;
     }
+    if(aiWildGarden(aiP)&&!lethal){
+      if(aiWildKeeper(attacker.card))score-=canWin&&!poisoned&&reply<.1?20:95;
+      else if(wildCard(attacker.card)&&canWin&&!poisoned&&!committed.has(targetKey)&&reply<.45){
+        score+=aiWildStock(st)||st.fieldCard?.name==='野神殿的後花園'?18:10;
+      }
+    }
     const redirect=preview?.redirect;
     const redirectLoss=redirect?Math.max(0,score+shared-redirect.value):0;
     // Resistance only covers targeted spells. Redirects, poison and buffs on the defender still matter.
@@ -20052,6 +20168,13 @@ function aiChooseTactic(preview){
        isLegalEffectTarget(p,k,{owner:p,sourceCard:robot})&&aiSupportAttack(p,k,robot)>=30))return 'attack';
   }
   if(!attack.first)return 'arrange';
+  if(aiWildGarden(p)&&!aiWildFinal(p)&&!op.earlyCondition){
+    if(paUnits(p).some(([,u])=>u.card.name==='教皇野人')&&paUnits(p).every(([,u])=>wildCard(u.card))&&
+       !st.hand.some(c=>wildCard(c)&&standardMaterials(p,c,true))&&attack.first.canWin)return 'attack';
+    const lanes=new Set(options.filter(o=>o.canWin&&o.score>0&&o.reply<.4&&!o.redirectLoss&&
+      !aiWildKeeper(st.slots[o.key]?.card)).map(o=>o.key[1]));
+    if(lanes.size>=2)return 'attack';
+  }
   if(aiChiefDeck(p)&&aiChiefArrange(p,attack.first))return 'arrange';
   if(aiPlansAssault(p)&&!DUEL.countdown&&!op.earlyCondition){
     if(attack.first.cup&&attack.score>=30)return 'attack';
@@ -20335,6 +20458,8 @@ function aiEntryRisks(p,card,keys,vacated=[],resting=false){
 function aiRankEntryCells(p,card,cells,resting=false){
   if(!card||cells.length<2)return;
   const keys=cells.map(c=>c.name),guard=aiBlockerFront(p,card,keys,[],resting);
+  const cover=aiWildSafeCell(p,card,keys);
+  if(cover){cells.unshift(...cells.splice(keys.indexOf(cover),1));return;}
   if(card.name==='鬥山羊'&&aiPlansFlock(p)){
     const ram=aiRamEntry(p,card,keys);
     if(ram){cells.unshift(...cells.splice(keys.indexOf(ram),1));return;}
@@ -20404,6 +20529,12 @@ function aiFindEmptyFront(vacated=[],card){
   if(card?.name==='鬥山羊'&&aiPlansFlock(aiP)){
     const ram=aiRamEntry(aiP,card,forced.length?forced:front);
     if(ram)return ram;
+  }
+  if(aiWildKeeper(card)&&aiWildGarden(aiP)){
+    const rear=!front.length||canEnterRear(aiP,card,new Map(vacated.map(k=>[k,st.slots[k]])));
+    const keys=forced.length?forced:rear?front.concat(LANES_LR.map(n=>'b'+n).filter(open)):front;
+    const cover=aiWildSafeCell(aiP,card,keys,vacated);
+    if(cover)return cover;
   }
   const guard=aiBlockerFront(aiP,card,forced.length?forced:front,vacated);
   if(guard)return guard;
@@ -20511,6 +20642,11 @@ function aiTributePlan(p,card,materials,needed){
   const side=getP(p),needsSpace=!hasFreeSlot(p),options=materials.map(key=>{
     const u=side.slots[key];
     let loss=aiFieldValue(p,u);
+    if(aiWildGarden(p)){
+      if(aiWildKeeper(u.card))loss+=u.card.name==='教皇野人'?100:65;
+      if(u.card.name==='打造神殿的野人'&&side.fieldCard)loss+=24;
+      if(!wildCard(u.card)&&(card.name==='教皇野人'||paUnits(p).some(([,x])=>x.card.name==='教皇野人')))loss-=85;
+    }
     const line=aiActiveLine(p),plan=line&&AI_LINE_PLANS[line.title];
     if(plan&&!DUEL.countdown&&!u.card.effect?.includes('被獻祭')&&
        (line.open.includes(u.card.name)||plan.support.includes(u.card.name))&&
@@ -21085,6 +21221,7 @@ function aiHoldIslandReveal(p,c,tributes=[]){
 }
 function aiReserveUnit(p,c,tributes){
   if(aiHoldImmediate(p,c,tributes))return true;
+  if(aiWildGarden(p)&&wildCard(c))return false;
   const side=getP(p),enemy=getP(3-p);
   if(!aiPlansAssault(p)||window.xlwRoomChoice||enemy.earlyCondition||side.earlyCondition||
      !canUseTraveler(p)||!hasFreeSlot(p))return false;
@@ -21241,10 +21378,27 @@ function aiSummon(isTactic,skipGraveGuard=false){
     const o=candidates[i];
     if(!o.skeleton&&(aiHoldImmediate(aiP,o.c,o.tributes)||aiHoldIslandReveal(aiP,o.c,o.tributes)))candidates.splice(i,1);
   }
-  const forest=key&&canUseTraveler(aiP);
+  const garden=aiWildGarden(aiP);
+  let forest=key&&canUseTraveler(aiP);
+  if(garden){
+    const alternatives=candidates.some(o=>wildCard(o.c)&&o.c.name!=='神父野人'&&o.c.name!=='教皇野人');
+    for(const o of candidates){
+      const left=paUnits(aiP).filter(([k])=>!o.tributes.includes(k));
+      const pure=left.every(([,u])=>wildCard(u.card));
+      if(o.c.name==='神父野人'&&!aiWildFinal(aiP)&&
+          (alternatives||forest&&!left.some(([,u])=>u.card.name==='教皇野人')))o.hold=true;
+      if(o.c.name==='教皇野人'&&(!pure||left.length<2)&&alternatives)o.hold=true;
+    }
+    // 教皇已在場且僅有野人時，避免森林小旅人或中立單位使全隊失去加星。
+    if(paUnits(aiP).some(([,u])=>u.card.name==='教皇野人')&&paUnits(aiP).every(([,u])=>wildCard(u.card))&&
+       candidates.some(o=>!o.hold&&wildCard(o.c)&&!o.tributes.some(k=>st.slots[k]?.card.name==='教皇野人'))){
+      forest=false;
+      for(const o of candidates)if(!wildCard(o.c)||o.tributes.some(k=>st.slots[k]?.card.name==='教皇野人'))o.hold=true;
+    }
+  }
   if(intel&&candidates.length)aiRankDeployments(aiP,candidates,forest?key:null,intel);
   candidates.sort((a,b)=>b.score-a.score||a.i-b.i);
-  const best=intel?candidates.find(o=>!o.hold):candidates.find(o=>!forest||o.score>=0&&(o.skeleton||o.daba||!aiReserveUnit(aiP,o.c,o.tributes)));
+  const best=intel?candidates.find(o=>!o.hold):candidates.find(o=>!o.hold&&(!forest||o.score>=0&&(o.skeleton||o.daba||!aiReserveUnit(aiP,o.c,o.tributes))));
   if(best&&!best.forest){
     if(best.skeleton){
       if(!startSkeletonPlay(aiP,best.c.name))return false;
@@ -21416,6 +21570,7 @@ function aiDefensePositionScore(slots,threats,stats,plan,rankGuards,forecast){
       score+=10*value.star+(u.state==='up'?1.2:.25)*Math.max(0,value.power);
     }
     if(front&&rear&&!reachable?.has('b'+lane)&&!risk?.has('b'+lane)){
+      if(aiWildKeeper(rear.card)&&aiWildGarden(p))score+=rear.card.name==='野人傳教士'?28:20;
       if(mode==='guard'&&stats.get(front).block)score+=6;
       if(mode==='combo'&&aiComboPiece(p,rear.card))score+=4;
       if(mode==='control'&&aiPersonaValue(p,rear.card))score+=3;
@@ -24545,7 +24700,9 @@ function templeSummons(ctx,n){
   const played=paUnits(p).some(([,u])=>fieldUnitName(u)==='逃離神殿的野神');
   paQueue(ctx,Array.from({length:n},()=>({type:'CUSTOM',run(){
     if(side.fieldCard!==field||!hasFreeSlot(p))return;
-    const cards=side.fieldContents||[],i=chooseZoneCard(p,cards.map(m=>m.card),wildCard,'選擇野神殿下方的野人');
+    const cards=side.fieldContents||[],pool=cards.map(m=>m.card);
+    const i=aiWildGarden(p)?aiBestEligibleIndex(pool,wildCard,c=>aiWildSummonValue(p,c)):
+      chooseZoneCard(p,pool,wildCard,'選擇野神殿下方的野人');
     if(i<0)return;
     const part=cards.splice(i,1)[0];
     summonEffectUnit({...ctx,originalOwner:part.owner},false,played,[part.card],0);
@@ -27709,8 +27866,9 @@ for(const name of ['野神殿','野神殿的後花園'])paOwnPhase(name,'main_ph
     if(!isLegalEffectTarget(p,key,{owner:p,sourceCard:ctx.card,controller:'self'}))continue;
     for(const [i,m] of storageParts(p,u).entries())if(valid(m.card))options.push({key,i,card:m.card,name:key+' '+m.card.name});
   }
-  const chosen=[];
-  while(options.length&&chosen.length<2){
+  const garden=aiWildGarden(p);
+  const chosen=garden?aiWildStorage(p,options):[];
+  while(!garden&&options.length&&chosen.length<2){
     if(AI_ENABLED[p]&&options[0].key&&!paUnits(p).some(([,u])=>fieldUnitName(u)==='逃離神殿的野神'))break;
     const i=chooseZoneCard(p,options,()=>true,'選擇至多兩張野人單位卡（已選 '+chosen.length+' 張）',!AI_ENABLED[p]);
     if(i<0)break;
