@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="zh-TW">
 <head>
-<meta name="xtcg-build" content="207">
-<meta name="xtcg-cache" content="xtcg-20261226-updates-218">
+<meta name="xtcg-build" content="208">
+<meta name="xtcg-cache" content="xtcg-20261226-updates-219">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>星靈王XTCG非官方線上版</title>
@@ -37895,6 +37895,10 @@ document.addEventListener('DOMContentLoaded',()=>{
 document.addEventListener('DOMContentLoaded',()=>{
   // Add the newest entry first. The button, date groups and read marker all use this list.
   const releases=[
+    {version:208,date:'2026-12-26',title:"全流派交叉驗證與智慧初選",items:[
+      "AI 驗證會優先安排未對戰的流派搭配，交換先後手後再重複，並自動納入已採用的新流派。",
+      "學習中心新增配對涵蓋率、智慧初選加測與研究分級重評，保留既有策略、人工核心及禁配設定。"
+    ]},
     {version:207,date:'2026-12-26',title:"高清卡圖與全螢幕檢視",items:[
       "圖鑑、組牌及對戰詳情會先顯示縮圖，再按需載入高清卡圖。已快取的高清圖可離線檢視，載入失敗仍保留縮圖。",
       "點選詳情大圖即可全螢幕查看。手機可用雙指縮放與拖曳，桌機支援滾輪和加減按鈕。"
@@ -38751,7 +38755,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 </style>
 <script>
 (()=>{
-  const build=/* LEARNING_BUILD */207;
+  const build=/* LEARNING_BUILD */208;
   const choice=document.getElementById('learnSolo'),status=document.getElementById('learnStatus');
   const key='xtcg-learning-opt-in-v1';
   const enabled=()=>{try{return localStorage.getItem(key)==='yes'}catch{return false}};
@@ -40521,7 +40525,7 @@ button.hd-enlarge svg{width:16px;height:16px;flex:none}
 #starHome nav [data-resume]::after{grid-area:1/3/3/4;justify-self:start;margin-right:10px}
 #starHome [data-resume] small{display:block;grid-area:2/2;color:#a0f6ed;letter-spacing:normal;font:500 12px/1.55 system-ui}
 </style>
-<dialog id="checkpointDialog" data-build="207" aria-labelledby="checkpointTitle">
+<dialog id="checkpointDialog" data-build="208" aria-labelledby="checkpointTitle">
   <h2 id="checkpointTitle">繼續未完成的對戰</h2>
   <p id="checkpointInfo"></p>
   <small id="checkpointNote"></small>
@@ -40981,9 +40985,9 @@ document.addEventListener('DOMContentLoaded',()=>{
   function snapshot(b,lines){
     const d=b||DUEL,me=b?roomView.seat+1:1;
     const names=pile=>(pile||[]).map(c=>typeof c==='string'?c:c?.name).filter(n=>typeof n==='string');
-    const detail={format:'xtcg-public-1',build:207,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
+    const detail={format:'xtcg-public-1',build:208,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
       mode:b?'連線':d.adventure?'冒險':'單機',actions:lines.slice(-100),sides:[]};
-    const header=['v207 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
+    const header=['v208 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
     for(const p of [1,2]){
       const s=b?b.sides[p-1]:getP(p),field=b?s.field:s.fieldCard?.name;
       const side={race:s.race,score:b?s.score:calcScore(p).total,reward:s.reward,field:field||null,

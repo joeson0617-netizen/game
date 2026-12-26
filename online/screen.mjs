@@ -72,18 +72,97 @@ export function chooseVariant(results,pairs,batch=null,lineTest=null){
   return index;
 }
 
+// Both the runner and the inbox derive the same follow-up from the first
+// screen. Manual requests, line discovery and focus controls keep their gates.
+export function screenPlan(job,rows){
+  const index=chooseVariant(rows,job.screenPairs,job.batchId?job.variants:null,job.lineTest);
+  if(index<0||!job.smart)return {index};
+  const row=rows[index],gain=row.better-row.worse;
+  if(gain<0)return {index:-1,reason:'初選可用方案均退步，暫停此案並保留原策略'};
+  const explore=job.experiment&&job.experiment.round%4===1&&row.changedActions>0;
+  if(!gain&&!explore)return {index:-1,reason:'初選勝場持平，保留觀察，等待新證據',observe:true};
+  return {index,extend:!job.league&&gain<.02*job.screenPairs};
+}
+export function finishScreen(job,rows,follow){
+  const plan=screenPlan(job,rows);
+  if(!plan.extend)return follow===undefined?plan:null;
+  if(!validScreen([follow],job.screenPairs,1,{allowErrors:true,requireCoverage:true}))return null;
+  if(follow.errors)return {index:-1,interrupted:true};
+  const first=rows[plan.index];
+  const net=first.better-first.worse+follow.better-follow.worse;
+  if(net<=0||follow.better<follow.worse)
+    return {index:-1,reason:'加測後未能維持提升，保留觀察',observe:true};
+  return plan;
+}
+
+// Visit each race once per sweep, retiring individual races once every
+// pairing is covered. Swap seats on each subsequent cycle.
+export function makeFixtures(job,races,names){
+  const {level,race,seed,base,lineTest,league,focus,control}=job;
+  const opponents=focus?races.filter(r=>control?r!==focus:r===focus):races;
+  const count=r=>level==='easy'?2:names[r].length+(base?.[level]?.[r]?.lineLab?.extra?.length||0);
+  const own=count(race);
+  const roster=lineTest&&opponents.flatMap(r=>Array.from({length:count(r)},(_,i)=>[r,i]));
+  const total=opponents.reduce((n,r)=>n+count(r),0)*(lineTest?1:own);
+  if(lineTest)return {total,own,at:i=>lineFixture(seed,i,roster,lineTest.baseIndex)};
+  // League screens have 76 comparisons per opponent style.
+  if(league)return {total,own,at:i=>fixture(seed,i,opponents,own)};
+  return cycleFixtures(seed,opponents,own,count);
+}
+function cycleFixtures(seed,opponents,own,count){
+  const total=opponents.reduce((n,r)=>n+count(r),0)*own;
+  const cells=[];
+  let slot=0,visit=0;
+  function at(i){
+    const pair=Math.floor(i/2),index=pair%total,lap=Math.floor(pair/total);
+    while(cells.length<=index){
+      const other=opponents[(seed+slot)%opponents.length],enemy=count(other);
+      if(visit<own*enemy){
+        // Each diagonal repeats after lcm(own,enemy). Shift diagonals
+        // then, including where both sides have three or four branches.
+        const [ownRound,enemyRound]=cross(seed,slot,visit,own,enemy);
+        cells.push({other,ownRound,enemyRound,parity:(slot^visit^seed)&1});
+      }
+      if(++slot===opponents.length){slot=0;visit++}
+    }
+    const {other,ownRound,enemyRound,parity}=cells[index];
+    const seat=1+(parity^(lap&1));
+    return {seat,first:i%2?3-seat:seat,other,ownRound,enemyRound};
+  }
+  return {at,total,own};
+}
+function cross(seed,slot,visit,a,b){
+  let g=a,r=b;
+  while(r)[g,r]=[r,g%r];
+  const offset=Math.floor(visit/(a*b/g));
+  return [(visit+slot+(seed>>>1))%a,(visit+offset+slot+(seed>>>2))%b];
+}
+
+// Reconstruct only completed pairs. Never count failed games, league
+// style probes or historical runs without a known pairing plan.
+export function pairingCoverage(job,races,names,start,n){
+  if(!n||job.league)return;
+  const grid=makeFixtures(job,races,names),seen=new Set(),foes=new Set();
+  for(let i=start;i<start+n;i+=2){
+    const {other,ownRound,enemyRound}=grid.at(i);
+    seen.add(other+'|'+ownRound+'|'+enemyRound);foes.add(other);
+  }
+  return {covered:seen.size,total:grid.total,races:foes.size,pairs:n};
+}
+
 // Every two comparisons cover both starting orders. Cycle every race before
 // repeating one. Over eight visits per race each seat sees all four combinations
 // of starter (or AI construction) variants, including mirror matches.
 export function fixture(seed,i,races,ownCount=2,opponentLines=null){
   const round=Math.floor(i/2),visit=Math.floor(round/races.length),slot=round%races.length;
   const seat=1+((slot^visit^seed)&1);
-  const other=races[(seed+slot)%races.length],enemyCount=opponentLines?.[other]?.length||2;
+  if(opponentLines)return cycleFixtures(seed,races,ownCount,r=>opponentLines[r]?.length||2).at(i);
+  const other=races[(seed+slot)%races.length];
   // Each starting-player pair sees identical decks. Stagger opponent
   // rotation so two multi-line races do not always face the same pairing.
   return {seat,first:i%2?3-seat:seat,other,
     ownRound:ownCount>2?(visit+slot+(seed>>>1))%ownCount:(visit^(visit>>1)^(slot>>1)^(seed>>1))&1,
-    enemyRound:enemyCount>2?(visit+Math.floor(visit/ownCount)+slot+(seed>>>2))%enemyCount:((visit>>1)^(visit>>2)^(slot>>2)^(seed>>2))&1};
+    enemyRound:((visit>>1)^(visit>>2)^(slot>>2)^(seed>>2))&1};
 }
 
 // Cycle through every active line in both starting orders before repeating.

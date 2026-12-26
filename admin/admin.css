@@ -616,3 +616,6 @@ h4{color:var(--gold);font-size:14px;font-weight:650;margin:22px 0 6px}
 #coreEditor .coreTools{margin-top:10px;display:flex;flex-wrap:wrap;gap:4px}
 #coreEditor .corePreview{min-width:0}
 #coreEditor [hidden]{display:none}
+.pairCoverage{display:flex;align-items:center;gap:.4rem 1rem;flex-wrap:wrap;padding:12px 14px;margin:10px 0;border:1px solid #8599ac66;border-radius:10px;font-variant-numeric:tabular-nums}
+.pairCoverage progress{flex:1 1 130px;min-width:0;width:100%;accent-color:#198369}
+.pairCoverage small{flex-basis:100%}

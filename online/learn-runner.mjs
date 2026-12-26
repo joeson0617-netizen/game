@@ -2,7 +2,7 @@ import {BUILD,SIMULATOR} from './learning-version.mjs';
 import {simulatorId} from './simulator-id.mjs';
 import * as arena from './selfplay.mjs';
 import {TRIAL_PAIRS} from './strategy.mjs';
-import {changed,chooseVariant,validResult,validScreen,validStudy} from './screen.mjs';
+import {changed,screenPlan,finishScreen,validResult,validScreen,validStudy} from './screen.mjs';
 
 const interrupted=errors=>({pairs:0,better:0,worse:0,same:0,baseWins:0,candidateWins:0,errors});
 // A progress outage must never turn a finished comparison into a failed one.
@@ -65,8 +65,22 @@ async function compare(job,play,playVariants,progress){
     screen=variants.map(()=>({...interrupted(screenPairs),changedDeck:0,changedActions:0,aliasOf:-1,improvedRaces:0,regressedRaces:0,affectedRaces:0}));
   }
   if(progress.signal.aborted)return;
-  const variant=chooseVariant(screen,screenPairs,job.batchId?variants:null,job.lineTest);
-  if(variant<0&&screen.every(row=>!row.errors))return {screen,variant,...(study&&{study}),result:null};
+  const plan=screenPlan(job,screen);
+  let follow;
+  if(plan.extend){
+    const more={...common,pairs:screenPairs,seed:screenSeed,offset:screenPairs,measureChanges:true,measureCoverage:true};
+    progress.mark('extend',0,plan.index);
+    try{
+      const rows=await playVariants(more,[variants[plan.index].candidate],done=>progress.mark('extend',done,plan.index));
+      if(validScreen(rows,screenPairs,1,{allowErrors:true,requireCoverage:true}))follow=rows[0];
+    }catch{}
+    if(progress.signal.aborted)return;
+    follow??={...interrupted(screenPairs),changedDeck:0,changedActions:0,aliasOf:-1,improvedRaces:0,regressedRaces:0,affectedRaces:0};
+    console.log(level,race,'初選加測',follow.pairs,follow.baseWins,'→',follow.candidateWins,'錯誤',follow.errors);
+  }
+  const {index:variant,interrupted:failed}=finishScreen(job,screen,follow);
+  const receipt={screen,variant,...(follow&&{follow}),...(study&&{study})};
+  if(variant<0&&!failed&&screen.every(row=>!row.errors))return {...receipt,result:null};
   let result,lineWins,control;
   if(job.focus&&variant>=0){
     // Every other race must behave identically, including card selection.
@@ -88,7 +102,7 @@ async function compare(job,play,playVariants,progress){
     }catch{ /* Report a failed holdout so the Worker can release the job. */ }
   }
   if(!validResult(result,pairs))result=interrupted(pairs);
-  return {screen,variant,...(study&&{study}),result,control,...(!result.errors&&lineWins?{lineWins}:{})};
+  return {...receipt,result,control,...(!result.errors&&lineWins?{lineWins}:{})};
 }
 
 // No training samples leave the database. Workers receive only aggregate weights.
@@ -170,7 +184,7 @@ export async function train({origin,key,level,selectedOnly=false,videos=false,re
       // Never continue after a failed submission, a mismatched receipt or an
       // unexpected adoption. Only a recorded simulation failure is recoverable.
       if(decision.passed!==false)throw Error('中斷回報狀態不符');
-      const screenErrors=output.screen.reduce((n,row)=>n+row.errors,0);
+      const screenErrors=output.screen.reduce((n,row)=>n+row.errors,output.follow?.errors||0);
       const stage=screenErrors?'初選中斷，未進入正式驗證':job.focus&&output.variant>=0&&!output.control?'對照中斷':'正式驗證中斷';
       if(!screenErrors)validated++;
       deferredKeys.add(cohort);

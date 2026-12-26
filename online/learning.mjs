@@ -1,8 +1,8 @@
 import {coach} from './coach.mjs';
 import {filmStore} from './film.mjs';
 import {studyLessons} from './video-lessons.mjs';
-import {plan,videoPlan,researchPlan,leaguePlan,lineEvidence,lineProposal,tacticBook,screenPairs,targetedRule} from './plans.mjs';
-import {chooseVariant,validScreen,validStudy,fixture} from './screen.mjs';
+import {plan,reviewResearch,videoPlan,researchPlan,leaguePlan,lineEvidence,lineProposal,tacticBook,screenPairs,targetedRule} from './plans.mjs';
+import {screenPlan,finishScreen,validScreen,validStudy,makeFixtures,pairingCoverage} from './screen.mjs';
 import {newModel,trainingRows,trainMatch} from './study-model.mjs';
 import catalog from './catalog.json' with {type:'json'};
 import {buildDeck} from './room.mjs';
@@ -224,9 +224,10 @@ function preferredLine(pair){
 }
 function trialLines(job,wins,outcome){
   if(job.level==='easy'||!outcome||outcome.errors||!exact(wins,catalog.races))return null;
-  const rows=Object.fromEntries(catalog.races.map(other=>[other,lineTotals(job.race)]));
+  const grid=makeFixtures(job,catalog.races,LINE_NAMES);
+  const rows=Object.fromEntries(catalog.races.map(other=>[other,Array.from({length:grid.own},()=>({wins:0,games:0}))]));
   for(let i=0;i<job.pairs;i++){
-    const {other,ownRound}=fixture(job.seed,i,catalog.races,LINE_NAMES[job.race].length);
+    const {other,ownRound}=grid.at(i);
     rows[other][ownRound].games++;
   }
   let total=0;
@@ -238,6 +239,8 @@ function trialLines(job,wins,outcome){
       x.wins=n;total+=n;
     }
   }
+  // Branches count in the outcome but must never be attributed to a built-in index.
+  for(const pair of Object.values(rows))pair.length=LINE_NAMES[job.race].length;
   return total===outcome.baseWins?rows:null;
 }
 
@@ -582,7 +585,7 @@ export function createLearningInbox(sql,atomic){
   sql('CREATE TABLE IF NOT EXISTS research_screens(build INTEGER,signature TEXT,PRIMARY KEY(build,signature))');
   const researchSignature=(level,race,prior,rule)=>JSON.stringify([level,race,prior||null,rule]);
   const screenedRules=()=>new Set(sql('SELECT signature FROM research_screens WHERE build=?',BUILD).map(x=>x.signature));
-  const batchModes=['all','priority','play','deck','review'];
+  const batchModes=['all','priority','play','deck','review','smart'];
   const batchVersion=s=>[s.requestVersion||0,films.stamp(),s.scans||0].join('.');
   const pendingResearch=()=>new Set(sql("SELECT slot FROM research_queue WHERE stage='queued'").map(r=>r.slot));
   function archiveResearch(slot,result){
@@ -606,6 +609,7 @@ export function createLearningInbox(sql,atomic){
       const covered=new Set([...(old?.screened||[]),...Object.keys(result)]);
       const fresh=plan.filter(o=>!closed&&!covered.has(o.key));
       const review=old&&old.build<BUILD&&old.state!=='passed'&&old.state!=='retest';
+      const assessment=review?reviewResearch(old,plan):null;
       const c=old?.comparison,signal=c&&c.candidateWins>c.baseWins;
       const priority=signal?'過去有提升':v.kind==='guide'?'完整攻略':
         v.tactics.chains?.length?'跨回合連動':v.tactics.pairs?.length?'同回合連動':
@@ -615,7 +619,7 @@ export function createLearningInbox(sql,atomic){
         old?'rejected':!plan.length?'unchanged':'waiting';
       const modes={};
       if(!running&&!retry&&!manual&&!waiting)for(const mode of batchModes){
-        const choices=mode==='review'?(review?plan:[]):mode==='priority'&&!priority?[]:
+        const choices=mode==='smart'?(assessment?.arms||[]):mode==='review'?(review?plan:[]):mode==='priority'&&!priority?[]:
           fresh.filter(x=>mode==='play'?x.key==='打法':mode==='deck'?x.key==='組牌':true);
         for(const o of choices){
           const sig=JSON.stringify([level,race,o.rule]);
@@ -626,8 +630,16 @@ export function createLearningInbox(sql,atomic){
         }
       }
       rows.push({key,level,race,topic:v.topic||v.idea,source:v.kind||'video',priority,state,modes,
+        ...(assessment&&{reviewRank:assessment.rank,reviewLabel:assessment.label}),
         position:q?.position,stage:q?.stage,arms:q&&JSON.parse(q.arms),build:old?.build,reason:old?.reason,
         variant:old?.variant,comparison:c});
+    }
+    // Preview and execution use the same ordering. One turn per difficulty
+    // and race before the next topic from that group.
+    const rounds=new Map();
+    for(const x of rows.filter(x=>x.modes.smart).sort((a,b)=>a.reviewRank-b.reviewRank)){
+      const k=x.level+'|'+x.race;
+      x.reviewRound=rounds.get(k)||0;rounds.set(k,x.reviewRound+1);
     }
     return {version:batchVersion(s),batch:s.batch,rows};
   }
@@ -649,7 +661,8 @@ export function createLearningInbox(sql,atomic){
         const k=row.level+'|'+row.race;
         row.round=counts.get(k)||0;counts.set(k,row.round+1);
       }
-      candidates.sort((a,b)=>a.round-b.round||Number(!!b.priority)-Number(!!a.priority));
+      candidates.sort(mode==='smart'?(a,b)=>a.reviewRound-b.reviewRound||a.reviewRank-b.reviewRank:
+        (a,b)=>a.round-b.round||Number(!!b.priority)-Number(!!a.priority));
       sql('DELETE FROM research_queue');
       for(const [i,row] of candidates.entries())
         sql("INSERT INTO research_queue VALUES(?,?,?,'queued')",row.key,i+1,JSON.stringify(row.modes[mode]));
@@ -1242,7 +1255,7 @@ export function createLearningInbox(sql,atomic){
     let [seed,screenSeed]=crypto.getRandomValues(new Uint32Array(2));
     if(screenSeed===seed)screenSeed=(seed+1)>>>0;
     const trial={id:crypto.randomUUID(),reportProgress:true,issued:Date.now(),build:BUILD,revision:s.revision,level,race,base,track,...coreSnapshot(s),
-      variants:choices,candidate:choices[0].candidate,screenPairs,screenSeed,pairs:TRIAL_PAIRS,seed};
+      smart:!selectionId&&!lineTest,variants:choices,candidate:choices[0].candidate,screenPairs,screenSeed,pairs:TRIAL_PAIRS,seed};
     if(lineTest){
       s.scans=(s.scans||0)+1;
       trial.lineTest=lineTest;
@@ -1378,10 +1391,10 @@ export function createLearningInbox(sql,atomic){
       const job=jobs(s).find(j=>j.id===b.id);
       if(!job||!compatibleRunner(b)||s.paused||job.revision!==b.revision)return conflict();
       const {stage,done,variant}=b,formal=stage==='trial',old=job.progress;
-      if(job.direct&&!formal||!['screen','trial'].includes(stage)||!Number.isSafeInteger(done)||done<0||done>(formal?job.pairs:job.screenPairs)||
-        (formal?(!Number.isSafeInteger(variant)||variant<0||variant>=job.variants.length):variant!==undefined))
+      if(job.direct&&!formal||!['screen','trial',...(job.smart&&!job.league?['extend']:[])].includes(stage)||!Number.isSafeInteger(done)||done<0||done>(formal?job.pairs:job.screenPairs)||
+        (stage!=='screen'?(!Number.isSafeInteger(variant)||variant<0||variant>=job.variants.length):variant!==undefined))
         return fail('進度範圍無效');
-      if(old&&(old.stage==='trial'&&(!formal||variant!==old.variant)||old.stage===stage&&done<old.done))return conflict();
+      if(old&&(old.stage==='extend'&&(stage==='screen'||variant!==old.variant)||old.stage==='trial'&&(!formal||variant!==old.variant)||old.stage===stage&&done<old.done))return conflict();
       job.progress={stage,done,variant,at:Date.now()};
       save(s);return ok();
     }
@@ -1398,9 +1411,11 @@ export function createLearningInbox(sql,atomic){
       }else if(!validScreen(b.screen,job.screenPairs,job.variants?.length,{allowErrors:true,requireCoverage:true}))return invalid();
       const measured=job.league&&!b.screen.some(r=>r.errors);
       if(measured?!validStudy(b.study,b.screen,job.reference):b.study!==undefined)return invalid();
-      const index=job.direct?0:chooseVariant(b.screen,job.screenPairs,job.batchId?job.variants:null,job.lineTest);
-      const skipped=index<0&&b.screen.every(r=>!r.errors);
-      const skipReason=job.lineTest?'初選未提升勝場或欠缺流派變化，保留原策略':job.batchId?'初選沒有符合指定變化且不重複的方案，略過正式驗證':'初選未觀察到組牌或操作變化，略過正式驗證';
+      const plan=job.direct?(b.follow===undefined?{index:0}:null):finishScreen(job,b.screen,b.follow);
+      if(!plan)return invalid();
+      const index=plan.index;
+      const skipped=index<0&&!plan.interrupted&&b.screen.every(r=>!r.errors);
+      const skipReason=plan.reason||(job.lineTest?'初選未提升勝場或欠缺流派變化，保留原策略':job.batchId?'初選沒有符合指定變化且不重複的方案，略過正式驗證':'初選未觀察到組牌或操作變化，略過正式驗證');
       if(index!==b.variant||(skipped&&b.result!==null))return invalid();
       // Pre-specified two-look test: spend .020 now and .005 on the
       // cumulative 1024 pairs. No third look and no reuse of screening games.
@@ -1417,6 +1432,17 @@ export function createLearningInbox(sql,atomic){
       }
       let outcome=skipped?{pairs:0,errors:0}:b.result;
       const extra=job.focus?{focus:job.focus}:{};
+      if(plan.observe)extra.observe=true;
+      if(b.follow){
+        extra.follow=b.follow;
+        extra.followLabel=job.variants[screenPlan(job,b.screen).index].key;
+      }
+      if(plan.interrupted)decision.reason='初選加測中斷，保留原策略';
+      const grid=(seed,n)=>pairingCoverage({...job,league:false,seed},catalog.races,LINE_NAMES,0,n);
+      // Only describe actual completed stages. Repeat trials show this round separately.
+      if(!job.direct&&!job.league&&b.screen.every(r=>!r.errors))
+        extra.screenCoverage=grid(job.screenSeed,job.screenPairs*(b.follow&&!b.follow.errors?2:1));
+      if(complete)extra.coverage=grid(job.seed,job.pairs);
       if(!skipped&&job.lineTest&&job.lineTest.coreVersion!==(s.coreVersion||0)){
         decision={passed:false,reason:'人工核心設定已變更，保留原流派'};
         if(repeat)delete s.retests[key];
@@ -1483,9 +1509,11 @@ export function createLearningInbox(sql,atomic){
           const old=s.videoResults?.[job.videoKey]||films.results().get(job.videoKey);
           const tested=receipts(old);
           const result={
-            state:extra.queued?'retest':skipped?'skipped':decision.passed?'passed':'rejected',
+            state:extra.queued?'retest':skipped&&!plan.reason?'skipped':decision.passed?'passed':'rejected',
             build:BUILD,variant:metadata.variant,reason:decision.reason,id:s.revision+1
           };
+          if(skipped&&!plan.reason)result.inactive=true;
+          if(job.batchId&&s.batch?.mode==='smart')result.reassessed=true;
           if(Object.keys(tested).length)result.tested=tested;
           if(job.selectionId)result.selected=true;
           if(complete)
@@ -1501,7 +1529,8 @@ export function createLearningInbox(sql,atomic){
             result.batchId=job.batchId;
             if(!extra.queued)sql('UPDATE research_queue SET stage=? WHERE slot=?',result.state,job.videoKey);
           }
-          archiveResearch(job.videoKey,{...result,screen:metadata.screen.map(({label,changedDeck,changedActions,aliasOf})=>({label,changedDeck,changedActions,aliasOf}))});
+          archiveResearch(job.videoKey,{...result,coverage:extra.coverage,screenCoverage:extra.screenCoverage,follow:b.follow,followLabel:extra.followLabel,
+            screen:metadata.screen.map(({label,changedDeck,changedActions,aliasOf,better,worse})=>({label,changedDeck,changedActions,aliasOf,better,worse}))});
           films.saveResult(s,job.videoKey,result);
         }
       }else if(job.lineTest){

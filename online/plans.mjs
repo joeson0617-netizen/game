@@ -153,6 +153,29 @@ export function plan({race,level,games,samples,negative,rows,model,catalog,curre
 
 // Video observations are prompts for a controlled experiment, never votes
 // for a card or a match result. Preserve the incumbent outside the tested keys.
+// Only propose new comparisons. An old result never becomes a win in a new trial.
+export function reviewResearch(old,variants){
+  const c=old.comparison,net=c?.pairs?(c.candidateWins-c.baseWins)/c.pairs:null;
+  let rank,label,arms=variants;
+  if(net>=.01){rank=0;label='接近門檻，優先重驗'}
+  else if(net>0){rank=1;label='曾有提升，重新比較'}
+  else if(old.state==='unchanged'||old.state==='skipped'||old.inactive){
+    rank=4;label='沒有有效變化，分開檢查換牌與操作';
+    arms=variants.filter(v=>v.key!=='組牌與打法');
+  }else{
+    rank=net!==null&&net<=-.02?3:2;
+    if(rank===3){
+      label='明顯退步，排除原方案並拆開測試';
+      arms=variants.filter(v=>v.key!==old.variant&&v.key!=='組牌與打法');
+    }else{
+      label='效果不明，分開比較打法與組牌';
+      arms=variants.filter(v=>v.key!=='組牌與打法');
+    }
+  }
+  if(!arms.length)label='缺少不同方案，待補線索';
+  return {rank,label,arms};
+}
+
 export function videoPlan(lesson,level,catalog,current){
   if(!['normal','hard'].includes(level))return [];
   const prior={...blank(),...current};
