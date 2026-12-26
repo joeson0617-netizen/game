@@ -1222,7 +1222,7 @@ XLW41_PRESET_DECKS.push(
 );
 const paIsUnitCard = c => c.card_type === '單位卡';
 const paZeroTribute = c => !c.effect?.startsWith('★<')&&Number(c.tribute_cost || 0)===0;
-export const build=209;
+export const build=210;
 export function compareDecks(race,policy,lists){
   const main=new Map(CARDS.filter(c=>!c.is_extra_card).map(c=>[c.name,Number(c.mana_cost)||0]));
   const rivals=playableRaces(),personas=['guard','assault','adaptive'];
