@@ -6159,6 +6159,10 @@ function nextTriggeredEffect(){
 function resolveEffectQueue(){
   if(EFFECT_ENGINE.resolving||EFFECT_ENGINE.waiting||!DUEL)return;
   EFFECT_ENGINE.resolving=true;
+  // A choice belongs to this resolution only. Never persist AI search state
+  // into a duel, a replay, an undo snapshot, or the next independent action.
+  const outerPushes=aiFreyaPushes;
+  aiFreyaPushes=null;
   var steps=0;
   const budget=EFFECT_ENGINE.maxSteps+(DUEL.mainPhaseSteps?.length||0);
   try{
@@ -6311,6 +6315,7 @@ function resolveEffectQueue(){
       addLog('效果佇列超過安全上限，已停止後續結算。');
     }
   }finally{
+    aiFreyaPushes=outerPushes;
     EFFECT_ENGINE.resolving=false;
     if(DUEL&&!DUEL._magicResponse&&!DUEL._summonResponse&&!EFFECT_ENGINE.waiting&&!EFFECT_ENGINE.current&&!EFFECT_ENGINE.queue.length)rejuvenateFairies();
     refreshTacticAttacks();
@@ -17041,6 +17046,22 @@ function xlw53Pass(p){
   addLog('P'+p+' 放棄單位入場回應。');
   xlw53Continue(w);
 }
+// Freya's push is optional. Repeating the same public formation in the same
+// chain can give the opponent another free play of the very same unit.
+var aiFreyaPushes=null;
+function aiFreyaChoice(p,key,priest){
+  if(!AI_ENABLED[3-p]||!EFFECT_ENGINE.resolving)return true;
+  aiFreyaPushes??=new Set();
+  const board=[p,key,priest,...[p,3-p].map(player=>{
+    const side=getP(player);
+    return [side.fieldCard?.name,side.hand.length,side.deck.length,side.reward,
+      ...Object.keys(side.slots).sort().map(k=>[k,side.slots[k]?.card?.name,side.slots[k]?.state])];
+  })];
+  const signature=JSON.stringify(board);
+  if(aiFreyaPushes.has(signature))return false;
+  aiFreyaPushes.add(signature);
+  return true;
+}
 function resolveEntryEffects(p,key,unit,played,afterUnitEntry=null,coverGuards=entryCoverGuards(p,key)){
   const slots=getP(p).slots;
   const actor=unit.entryPlayer||p;
@@ -17155,7 +17176,7 @@ function resolveEntryEffects(p,key,unit,played,afterUnitEntry=null,coverGuards=e
   checkBathTraveler(p);
   if(actor===p&&key[0]==='f')for(const [from,priest] of paUnits(3-p)){
     if(fairyName(priest)!=='妖精女祭司 芙蕾雅'||slots[key]!==unit||xlwCannotMove(unit)||
-        !isLegalEffectTarget(p,key,{owner:3-p,sourceCard:priest.card})||!paMay(3-p,'將敵方入場單位推向後排？'))continue;
+        !isLegalEffectTarget(p,key,{owner:3-p,sourceCard:priest.card})||!aiFreyaChoice(p,key,from)||!paMay(3-p,'將敵方入場單位推向後排？'))continue;
     pushUnit(effectSnapshot(3-p,from,priest.card),p,key,'rear','hand');
     if(slots['b'+key[1]]===unit)key='b'+key[1];
     break;
@@ -21091,9 +21112,18 @@ function aiWantTraveler(p,shared){
   if(!shared)return gain>0&&!travelerCount(getP(p),p);
   return gain>0||aiPlansTravelers(p)&&getP(3-p).race!=='特殊旅人';
 }
+// Only prioritize among legal cells. A full column lets Freya bounce a
+// wild unit back into Baby Wild's mandatory two plays, restarting its chain.
+function aiFreyaSafeLane(p,keys,vacated=[]){
+  if(keys.length<2||!AI_ENABLED[p]||!keys.some(k=>k[0]==='f'&&getP(p).slots['b'+k[1]]))return null;
+  if(!paUnits(3-p).some(([,u])=>fairyName(u)==='妖精女祭司 芙蕾雅'))return null;
+  return keys.find(k=>k[0]==='b'||!getP(p).slots['b'+k[1]]||vacated.includes('b'+k[1]));
+}
 function aiRankEntryCells(p,card,cells,resting=false){
   if(!card||cells.length<2)return;
   const keys=cells.map(c=>c.name),guard=aiBlockerFront(p,card,keys,[],resting);
+  const safe=wildCard(card)&&aiFreyaSafeLane(p,keys);
+  if(safe){cells.unshift(...cells.splice(keys.indexOf(safe),1));return;}
   const pair=aiDecayPartner(p,card,keys);
   if(pair){cells.unshift(...cells.splice(keys.indexOf(pair),1));return;}
   const cover=aiWildSafeCell(p,card,keys);
@@ -21164,6 +21194,10 @@ function aiFindEmptyFront(vacated=[],card){
   var st=getP(aiP),enemy=getP(aiP===1?2:1);
   const open=k=>entryLaneAllowed(aiP,k)&&(!st.slots[k]||vacated.includes(k));
   const forced=queenPositions(aiP,open),front=LANES_LR.map(n=>'f'+n).filter(open);
+  if(card&&wildCard(card)){
+    const safe=aiFreyaSafeLane(aiP,forced.length?forced:front,vacated);
+    if(safe)return safe;
+  }
   if(aiScorePlanning(aiP)&&(card?.name==='闆娘助手'||aiPrintedDecay(card))){
     const pair=aiDecayLane(aiP,card,vacated);
     if(pair)return pair;
@@ -22903,6 +22937,14 @@ function paChooseZone(p, zoneNames, eligible, message, optional, priority = null
   if (!options.length) return null;
   if(priority&&(aiPlansAssault(p)||aiEasyHospital(p)&&priority===aiHospitalRevive))
     options.sort((a,b)=>priority(b.card)-priority(a.card));
+  // If every available front cell would push a card out, prefer a legal
+  // non-recursive play. The human priest still decides whether to push.
+  if(AI_ENABLED[p]&&message==='額外打出免祭野人'&&options.length>1&&
+     options[0].card.name==='寶寶野人'&&paUnits(3-p).some(([,u])=>fairyName(u)==='妖精女祭司 芙蕾雅')&&
+     !LANES_LR.some(n=>!side.slots['f'+n]&&!side.slots['b'+n]&&entryLaneAllowed(p,'f'+n))){
+    const other=options.findIndex(o=>o.card.name!=='寶寶野人');
+    if(other>0)options.unshift(...options.splice(other,1));
+  }
   if(aiEasyCats(p)&&message==='尋找喵喵賊單位')options.sort((a,b)=>aiCatSearchValue(p,b.card)-aiCatSearchValue(p,a.card));
   if(aiEasyTavern(p)&&['選擇酒館或闆娘','尋找虛擬單位'].includes(message))
     options.sort((a,b)=>aiTavernSearch(p,b.card)-aiTavernSearch(p,a.card));

@@ -8,6 +8,10 @@ on:
         description: '只執行學習中心的第一筆指定驗證及必要複驗，優先於整輪'
         type: boolean
         default: false
+      continuous:
+        description: '連續驗證現有研究與流派批次，最多 5 批，每批 60 項或 180 分鐘。指定優先，連續優先於整輪'
+        type: boolean
+        default: false
       full_round:
         description: '分三種難度，各驗證所有符合條件的種族一次'
         type: boolean
@@ -23,10 +27,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: ${{ fromJSON(!inputs.selected_only && inputs.full_round && '["easy","normal","hard"]' || '["regular"]') }}
+        lane: ${{ fromJSON(!inputs.continuous && !inputs.selected_only && inputs.full_round && '["easy","normal","hard"]' || '["regular"]') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 85
-    steps:
+    timeout-minutes: ${{ inputs.continuous && !inputs.selected_only && 205 || 85 }}
+    env:
+      XTCG_LEVEL: ${{ !inputs.continuous && !inputs.selected_only && inputs.full_round && matrix.lane || '' }}
+    outputs: &batch_outputs
+      more: ${{ steps.validate.outputs.more }}
+    steps: &validate_steps
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -34,8 +42,49 @@ jobs:
         with:
           node-version: '24'
       - name: Validate candidate strategies
+        id: validate
         env:
+          XTCG_CONTINUOUS: ${{ inputs.continuous && !inputs.selected_only && 'true' || 'false' }}
           XTCG_SELECTED_ONLY: ${{ inputs.selected_only && 'true' || 'false' }}
-          XTCG_LEVEL: ${{ !inputs.selected_only && inputs.full_round && matrix.lane || '' }}
           LEARNING_RUNNER_KEY: ${{ secrets.LEARNING_RUNNER_KEY }}
         run: node online/learn-runner.mjs
+
+  batch2:
+    needs: compare
+    if: inputs.continuous && needs.compare.outputs.more == 'yes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 205
+    env:
+      XTCG_BATCH: '2'
+    outputs: *batch_outputs
+    steps: *validate_steps
+
+  batch3:
+    needs: batch2
+    if: inputs.continuous && needs.batch2.outputs.more == 'yes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 205
+    env:
+      XTCG_BATCH: '3'
+    outputs: *batch_outputs
+    steps: *validate_steps
+
+  batch4:
+    needs: batch3
+    if: inputs.continuous && needs.batch3.outputs.more == 'yes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 205
+    env:
+      XTCG_BATCH: '4'
+    outputs: *batch_outputs
+    steps: *validate_steps
+
+  batch5:
+    needs: batch4
+    if: inputs.continuous && needs.batch4.outputs.more == 'yes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 205
+    env:
+      XTCG_BATCH: '5'
+    outputs: *batch_outputs
+    steps: *validate_steps

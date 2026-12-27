@@ -33,7 +33,7 @@ export async function learningRoute(request,env,dispatch,archive){
       if(!origin||body.consent!==true||Object.keys(body).length!==3)return error('尚未同意分享',403);
       return await send('solo',body.report);
     }
-    if(['trial','selectedTrial','submit','heartbeat'].includes(action)){
+    if(['trial','selectedTrial','submit','heartbeat','runnerFinish'].includes(action)){
       if(!await authorized(request,env.LEARNING_RUNNER_KEY))return error('驗證程序未授權',401);
       return await send(action,body);
     }

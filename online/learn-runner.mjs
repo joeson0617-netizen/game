@@ -1,3 +1,4 @@
+import {appendFileSync} from 'node:fs';
 import {BUILD,SIMULATOR} from './learning-version.mjs';
 import {simulatorId} from './simulator-id.mjs';
 import * as arena from './selfplay.mjs';
@@ -106,9 +107,13 @@ async function compare(job,play,playVariants,progress){
 }
 
 // No training samples leave the database. Workers receive only aggregate weights.
-export async function train({origin,key,level,selectedOnly=false,videos=false,research=false,league=false,evolve=false,play=arena.simulate,playVariants=arena.simulateVariants,request=fetch}){
+export async function train({origin,key,level,selectedOnly=false,continuous=false,batch=1,
+  reportRun=continuous,runId=crypto.randomUUID(),onFinish=()=>{},videos=false,research=false,league=false,evolve=false,play=arena.simulate,playVariants=arena.simulateVariants,request=fetch}){
   if(level!==undefined&&!['easy','normal','hard'].includes(level))throw Error('驗證難度不符');
   if(selectedOnly&&level)throw Error('指定驗證不能與整輪驗證並用');
+  if(continuous&&(level||selectedOnly||!videos||!research||!evolve||!reportRun||
+     !Number.isInteger(batch)||batch<1||batch>5))throw Error('連續驗證設定不符');
+  const run=reportRun&&!selectedOnly&&!level?{id:runId,mode:continuous?'continuous':'regular',batch}:null;
   const endpoint=new URL('/api/learning',origin);
   if(endpoint.protocol!=='https:'&&!['127.0.0.1','localhost'].includes(endpoint.hostname))throw Error('請使用 HTTPS');
   if(!key?.trim())throw Error('尚未設定 LEARNING_RUNNER_KEY');
@@ -131,80 +136,113 @@ export async function train({origin,key,level,selectedOnly=false,videos=false,re
   // retains queued work and decides what to issue next, including retries.
   const decisions=[],deferredKeys=new Set();
   // 初選略過不占正式驗證名額。手動全輪仍按難度各驗證 19 族。
-  const maxScreens=level?19:24,maxTrials=level?19:12;
+  const maxScreens=continuous?60:level?19:24,maxTrials=continuous?60:level?19:12;
   // 一般排程限時 85 分鐘。只在領新工作前檢查，留時間完成已開始的配對。
-  const claimUntil=level?Infinity:Date.now()+60*60*1000;
+  const minutes=continuous?180:60;
+  const claimUntil=level?Infinity:Date.now()+minutes*60*1000;
+  if(continuous)console.log('連續驗證第 '+batch+' / 5 批，最多 60 項，180 分鐘後停止領取。');
+  let reason='empty';
+  const finish=async reason=>{
+    if(!run)return;
+    const result=await call({action:'runnerFinish',run,reason});
+    if(result.versionChanged)return stopForUpgrade(result);
+    if(typeof result.more!=='boolean')throw Error('驗證結束狀態不符');
+    console.log('本批已回報',decisions.length,'項，正式驗證',validated,'項。',
+      ({claims:'已達工作項目上限',trials:'已達正式驗證上限',time:'已達領取時限',empty:'沒有可領取工作',
+        paused:'管理員暫停',waiting:'等待可領取工作',failure:'執行異常',retry:'中斷項目留待下次驗證'})[result.reason]||'本批結束',
+      result.more?'將接續下一批。':'');
+    onFinish(result);
+  };
   let validated=0,selectionId;
   const visited=[];
-  for(let n=0;n<maxScreens&&validated<maxTrials;n++){
-    if(Date.now()>=claimUntil){
-      console.log('本次排程已執行 60 分鐘，剩餘工作留待下次。');
-      break;
+  try{
+    for(let n=0;n<maxScreens&&validated<maxTrials;n++){
+      if(Date.now()>=claimUntil){
+        reason='time';
+        console.log('本次排程已執行 '+minutes+' 分鐘，剩餘工作留待下次。');
+        break;
+      }
+      const claim=await call(selectedOnly?{action:'selectedTrial',selectionId}:{action:'trial',...(run&&{run}),...(evolve&&!level&&{evolve:true}),...(research&&{research:true,slot:n%10,...(league&&{league:true})}),...(videos&&{videos:true}),...(level?{level,exclude:visited}:!continuous&&deferredKeys.size?{defer:[...deferredKeys]}:{})});
+      if(claim.versionChanged)return stopForUpgrade(claim);
+      const {job,deferred,workerBuild,notice}=claim;
+      if(deferred){console.log('房間服務 v'+workerBuild+' 使用不同的對戰程式，待更新排程後再驗證。');return decisions}
+      if(!job){if(notice)console.log(notice);break}
+      if(selectedOnly){
+        if(!job.selectionId||(selectionId&&job.selectionId!==selectionId))throw Error('指定工作不符');
+        selectionId=job.selectionId;
+      }
+      if(job.lineTest?.manualId)console.log('流派批次',job.lineTest.position+1,job.level,job.race,job.lineTest.title);
+      if(job.batchId)console.log('研究批次',job.level,job.race,job.variants.map(v=>v.key).join('、'));
+      if(job.selectionId){
+        if(!['normal','hard'].includes(job.level)||!job.videoKey||!['video','repeat'].includes(job.track)||
+           job.variants?.length!==1)throw Error('指定驗證格式錯誤');
+        console.log('指定驗證',job.level,job.race,job.variants[0].key);
+      }
+      if(job.build!==BUILD||job.pairs!==TRIAL_PAIRS)throw Error('驗證版本不符');
+      if(level&&(job.level!==level||visited.includes(job.race)))throw Error('驗證工作重複或難度不符');
+      const cohort=job.level+'|'+job.race;
+      if(!continuous&&deferredKeys.has(cohort))throw Error('重複領取本輪已中斷的驗證');
+      visited.push(job.race);
+      const progress=reporter(job,call);
+      const output=await compare(job,play,playVariants,progress);
+      const upgrade=await progress.finish();
+      if(upgrade)return stopForUpgrade(upgrade);
+      const decision=await call({action:'submit',id:job.id,revision:job.revision,...output});
+      if(decision.versionChanged)return stopForUpgrade(decision);
+      for(const [i,row] of output.screen.entries()){
+        const state=row.errors?'中斷':row.aliasOf>=0?'與方案 '+(row.aliasOf+1)+' 相同':!changed(row)?'無變化略過':i===output.variant?'入選':'未入選';
+        console.log(job.level,job.race,'初選',job.variants[i].key,'組牌',row.changedDeck,'操作',row.changedActions,
+          '改善／退步種族',row.improvedRaces,row.regressedRaces,'配對',row.pairs,'勝場',row.baseWins,'→',row.candidateWins,'錯誤',row.errors,state);
+      }
+      decisions.push(decision);
+      if(output.result===null){
+        if(!decision.skipped||decision.passed)throw Error('初選略過狀態不符');
+        console.log(job.level,job.race,decision.reason);
+        if(selectedOnly)break;
+        continue;
+      }
+      if(decision.blocked){console.log(job.level,job.race,decision.reason);continue}
+      if(output.result.errors){
+        // Never continue after a failed submission, a mismatched receipt or an
+        // unexpected adoption. Only a recorded simulation failure is recoverable.
+        if(decision.passed!==false)throw Error('中斷回報狀態不符');
+        const screenErrors=output.screen.reduce((n,row)=>n+row.errors,output.follow?.errors||0);
+        const stage=screenErrors?'初選中斷，未進入正式驗證':job.focus&&output.variant>=0&&!output.control?'對照中斷':'正式驗證中斷';
+        if(!screenErrors)validated++;
+        deferredKeys.add(cohort);
+        console.warn('::warning::'+job.level+' '+job.race+' '+stage+'，保留原策略'+(continuous?'，依單項重試上限接續':'，本輪不重試'));
+        if(selectedOnly)break;
+        continue;
+      }
+      validated++;
+      if(job.direct||job.focus)console.log(job.track,job.focus||'',decision.reason);
+      console.log(job.level,job.race,output.result,decision.reason);
+      if(selectedOnly){
+        // The service alone decides whether this exact choice needs a second look.
+        if(n||decision.passed||output.result.better-output.result.worse<Math.ceil(.02*job.pairs))break;
+      }
     }
-    const claim=await call(selectedOnly?{action:'selectedTrial',selectionId}:{action:'trial',...(evolve&&!level&&{evolve:true}),...(research&&{research:true,slot:n%10,...(league&&{league:true})}),...(videos&&{videos:true}),...(level?{level,exclude:visited}:deferredKeys.size?{defer:[...deferredKeys]}:{})});
-    if(claim.versionChanged)return stopForUpgrade(claim);
-    const {job,deferred,workerBuild,notice}=claim;
-    if(deferred){console.log('房間服務 v'+workerBuild+' 使用不同的對戰程式，待更新排程後再驗證。');return decisions}
-    if(!job){if(notice)console.log(notice);break}
-    if(selectedOnly){
-      if(!job.selectionId||(selectionId&&job.selectionId!==selectionId))throw Error('指定工作不符');
-      selectionId=job.selectionId;
-    }
-    if(job.batchId)console.log('研究批次',job.level,job.race,job.variants.map(v=>v.key).join('、'));
-    if(job.selectionId){
-      if(!['normal','hard'].includes(job.level)||!job.videoKey||!['video','repeat'].includes(job.track)||
-         job.variants?.length!==1)throw Error('指定驗證格式錯誤');
-      console.log('指定驗證',job.level,job.race,job.variants[0].key);
-    }
-    if(job.build!==BUILD||job.pairs!==TRIAL_PAIRS)throw Error('驗證版本不符');
-    if(level&&(job.level!==level||visited.includes(job.race)))throw Error('驗證工作重複或難度不符');
-    const cohort=job.level+'|'+job.race;
-    if(deferredKeys.has(cohort))throw Error('重複領取本輪已中斷的驗證');
-    visited.push(job.race);
-    const progress=reporter(job,call);
-    const output=await compare(job,play,playVariants,progress);
-    const upgrade=await progress.finish();
-    if(upgrade)return stopForUpgrade(upgrade);
-    const decision=await call({action:'submit',id:job.id,revision:job.revision,...output});
-    if(decision.versionChanged)return stopForUpgrade(decision);
-    for(const [i,row] of output.screen.entries()){
-      const state=row.errors?'中斷':row.aliasOf>=0?'與方案 '+(row.aliasOf+1)+' 相同':!changed(row)?'無變化略過':i===output.variant?'入選':'未入選';
-      console.log(job.level,job.race,'初選',job.variants[i].key,'組牌',row.changedDeck,'操作',row.changedActions,
-        '改善／退步種族',row.improvedRaces,row.regressedRaces,'配對',row.pairs,'勝場',row.baseWins,'→',row.candidateWins,'錯誤',row.errors,state);
-    }
-    decisions.push(decision);
-    if(output.result===null){
-      if(!decision.skipped||decision.passed)throw Error('初選略過狀態不符');
-      console.log(job.level,job.race,decision.reason);
-      if(selectedOnly)break;
-      continue;
-    }
-    if(decision.blocked){console.log(job.level,job.race,decision.reason);continue}
-    if(output.result.errors){
-      // Never continue after a failed submission, a mismatched receipt or an
-      // unexpected adoption. Only a recorded simulation failure is recoverable.
-      if(decision.passed!==false)throw Error('中斷回報狀態不符');
-      const screenErrors=output.screen.reduce((n,row)=>n+row.errors,output.follow?.errors||0);
-      const stage=screenErrors?'初選中斷，未進入正式驗證':job.focus&&output.variant>=0&&!output.control?'對照中斷':'正式驗證中斷';
-      if(!screenErrors)validated++;
-      deferredKeys.add(cohort);
-      console.warn('::warning::'+job.level+' '+job.race+' '+stage+'，保留原策略，本輪不重試');
-      if(selectedOnly)break;
-      continue;
-    }
-    validated++;
-    if(job.direct||job.focus)console.log(job.track,job.focus||'',decision.reason);
-    console.log(job.level,job.race,output.result,decision.reason);
-    if(selectedOnly){
-      // The service alone decides whether this exact choice needs a second look.
-      if(n||decision.passed||output.result.better-output.result.worse<Math.ceil(.02*job.pairs))break;
-    }
+  }catch(error){
+    if(run)await finish('failure').catch(()=>console.warn('無法回報結束狀態，未簽收工作由下輪接手。'));
+    throw error;
   }
+  if(decisions.length>=maxScreens)reason='claims';
+  else if(validated>=maxTrials)reason='trials';
+  await finish(reason);
   if(deferredKeys.size){
     console.warn('本輪中斷',deferredKeys.size,'項',Array.from(deferredKeys).join('、'));
-    if(deferredKeys.size===decisions.length)throw Error('本輪驗證全部中斷，未套用策略');
+    if(!continuous&&deferredKeys.size===decisions.length)throw Error('本輪驗證全部中斷，未套用策略');
   }
   if(!decisions.length)console.log('暫停中或目前無新候選策略。');
   return decisions;
 }
-if(import.meta.main)await train({selectedOnly:process.env.XTCG_SELECTED_ONLY==='true',videos:true,research:true,league:true,evolve:true,origin:process.env.XTCG_ORIGIN||'https://xtcg.pages.dev',level:process.env.XTCG_LEVEL||undefined,key:process.env.LEARNING_RUNNER_KEY});
+if(import.meta.main){
+  const env=process.env,continuous=env.XTCG_CONTINUOUS==='true';
+  await train({selectedOnly:env.XTCG_SELECTED_ONLY==='true',videos:true,research:true,league:true,evolve:true,
+    origin:env.XTCG_ORIGIN||'https://xtcg.pages.dev',level:env.XTCG_LEVEL||undefined,key:env.LEARNING_RUNNER_KEY,
+    continuous,batch:Number(env.XTCG_BATCH||1),reportRun:true,
+    runId:env.GITHUB_RUN_ID?env.GITHUB_RUN_ID+'-'+env.GITHUB_RUN_ATTEMPT:crypto.randomUUID(),
+    onFinish:result=>{
+      if(continuous&&result.more&&env.GITHUB_OUTPUT)appendFileSync(env.GITHUB_OUTPUT,'more=yes\n');
+    }});
+}

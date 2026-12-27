@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="zh-TW">
 <head>
-<meta name="xtcg-build" content="215">
-<meta name="xtcg-cache" content="xtcg-20261226-updates-226">
+<meta name="xtcg-build" content="216">
+<meta name="xtcg-cache" content="xtcg-20261227-updates-227">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>星靈王XTCG非官方線上版</title>
@@ -8212,6 +8212,10 @@ function nextTriggeredEffect(){return battleRun((function*(){
 function resolveEffectQueue(){return battleRun((function*(){
   if(EFFECT_ENGINE.resolving||EFFECT_ENGINE.waiting||!DUEL)return;
   EFFECT_ENGINE.resolving=true;
+  // A choice belongs to this resolution only. Never persist AI search state
+  // into a duel, a replay, an undo snapshot, or the next independent action.
+  const outerPushes=aiFreyaPushes;
+  aiFreyaPushes=null;
   var steps=0;
   const budget=EFFECT_ENGINE.maxSteps+((yield DUEL.mainPhaseSteps?.length)||0);
   try{
@@ -8364,6 +8368,7 @@ function resolveEffectQueue(){return battleRun((function*(){
       (yield addLog('效果佇列超過安全上限，已停止後續結算。'));
     }
   }finally{
+    aiFreyaPushes=outerPushes;
     EFFECT_ENGINE.resolving=false;
     if(DUEL&&!DUEL._magicResponse&&!DUEL._summonResponse&&!EFFECT_ENGINE.waiting&&!EFFECT_ENGINE.current&&!EFFECT_ENGINE.queue.length)(yield rejuvenateFairies());
     (yield refreshTacticAttacks());
@@ -19055,6 +19060,22 @@ function xlw53Pass(p){return battleRun((function*(p){
   (yield addLog('P'+p+' 放棄單位入場回應。'));
   (yield xlw53Continue(w));
 }).apply(this,arguments));}
+// Freya's push is optional. Repeating the same public formation in the same
+// chain can give the opponent another free play of the very same unit.
+var aiFreyaPushes=null;
+function aiFreyaChoice(p,key,priest){return battleRun((function*(p,key,priest){
+  if(!AI_ENABLED[3-p]||!EFFECT_ENGINE.resolving)return true;
+  aiFreyaPushes??=new Set();
+  const board=[p,key,priest,...(yield battleIter([p,3-p],"map",player=>{return battleRun((function*(){
+    const side=(yield getP(player));
+    return [(yield side.fieldCard?.name),side.hand.length,side.deck.length,side.reward,
+      ...(yield battleIter((yield (yield Object.keys(side.slots)).sort()),"map",k=>{return battleRun((function*(){return ([k,(yield side.slots[k]?.card?.name),(yield side.slots[k]?.state)]);}).call(this));}))];
+  }).call(this));}))];
+  const signature=(yield JSON.stringify(board));
+  if((yield aiFreyaPushes.has(signature)))return false;
+  (yield aiFreyaPushes.add(signature));
+  return true;
+}).apply(this,arguments));}
 function resolveEntryEffects(p,key,unit,played,afterUnitEntry=null,coverGuards=entryCoverGuards(p,key)){return battleRun((function*(){
   const slots=(yield getP(p)).slots;
   const actor=unit.entryPlayer||p;
@@ -19168,7 +19189,7 @@ function resolveEntryEffects(p,key,unit,played,afterUnitEntry=null,coverGuards=e
   (yield checkBathTraveler(p));
   if(actor===p&&key[0]==='f')for(const [from,priest] of (yield paUnits(3-p))){
     if((yield fairyName(priest))!=='妖精女祭司 芙蕾雅'||slots[key]!==unit||(yield xlwCannotMove(unit))||
-        !(yield isLegalEffectTarget(p,key,{owner:3-p,sourceCard:priest.card}))||!(yield paMay(3-p,'將敵方入場單位推向後排？')))continue;
+        !(yield isLegalEffectTarget(p,key,{owner:3-p,sourceCard:priest.card}))||!(yield aiFreyaChoice(p,key,from))||!(yield paMay(3-p,'將敵方入場單位推向後排？')))continue;
     (yield pushUnit((yield effectSnapshot(3-p,from,priest.card)),p,key,'rear','hand'));
     if(slots['b'+key[1]]===unit)key='b'+key[1];
     break;
@@ -23095,9 +23116,18 @@ function aiWantTraveler(p,shared){return battleRun((function*(p,shared){
   if(!shared)return gain>0&&!(yield travelerCount((yield getP(p)),p));
   return gain>0||(yield aiPlansTravelers(p))&&(yield getP(3-p)).race!=='特殊旅人';
 }).apply(this,arguments));}
+// Only prioritize among legal cells. A full column lets Freya bounce a
+// wild unit back into Baby Wild's mandatory two plays, restarting its chain.
+function aiFreyaSafeLane(p,keys,vacated=[]){return battleRun((function*(){
+  if(keys.length<2||!AI_ENABLED[p]||!(yield battleIter(keys,"some",k=>{return battleRun((function*(){return (k[0]==='f'&&(yield getP(p)).slots['b'+k[1]]);}).call(this));})))return null;
+  if(!(yield battleIter((yield paUnits(3-p)),"some",([,u])=>{return battleRun((function*(){return ((yield fairyName(u))==='妖精女祭司 芙蕾雅');}).call(this));})))return null;
+  return (yield battleIter(keys,"find",k=>{return battleRun((function*(){return (k[0]==='b'||!(yield getP(p)).slots['b'+k[1]]||(yield vacated.includes('b'+k[1])));}).call(this));}));
+}).apply(this,arguments));}
 function aiRankEntryCells(p,card,cells,resting=false){return battleRun((function*(){
   if(!card||cells.length<2)return;
   const keys=(yield battleIter(cells,"map",c=>{return battleRun((function*(){return (c.name);}).call(this));})),guard=(yield aiBlockerFront(p,card,keys,[],resting));
+  const safe=(yield wildCard(card))&&(yield aiFreyaSafeLane(p,keys));
+  if(safe){(yield cells.unshift(...(yield cells.splice((yield keys.indexOf(safe)),1))));return;}
   const pair=(yield aiDecayPartner(p,card,keys));
   if(pair){(yield cells.unshift(...(yield cells.splice((yield keys.indexOf(pair)),1))));return;}
   const cover=(yield aiWildSafeCell(p,card,keys));
@@ -23168,6 +23198,10 @@ function aiFindEmptyFront(vacated=[],card){return battleRun((function*(){
   var st=(yield getP(aiP)),enemy=(yield getP(aiP===1?2:1));
   const open=k=>{return battleRun((function*(){return ((yield entryLaneAllowed(aiP,k))&&(!st.slots[k]||(yield vacated.includes(k))));}).call(this));};
   const forced=(yield queenPositions(aiP,open)),front=(yield battleIter((yield battleIter(LANES_LR,"map",n=>{return battleRun((function*(){return ('f'+n);}).call(this));})),"filter",open));
+  if(card&&(yield wildCard(card))){
+    const safe=(yield aiFreyaSafeLane(aiP,forced.length?forced:front,vacated));
+    if(safe)return safe;
+  }
   if((yield aiScorePlanning(aiP))&&((yield card?.name)==='闆娘助手'||(yield aiPrintedDecay(card)))){
     const pair=(yield aiDecayLane(aiP,card,vacated));
     if(pair)return pair;
@@ -25410,6 +25444,14 @@ function paChooseZone(p, zoneNames, eligible, message, optional, priority = null
   if (!options.length) return null;
   if(priority&&((yield aiPlansAssault(p))||(yield aiEasyHospital(p))&&priority===aiHospitalRevive))
     (yield options.sort((a,b)=>{return battleRun((function*(){return ((yield priority(b.card))-(yield priority(a.card)));}).call(this));}));
+  // If every available front cell would push a card out, prefer a legal
+  // non-recursive play. The human priest still decides whether to push.
+  if(AI_ENABLED[p]&&message==='額外打出免祭野人'&&options.length>1&&
+     options[0].card.name==='寶寶野人'&&(yield battleIter((yield paUnits(3-p)),"some",([,u])=>{return battleRun((function*(){return ((yield fairyName(u))==='妖精女祭司 芙蕾雅');}).call(this));}))&&
+     !(yield battleIter(LANES_LR,"some",n=>{return battleRun((function*(){return (!side.slots['f'+n]&&!side.slots['b'+n]&&(yield entryLaneAllowed(p,'f'+n)));}).call(this));}))){
+    const other=(yield battleIter(options,"findIndex",o=>{return battleRun((function*(){return (o.card.name!=='寶寶野人');}).call(this));}));
+    if(other>0)(yield options.unshift(...(yield options.splice(other,1))));
+  }
   if((yield aiEasyCats(p))&&message==='尋找喵喵賊單位')(yield options.sort((a,b)=>{return battleRun((function*(){return ((yield aiCatSearchValue(p,b.card))-(yield aiCatSearchValue(p,a.card)));}).call(this));}));
   if((yield aiEasyTavern(p))&&(yield ['選擇酒館或闆娘','尋找虛擬單位'].includes(message)))
     (yield options.sort((a,b)=>{return battleRun((function*(){return ((yield aiTavernSearch(p,b.card))-(yield aiTavernSearch(p,a.card)));}).call(this));}));
@@ -38609,6 +38651,10 @@ document.addEventListener('DOMContentLoaded',()=>{
 document.addEventListener('DOMContentLoaded',()=>{
   // Add the newest entry first. The button, date groups and read marker all use this list.
   const releases=[
+    {version:216,date:'2026-12-27',title:"AI 連續驗證與野人入場判斷",items:[
+      "AI 遇到妖精女祭司 芙蕾雅時會預判推擠，避免寶寶野人反覆回手與打出。",
+      "學習中心支援手動連續驗證，分批接續既有研究與流派優化，顯示停止原因及中斷重試進度。"
+    ]},
     {version:215,date:'2026-12-26',title:"AI 流派批次優化",items:[
       "AI 學習中心可手動排入全部 52 個內建流派，普通與困難共 104 項分批交叉對戰。",
       "新增進度、逐項結果、暫停、繼續與取消未領取項目。保留原有研究、48 小時自動輪替及採用門檻。"
@@ -39500,7 +39546,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 </style>
 <script>
 (()=>{
-  const build=/* LEARNING_BUILD */215;
+  const build=/* LEARNING_BUILD */216;
   const choice=document.getElementById('learnSolo'),status=document.getElementById('learnStatus');
   const key='xtcg-learning-opt-in-v1';
   const enabled=()=>{try{return localStorage.getItem(key)==='yes'}catch{return false}};
@@ -41312,7 +41358,7 @@ button.hd-enlarge svg{width:16px;height:16px;flex:none}
 #starHome nav [data-resume]::after{grid-area:1/3/3/4;justify-self:start;margin-right:10px}
 #starHome [data-resume] small{display:block;grid-area:2/2;color:#a0f6ed;letter-spacing:normal;font:500 12px/1.55 system-ui}
 </style>
-<dialog id="checkpointDialog" data-build="215" aria-labelledby="checkpointTitle">
+<dialog id="checkpointDialog" data-build="216" aria-labelledby="checkpointTitle">
   <h2 id="checkpointTitle">繼續未完成的對戰</h2>
   <p id="checkpointInfo"></p>
   <small id="checkpointNote"></small>
@@ -41772,9 +41818,9 @@ document.addEventListener('DOMContentLoaded',()=>{
   function snapshot(b,lines){
     const d=b||DUEL,me=b?roomView.seat+1:1;
     const names=pile=>(pile||[]).map(c=>typeof c==='string'?c:c?.name).filter(n=>typeof n==='string');
-    const detail={format:'xtcg-public-1',build:215,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
+    const detail={format:'xtcg-public-1',build:216,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
       mode:b?'連線':d.adventure?'冒險':'單機',actions:lines.slice(-100),sides:[]};
-    const header=['v215 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
+    const header=['v216 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
     for(const p of [1,2]){
       const s=b?b.sides[p-1]:getP(p),field=b?s.field:s.fieldCard?.name;
       const side={race:s.race,score:b?s.score:calcScore(p).total,reward:s.reward,field:field||null,

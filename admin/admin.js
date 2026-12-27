@@ -574,6 +574,7 @@ function startWatch(data){
         }
       }
       if(!fullUpdate){
+        releasePanel(data);
         for(const job of patch.active)if(job.linePosition!=null){
           const meter=$('lineLive-'+job.level);
           if(meter)paintLive(meter,job);
@@ -836,6 +837,24 @@ function renderLearningOverview(data){
   if(alerts.length)root.append(elStudy('strong','複查提醒 · '+alerts.map(([k])=>{const [level,race]=k.split('|');return label({level,race})}).join('、')));
   root.append(elStudy('h3','待複驗清單'),studyTable(['對戰組合','入選方案','首輪提升','進度'],rows,'目前沒有待複驗的策略。'),more);
 }
+function validationPanel(run,add){
+  const continuous=run.mode==='continuous';
+  const mode=continuous?'手動連續 · 第 '+run.batch+' / 5 批':'一般驗證';
+  const reasons={
+    running:'執行中',time:'達 '+(continuous?180:60)+' 分鐘領取時限',
+    claims:'達 '+(continuous?60:24)+' 項工作上限',trials:'達 12 項正式驗證上限',
+    empty:'可領取工作已處理完畢',waiting:'仍有暫停或尚不可領取的項目',
+    retry:continuous?'重試達上限，保留未完成項目':'中斷項目留待下輪重試',failure:'驗證程式異常，請查看 GitHub 日誌',
+    paused:'管理員暫停',upgrade:'升版保護，等待新版接續'
+  };
+  add('最近一次一般或連續驗證',mode+' · v'+run.build+' · '+full.format(run.started));
+  add('本批狀態',(reasons[run.reason]||'等待回報')+
+    (run.capped?' · 已達 5 批，剩餘項目留待下次':run.more?' · 已要求接續下一批':''));
+  add('本批已回報／已領取',run.submitted+' / '+run.claimed+' · 正式驗證 '+run.formal+' 項');
+  add('本批中斷與重試','中斷 '+run.errors+' 次 · 重試 '+run.retries+' 次'+
+    (run.unresolved?' · 本輪尚有 '+run.unresolved+' 項中斷未解決':''));
+  if(run.lastError)add('本批最近中斷',difficulties[run.lastError.level]+' · '+run.lastError.race+' · '+full.format(run.lastError.at));
+}
 function releasePanel(data){
   const root=$('releaseHealth');
   if(!root)return;
@@ -847,7 +866,10 @@ function releasePanel(data){
   const jobs=data.active??data.pendingJobs??[];
   const queued=data.research?.rows.filter(r=>r.state==='queued').length||0;
   const lineWaiting=data.lineBatch?.rows.filter(r=>r.state==='queued').length||0;
-  const state=data.paused?'已暫停':jobs.length?'正在驗證':data.versionPause?'因版本更新暫停驗證':data.deferred?'驗證延後，請核對版本':
+  const silent=jobs.length&&jobs.every(j=>Date.now()-(j.progress?.at||j.issued||Date.now())>12*60000);
+  const state=data.paused?'管理員已暫停':silent?'超過 12 分鐘未回報，請查看 GitHub 執行狀態':
+    jobs.length?'正在驗證':data.versionPause?'上輪因版本更新暫停驗證，等待新版接續':data.deferred?'驗證延後，請核對版本':
+    data.validation?.more?'等待下一批連續驗證':
     (lineWaiting&&!data.lineBatch.paused||queued&&!data.research?.batch?.paused)?'等待驗證':
     lineWaiting?'流派批次已暫停':queued?'研究批次已暫停':'目前沒有執行中的驗證';
   const cards=elStudy('div');cards.className='release-grid';
@@ -865,6 +887,7 @@ function releasePanel(data){
   add('執行中組合',String(jobs.length));
   add('研究批次排隊中',String(queued));
   if(data.lineBatch)add('流派批次排隊中',String(lineWaiting));
+  if(data.validation)validationPanel(data.validation,add);
   root.replaceChildren(cards);
 }
 async function checkReleaseHealth(){
@@ -900,7 +923,7 @@ function renderStudyStatus(data){
     renderLineBatch(data);
     renderLineStats(data);
     const jobs=data.pendingJobs??(data.pending?[data.pending]:[]);
-    const status=data.paused?'驗證已暫停':jobs.length?(data.active?'驗證工作 · ':'待驗證 · ')+jobs.map(job=>difficulties[job.level]+' '+job.race).join('、'):data.versionPause?'因版本更新暫停驗證':'開放驗證';
+    const status=data.paused?'驗證已暫停':jobs.length?(data.active?'驗證工作 · ':'待驗證 · ')+jobs.map(job=>difficulties[job.level]+' '+job.race).join('、'):data.versionPause?'上輪因版本更新暫停驗證，等待新版接續':'開放驗證';
     text('studyState','v'+data.build+' · 策略版次 '+data.revision+' · '+status);
 }
 function renderStudyPolicy(data){
