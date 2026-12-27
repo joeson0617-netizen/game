@@ -7,7 +7,7 @@ export function rollOpeningRps(random=Math.random){
   }while(a===b);
   return {moves:[moves[a],moves[b]],winner:(a-b+3)%3===1?1:2,rounds};
 }
-export function runBattle(players,seed,commands,firstPlayer=1,legacyEndCommands=0,legacyEnvyCommands=0,legacyGraveCommands=0,legacyDeclarationCommands=0,legacyRulingCommands=0,legacyExtraChoiceCommands=0,legacyAttackResetCommands=0,legacySixDeclarationCommands=0,legacySixRulingCommands=0,legacyPrivateSearchCommands=0,legacyShowCommands=0,legacyRevealRulingCommands=0,legacyNorthSearchCommands=0,legacyWheelAttackCommands=0,legacyTributePlacementCommands=0,legacyAuditCommands=0,legacyDecisionCommands=0,legacyFlightCommands=0,legacyExileCommands=0,legacySneakCommands=0,legacyResolutionCommands=0,legacyTreasureCommands=0,legacySoulCommands=0,legacyFriendCommands=0,legacyWildCommands=0,legacyZoneReturnCommands=0,legacyCableCommands=0,legacyMoveCommands=0,legacyAxeCommands=0,legacyV76Commands=0,legacyDragonCommands=0,legacySniperCommands=0,legacyCatCommands=0,legacyDismantleCommands=0,legacyCircusCommands=0,legacyFairyScoreCommands=0,legacyEndOrderCommands=0,legacyBootSearchCommands=0,legacyMainStartCommands=0,legacyFusionOrderCommands=0,legacyFusionPositionCommands=0,legacySpiritCommands=0,legacyDestructionCommands=0,legacyWheelEntryCommands=0,legacyPushCommands=0,legacyStayCommands=0,legacyWheelBoostCommands=0,legacyMechaCommands=0,legacyPlantPoisonCommands=0,legacyReturnOrderCommands=0,legacyGoatAttackCommands=0,legacyParasiteCommands=0,legacyOrder188Commands=0,legacyCatExpiryCommands=0,legacyExpiry191Commands=0,legacyRulings203Commands=0,legacyDrumCommands=0,legacyRelayCommands=0){
+export function runBattle(players,seed,commands,firstPlayer=1,legacyEndCommands=0,legacyEnvyCommands=0,legacyGraveCommands=0,legacyDeclarationCommands=0,legacyRulingCommands=0,legacyExtraChoiceCommands=0,legacyAttackResetCommands=0,legacySixDeclarationCommands=0,legacySixRulingCommands=0,legacyPrivateSearchCommands=0,legacyShowCommands=0,legacyRevealRulingCommands=0,legacyNorthSearchCommands=0,legacyWheelAttackCommands=0,legacyTributePlacementCommands=0,legacyAuditCommands=0,legacyDecisionCommands=0,legacyFlightCommands=0,legacyExileCommands=0,legacySneakCommands=0,legacyResolutionCommands=0,legacyTreasureCommands=0,legacySoulCommands=0,legacyFriendCommands=0,legacyWildCommands=0,legacyZoneReturnCommands=0,legacyCableCommands=0,legacyMoveCommands=0,legacyAxeCommands=0,legacyV76Commands=0,legacyDragonCommands=0,legacySniperCommands=0,legacyCatCommands=0,legacyDismantleCommands=0,legacyCircusCommands=0,legacyFairyScoreCommands=0,legacyEndOrderCommands=0,legacyBootSearchCommands=0,legacyMainStartCommands=0,legacyFusionOrderCommands=0,legacyFusionPositionCommands=0,legacySpiritCommands=0,legacyDestructionCommands=0,legacyWheelEntryCommands=0,legacyPushCommands=0,legacyStayCommands=0,legacyWheelBoostCommands=0,legacyMechaCommands=0,legacyPlantPoisonCommands=0,legacyReturnOrderCommands=0,legacyGoatAttackCommands=0,legacyParasiteCommands=0,legacyOrder188Commands=0,legacyCatExpiryCommands=0,legacyExpiry191Commands=0,legacyRulings203Commands=0,legacyDrumCommands=0,legacyRelayCommands=0,legacyTrapCommands=0){
 const {document,window,localStorage,Math,setTimeout,clearTimeout,alert,prompt,confirm,drain}=makeHost(seed);
 
 var MOBILE_IMAGES={};
@@ -5647,9 +5647,9 @@ function emitCardEvent(timing, data){
   if(!DUEL)return;
   watchContinuousFields();
   data=data||{};
-  if(timing==='immediate'&&immediateBlocked(data.player,data.slot,data.card)){
-    const law=[1,2].some(p=>Object.values(getP(p).slots).some(u=>u?.card.name==='地下執法者'));
-    immediateHint(data.player,data.card,'受「'+(law?'地下執法者':'防火牆')+'」影響，無法發動立即效果。');
+  const blocker=timing==='immediate'&&!data.activatedBeforeTrap&&immediateBlocker(data.player,data.slot,data.card);
+  if(blocker){
+    immediateHint(data.player,data.card,'受「'+blocker+'」影響，無法發動立即效果。');
     data.after?.();return;
   }
   if(timing==='main_phase'&&data.detail?.stage==='start'){
@@ -14723,6 +14723,10 @@ function settleUnitDestruction(p,key,u,reason,battleOpponent,afterDestruction,st
     notifyBattleVisual({kind:reason==='戰鬥破壞'?'destroy':'shatter',player:p,slot:key});
     const legacyDestruction=!!window.replayingLegacyDestruction?.();
     if(legacyDestruction&&u.card.name==='森林發電獸')unitReward(p,Math.floor((u.irrigation||0)/2));
+    if(reason==='小陷阱'&&!window.replayingLegacyTrap?.()&&!window.replayingLegacyRulings?.()&&
+       !u.xlw53ImmediateNegated&&effectDefinitions(u.card).some(def=>def.timing==='immediate'&&def.sourceOnly)){
+      trapEntryEffects.set(u,{card:u.card,blocked:immediateBlocker(p,key,u.card)});
+    }
     u.leavingByDestruction=true;
     const cause=reason==='戰鬥破壞'?null:resolvingSource;
     const effectOwner=cause?.effectOwner??cause?.owner;
@@ -15441,11 +15445,12 @@ registerCardEffect('星兔浪人號-S',{timing:'battle_success',sourceOnly:true,
 function isMachineCore(card){
   return card?.name==='機神核心'||card?.name==='人造機神核心';
 }
-function immediateBlocked(p,key,card){
-  if([1,2].some(owner=>Object.values(getP(owner).slots||{}).some(u=>u?.card.name==='地下執法者')))return true;
+function immediateBlocked(p,key,card){return !!immediateBlocker(p,key,card);}
+function immediateBlocker(p,key,card){
+  if([1,2].some(owner=>Object.values(getP(owner).slots||{}).some(u=>u?.card.name==='地下執法者')))return '地下執法者';
   if(!p||!key||!Object.values(getP(3-p).slots||{}).some(u=>u?.card.name==='防火牆'))return false;
   const types=getP(p).slots[key]?.card===card?fieldCardTypes(p,key):card?.sub_types||[];
-  return types.includes('虛擬')||types.includes('病毒');
+  return (types.includes('虛擬')||types.includes('病毒'))&&'防火牆';
 }
 function machineParts(u){
   return [u.card.fusionBase||u.card,...(u.card.fusionMaterials||[]).map(m=>m.card)];
@@ -16885,6 +16890,8 @@ function finishUntargetedSpell(p,origin,idx){
 
 // 第五十三～五十四階段：敵方單位入場回應（小陷阱、打斷你一下）。
 // 只在實際打出／召喚完成後建立視窗；立即效果等候視窗關閉才觸發。
+// v217：小陷阱只破壞單位。以入場實體保存破壞前的立即資格，不能讓後來佔用同格的單位繼承。
+const trapEntryEffects=new WeakMap();
 function smallTrapTargets(player){
   const stamp=DUEL.turn+'|'+DUEL.active,playedBy=3-player;
   if(DUEL._afterEndOwner||DUEL._xlw53CountStamp!==stamp||DUEL._xlw53Counts[playedBy]<2)return [];
@@ -17067,6 +17074,25 @@ function resolveEntryEffects(p,key,unit,played,afterUnitEntry=null,coverGuards=e
   const actor=unit.entryPlayer||p;
   if(!played)immediateHint(p,unit.card,'以召喚方式入場，只有打出或額外打出才會發動立即效果。');
   else if(unit.xlw53ImmediateNegated)immediateHint(p,unit.card,'立即效果已被'+(unit.immediateNegator?'「'+unit.immediateNegator+'」':'其他效果')+'無效化。');
+  const trap=trapEntryEffects.get(unit);
+  trapEntryEffects.delete(unit);
+  if(played&&trap&&unit.leavingByDestruction&&!unit.xlw53ImmediateNegated){
+    const {card,blocked}=trap;
+    const finish=()=>{
+      if(card.name!=='複製旅人')offerNavalMine(actor,printedDuelCard(card));
+      afterUnitEntry?.(null);
+    };
+    const settle=()=>{
+      if(blocked){
+        immediateHint(p,card,'受「'+blocked+'」影響，無法發動立即效果。');
+        return finish();
+      }
+      emitCardEvent('immediate',{player:p,card,slot:key,movingUnit:unit,activatedBeforeTrap:true,
+        detail:{source:'hand_standard_play',summoner:actor,unit},after:finish});
+    };
+    // 有「被破壞時」效果時，離場步驟可能還在佇列內。空格及合法目標必須等離場後再判斷。
+    return slots[key]===unit?afterRuleEffects(effectSnapshot(p,key,card,unit),settle):settle();
+  }
   if(slots[key]!==unit||unit.leavingByDestruction||checkGummyUnit(p,key,unit)){
     // 複製旅人在立即結算前被破壞仍依結算當下空格數召喚。排在破壞離場之後，保留立即無效與舊房間重播。
     if(played&&unit.card.name==='複製旅人'&&unit.leavingByDestruction&&!unit.xlw53ImmediateNegated&&!window.replayingLegacyRulings?.()){
@@ -29017,6 +29043,7 @@ window.replayingWheelEntryBoost=()=>readingFlightHistory&&cursor>legacyWheelEntr
 window.replayingLegacyPlantPoison=()=>readingFlightHistory&&legacyPlantPoisonCommands>0&&cursor<=legacyPlantPoisonCommands;
 // 以確認指令為界，v204 已確認的舊房間可完成原本的第二次選牌。
 window.replayingLegacyRelay=()=>readingFlightHistory&&legacyRelayCommands>0&&cursor<=legacyRelayCommands;
+window.replayingLegacyTrap=()=>readingFlightHistory&&legacyTrapCommands>0&&cursor<=legacyTrapCommands;
 window.replayingLegacyDrum=()=>readingFlightHistory&&legacyDrumCommands>0&&cursor<=legacyDrumCommands;
 window.replayingLegacyRulings203=()=>readingFlightHistory&&legacyRulings203Commands>0&&cursor<=legacyRulings203Commands;
 window.replayingLegacyExpiry191=()=>readingFlightHistory&&legacyExpiry191Commands>0&&cursor<=legacyExpiry191Commands;

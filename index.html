@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="zh-TW">
 <head>
-<meta name="xtcg-build" content="216">
-<meta name="xtcg-cache" content="xtcg-20261227-updates-227">
+<meta name="xtcg-build" content="217">
+<meta name="xtcg-cache" content="xtcg-20261227-updates-228">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>星靈王XTCG非官方線上版</title>
@@ -7701,9 +7701,9 @@ function emitCardEvent(timing, data){return battleRun((function*(timing,data){
   if(!DUEL)return;
   (yield watchContinuousFields());
   data=data||{};
-  if(timing==='immediate'&&(yield immediateBlocked(data.player,data.slot,data.card))){
-    const law=(yield battleIter([1,2],"some",p=>{return battleRun((function*(){return ((yield battleIter((yield Object.values((yield getP(p)).slots)),"some",u=>{return battleRun((function*(){return ((yield u?.card.name)==='地下執法者');}).call(this));})));}).call(this));}));
-    (yield immediateHint(data.player,data.card,'受「'+(law?'地下執法者':'防火牆')+'」影響，無法發動立即效果。'));
+  const blocker=timing==='immediate'&&!data.activatedBeforeTrap&&(yield immediateBlocker(data.player,data.slot,data.card));
+  if(blocker){
+    (yield immediateHint(data.player,data.card,'受「'+blocker+'」影響，無法發動立即效果。'));
     (yield data.after?.());return;
   }
   if(timing==='main_phase'&&(yield data.detail?.stage)==='start'){
@@ -16750,6 +16750,10 @@ function settleUnitDestruction(p,key,u,reason,battleOpponent,afterDestruction,st
     (yield notifyBattleVisual({kind:reason==='戰鬥破壞'?'destroy':'shatter',player:p,slot:key}));
     const legacyDestruction=!!(yield window.replayingLegacyDestruction?.());
     if(legacyDestruction&&u.card.name==='森林發電獸')(yield unitReward(p,(yield Math.floor((u.irrigation||0)/2))));
+    if(reason==='小陷阱'&&!(yield window.replayingLegacyTrap?.())&&!(yield window.replayingLegacyRulings?.())&&
+       !u.xlw53ImmediateNegated&&(yield battleIter((yield effectDefinitions(u.card)),"some",def=>{return battleRun((function*(){return (def.timing==='immediate'&&def.sourceOnly);}).call(this));}))){
+      (yield trapEntryEffects.set(u,{card:u.card,blocked:(yield immediateBlocker(p,key,u.card))}));
+    }
     u.leavingByDestruction=true;
     const cause=reason==='戰鬥破壞'?null:resolvingSource;
     const effectOwner=(yield cause?.effectOwner)??(yield cause?.owner);
@@ -17463,11 +17467,12 @@ registerCardEffect('星兔浪人號-S',{timing:'battle_success',sourceOnly:true,
 function isMachineCore(card){return battleRun((function*(card){
   return (yield card?.name)==='機神核心'||(yield card?.name)==='人造機神核心';
 }).apply(this,arguments));}
-function immediateBlocked(p,key,card){return battleRun((function*(p,key,card){
-  if((yield battleIter([1,2],"some",owner=>{return battleRun((function*(){return ((yield battleIter((yield Object.values((yield getP(owner)).slots||{})),"some",u=>{return battleRun((function*(){return ((yield u?.card.name)==='地下執法者');}).call(this));})));}).call(this));})))return true;
+function immediateBlocked(p,key,card){return battleRun((function*(p,key,card){return !!(yield immediateBlocker(p,key,card));}).apply(this,arguments));}
+function immediateBlocker(p,key,card){return battleRun((function*(p,key,card){
+  if((yield battleIter([1,2],"some",owner=>{return battleRun((function*(){return ((yield battleIter((yield Object.values((yield getP(owner)).slots||{})),"some",u=>{return battleRun((function*(){return ((yield u?.card.name)==='地下執法者');}).call(this));})));}).call(this));})))return '地下執法者';
   if(!p||!key||!(yield battleIter((yield Object.values((yield getP(3-p)).slots||{})),"some",u=>{return battleRun((function*(){return ((yield u?.card.name)==='防火牆');}).call(this));})))return false;
   const types=(yield getP(p).slots[key]?.card)===card?(yield fieldCardTypes(p,key)):(yield card?.sub_types)||[];
-  return (yield types.includes('虛擬'))||(yield types.includes('病毒'));
+  return ((yield types.includes('虛擬'))||(yield types.includes('病毒')))&&'防火牆';
 }).apply(this,arguments));}
 function machineParts(u){return battleRun((function*(u){
   return [u.card.fusionBase||u.card,...(yield battleIter(u.card.fusionMaterials||[],"map",m=>{return battleRun((function*(){return (m.card);}).call(this));}))];
@@ -18900,6 +18905,8 @@ function finishUntargetedSpell(p,origin,idx){return battleRun((function*(p,origi
 
 // 第五十三～五十四階段：敵方單位入場回應（小陷阱、打斷你一下）。
 // 只在實際打出／召喚完成後建立視窗；立即效果等候視窗關閉才觸發。
+// v217：小陷阱只破壞單位。以入場實體保存破壞前的立即資格，不能讓後來佔用同格的單位繼承。
+const trapEntryEffects=new WeakMap();
 function smallTrapTargets(player){return battleRun((function*(player){
   const stamp=DUEL.turn+'|'+DUEL.active,playedBy=3-player;
   if(DUEL._afterEndOwner||DUEL._xlw53CountStamp!==stamp||DUEL._xlw53Counts[playedBy]<2)return [];
@@ -19081,6 +19088,25 @@ function resolveEntryEffects(p,key,unit,played,afterUnitEntry=null,coverGuards=e
   const actor=unit.entryPlayer||p;
   if(!played)(yield immediateHint(p,unit.card,'以召喚方式入場，只有打出或額外打出才會發動立即效果。'));
   else if(unit.xlw53ImmediateNegated)(yield immediateHint(p,unit.card,'立即效果已被'+(unit.immediateNegator?'「'+unit.immediateNegator+'」':'其他效果')+'無效化。'));
+  const trap=(yield trapEntryEffects.get(unit));
+  (yield trapEntryEffects.delete(unit));
+  if(played&&trap&&unit.leavingByDestruction&&!unit.xlw53ImmediateNegated){
+    const {card,blocked}=trap;
+    const finish=()=>{return battleRun((function*(){
+      if(card.name!=='複製旅人')(yield offerNavalMine(actor,(yield printedDuelCard(card))));
+      (yield afterUnitEntry?.(null));
+    }).call(this));};
+    const settle=()=>{return battleRun((function*(){
+      if(blocked){
+        (yield immediateHint(p,card,'受「'+blocked+'」影響，無法發動立即效果。'));
+        return (yield finish());
+      }
+      (yield emitCardEvent('immediate',{player:p,card,slot:key,movingUnit:unit,activatedBeforeTrap:true,
+        detail:{source:'hand_standard_play',summoner:actor,unit},after:finish}));
+    }).call(this));};
+    // 有「被破壞時」效果時，離場步驟可能還在佇列內。空格及合法目標必須等離場後再判斷。
+    return slots[key]===unit?(yield afterRuleEffects((yield effectSnapshot(p,key,card,unit)),settle)):(yield settle());
+  }
   if(slots[key]!==unit||unit.leavingByDestruction||(yield checkGummyUnit(p,key,unit))){
     // 複製旅人在立即結算前被破壞仍依結算當下空格數召喚。排在破壞離場之後，保留立即無效與舊房間重播。
     if(played&&unit.card.name==='複製旅人'&&unit.leavingByDestruction&&!unit.xlw53ImmediateNegated&&!(yield window.replayingLegacyRulings?.())){
@@ -38651,6 +38677,9 @@ document.addEventListener('DOMContentLoaded',()=>{
 document.addEventListener('DOMContentLoaded',()=>{
   // Add the newest entry first. The button, date groups and read marker all use this list.
   const releases=[
+    {version:217,date:'2026-12-27',title:"小陷阱與立即效果結算",items:[
+      "打出或額外打出的單位被小陷阱破壞後，已發動的立即效果會等單位離場再結算。召喚與明文無效化規則維持不變。"
+    ]},
     {version:216,date:'2026-12-27',title:"AI 連續驗證與野人入場判斷",items:[
       "AI 遇到妖精女祭司 芙蕾雅時會預判推擠，避免寶寶野人反覆回手與打出。",
       "學習中心支援手動連續驗證，分批接續既有研究與流派優化，顯示停止原因及中斷重試進度。"
@@ -39546,7 +39575,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 </style>
 <script>
 (()=>{
-  const build=/* LEARNING_BUILD */216;
+  const build=/* LEARNING_BUILD */217;
   const choice=document.getElementById('learnSolo'),status=document.getElementById('learnStatus');
   const key='xtcg-learning-opt-in-v1';
   const enabled=()=>{try{return localStorage.getItem(key)==='yes'}catch{return false}};
@@ -41358,7 +41387,7 @@ button.hd-enlarge svg{width:16px;height:16px;flex:none}
 #starHome nav [data-resume]::after{grid-area:1/3/3/4;justify-self:start;margin-right:10px}
 #starHome [data-resume] small{display:block;grid-area:2/2;color:#a0f6ed;letter-spacing:normal;font:500 12px/1.55 system-ui}
 </style>
-<dialog id="checkpointDialog" data-build="216" aria-labelledby="checkpointTitle">
+<dialog id="checkpointDialog" data-build="217" aria-labelledby="checkpointTitle">
   <h2 id="checkpointTitle">繼續未完成的對戰</h2>
   <p id="checkpointInfo"></p>
   <small id="checkpointNote"></small>
@@ -41818,9 +41847,9 @@ document.addEventListener('DOMContentLoaded',()=>{
   function snapshot(b,lines){
     const d=b||DUEL,me=b?roomView.seat+1:1;
     const names=pile=>(pile||[]).map(c=>typeof c==='string'?c:c?.name).filter(n=>typeof n==='string');
-    const detail={format:'xtcg-public-1',build:216,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
+    const detail={format:'xtcg-public-1',build:217,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
       mode:b?'連線':d.adventure?'冒險':'單機',actions:lines.slice(-100),sides:[]};
-    const header=['v216 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
+    const header=['v217 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
     for(const p of [1,2]){
       const s=b?b.sides[p-1]:getP(p),field=b?s.field:s.fieldCard?.name;
       const side={race:s.race,score:b?s.score:calcScore(p).total,reward:s.reward,field:field||null,
