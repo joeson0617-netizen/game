@@ -4055,6 +4055,30 @@ function aiRandomLine(race,rule){
   return Math.floor(Math.random()*(AI_LINES[race].length+(rule?.lineLab?.extra?.length||0)));
 }
 // Learning never sees the opponent. Freeze the active policy at the start of a game.
+// v224：只取開局的固定性格和流派。自適應的臨時模式、衍生流派不繼承別組結果。
+function aiDecisionScope(level,side){
+  if(!['normal','hard'].includes(level)||!side||side.aiBranch!=null||side.studyStyle!=null||
+     !['assault','guard','adaptive'].includes(side.aiPersona)||!Number.isInteger(side.aiLine)||
+     !AI_LINES[side.race]?.[side.aiLine])return null;
+  return [level,side.race,side.aiLine,side.aiPersona].join('|');
+}
+function aiDecisionTrial(p){
+  return DUEL?.decisionTrials?.[p]&&AI_ENABLED[p]&&!DUEL.adventure&&!DUEL.training&&
+    !window.XLW_ROOM_SERVER&&!window.xlwRoomChoice?DUEL.decisionTrials[p]:'';
+}
+// 三種候選分開計分，保留既有免疫、轉移、獎盃與戰鬥合法性判斷。
+function aiDecisionDelta(p,points,reply,exposed,canWin){
+  const trial=aiDecisionTrial(p);
+  if(!trial||!canWin||!Number.isFinite(points))return 0;
+  const bounded=Math.min(4,Math.max(-4,points));
+  if(trial==='reserve')return exposed?-Math.min(16,reply*24):0;
+  if(trial==='finish')return DUEL.countdown||getP(3-p).earlyCondition?
+    (DUEL.stars?.[3]?0:6*bounded):DUEL.turn>=4?2*bounded:0;
+  if(trial!=='tempo'||DUEL.countdown||getP(3-p).earlyCondition)return 0;
+  const mode=aiTacticalMode(p);
+  const bias=mode==='assault'?4:mode==='guard'?2:3;
+  return bounded>0&&reply<.35?bias*bounded:Math.min(0,bounded)*bias;
+}
 function aiLearningPolicy(p){
   return DUEL&&AI_ENABLED[p]&&!window.XLW_ROOM_SERVER&&!window.xlwRoomChoice
     ?DUEL.learned?.[p]||null:null;
@@ -17141,6 +17165,13 @@ function xlw57AiCounter(p,w){
     if(w.card.name==='振奮藥水'?!paUnits(3-p).some(([,u])=>u.state==='up'&&xlwEffectiveStar(u,3-p)>=2):!aiDefenseSpellTargets(3-p,w.card).length)return false;
   }
   if(aiSaveWardCounter(p,w))return false;
+  // 只有敵方尚未進攻、低收益強化且只剩一個合法反制時，才嘗試留給關鍵魔法。
+  if(aiDecisionTrial(p)==='reserve'&&!w.stack.length&&!DUEL.countdown&&
+     !getP(p).earlyCondition&&!getP(3-p).earlyCondition&&
+     ['振奮藥水','肌肉魔法','前線號角'].includes(target.card.name)&&
+     paUnits(3-p).every(([,u])=>u.state!=='atk')&&
+     counterNames.filter(n=>xlw57CounterLegal(p,n,w)).length+Number(canUseMagicBomber(p,w))===1&&
+     aiSpellStakes(3-p,target.card)<18)return false;
   const mode=aiTacticalMode(p);
   // 非緊急時不把最後一張反制用在低收益的強化。反制連鎖和勝負關頭仍優先處理。
   if((mode==='guard'||mode==='combo')&&!w.stack.length&&!DUEL.countdown&&!getP(3-p).earlyCondition&&
@@ -20095,7 +20126,8 @@ function aiGuardReserve(p,options){
   const pairs=incomingPairs(p),s=getP(p);
   if(pairs.length!==1||s.hand.filter(c=>aiBattleGuards.includes(c.name)).length!==1)return;
   const pair=pairs[0],{attacker,defender,from}=pair;
-  if(aiNeedsShieldNow(p,pair)||aiUnitScore(p,defender)>1||attacker.trophyAim||
+  const cheap=aiDecisionTrial(p)==='reserve'&&!aiScoreEngine(defender)?2:1;
+  if(aiNeedsShieldNow(p,pair)||aiUnitScore(p,defender)>cheap||attacker.trophyAim||
     xlw46HasEffect(attacker,'貫穿')||canSneak(3-p,from,attacker)||fixedBattleRewards.has(attacker.card.name))return;
   const valuable=paUnits(p).filter(([,u])=>u!==defender&&(aiScoreEngine(u)||aiUnitScore(p,u)>=4));
   if(!valuable.length)return;
@@ -20854,7 +20886,9 @@ function aiEarlyChoice(p,choices){
   let best=-1,safety=-Infinity;
   for(const [i,c] of choices.entries()){
     const weakest=Math.min(...outcomes.map(s=>Math.min(margin(c.key,s),s.own-s.enemy-Number(p===(DUEL.firstPlayer||1)))));
-    if(weakest>=0&&weakest>safety){safety=weakest;best=i;}
+    // 終盤候選只為尚未解決且可能被反制的進攻留下分數緩衝。
+    const buffer=aiDecisionTrial(p)==='finish'&&incomingPairs(q).length&&aiDefenseRisk(p)>.15?1:0;
+    if(weakest>=0&&weakest>safety&&(!buffer||outcomes.every(s=>s.own-s.enemy>=buffer+Number(p===(DUEL.firstPlayer||1))))){safety=weakest;best=i;}
   }
   return best;
 }
@@ -20866,7 +20900,7 @@ function aiDefenseRisk(p){
   // Public-information fallback for normal or non-CPU callers.
   if(hasTurnRestriction(enemy.noSpellTurn,nextTurnNumber(3-p)+'|'+(3-p)))return 0;
   const available=aiPublicDefenseRoute(3-p).hand.length;
-  if(!available||DUEL.aiDifficulty!=='hard')return .05*Math.min(7,available);
+  if(!available||DUEL.aiDifficulty!=='hard'&&aiDecisionTrial(p)!=='reserve')return .05*Math.min(7,available);
   const spent=new Set([...enemy.grave,...enemy.exile].map(c=>c.name));
   const raceReplies={
     '甜點王國':['糖果拳','熔岩巧克力護城河'],'勇者公會':['公平之力'],
@@ -21160,6 +21194,8 @@ function aiAttackCandidates(onlySlot){
       if(lesson?.some(([a,b])=>a===attacker.card.name&&b===target.card.name))score+=chance*9;
     }
     if(midgame&&!trophy&&canRemove&&aiScoreEngine(target))score+=chance*12;
+    if(!trophy&&canRemove&&!committed.has(targetKey))
+      score+=aiDecisionDelta(aiP,expectedPoints,reply,exposed,canWin);
     score+=10*(chance*winReward+lossChance*lossReward);
     // 抽牌、變羊、封墓等收益不是固定獎勵。選牌和實戰採用相同的戰鬥成功機率。
     if(intel&&canWin&&!trophy&&!committed.has(targetKey)){
@@ -21637,6 +21673,12 @@ function aiChooseTactic(preview){
     !handTributeCost(st,c)&&!aiReserveUnit(p,c,[]));
   if(attack.first.trigger>=30&&!op.earlyCondition&&!DUEL.countdown&&attack.first.score>=18&&
      !attack.first.redirectLoss&&attack.first.reply<.45&&!summons.some(c=>aiScoreEngine({card:c})&&offFieldStat(c.star)>=4))return 'attack';
+  if(aiDecisionTrial(p)==='finish'&&DUEL.countdown&&hasFreeSlot(p)&&!attack.first.slide&&
+     !attack.first.cup&&!attack.first.trigger){
+    const now=Math.max(canUseTraveler(p)?1:0,...summons.map(c=>offFieldStat(c.star)));
+    const swing=attack.line.reduce((sum,t)=>sum+(t.expectedPoints||0),0);
+    if(now>0&&(DUEL.stars?.[3]||now>swing+1))return 'arrange';
+  }
   const mid=aiMidgameChoice(p,attack,summons,canUseTraveler(p));
   if(mid)return mid;
   const projected=aiForecastTactic(p,attack,summons);
@@ -21722,6 +21764,11 @@ function aiChooseTactic(preview){
   const urgent=!ahead&&(DUEL.countdown||op.earlyCondition&&checkEarlyCond(3-p,op.earlyCondition));
   // 多部署一張要用掉手牌，敵方在下一次佈陣前也可能改變戰線。
   let arrange=canDeploy?4+stars*(urgent?7:9):0;
+  if(aiDecisionTrial(p)==='tempo'&&canDeploy&&!DUEL.countdown&&!op.earlyCondition){
+    const clean=attack.first.canWin&&attack.first.reply<.25&&!attack.first.redirectLoss;
+    if(clean&&attack.first.expectedPoints>=stars)arrange-=8;
+    else if(!clean&&stars>=2)arrange+=8;
+  }
   if(DUEL.aiDifficulty!=='easy'&&st.slots&&Object.keys(st.slots).length){
     // 前排偏好只引導佈陣選位，不提高放棄進攻的意願。
     const {base,best}=aiFormationPlan(p,false);

@@ -2,7 +2,7 @@ import {coach} from './coach.mjs';
 import {filmStore} from './film.mjs';
 import {studyLessons} from './video-lessons.mjs';
 import {plan,reviewResearch,videoPlan,researchPlan,leaguePlan,lineEvidence,lineProposal,tacticBook,screenPairs,targetedRule} from './plans.mjs';
-import {screenPlan,finishScreen,validScreen,validStudy,makeFixtures,pairingCoverage,opponentCounts} from './screen.mjs';
+import {decisionNames,decisionGroups,screenPlan,finishScreen,validScreen,validStudy,makeFixtures,pairingCoverage,opponentCounts} from './screen.mjs';
 import {newModel,trainingRows,trainMatch} from './study-model.mjs';
 import catalog from './catalog.json' with {type:'json'};
 import {buildDeck} from './room.mjs';
@@ -572,10 +572,11 @@ export function createLearningInbox(sql,atomic){
   }
   const coreSnapshot=(s,separate=false)=>{
     const {cores,provisional}=coreStats();
-    if(separate)return {...(Object.keys(cores).length?{cores}:{}),...(Object.keys(provisional).length?{provisional}:{})};
+    const approved=Object.keys(s.decisions||{}).length?{decisions:s.decisions}:{};
+    if(separate)return {...approved,...(Object.keys(cores).length?{cores}:{}),...(Object.keys(provisional).length?{provisional}:{})};
     const merged={...provisional,...cores};
     for(const [race,manual] of Object.entries(s.coreRules||{}))merged[race]={learned:merged[race]||[],manual};
-    return Object.keys(merged).length?{cores:merged}:{};
+    return {...approved,...(Object.keys(merged).length?{cores:merged}:{})};
   };
   const videoKey=(lesson,level)=>[lesson.id,lesson.revision,level,lesson.race].join('|');
   const videoLevels=['normal','hard'];
@@ -773,7 +774,7 @@ export function createLearningInbox(sql,atomic){
       return {...lesson,status,choices};
     });
   }
-  const jobOptions=j=>j.track==='audit'?[{label:j.trendN?'真人勝率退步複查':'現行策略對照內建打法',notes:['只標記退步，不自動停用']}]:j.variants.map(v=>preview(v.key,v.candidate[j.level][j.race],j.base[j.level][j.race]));
+  const jobOptions=j=>j.lineTest?.persona?j.variants.map(v=>({label:v.key,notes:[j.lineTest.title]})):j.track==='audit'?[{label:j.trendN?'真人勝率退步複查':'現行策略對照內建打法',notes:['只標記退步，不自動停用']}]:j.variants.map(v=>preview(v.key,v.candidate[j.level][j.race],j.base[j.level][j.race]));
   const active=s=>jobs(s).map(j=>({...(j.lineTest?.manualId&&{linePosition:j.lineTest.position}),batchId:j.batchId,selectionId:j.selectionId,level:j.level,race:j.race,track:j.track,options:jobOptions(j),
     focus:j.focus,direct:j.direct,...(j.mix&&{mixed:true}),screenPairs:j.screenPairs,pairs:j.pairs,issued:j.issued,progress:j.progress}));
   // Exclude heartbeat ticks from the stamp so a live refresh reads only counters.
@@ -891,7 +892,7 @@ export function createLearningInbox(sql,atomic){
       for(const [key,item] of Object.entries(s.retests||{})){
         if(item.simulator===SIMULATOR)continue;
         if(item.videoKey)discardRepeat(s,item);
-        else if(item.lineTest&&!item.lineTest.manualId&&s.lineCycle){
+        else if(item.lineTest&&!item.lineTest.persona&&!item.lineTest.manualId&&s.lineCycle){
           // Restart with fresh seed and simulator. Never pool the old holdout
           // or erase a race's ordinary human-learning watermark.
           const c=s.lineCycle;
@@ -1051,6 +1052,8 @@ export function createLearningInbox(sql,atomic){
       level,race,base,track,...(track==='repeat'?(retry.cores?{cores:retry.cores}:{}):coreSnapshot(s)),focus,direct:track!=='focus',variants:[{key:label,candidate}],candidate,
       screenPairs:track==='focus'?screenPairs:0,screenSeed,pairs:TRIAL_PAIRS,seed};
     if(task.trendN)job.trendN=task.trendN;
+    if(track==='repeat'&&retry.decisions)job.decisions=retry.decisions;
+    if(track==='repeat'&&retry.lineTest?.persona)candidate.decisionCode=retry.decisionCode;
     if(track==='repeat'&&retry.mix)job.mix=retry.mix;
     if(track==='audit'&&level!=='easy')job.mix=mixedPool(s,level);
     if(track==='repeat'&&retry.lineTest)job.lineTest=retry.lineTest;
@@ -1296,7 +1299,50 @@ export function createLearningInbox(sql,atomic){
     }
     return {start:c?.start||null,next:c?c.start+interval:null,done:c?.done.length||0,limit:4,active,history:c?.history||[]};
   }
-  function nextJob(s,lane,exclude=[],videos=false,slot=null,league=false,defer=[],evolve=false){
+  // Keep this ledger separate from line swaps, video lessons and the race policy.
+  const groups=decisionGroups(LINE_NAMES);
+  function decisionReview(s){
+    const states=new Map();
+    for(const j of Object.values(s.retests||{}))if(j.lineTest?.persona)states.set(j.lineTest.scope,'repeat');
+    for(const j of jobs(s))if(j.lineTest?.persona)states.set(j.lineTest.scope,'running');
+    return groups.map(({scope,level,race,index,persona,title})=>{
+      const record=s.decisionResults?.[scope],fresh=record?.build===BUILD&&record.coreVersion===(s.coreVersion||0);
+      const chosen=decisionNames[s.decisions?.[scope]];
+      const state=states.get(scope)||(fresh&&record.state!=='repeat'?record.state:'queued');
+      return {level,race,index,persona,title,chosen,...(fresh?record:{}),state};
+    });
+  }
+  function claimDecision(s,excluded){
+    const pending=groups.filter(({scope,level,race})=>{
+      const old=s.decisionResults?.[scope];
+      return !excluded(level,race)&&!s.retests?.[level+'|'+race]&&
+        (!old||old.build!==BUILD||old.coreVersion!==(s.coreVersion||0)||['retry','repeat'].includes(old.state));
+    });
+    // Across releases, start with missed work. Do not repeatedly restart at
+    // the first race. Revisit interruptions after the ordinary runner's hour.
+    const prior=t=>s.decisionResults?.[t.scope];
+    const now=Date.now();
+    const test=pending.find(t=>prior(t)?.state==='repeat')||
+      pending.find(t=>prior(t)?.state==='retry'&&now-prior(t).at>=3600000)||
+      pending.find(t=>!prior(t))||
+      pending.sort((a,b)=>prior(a).at-prior(b).at)[0];
+    if(!test)return null;
+    const {level,race,scope}=test;
+    const variants=Object.entries(decisionNames).filter(([code])=>code!==s.decisions?.[scope])
+      .map(([code,key])=>({code,key}));
+    return issueTrial(s,null,{level,race,track:'decision',variants,lineTest:{...test,coreVersion:s.coreVersion||0}});
+  }
+  function finishDecision(s,job,outcome,decision,extra,metadata){
+    const t=job.lineTest;
+    metadata.decisionGroup=t.title;
+    const state=outcome?.errors?'retry':extra.queued?'repeat':decision.passed?'adopted':decision.skipped?'skipped':'rejected';
+    const first=metadata.screen.length?metadata.screen:s.decisionResults?.[t.scope]?.screens||[];
+    const screens=first.map(({label,better,worse,changedActions})=>({label,better,worse,changedActions}));
+    (s.decisionResults??={})[t.scope]={at:Date.now(),build:BUILD,coreVersion:t.coreVersion,state,
+      reason:decision.reason,variant:metadata.variant,screens,
+      ...(outcome?.pairs&&!outcome.errors&&{pairs:outcome.pairs,baseWins:outcome.baseWins,candidateWins:outcome.candidateWins})};
+  }
+  function nextJob(s,lane,exclude=[],videos=false,slot=null,league=false,defer=[],evolve=false,decisionStudy=false){
     const excluded=(level,race)=>exclude.includes(race)||defer.includes(level+'|'+race);
     if(s.paused)return null;
     // Only distinct difficulties may run in parallel. A regular runner can
@@ -1368,6 +1414,10 @@ export function createLearningInbox(sql,atomic){
       const manual=claimLineBatch(s,excluded);
       if(manual)return manual;
     }
+    if(decisionStudy&&evolve&&!lane&&[1,2,5,8].includes(slot)){
+      const group=claimDecision(s,excluded);
+      if(group)return group;
+    }
     if(videos&&(slot===null||slot%2===0||(!tasks.length&&!waiting.length))){
       const scheduled=claimResearch(s,lane,excluded);
       if(scheduled)return scheduled;
@@ -1423,11 +1473,12 @@ export function createLearningInbox(sql,atomic){
   function issueTrial(s,lane,{level,race,track,key,lesson,variants,experiment,round,compete,selectionId,batchId,lineTest}){
     const base=lane?{[level]:s.policy[level]}:s.policy;
     const lab=base[level][race]?.lineLab;
-    const choices=variants.map(({key,rule})=>({key,candidate:{...base,[level]:{...base[level],[race]:lab&&!lineTest?{...rule,lineLab:lab}:rule}}}));
+    const choices=lineTest?.persona?variants.map(({key,code})=>({key,candidate:{...base,decisionCode:code}})):
+      variants.map(({key,rule})=>({key,candidate:{...base,[level]:{...base[level],[race]:lab&&!lineTest?{...rule,lineLab:lab}:rule}}}));
     let [seed,screenSeed]=crypto.getRandomValues(new Uint32Array(2));
     if(screenSeed===seed)screenSeed=(seed+1)>>>0;
     const trial={id:crypto.randomUUID(),reportProgress:true,issued:Date.now(),build:BUILD,revision:s.revision,level,race,base,track,...coreSnapshot(s),
-      smart:!selectionId&&!lineTest,variants:choices,candidate:choices[0].candidate,screenPairs,screenSeed,pairs:TRIAL_PAIRS,seed};
+      smart:!selectionId&&(!lineTest||!!lineTest.persona),variants:choices,candidate:choices[0].candidate,screenPairs,screenSeed,pairs:TRIAL_PAIRS,seed};
     if(lineTest){
       s.scans=(s.scans||0)+1;
       trial.lineTest=lineTest;
@@ -1614,7 +1665,7 @@ export function createLearningInbox(sql,atomic){
     if(path==='watch'){
       const tick={stamp:stamp(s),active:active(s)};
       if(b.stamp===tick.stamp)return ok(tick);
-      return ok({...tick,...current(s),validation:runView(s),lineBatch:lineBatchView(s),lineEvolution:lineOverview(s),research:researchBoard(s),requests:selectionList(s),overview:overview(s),lineStats:lineStats(s),progress:progress(s),videos:videoStudies(s),history:s.history,paused:s.paused,
+      return ok({...tick,...current(s),decisionReview:decisionReview(s),validation:runView(s),lineBatch:lineBatchView(s),lineEvolution:lineOverview(s),research:researchBoard(s),requests:selectionList(s),overview:overview(s),lineStats:lineStats(s),progress:progress(s),videos:videoStudies(s),history:s.history,paused:s.paused,
         canRollback:!!s.previous,training:summary(),lastRunner:s.lastRunner||null,deferred:s.deferred||null,versionPause:s.versionPause||null});
     }
     if(path==='dashboard'){
@@ -1625,7 +1676,7 @@ export function createLearningInbox(sql,atomic){
       const total=sql('SELECT count(*) n FROM studies')[0].n;
       reindex(s);backfill(s);
       const pendingJobs=jobs(s).map(({race,level})=>({race,level}));
-      return ok({...current(s),...(b.before==null?{lineNames:LINE_NAMES,lineEvolution:lineOverview(s),validation:runView(s),lineBatch:lineBatchView(s),research:researchBoard(s),requests:selectionList(s),overview:overview(s),lineStats:lineStats(s),progress:progress(s),videos:videoStudies(s),lastRunner:s.lastRunner||null,deferred:s.deferred||null,versionPause:s.versionPause||null,training:summary(),stamp:stamp(s),active:active(s)}:{}),manualHistory:b.manualHistory===true,total,paused:s.paused,canRollback:!!s.previous,history:s.history,pendingJobs,pending:pendingJobs[0]||null,next,
+      return ok({...current(s),...(b.before==null?{lineNames:LINE_NAMES,decisionReview:decisionReview(s),lineEvolution:lineOverview(s),validation:runView(s),lineBatch:lineBatchView(s),research:researchBoard(s),requests:selectionList(s),overview:overview(s),lineStats:lineStats(s),progress:progress(s),videos:videoStudies(s),lastRunner:s.lastRunner||null,deferred:s.deferred||null,versionPause:s.versionPause||null,training:summary(),stamp:stamp(s),active:active(s)}:{}),manualHistory:b.manualHistory===true,total,paused:s.paused,canRollback:!!s.previous,history:s.history,pendingJobs,pending:pendingJobs[0]||null,next,
         ...pageReviews(rows.slice(0,30))});
     }
     if(path==='selectedTrial'){
@@ -1666,7 +1717,7 @@ export function createLearningInbox(sql,atomic){
       if(slot!==null&&(!Number.isInteger(slot)||slot<0||slot>=10))return fail('研究輪次無效');
       const v=b.run&&startRun(s,b.run);
       const job=v?.mode==='continuous'?nextContinuous(s,v):
-        nextJob(s,b.level,b.exclude,b.videos===true,slot,b.league===true,b.defer,b.evolve===true);
+        nextJob(s,b.level,b.exclude,b.videos===true,slot,b.league===true,b.defer,b.evolve===true,b.decisionStudy===true);
       if(v)trackClaim(s,v,job);
       // The requester checks its local build. Bind the stored job to the
       // actual Worker revision and validate its token again on submission.
@@ -1700,7 +1751,7 @@ export function createLearningInbox(sql,atomic){
       if(!plan)return invalid();
       const index=plan.index;
       const skipped=index<0&&!plan.interrupted&&b.screen.every(r=>!r.errors);
-      const skipReason=plan.reason||(job.lineTest?'初選未提升勝場或欠缺流派變化，保留原策略':job.batchId?'初選沒有符合指定變化且不重複的方案，略過正式驗證':'初選未觀察到組牌或操作變化，略過正式驗證');
+      const skipReason=plan.reason||(job.lineTest?.persona?'初選未提升或沒有操作變化，維持原打法':job.lineTest?'初選未提升勝場或欠缺流派變化，保留原策略':job.batchId?'初選沒有符合指定變化且不重複的方案，略過正式驗證':'初選未觀察到組牌或操作變化，略過正式驗證');
       if(index!==b.variant||(skipped&&b.result!==null))return invalid();
       // Pre-specified two-look test: spend .020 now and .005 on the
       // cumulative 1024 pairs. No third look and no reuse of screening games.
@@ -1759,11 +1810,12 @@ export function createLearningInbox(sql,atomic){
         (s.audits??={})[key]={at:Date.now(),build:BUILD,alert:extra.alert,net:b.result.baseWins-b.result.candidateWins,...(job.trendN&&{trendN:job.trendN,trendBuild:BUILD})};
       }else if(complete&&!decision.passed){
         const gain=(b.result.better-b.result.worse)/TRIAL_PAIRS;
-        if(gain>=.02){
+        if(gain>=.02||job.lineTest?.persona&&gain>=.01){
           extra.queued=true;
           decision.reason='改善證據不足，待新一批 512 組複驗';
           (s.retests??={})[key]={first:b.result,id:s.revision+1,seed:job.seed,screenSeed:job.screenSeed,
-            baseline:job.base[job.level],...(job.cores&&{cores:job.cores}),simulator:SIMULATOR,at:Date.now(),
+            baseline:job.base[job.level],...(job.decisions&&{decisions:job.decisions}),
+            ...(job.lineTest?.persona&&{decisionCode:job.variants[index].candidate.decisionCode}),...(job.cores&&{cores:job.cores}),simulator:SIMULATOR,at:Date.now(),
             ...(job.mix&&{mix:job.mix}),label:job.variants[index].key,rule:job.variants[index].candidate[job.level][job.race],
             focus:job.focus,videoKey:job.videoKey,selectionId:job.selectionId,batchId:job.batchId,lineTest:job.lineTest,experiment:job.experiment};
         }else if(gain>=.01){
@@ -1790,9 +1842,16 @@ export function createLearningInbox(sql,atomic){
         screen:b.screen.map(({pairs,baseWins,candidateWins,errors,changedDeck,changedActions,aliasOf,improvedRaces,regressedRaces,affectedRaces,better,worse},i)=>
           ({...options[i],pairs,baseWins,candidateWins,errors,changedDeck,changedActions,aliasOf,improvedRaces,regressedRaces,affectedRaces,better,worse}))};
       if(decision.passed){
-        (s.audits??={})[key]={at:Date.now(),build:BUILD,adopted:true};
         s.previous=s.policy;
-        s.policy={...s.policy,[job.level]:{...s.policy[job.level],[job.race]:job.variants[index].candidate[job.level][job.race]}};
+        s.previousDecisions=s.decisions||{};
+        if(job.lineTest?.persona){
+          const code=job.variants[index].candidate.decisionCode;
+          if(!Object.hasOwn(decisionNames,code))return invalid();
+          s.decisions={...s.decisions,[job.lineTest.scope]:code};
+        }else{
+          (s.audits??={})[key]={at:Date.now(),build:BUILD,adopted:true};
+          s.policy={...s.policy,[job.level]:{...s.policy[job.level],[job.race]:job.variants[index].candidate[job.level][job.race]}};
+        }
       }
       if(job.videoKey){
         metadata.videoKey=job.videoKey;
@@ -1831,6 +1890,8 @@ export function createLearningInbox(sql,atomic){
             screen:metadata.screen.map(({label,changedDeck,changedActions,aliasOf,better,worse})=>({label,changedDeck,changedActions,aliasOf,better,worse}))});
           films.saveResult(s,job.videoKey,result);
         }
+      }else if(job.lineTest?.persona){
+        finishDecision(s,job,outcome,decision,extra,metadata);
       }else if(job.lineTest){
         if(job.lineTest.manualId)metadata.manualLine=s.lineBatch.rows[job.lineTest.position].name;
         finishLine(s,job,outcome,decision,extra);
@@ -1855,8 +1916,10 @@ export function createLearningInbox(sql,atomic){
     if(path==='pause'||path==='resume')s.paused=path==='pause';
     else if(path==='rollback'&&s.previous){
       s.policy=s.previous;s.previous=null;s.paused=true;
+      s.decisions=s.previousDecisions||{};delete s.previousDecisions;
     }else if(path==='disable'){
       s.previous=s.policy;s.policy=empty();s.paused=true;
+      s.previousDecisions=s.decisions||{};s.decisions={};
     }else return conflict();
     if(path==='rollback'||path==='disable'){
       // Do not reapply a previously queued challenger after an explicit reset.

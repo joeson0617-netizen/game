@@ -40,7 +40,7 @@ async function compare(job,play,playVariants,progress){
   const {variants,screenPairs,screenSeed,base,level,build,race,seed,pairs}=job;
   if(!Array.isArray(variants)||!variants.length||variants.length>4||
       !Number.isInteger(screenPairs)||(job.direct?screenPairs!==0:screenPairs<1||screenPairs>2000))throw Error('驗證工作格式錯誤');
-  const common={base,level,build,race,...(job.mix&&{mix:job.mix}),signal:progress.signal,focus:job.focus,...(job.lineTest&&{lineTest:job.lineTest}),...(job.cores&&{cores:job.cores})};
+  const common={base,level,build,race,...(job.decisions&&{decisions:job.decisions}),...(job.mix&&{mix:job.mix}),signal:progress.signal,focus:job.focus,...(job.lineTest&&{lineTest:job.lineTest}),...(job.cores&&{cores:job.cores})};
   // An audit or the pre-registered second stage has exactly one fixed arm.
   if(job.direct){
     if(variants.length!==1)throw Error('複查方案不符');
@@ -162,7 +162,7 @@ export async function train({origin,key,level,selectedOnly=false,continuous=fals
         console.log('本次排程已執行 '+minutes+' 分鐘，剩餘工作留待下次。');
         break;
       }
-      const claim=await call(selectedOnly?{action:'selectedTrial',selectionId}:{action:'trial',...(run&&{run}),...(evolve&&!level&&{evolve:true}),...(research&&{research:true,slot:n%10,...(league&&{league:true})}),...(videos&&{videos:true}),...(level?{level,exclude:visited}:!continuous&&deferredKeys.size?{defer:[...deferredKeys]}:{})});
+      const claim=await call(selectedOnly?{action:'selectedTrial',selectionId}:{action:'trial',...(run&&{run}),...(evolve&&!level&&{evolve:true,...(run?.mode==='regular'&&{decisionStudy:true})}),...(research&&{research:true,slot:n%10,...(league&&{league:true})}),...(videos&&{videos:true}),...(level?{level,exclude:visited}:!continuous&&deferredKeys.size?{defer:[...deferredKeys]}:{})});
       if(claim.versionChanged)return stopForUpgrade(claim);
       const {job,deferred,workerBuild,notice}=claim;
       if(deferred){console.log('房間服務 v'+workerBuild+' 使用不同的對戰程式，待更新排程後再驗證。');return decisions}
@@ -171,6 +171,7 @@ export async function train({origin,key,level,selectedOnly=false,continuous=fals
         if(!job.selectionId||(selectionId&&job.selectionId!==selectionId))throw Error('指定工作不符');
         selectionId=job.selectionId;
       }
+      if(job.lineTest?.persona)console.log('戰術分組',job.level,job.race,job.lineTest.title);
       if(job.lineTest?.manualId)console.log('流派批次',job.lineTest.position+1,job.level,job.race,job.lineTest.title);
       if(job.batchId)console.log('研究批次',job.level,job.race,job.variants.map(v=>v.key).join('、'));
       if(job.selectionId){

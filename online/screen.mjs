@@ -3,6 +3,23 @@
 const fields=['pairs','better','worse','same','baseWins','candidateWins','errors'];
 const validPairs=n=>Number.isSafeInteger(n)&&n>0&&n<=2000;
 
+// The treatment is one bounded decision rule. No policy or deck replacement.
+export const decisionNames={tempo:'攻守節奏',reserve:'防牌與反制',finish:'終盤得分'};
+export const personaNames={assault:'進攻型',guard:'防守型',adaptive:'自適應型'};
+export function decisionGroups(names){
+  const rows=[],personas=Object.keys(personaNames),levels=['normal','hard'];
+  // Round-robin races. Alternate levels and personalities across adjacent groups.
+  for(let i=0;i<Math.max(...Object.values(names).map(x=>x.length));i++){
+    for(let round=0;round<6;round++)for(const [n,[race,lines]] of Object.entries(names).entries()){
+      if(!lines[i])continue;
+      const level=levels[(round+n)%2],persona=personas[(round+n)%3];
+      const scope=[level,race,i,persona].join('|');
+      rows.push({scope,level,race,persona,index:i,baseIndex:i,title:lines[i]+' · '+personaNames[persona]});
+    }
+  }
+  return rows;
+}
+
 export function validResult(r,pairs){
   return validPairs(pairs)&&!!r&&typeof r==='object'&&!Array.isArray(r)&&
     Object.keys(r).length===fields.length&&fields.every(k=>Object.hasOwn(r,k)&&
@@ -50,7 +67,7 @@ export function chooseVariant(results,pairs,batch=null,lineTest=null){
   if(!validScreen(results,pairs,results?.length))return -1;
   // No change in wins is still meaningful when the actual decisions
   // differ. An identical replay never competes with an active proposal.
-  const eligible=(r,i)=>lineTest?(r.better>r.worse&&r.changedActions>0&&(!(lineTest.discover||lineTest.profile?.swap)||r.changedDeck>0)):!batch||(
+  const eligible=(r,i)=>lineTest?((!lineTest.persona||!r.changedDeck)&&r.better>r.worse&&r.changedActions>0&&(!(lineTest.discover||lineTest.profile?.swap)||r.changedDeck>0)):!batch||(
     batch[i].key==='組牌'?r.changedDeck>0:
     batch[i].key==='打法'?r.changedActions>0:changed(r));
   const anyGain=results.some((r,i)=>eligible(r,i)&&r.better>r.worse);
@@ -88,6 +105,7 @@ export function finishScreen(job,rows,follow){
   if(!plan.extend)return follow===undefined?plan:null;
   if(!validScreen([follow],job.screenPairs,1,{allowErrors:true,requireCoverage:true}))return null;
   if(follow.errors)return {index:-1,interrupted:true};
+  if(job.lineTest?.persona&&follow.changedDeck)return {index:-1,reason:'加測牌組不一致，保留原策略'};
   const first=rows[plan.index];
   const net=first.better-first.worse+follow.better-follow.worse;
   if(net<=0||follow.better<follow.worse)

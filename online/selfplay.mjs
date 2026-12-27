@@ -111,7 +111,7 @@ export function createArena(job,fixtureAt=null){
   assert.ok(html.includes('/* LEARNING_BUILD */'+BUILD+';'));
   const g=globalThis,tasks=[],nodes=new Map();
   const elem=()=>({style:{},value:'',dataset:{},innerHTML:'',addEventListener(){},appendChild(){}});
-  let time=0,random=1,first,rules,seat,trace;
+  let time=0,random=1,first,rules,seat,trace,trial;
   const no=()=>{throw Error('自我對戰中斷，等待人工選擇')};
   const doc={readyState:'loading',body:elem(),createElement:elem,addEventListener(){},querySelectorAll:()=>[],
     getElementById(id){if(!nodes.has(id))nodes.set(id,elem());return nodes.get(id)}};
@@ -128,7 +128,21 @@ export function createArena(job,fixtureAt=null){
   g.AI_ENABLED[1]=g.AI_ENABLED[2]=true;
   Math.random=()=>{let x=random=(random+0x6d2b79f5)>>>0;x=Math.imul(x^(x>>>15),x|1);x^=x+Math.imul(x^(x>>>7),x|61);return ((x^(x>>>14))>>>0)/4294967296};
   const choose=g.chooseLocalOrder;
-  g.chooseLocalOrder=()=>{g.DUEL.learned=rules;return choose(first)};
+  g.chooseLocalOrder=()=>{
+    g.DUEL.learned=rules;
+    // Resolve each seat separately. A mirror match must not upgrade the opponent.
+    if(job.decisions||job.lineTest?.persona){
+      const codes={};
+      for(const p of [1,2]){
+        const scope=g.aiDecisionScope(job.level,g.getP(p));
+        if(p===seat&&job.lineTest?.persona)assert.equal(scope,job.lineTest.scope);
+        const code=p===seat&&trial?trial:job.decisions?.[scope];
+        if(code)codes[p]=code;
+      }
+      g.DUEL.decisionTrials=codes;
+    }
+    return choose(first);
+  };
   const track=job.measureChanges===true||job.diagnostics===true;
   if(track)observeDecisions(g,(actor,...decision)=>{
     const d=g.DUEL;
@@ -179,6 +193,8 @@ export function createArena(job,fixtureAt=null){
   return function match(i,policy,branch=null){
     probe=branch;
     const testing=lineTest&&policy!==base;
+    trial=testing&&lineTest.persona?policy.decisionCode:null;
+    if(testing&&lineTest.persona)assert.ok(trial);
     const setup=fixtureAt?fixtureAt(i):grid.at(i+(job.offset||0));
     const race=fixtureAt?setup.race:job.race;
     const {other,ownRound,enemyRound}=setup;
@@ -199,7 +215,7 @@ export function createArena(job,fixtureAt=null){
     // Freeze the adversary against the incumbent's opening list in both arms.
     // A card missing only in one personality must be tested there. Change
     // personalities between pairs, never between seats or trial arms.
-    const persona=lineTest?.profile?.swap?['adaptive','assault','guard'][Math.floor((i+(job.offset||0))/2)%3]:'adaptive';
+    const persona=lineTest?.persona||(lineTest?.profile?.swap?['adaptive','assault','guard'][Math.floor((i+(job.offset||0))/2)%3]:'adaptive');
     const reference=level==='hard'?deck(race,level,null,ownRound,incumbent,null,persona):{race};
     const style=job.league&&i>=152?2+enemyRound:null;
     const enemy=fixtureAt?setup.enemy:deck(other,level,reference,enemyRound,enemyRule,style);
@@ -212,7 +228,8 @@ export function createArena(job,fixtureAt=null){
     const challenger=deck(race,level,enemy,testing?lineTest.index:ownRound,ownRule,null,persona);
     // A targeted swap may not fit the opponent-specific deck. Keep that paired
     // control unchanged. A wholly unchanged deck cannot pass the screen.
-    if(testing&&!lineTest.profile?.swap&&!challenger.aiProfile)throw Error('流派與核心限制不相容');
+    if(testing&&lineTest.persona)assert.equal(composition(original),composition(challenger));
+    if(testing&&!lineTest.persona&&!lineTest.profile?.swap&&!challenger.aiProfile)throw Error('流派與核心限制不相容');
     const own=alignSlots(original,challenger);
     nodes.clear();tasks.length=time=0;random=(seed+Math.imul(i+(job.offset||0),2654435761))>>>0;
     g.DUEL=g.PENDING=null;g.MULL_SEL={};g.EFFECT_ENGINE.eventSeq=0;
@@ -407,7 +424,7 @@ export async function simulateVariants(job,variants,progress){
   if(job.league)assert.ok(pairs===304&&measureCoverage&&!job.focus&&['normal','hard'].includes(level));
   const batch=await Promise.all(Array.from({length:stride},(_,start)=>new Promise((resolve,reject)=>{
     const w=new Worker(new URL(import.meta.url),{env:{},execArgv:[],workerData:{
-      xtcgTrial:true,observe:!!progress,job:{mix:job.mix,offset:job.offset,cores:job.cores,lineTest:job.lineTest,league:job.league,reference:job.reference,focus:job.focus,control:job.control,race,level,build,base,pairs,seed,diagnostics,measureLines,measureChanges,measureCoverage},variants,start,stride}});
+      xtcgTrial:true,observe:!!progress,job:{mix:job.mix,offset:job.offset,decisions:job.decisions,cores:job.cores,lineTest:job.lineTest,league:job.league,reference:job.reference,focus:job.focus,control:job.control,race,level,build,base,pairs,seed,diagnostics,measureLines,measureChanges,measureCoverage},variants,start,stride}});
     const timeout=setTimeout(()=>{w.terminate();reject(Error('超過驗證時間'))},25*60*1000);
     const stop=()=>{clearTimeout(timeout);w.terminate();reject(signal.reason)};
     signal?.addEventListener('abort',stop,{once:true});

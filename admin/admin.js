@@ -452,6 +452,7 @@ function closeStudy(){
   $('studyImportBox').hidden=$('studyReceipt').hidden=true;
   $('coreEditor')?.replaceChildren();
   $('lineBatch')?.replaceChildren();
+  $('decisionReview')?.replaceChildren();
   for(const id of ['researchBatch','studySelection','studyOverview','studyProgress','studyMatchups','studyVideos','studyReplay','studyStats','studyLines','studyTables','studyPolicy','studyHistory','studyState','studyMessage','studyRace','studyBuild','studyReceipt','studyEligible'])$(id).replaceChildren();
   for(const id of ['studySource','studyLevel','studySeat','studyStyle','studyPersona'])$(id).selectedIndex=0;
   $('learnTab').textContent='AI 學習中心';
@@ -637,6 +638,45 @@ async function lineBatchAction(data,op){
       }
     }
   }
+}
+function renderDecisionReview(data){
+  const root=$('decisionReview'),rows=data.decisionReview;
+  if(!root)return;
+  if(!rows?.length){root.textContent='等待新版學習服務提供戰術分組。';return}
+  const box=studyBox('researchPanel'),filters=studyBox('studyActions'),body=studyBox('studyPanel');
+  const labels={queued:'待初選',running:'驗證中',retry:'中斷待重試',repeat:'待複驗',adopted:'通過',skipped:'初選未入選',rejected:'未通過'};
+  const closed=rows.filter(r=>['adopted','skipped','rejected'].includes(r.state)).length;
+  const progress=elStudy('progress');progress.max=rows.length;progress.value=closed;
+  progress.setAttribute('aria-label','戰術分組已結案數');
+  box.append(elStudy('strong',closed+' / '+rows.length+' 已結案 · 目前套用 '+rows.filter(r=>r.chosen).length+' 組'+(data.paused?' · 驗證暫停':'')),progress,
+    elStudy('p','一般排程分批比較攻守節奏、防牌與反制、終盤得分。每組固定流派、難度及開局性格，用相同牌組與對手輪換先後手。自適應型以開局性格歸組。'),
+    elStudy('p','初選不計入正式結果。另測 512 組，勝率至少提升 2 個百分點且通過配對檢定才採用。提升達 1 個百分點但未通過時，再測一次並合併 1,024 組判定。'));
+  function select(id,title,list){
+    const last=$(id)?.value;
+    const el=studySelect(id,title,list,filters);
+    if(list.some(([k])=>k===last))el.value=last;
+    el.onchange=draw;return el;
+  }
+  const races=[...new Set(rows.map(r=>r.race))];
+  const race=select('decisionRace','種族',[['','全部種族'],...races.map(r=>[r,r])]);
+  if(!$('decisionRace'))race.value=rows.find(r=>r.state==='running')?.race||races[0];
+  const level=select('decisionLevel','難度',[['','全部'],['normal','普通'],['hard','困難']]);
+  const persona=select('decisionPersona','性格',[['','全部'],['assault','進攻型'],['guard','防守型'],['adaptive','自適應型']]);
+  const state=select('decisionState','進度',[['','全部'],['active','目前套用'],['open','驗證中或待複驗'],['waiting','待初選或重試'],['kept','未採用']]);
+  function draw(){
+    const subset=rows.filter(r=>(!race.value||r.race===race.value)&&(!level.value||r.level===level.value)&&
+      (!persona.value||r.persona===persona.value)&&(!state.value||({
+        active:r.chosen,open:['running','repeat'].includes(r.state),waiting:['queued','retry'].includes(r.state),
+        kept:['rejected','skipped'].includes(r.state)
+      })[state.value]));
+    const texts=subset.map(r=>[r.race+' · '+r.title,difficulties[r.level],labels[r.state],r.chosen||'原打法',
+      r.screens?.map(x=>x.label+' '+(x.better-x.worse)).join('／')||'',
+      r.pairs?r.baseWins+' → '+r.candidateWins+' 勝（'+r.pairs+' 組）':'',
+      [r.variant,r.reason].filter(Boolean).join(' · ')]);
+    body.replaceChildren(elStudy('p','符合條件 '+subset.length+' 組'),
+      studyTable(['種族、流派與性格','難度','狀態','現行打法','首輪初選淨勝差','正式配對','最近結果'],texts,'沒有符合條件的分組。'));
+  }
+  box.append(filters,body);root.replaceChildren(box);draw();
 }
 function renderLineBatch(data){
   const root=$('lineBatch'),batch=data.lineBatch;
@@ -930,6 +970,7 @@ function renderStudyStatus(data){
     releasePanel(data);
     renderLearningOverview(data);
     renderLineBatch(data);
+    renderDecisionReview(data);
     renderLineStats(data);
     const jobs=data.pendingJobs??(data.pending?[data.pending]:[]);
     const status=data.paused?'驗證已暫停':jobs.length?(data.active?'驗證工作 · ':'待驗證 · ')+jobs.map(job=>difficulties[job.level]+' '+job.race).join('、'):data.versionPause?'上輪因版本更新暫停驗證，等待新版接續':'開放驗證';
@@ -1060,6 +1101,7 @@ function renderPolicyDetails(policy){
 }
 const studyLevels=['easy','normal','hard'];
 const validationPaths={
+  decision:['戰術分組','各族流派、難度及開局性格獨立比較。只採用通過正式配對檢定的組合。'],
   line:['流派自動優化','玩家主牌組與出牌連動產生候選，和各流派輪換先後手，通過獨立驗證才加入。'],
   league:['四組對練','最多四套候選牌組，對戰 19 族的第一派、第二派及搶攻、守勢對照組。初選 304 組，正式配對重新抽取開局。'],
   explore:['組牌探索','普通、困難可試驗冷門卡、費用配置、連動及局勢戰術。'],
@@ -1195,7 +1237,7 @@ function renderPairingCoverage(parent,h){
   }
 }
 function renderHistory(history,videos=[]){
-  const topic=h=>h.videoKey&&videos.find(v=>isVideoTrial(h,v))?.topic;
+  const topic=h=>h.decisionGroup||(h.videoKey&&videos.find(v=>isVideoTrial(h,v))?.topic);
   const root=$('studyHistory');
   root.replaceChildren();
   if(history.length){
