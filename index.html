@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="zh-TW">
 <head>
-<meta name="xtcg-build" content="217">
-<meta name="xtcg-cache" content="xtcg-20261227-updates-228">
+<meta name="xtcg-build" content="218">
+<meta name="xtcg-cache" content="xtcg-20261227-updates-229">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>星靈王XTCG非官方線上版</title>
@@ -8123,6 +8123,30 @@ function emitCardEvent(timing, data){return battleRun((function*(timing,data){
       }
     }).apply(this,arguments));}}]}}));
   }
+  // v218：把單次展示／開盤的後續步驟隔開。先前的輪轉、主階段等外層事件
+  // 暫存到最後才接回，讓本次的入場、立即、上靶及其衍生效果都能先結算。
+  if(data.wheelSteps){
+    const outer=(yield EFFECT_ENGINE.queue.splice(0));
+    const printed=(yield battleIter(pendingEffects,"filter",item=>{return battleRun((function*(){return (item.definition.sourceOnly);}).call(this));}));
+    const observers=(yield battleIter(pendingEffects,"filter",item=>{return battleRun((function*(){return (!item.definition.sourceOnly);}).call(this));}));
+    const groups=(yield battleIter([printed,observers],"filter",group=>{return battleRun((function*(){return (group.length);}).call(this));}));
+    const callbacks=(yield data.wheelSteps.slice());
+    const advance={...(yield step(()=>{return battleRun((function*(){
+      const queue=EFFECT_ENGINE.queue;
+      // afterGroup 會等一般事件。若尚有延後離場等其他 afterGroup 也要先讓它們完成。
+      if(queue.length){(yield queue.push(advance));return;}
+      if(groups.length){(yield queue.push(...(yield groups.shift()),advance));return;}
+      const next=(yield callbacks.shift());
+      if(!next){(yield queue.push(...outer));return;}
+      (yield queue.push(advance));
+      (yield next());
+    }).call(this));})),afterGroup:true,wheelContinuation:true};
+    (yield EFFECT_ENGINE.queue.push(...((yield groups.shift())||[]),advance));
+    (yield EFFECT_ENGINE.history.push({id:event.id,timing,queued}));
+    if(EFFECT_ENGINE.history.length>100)(yield EFFECT_ENGINE.history.shift());
+    (yield resolveEffectQueue());
+    return;
+  }
   if(event.failedImmediate&&!(yield battleIter(pendingEffects,"some",x=>{return battleRun((function*(){return (x.definition.sourceOnly&&x.card===event.sourceCard);}).call(this));})))
     (yield immediateHint(event.player,event.sourceCard,'未符合卡文的立即效果發動條件。'));
   if(data.after&&!queued&&(timing==='destroyed'||timing==='after_destruction')){(yield data.after());}
@@ -8217,7 +8241,9 @@ function resolveEffectQueue(){return battleRun((function*(){
   const outerPushes=aiFreyaPushes;
   aiFreyaPushes=null;
   var steps=0;
-  const budget=EFFECT_ENGINE.maxSteps+((yield DUEL.mainPhaseSteps?.length)||0);
+  let budget=EFFECT_ENGINE.maxSteps+((yield DUEL.mainPhaseSteps?.length)||0);
+  // 非卡牌效果的輪轉接續步驟也會進出佇列。最多補足終曲五次、每次四步的開銷。
+  const wheelLimit=budget+5*4*2;
   try{
     while(!EFFECT_ENGINE.waiting&&!DUEL._summonResponse&&(yield DUEL._magicResponse?.originalIndex)!=='graveCast'&&!(yield DUEL._magicResponse?.card?.fieldGoat)&&!(yield ['旅途的經驗','全部身家','聽牌','星駭隧道','妖精同胞情','無影腳','左鉤拳'].includes((yield DUEL._magicResponse?.card?.name)))&&steps++<budget){
       if((DUEL.endPhaseSteps||DUEL.mainPhaseSteps)&&DUEL._magicResponse)break;
@@ -8237,6 +8263,7 @@ function resolveEffectQueue(){return battleRun((function*(){
         if(!EFFECT_ENGINE.queue.length)break;
         item=EFFECT_ENGINE.current=(yield nextTriggeredEffect());
         if(!item)continue;
+        if(item.wheelContinuation&&budget<wheelLimit)budget+=2;
         if(item.zone==='battlefield'&&item.event.timing==='main_phase'&&
           (yield getP(item.owner)).slots[item.slot]!==item.context.sourceUnit){
           EFFECT_ENGINE.current=null;continue;
@@ -9007,16 +9034,20 @@ function spinWheel(p,remaining,onOpened,openedGrave=[],beforeOpen=null,wager=nul
     (yield window.XtcgAiReport?.choice?.(p,result));
   }
   if(beforeOpen)detail.negated=(yield beforeOpen(card,wheel.length));
-  const open=()=>{return battleRun((function*(){return ((yield emitCardEvent('wheel_open',{player:p,card,detail,after(){return battleRun((function*(){
+  const legacy=!!(yield window.replayingLegacySpinOrder?.());
+  const finish=()=>{return battleRun((function*(){
     const openedAttack=(yield shownUnitAttack(card));
     if(wager&&(yield Number.isFinite(openedAttack)))(yield gainReward(side,openedAttack+(detail.attackBonus||0)));
     if(!detail.moved&&(yield sendToGrave((yield getP(detail.cardOwner)),card,true))==='墓地'&&detail.cardOwner===p&&(yield side.grave.includes(card)))
       (yield openedGrave.push(card));
     if(onOpened)(yield onOpened((yield canBoostWheelOpening(detail))&&detail.attackBonus&&(yield Number.isFinite(openedAttack))?{...card,attack:openedAttack+detail.attackBonus}:card));
-    (yield spinWheel(p,remaining-1,onOpened,openedGrave,null,null,opened));
-  }).apply(this,arguments));}})));}).call(this));};
+  }).call(this));};
+  // 每次才重新取得轉盤，這次上靶的實卡也可在下次開盤。舊房保留原本的抽選時點。
+  const next=()=>{return battleRun((function*(){return ((yield spinWheel(p,remaining-1,onOpened,openedGrave,null,null,opened)));}).call(this));};
+  const open=()=>{return battleRun((function*(){return ((yield emitCardEvent('wheel_open',{player:p,card,detail,
+    ...(legacy?{after(){return battleRun((function*(){(yield finish());(yield next());}).apply(this,arguments));}}:{wheelSteps:[finish,next]})})));}).call(this));};
   if((yield battleIter((yield effectDefinitions(card)),"some",def=>{return battleRun((function*(){return (def.timing==='revealed');}).call(this));})))
-    (yield emitCardEvent('revealed',{player:p,card,onlySourceAbility:true,detail,after:open}));
+    (yield emitCardEvent('revealed',{player:p,card,onlySourceAbility:true,detail,...(legacy?{after:open}:{wheelSteps:[open]})}));
   else (yield open());
 }).apply(this,arguments));}
 function fieldUnitName(unit){return battleRun((function*(unit){
@@ -38677,6 +38708,9 @@ document.addEventListener('DOMContentLoaded',()=>{
 document.addEventListener('DOMContentLoaded',()=>{
   // Add the newest entry first. The button, date groups and read marker all use this list.
   const releases=[
+    {version:218,date:'2026-12-27',title:"馬戲團逐次輪轉與開盤結算",items:[
+      "每次開盤先結算該卡及其他卡的相關效果，再依當下轉盤抽選下一張。煩人小丑將被綁架的卡上靶後，終曲、凱勒等接下來的輪轉就可能開出它。"
+    ]},
     {version:217,date:'2026-12-27',title:"小陷阱與立即效果結算",items:[
       "打出或額外打出的單位被小陷阱破壞後，已發動的立即效果會等單位離場再結算。召喚與明文無效化規則維持不變。"
     ]},
@@ -39575,7 +39609,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 </style>
 <script>
 (()=>{
-  const build=/* LEARNING_BUILD */217;
+  const build=/* LEARNING_BUILD */218;
   const choice=document.getElementById('learnSolo'),status=document.getElementById('learnStatus');
   const key='xtcg-learning-opt-in-v1';
   const enabled=()=>{try{return localStorage.getItem(key)==='yes'}catch{return false}};
@@ -41387,7 +41421,7 @@ button.hd-enlarge svg{width:16px;height:16px;flex:none}
 #starHome nav [data-resume]::after{grid-area:1/3/3/4;justify-self:start;margin-right:10px}
 #starHome [data-resume] small{display:block;grid-area:2/2;color:#a0f6ed;letter-spacing:normal;font:500 12px/1.55 system-ui}
 </style>
-<dialog id="checkpointDialog" data-build="217" aria-labelledby="checkpointTitle">
+<dialog id="checkpointDialog" data-build="218" aria-labelledby="checkpointTitle">
   <h2 id="checkpointTitle">繼續未完成的對戰</h2>
   <p id="checkpointInfo"></p>
   <small id="checkpointNote"></small>
@@ -41847,9 +41881,9 @@ document.addEventListener('DOMContentLoaded',()=>{
   function snapshot(b,lines){
     const d=b||DUEL,me=b?roomView.seat+1:1;
     const names=pile=>(pile||[]).map(c=>typeof c==='string'?c:c?.name).filter(n=>typeof n==='string');
-    const detail={format:'xtcg-public-1',build:217,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
+    const detail={format:'xtcg-public-1',build:218,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
       mode:b?'連線':d.adventure?'冒險':'單機',actions:lines.slice(-100),sides:[]};
-    const header=['v217 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
+    const header=['v218 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
     for(const p of [1,2]){
       const s=b?b.sides[p-1]:getP(p),field=b?s.field:s.fieldCard?.name;
       const side={race:s.race,score:b?s.score:calcScore(p).total,reward:s.reward,field:field||null,

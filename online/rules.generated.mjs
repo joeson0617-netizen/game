@@ -7,7 +7,7 @@ export function rollOpeningRps(random=Math.random){
   }while(a===b);
   return {moves:[moves[a],moves[b]],winner:(a-b+3)%3===1?1:2,rounds};
 }
-export function runBattle(players,seed,commands,firstPlayer=1,legacyEndCommands=0,legacyEnvyCommands=0,legacyGraveCommands=0,legacyDeclarationCommands=0,legacyRulingCommands=0,legacyExtraChoiceCommands=0,legacyAttackResetCommands=0,legacySixDeclarationCommands=0,legacySixRulingCommands=0,legacyPrivateSearchCommands=0,legacyShowCommands=0,legacyRevealRulingCommands=0,legacyNorthSearchCommands=0,legacyWheelAttackCommands=0,legacyTributePlacementCommands=0,legacyAuditCommands=0,legacyDecisionCommands=0,legacyFlightCommands=0,legacyExileCommands=0,legacySneakCommands=0,legacyResolutionCommands=0,legacyTreasureCommands=0,legacySoulCommands=0,legacyFriendCommands=0,legacyWildCommands=0,legacyZoneReturnCommands=0,legacyCableCommands=0,legacyMoveCommands=0,legacyAxeCommands=0,legacyV76Commands=0,legacyDragonCommands=0,legacySniperCommands=0,legacyCatCommands=0,legacyDismantleCommands=0,legacyCircusCommands=0,legacyFairyScoreCommands=0,legacyEndOrderCommands=0,legacyBootSearchCommands=0,legacyMainStartCommands=0,legacyFusionOrderCommands=0,legacyFusionPositionCommands=0,legacySpiritCommands=0,legacyDestructionCommands=0,legacyWheelEntryCommands=0,legacyPushCommands=0,legacyStayCommands=0,legacyWheelBoostCommands=0,legacyMechaCommands=0,legacyPlantPoisonCommands=0,legacyReturnOrderCommands=0,legacyGoatAttackCommands=0,legacyParasiteCommands=0,legacyOrder188Commands=0,legacyCatExpiryCommands=0,legacyExpiry191Commands=0,legacyRulings203Commands=0,legacyDrumCommands=0,legacyRelayCommands=0,legacyTrapCommands=0){
+export function runBattle(players,seed,commands,firstPlayer=1,legacyEndCommands=0,legacyEnvyCommands=0,legacyGraveCommands=0,legacyDeclarationCommands=0,legacyRulingCommands=0,legacyExtraChoiceCommands=0,legacyAttackResetCommands=0,legacySixDeclarationCommands=0,legacySixRulingCommands=0,legacyPrivateSearchCommands=0,legacyShowCommands=0,legacyRevealRulingCommands=0,legacyNorthSearchCommands=0,legacyWheelAttackCommands=0,legacyTributePlacementCommands=0,legacyAuditCommands=0,legacyDecisionCommands=0,legacyFlightCommands=0,legacyExileCommands=0,legacySneakCommands=0,legacyResolutionCommands=0,legacyTreasureCommands=0,legacySoulCommands=0,legacyFriendCommands=0,legacyWildCommands=0,legacyZoneReturnCommands=0,legacyCableCommands=0,legacyMoveCommands=0,legacyAxeCommands=0,legacyV76Commands=0,legacyDragonCommands=0,legacySniperCommands=0,legacyCatCommands=0,legacyDismantleCommands=0,legacyCircusCommands=0,legacyFairyScoreCommands=0,legacyEndOrderCommands=0,legacyBootSearchCommands=0,legacyMainStartCommands=0,legacyFusionOrderCommands=0,legacyFusionPositionCommands=0,legacySpiritCommands=0,legacyDestructionCommands=0,legacyWheelEntryCommands=0,legacyPushCommands=0,legacyStayCommands=0,legacyWheelBoostCommands=0,legacyMechaCommands=0,legacyPlantPoisonCommands=0,legacyReturnOrderCommands=0,legacyGoatAttackCommands=0,legacyParasiteCommands=0,legacyOrder188Commands=0,legacyCatExpiryCommands=0,legacyExpiry191Commands=0,legacyRulings203Commands=0,legacyDrumCommands=0,legacyRelayCommands=0,legacyTrapCommands=0,legacySpinOrderCommands=0){
 const {document,window,localStorage,Math,setTimeout,clearTimeout,alert,prompt,confirm,drain}=makeHost(seed);
 
 var MOBILE_IMAGES={};
@@ -6070,6 +6070,30 @@ function emitCardEvent(timing, data){
       }
     }}]}});
   }
+  // v218：把單次展示／開盤的後續步驟隔開。先前的輪轉、主階段等外層事件
+  // 暫存到最後才接回，讓本次的入場、立即、上靶及其衍生效果都能先結算。
+  if(data.wheelSteps){
+    const outer=EFFECT_ENGINE.queue.splice(0);
+    const printed=pendingEffects.filter(item=>item.definition.sourceOnly);
+    const observers=pendingEffects.filter(item=>!item.definition.sourceOnly);
+    const groups=[printed,observers].filter(group=>group.length);
+    const callbacks=data.wheelSteps.slice();
+    const advance={...step(()=>{
+      const queue=EFFECT_ENGINE.queue;
+      // afterGroup 會等一般事件。若尚有延後離場等其他 afterGroup 也要先讓它們完成。
+      if(queue.length){queue.push(advance);return;}
+      if(groups.length){queue.push(...groups.shift(),advance);return;}
+      const next=callbacks.shift();
+      if(!next){queue.push(...outer);return;}
+      queue.push(advance);
+      next();
+    }),afterGroup:true,wheelContinuation:true};
+    EFFECT_ENGINE.queue.push(...(groups.shift()||[]),advance);
+    EFFECT_ENGINE.history.push({id:event.id,timing,queued});
+    if(EFFECT_ENGINE.history.length>100)EFFECT_ENGINE.history.shift();
+    resolveEffectQueue();
+    return;
+  }
   if(event.failedImmediate&&!pendingEffects.some(x=>x.definition.sourceOnly&&x.card===event.sourceCard))
     immediateHint(event.player,event.sourceCard,'未符合卡文的立即效果發動條件。');
   if(data.after&&!queued&&(timing==='destroyed'||timing==='after_destruction')){data.after();}
@@ -6164,7 +6188,9 @@ function resolveEffectQueue(){
   const outerPushes=aiFreyaPushes;
   aiFreyaPushes=null;
   var steps=0;
-  const budget=EFFECT_ENGINE.maxSteps+(DUEL.mainPhaseSteps?.length||0);
+  let budget=EFFECT_ENGINE.maxSteps+(DUEL.mainPhaseSteps?.length||0);
+  // 非卡牌效果的輪轉接續步驟也會進出佇列。最多補足終曲五次、每次四步的開銷。
+  const wheelLimit=budget+5*4*2;
   try{
     while(!EFFECT_ENGINE.waiting&&!DUEL._summonResponse&&DUEL._magicResponse?.originalIndex!=='graveCast'&&!DUEL._magicResponse?.card?.fieldGoat&&!['旅途的經驗','全部身家','聽牌','星駭隧道','妖精同胞情','無影腳','左鉤拳'].includes(DUEL._magicResponse?.card?.name)&&steps++<budget){
       if((DUEL.endPhaseSteps||DUEL.mainPhaseSteps)&&DUEL._magicResponse)break;
@@ -6184,6 +6210,7 @@ function resolveEffectQueue(){
         if(!EFFECT_ENGINE.queue.length)break;
         item=EFFECT_ENGINE.current=nextTriggeredEffect();
         if(!item)continue;
+        if(item.wheelContinuation&&budget<wheelLimit)budget+=2;
         if(item.zone==='battlefield'&&item.event.timing==='main_phase'&&
           getP(item.owner).slots[item.slot]!==item.context.sourceUnit){
           EFFECT_ENGINE.current=null;continue;
@@ -6956,16 +6983,20 @@ function spinWheel(p,remaining,onOpened,openedGrave=[],beforeOpen=null,wager=nul
     window.XtcgAiReport?.choice?.(p,result);
   }
   if(beforeOpen)detail.negated=beforeOpen(card,wheel.length);
-  const open=()=>emitCardEvent('wheel_open',{player:p,card,detail,after(){
+  const legacy=!!window.replayingLegacySpinOrder?.();
+  const finish=()=>{
     const openedAttack=shownUnitAttack(card);
     if(wager&&Number.isFinite(openedAttack))gainReward(side,openedAttack+(detail.attackBonus||0));
     if(!detail.moved&&sendToGrave(getP(detail.cardOwner),card,true)==='墓地'&&detail.cardOwner===p&&side.grave.includes(card))
       openedGrave.push(card);
     if(onOpened)onOpened(canBoostWheelOpening(detail)&&detail.attackBonus&&Number.isFinite(openedAttack)?{...card,attack:openedAttack+detail.attackBonus}:card);
-    spinWheel(p,remaining-1,onOpened,openedGrave,null,null,opened);
-  }});
+  };
+  // 每次才重新取得轉盤，這次上靶的實卡也可在下次開盤。舊房保留原本的抽選時點。
+  const next=()=>spinWheel(p,remaining-1,onOpened,openedGrave,null,null,opened);
+  const open=()=>emitCardEvent('wheel_open',{player:p,card,detail,
+    ...(legacy?{after(){finish();next();}}:{wheelSteps:[finish,next]})});
   if(effectDefinitions(card).some(def=>def.timing==='revealed'))
-    emitCardEvent('revealed',{player:p,card,onlySourceAbility:true,detail,after:open});
+    emitCardEvent('revealed',{player:p,card,onlySourceAbility:true,detail,...(legacy?{after:open}:{wheelSteps:[open]})});
   else open();
 }
 function fieldUnitName(unit){
@@ -29044,6 +29075,7 @@ window.replayingLegacyPlantPoison=()=>readingFlightHistory&&legacyPlantPoisonCom
 // 以確認指令為界，v204 已確認的舊房間可完成原本的第二次選牌。
 window.replayingLegacyRelay=()=>readingFlightHistory&&legacyRelayCommands>0&&cursor<=legacyRelayCommands;
 window.replayingLegacyTrap=()=>readingFlightHistory&&legacyTrapCommands>0&&cursor<=legacyTrapCommands;
+window.replayingLegacySpinOrder=()=>readingFlightHistory&&legacySpinOrderCommands>0&&cursor<=legacySpinOrderCommands;
 window.replayingLegacyDrum=()=>readingFlightHistory&&legacyDrumCommands>0&&cursor<=legacyDrumCommands;
 window.replayingLegacyRulings203=()=>readingFlightHistory&&legacyRulings203Commands>0&&cursor<=legacyRulings203Commands;
 window.replayingLegacyExpiry191=()=>readingFlightHistory&&legacyExpiry191Commands>0&&cursor<=legacyExpiry191Commands;
