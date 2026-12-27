@@ -287,7 +287,7 @@ const aiAttackDenials=new Set(['盾牌人偶','地震術','削弱藥水','以小
 const aiAssaultRaces=new Set(['獸人','進化野人','喵喵賊','妖精','蒸汽世界','機械軍團','勇者公會']);
 const aiFormationRaces=new Set(['蒸汽世界','機械軍團','勇者公會']);
 function aiScoutDeck(deck,byName){
-  const count={block:0,fusion:0,grave:0,field:0,immediate:0,power:0,magic:0,defense:0,denial:0,sneak:0};
+  const count={block:0,fusion:0,grave:0,field:0,immediate:0,strongEntry:0,trap:0,power:0,magic:0,defense:0,denial:0,sneak:0};
   if(!deck?.cards)return count;
   for(const [name,qty] of Object.entries(deck.cards)){
     const c=byName.get(name);if(!c)continue;
@@ -297,6 +297,10 @@ function aiScoutDeck(deck,byName){
     if(/墓地/.test(text))count.grave+=n;
     if(isFieldCard(c))count.field+=n;
     if(/立即/.test(text))count.immediate+=n;
+    if(c.card_type==='單位卡'&&!c.is_extra_card){
+      if(/立即\s*[:：][^。]*(?:破壞|額外打出|召喚|綁架|輪轉|獎勵[+＋][2-9]|抽[2-9])/.test(text))count.strongEntry+=n;
+      if(Number(c.attack)<=3&&!hasPrintedShield(c)&&(Number(c.star)>=3||/主要階段|結束階段|進攻時|偷襲成功/.test(text)))count.trap+=n;
+    }
     if(Number(c.attack)>=6||Number(c.star)>=6)count.power+=n;
     if(isMagicCard(c))count.magic+=n;
     if(isMagicCard(c)&&/防守/.test(text))count.defense+=n;
@@ -318,7 +322,7 @@ function aiBalanceMagic(deck,byName,free,hard,offensive,scout,vsOrcs,vsCats,answ
     '和平巨人':29,'盾牌人偶':77,'削弱藥水':72,'睡眠反擊拳':45,
     '地震術':51,'法術保護':offensive?60:31,'招魂':31,'肌肉魔法':offensive?54:13,
     '魔抗鐵拳':offensive?45:18,'以小博大':scout.power?39:18,
-    '打斷你一下':scout.immediate>=4?35:15,'小雷擊':10,'大雷擊':8
+    '打斷你一下':scout.strongEntry>=2?60:scout.immediate>=4?35:15,'小陷阱':scout.trap>=3?60:17,'小雷擊':10,'大雷擊':8
   };
   // Only the hard scout receives the opponent's list. Do not sacrifice a
   // race combo or a chosen response for an extra high-cost counterspell.
@@ -882,6 +886,87 @@ const AI_LINE_PLANS={
   黑妖精減星:aiLinePlan('build','黑妖精厭世者|黑妖精煉魂師 絲塔','盾牌妖精'),
   牡羊封鎖:aiLinePlan('control','盾牌妖精|妖精前線指揮家|淨化老妖精','黑妖精厭世者|黑妖精長老 奧爾|妖精英雄 凱薩倫|魔化森林妖精')
 };
+const aiLinkCache=new WeakMap();
+function aiLinkReason(a,b){
+  if(!a||!b||a.name===b.name||a.is_extra_card||b.is_extra_card)return '';
+  let memo=aiLinkCache.get(a);
+  if(!memo){memo=new WeakMap();aiLinkCache.set(a,memo);}
+  if(memo.has(b))return memo.get(b);
+  function supports(x,y){
+    const t=x.effect||'',s=y.effect||'',unit=y.card_type==='單位卡';
+    if(t.includes('「'+y.name+'」')&&!t.includes('敵方的「'+y.name+'」'))return '指定卡';
+    if(x.race==='馬戲團'&&y.race==='馬戲團'&&
+      (/輪轉/.test(t)&&/開盤\s*[:：]/.test(s)||/使[^。]*上靶/.test(t)&&/此卡上靶時|開盤\s*[:：]/.test(s)))return '轉盤';
+    const body=t.replace(/\s+/g,''),ally=y.card_type==='單位卡'&&!/無法進攻|阻擋/.test(s);
+    if(/你墓地(?:1|一)(?:張)?魔法卡回手牌/.test(body)&&isMagicCard(y)&&!isFieldCard(y)&&!/消逝/.test(s))return '法術回收';
+    if(x.name==='山羊術'&&/變為山羊|山羊單位戰鬥破壞|山羊術/.test(s)&&y.name!=='山羊勇者 魔羯座')return '變羊';
+    if(['盾牌人偶','小陷阱','以小博大'].includes(x.name)&&unit&&!/不會被破壞/.test(s)&&
+      (/你的主要階段|你的結束階段/.test(s)||offField(y.star)>=4&&offField(y.attack)<=3)&&
+      (x.name!=='以小博大'||offField(y.attack)<=3&&!hasPrintedShield(y)))return '防守保留';
+    if(['終極無效化','魔法反制','魔法炸彈客','法術解析'].includes(x.name)&&ally&&
+       !/魔法抗性|不會被敵方魔法卡/.test(s)&&/進攻時|戰鬥成功|偷襲/.test(s))return '反制防牌';
+    if(['振奮藥水','增幅藥水','魔抗鐵拳'].includes(x.name)&&ally&&/遠程攻擊|滑行|戰鬥成功/.test(s))return '進攻支援';
+    if(x.name==='招魂'&&unit&&/立即\s*[:：]/.test(s))return '回收立即';
+    if(/左右邊的單位/.test(t)&&ally&&(offField(y.star)>=3||/進攻時|戰鬥成功/.test(s)))return '鄰位支援';
+    if(x.race===y.race&&unit){
+      if(/耗能/.test(t)&&/充能/.test(s))return '充能';
+      if(/通電/.test(s)&&/使.*通電|發動通電/.test(t))return '通電';
+      if(/合體後的(?:防守|進攻)?單位/.test(t)&&/(?:吞食|機械|機甲|寄生)合體/.test(s))return '合體';
+      if(/單位[被可]?橫放/.test(body)&&/若處於橫放|橫放時/.test(s))return '橫放';
+      if(x.name==='博物館'&&y.race==='藝術品'&&!hasPrintedShield(y))return '戰鬥場地';
+      if(x.race==='勇者公會'&&/升級時/.test(t)&&/^見習/.test(y.name))return '升級';
+      if(x.race==='喵喵賊'&&/我方偷襲|偷襲單位|偷襲成功/.test(t)&&/偷襲[\s>]/.test(s))return '偷襲';
+      if(/你場上|我方場上|你的/.test(body)&&!body.includes('敵方')&&
+         (body.includes(y.race+'單位')||y.sub_types?.some(k=>k&&body.includes(k+'單位'))))return '類型支援';
+    }
+    if(!unit)return '';
+    if(/還魂/.test(t)&&/亡魂/.test(s))return '還魂';
+    if(/偷襲成功|偷襲時/.test(t)&&/偷襲[\s>]/.test(s))return '偷襲';
+    if(/你的?手牌[^。]*展示|展示[^。]*手牌/.test(t)&&/被展示時|此卡展示時/.test(s))return '展示';
+    if(/召喚[^。]*小旅人/.test(t)&&/小旅人[^。]*(?:破壞|獻祭)|使你場上2個單位被破壞/.test(s))return '小旅人';
+    if(/使你場上[^。]*單位被破壞/.test(t)&&/此卡(?:被破壞|進入墓地)時|使你墓地的此卡被召喚/.test(s))return '離場';
+    if(/使你墓地[^。]*單位卡?被召[喚換]/.test(t)&&offField(y.star)>=4&&
+       (x.race==='中立魔法'||x.name==='惡魔旅人'||x.race===y.race))return '復活';
+    if(['魔抗鐵拳','法術保護','增幅藥水','振奮藥水','肌肉魔法'].includes(x.name)&&
+       !/無法進攻|阻擋/.test(s)&&/此單位進攻時|進攻時戰鬥成功|此卡戰鬥成功|偷襲成功時|貫穿/.test(s))return '進攻支援';
+    if(x.name==='法術保護'&&!/魔法抗性/.test(s)&&/你的主要階段|你的結束階段/.test(s))return '保護';
+    if(x.race!==y.race)return '';
+    if(offField(x.tribute_cost)>0&&/被獻祭時/.test(s)&&!/祭品須為/.test(t))return '獻祭';
+    if(/(?:機械|寄生|機甲)合體/.test(t)&&/合體時|合體後|合體對象/.test(s))return '合體';
+    if(/灌溉值[+＋]|灌溉\s*\d/.test(t)&&/灌溉值|成長/.test(s))return '灌溉';
+    if(/牌庫[^。]*進入墓地/.test(t)&&/你墓地的此卡|此卡進入墓地時/.test(s))return '堆墓';
+    if(/墓地[^。]*除外/.test(t)&&/墓地[^。]*被除外時/.test(s))return '除外';
+    if(/你的?場上|你的?墓地|你的?手牌|你的?牌庫/.test(t)&&y.sub_types?.some(k=>k&&
+       (t.includes(k+'單位')||t.includes(k+'類型')))&&!/敵方[^。]*單位/.test(t))return '類型支援';
+    return '';
+  }
+  function offField(n){return Number(n)||0;}
+  const reason=supports(a,b)||supports(b,a);
+  memo.set(b,reason);
+  return reason;
+}
+function aiDeckLinks(deck,byName,rule){
+  const names=Object.keys(deck.cards).filter(n=>deck.cards[n]&&byName.has(n)&&!byName.get(n).is_extra_card);
+  const map=new Map(names.map(n=>[n,new Map()]));
+  function add(a,b,label){
+    if(!label||a===b||!map.has(a)||!map.has(b)||map.get(a).has(b))return;
+    map.get(a).set(b,label);map.get(b).set(a,label);
+  }
+  for(let i=0;i<names.length;i++)for(let j=0;j<i;j++){
+    const a=names[i],b=names[j];
+    add(a,b,aiLinkReason(byName.get(a),byName.get(b)));
+  }
+  for(const [a,b] of [...(rule?.pairs||[]),...(rule?.chains||[])])add(a,b,'已學搭配');
+  return map;
+}
+function aiLinkFit(c,links,byName){
+  let count=0,help=0;
+  for(const [name,partners] of links)if(aiLinkReason(c,byName.get(name))){
+    count++;
+    if(partners.size<3)help++;
+  }
+  return Math.min(3,count)+Math.min(3,help)*.5;
+}
 function aiLineSupport(deck,config,byName,policy,other,answer,hard){
   const {race,aiLine:i}=deck,line=AI_LINES[race][i],plan=AI_LINE_PLANS[line.title];
   if(!plan)return deck;
@@ -899,7 +984,8 @@ function aiLineSupport(deck,config,byName,policy,other,answer,hard){
     const c=byName.get(name);
     if(cards[name]||c?.race!==race||c.is_extra_card||c.is_god_card||c.card_type!=='單位卡'||
        !isCardAllowed(c,race)||!getCardLimit(c)||!aiFitsLine(deck,c))continue;
-    const drop=plan.flex.find(n=>{
+    const links=aiDeckLinks({...deck,cards},byName,policy);
+    const drop=plan.flex.slice().sort((a,b)=>Math.min(3,links.get(a)?.size||0)-Math.min(3,links.get(b)?.size||0)).find(n=>{
       const old=byName.get(n);
       return cards[n]===1&&!locks.has(n)&&!old.is_extra_card&&!old.is_god_card&&old.card_type===c.card_type&&
         (!free(old)||free(c)||available>7)&&!manual?.bans.some(pair=>pair.includes(name)&&pair.some(x=>x!==n&&cards[x]));
@@ -1067,7 +1153,8 @@ function aiBaseRaceDeck(race,level,playerDeck,round,learningRule,classic,style,p
   const counters=[];
   if(hard){
     const answers=[[s.block,'破甲小兵'],[s.fusion,'笨手笨腳的維修員'],[s.grave/2,'封印騎士'],
-      [s.field*3,'天氣晴'],[s.immediate/2,'打斷你一下'],[s.power,'以小博大'],[s.defense,'法術解析'],
+      [s.field*3,'天氣晴'],[Math.max(s.immediate/2,s.strongEntry*1.4),'打斷你一下'],
+      [s.trap>=3?s.trap*.95:0,'小陷阱'],[s.power,'以小博大'],[s.defense,'法術解析'],
       [s.magic/4,'魔法反制'],[s.sneak/2,'地震術']];
     // 法術解析 only works during the opponent's defense phase. Save the
     // slot for a counter or combat trick that can stop the sneak sequence.
@@ -1089,7 +1176,8 @@ function aiBaseRaceDeck(race,level,playerDeck,round,learningRule,classic,style,p
   const options=[];
   for(const c of CARDS)if(c.race===race&&c.card_type==='單位卡'&&!c.is_extra_card&&
     !c.is_god_card&&Number(c.tribute_cost)===0&&getCardLimit(c)>0)options.push(c);
-  const strength=c=>(Number(c.star)||0)*2+Math.min(7,Number(c.attack)||0);
+  const links=line&&!style&&(free<7||main<11)?aiDeckLinks(deck,byName,learningRule):null;
+  const strength=c=>(Number(c.star)||0)*2+Math.min(7,Number(c.attack)||0)+(links?aiLinkFit(c,links,byName)*.7:0);
   options.sort((a,b)=>strength(b)-strength(a));
   for(const c of options)if(free<7||main<11)add(c.name);
   if(!main)return null;
@@ -1142,6 +1230,7 @@ function aiBaseRaceDeck(race,level,playerDeck,round,learningRule,classic,style,p
   }
   // In hard mode a known threat takes priority over the race prediction.
   const predicted=line&&AI_RACE_RESPONSES[playerDeck?.race];
+  const entryMatch=line&&!style&&['特殊旅人','勇者公會','妖精','馬戲團','植物園','喵喵賊','骷髏人'].includes(playerDeck?.race);
   if(!firstAnswer&&predicted&&(!hard||!playerDeck?.cards)&&add(predicted))firstAnswer=predicted;
   // A single flexible slot, after the race engine and first matchup answer.
   if(learningRule&&!learningRule.adaptive&&level!=='easy'&&main<19){
@@ -1149,6 +1238,10 @@ function aiBaseRaceDeck(race,level,playerDeck,round,learningRule,classic,style,p
     for(const name of [...(vs?.answers||[]),...learningRule.include])if(add(name)){learnedCard=name;break;}
   }
   for(const n of wanted)if(main<19&&isMagicCard(byName.get(n))&&!deck.cards[n])add(n);
+  if(entryMatch&&main<19&&(!hard||!playerDeck?.cards||s.trap>=3||s.strongEntry>=2)){
+    if(firstAnswer!=='小陷阱'&&(!hard||!playerDeck?.cards||s.trap>=3))add('小陷阱');
+    else if(!hard||!playerDeck?.cards||s.strongEntry>=2)add('打斷你一下');
+  }
   for(const n of ['盾牌人偶','削弱藥水'])add(n);
   if(offensive&&level!=='easy'&&main<(hard?20:18)&&race!=='獸人'){
     if(race==='機械軍團'){add('潔白女神 處女座');add('櫻花女武士');}
@@ -1159,6 +1252,11 @@ function aiBaseRaceDeck(race,level,playerDeck,round,learningRule,classic,style,p
   // Leave utility slots in lists with built-in resistance or a formation engine.
   if(offensive&&!hard&&level!=='easy'&&main<19&&!aiFormationRaces.has(race))add('肌肉魔法');
   const staples=['山羊術','魔法反制','睡眠反擊拳','地震術','馴羊使者 牡羊座','法力回收壺','以小博大','招魂','魔法炸彈客','櫻花女武士'];
+  if(line&&!style&&main<20){
+    const current=aiDeckLinks(deck,byName,learningRule);
+    const fit=new Map(staples.map(n=>[n,aiLinkFit(byName.get(n),current,byName)]));
+    staples.sort((a,b)=>fit.get(b)-fit.get(a));
+  }
   for(const n of [...core,...staples]){
     if(main===20)break;
     if(offensive&&n==='馴羊使者 牡羊座'&&!deck.cards['山羊術'])continue;
@@ -1249,7 +1347,7 @@ XLW41_PRESET_DECKS.push(
 );
 const paIsUnitCard = c => c.card_type === '單位卡';
 const paZeroTribute = c => !c.effect?.startsWith('★<')&&Number(c.tribute_cost || 0)===0;
-export const build=219;
+export const build=220;
 export function compareDecks(race,policy,lists){
   const main=new Map(CARDS.filter(c=>!c.is_extra_card).map(c=>[c.name,Number(c.mana_cost)||0]));
   const rivals=playableRaces(),personas=['guard','assault','adaptive'];
