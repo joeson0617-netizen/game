@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="zh-TW">
 <head>
-<meta name="xtcg-build" content="220">
-<meta name="xtcg-cache" content="xtcg-20261227-updates-231">
+<meta name="xtcg-build" content="221">
+<meta name="xtcg-cache" content="xtcg-20261227-updates-232">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>星靈王XTCG非官方線上版</title>
@@ -483,6 +483,40 @@ button.sec{background:linear-gradient(180deg,#342638,#17121e);border-color:#7550
 <style id="xlw37-visual-fixes">
 /* 第37階段：森林、牌庫狀態視覺區分；不更動九欄格線尺寸 */
 .md-cell.xlw37-forest {background:linear-gradient(145deg,#16553d,#0c352a)!important;border-color:#53d79b!important;color:#e5fff2!important;box-shadow:inset 0 0 0 1px rgba(125,255,183,.22)!important}
+/* 可選森林時只讓光暈浮動，保留原有格線與觸控範圍。 */
+@keyframes forestHalo {
+  from {opacity:.42;transform:translateY(1px)}
+  to {opacity:1;transform:translateY(-1px)}
+}
+@keyframes forestSparks {
+  from {opacity:.3;transform:translateY(6%)}
+  to {opacity:1;transform:translateY(-6%)}
+}
+@media (prefers-reduced-motion:no-preference){
+  body[data-forest-motion="on"] {
+    --forest-halo:forestHalo 1.25s ease-in-out infinite alternate;
+    --forest-sparks:forestSparks 1.65s ease-in-out infinite alternate;
+  }
+}
+:is(#duelArea,#roomControls:not([aria-busy="true"])) .forest-ready:not(:disabled,[inert],[inert] *) {
+  position:relative;cursor:pointer;border-color:#e0ff96!important;color:#f5ffe1!important;
+  background:radial-gradient(ellipse at bottom,#277d55,#104735 72%)!important;
+  text-shadow:0 1px 3px #042519;
+  box-shadow:inset 0 0 0 1px #a4f98b,inset 0 0 10px #5bff9b66,0 0 6px #59eb92a6!important;
+  --forest-light:"";
+}
+.forest-ready::before,.forest-ready::after {
+  content:var(--forest-light,none);position:absolute;inset:1px;border-radius:inherit;pointer-events:none;
+}
+.forest-ready::before {
+  box-shadow:inset 0 0 8px 1px #cdff89ab,0 0 8px 2px #70ffb39e;
+  opacity:.66;animation:var(--forest-halo,none);
+}
+.forest-ready::after {
+  background:radial-gradient(circle at 12% 74%,#fffbc2 1px,#e4ff7266 2px,transparent 5px),
+    radial-gradient(circle at 89% 24%,#fffbc2 1px,#adff9166 2px,transparent 5px);
+  animation:var(--forest-sparks,none);
+}
 .md-cell.xlw37-deck-filled {background:linear-gradient(145deg,#304c88,#172a55)!important;border-color:#83b7ff!important;color:#f1f7ff!important}
 .md-cell.xlw37-deck-empty {background:#101728!important;color:#9ba5b9!important}
 @media(max-width:800px){.md-hud{gap:4px!important}}
@@ -4780,6 +4814,7 @@ function renderOnlineRoom(){return battleRun((function*(){
         forest.type='button';forest.dataset.roomZone=i+'-forest';
         forest.textContent=roomForestPick?'取消召喚':'森林 · 小旅人';
         (yield forest.setAttribute('aria-pressed',(yield String(!!roomForestPick))));
+        if(!roomForestPick)(yield forest.classList.add('forest-ready'));
         forest.onclick=()=>{return battleRun((function*(){
           roomForestPick=roomForestPick?null:{code:roomSession.code,revision:v.revision};
           (yield renderOnlineRoom());
@@ -20253,7 +20288,7 @@ function render3DSide(p){return battleRun((function*(p){
     '<button type="button" data-player="'+p+'" data-zone="wheel" class="md-cell'+pc+'" aria-haspopup="dialog" aria-controls="wheelViewer" onclick="openWheelViewer('+p+',false)">'+special.content+'</button>':
     '<div data-player="'+p+'" data-zone="energy" class="md-cell'+pc+'">'+special.content+'</div>';
   const forestReady=(yield canChooseForest(p));
-  var foB='<div class="md-cell xlw37-forest'+pc+'" data-player="'+p+'" '+(forestReady?'onclick="summonTraveler('+p+')"':'aria-disabled="true"')+'>森林<b>∞</b><br>+小旅人</div>';
+  var foB='<div class="md-cell xlw37-forest'+pc+(forestReady?' forest-ready':'')+'" data-player="'+p+'" '+(forestReady?'onclick="summonTraveler('+p+')"':'aria-disabled="true"')+'>森林<b>∞</b><br>+小旅人</div>';
   var grB='<div data-player="'+p+'" data-zone="grave" class="md-cell'+pc+'" onclick="openZone('+p+',\'grave\')">墓地<b>'+st.grave.length+'</b>'+(yield soulMarkup((yield graveSoulPoints(st.grave))))+'</div>';
   var dkB='<div data-player="'+p+'" data-zone="deck" class="md-cell'+pc+(st.deck.length?' xlw37-deck-filled':' xlw37-deck-empty')+'" onclick="openZone('+p+',\'deck\')">牌庫<b>'+st.deck.length+'</b></div>';
   var xlB='<div data-player="'+p+'" data-zone="exile" class="md-cell'+pc+'" onclick="openZone('+p+',\'exile\')">除外<b>'+st.exile.length+'</b></div>';
@@ -20560,7 +20595,11 @@ function setBattleEffects(enabled){return battleRun((function*(enabled){
   (yield syncVfxControls());
   if(!enabled)(yield clearVfx());
 }).apply(this,arguments));}
+function syncForestMotion(){return battleRun((function*(){
+  document.body.dataset.forestMotion=battleEffects&&motionSpeed!=='off'?'on':'off';
+}).apply(this,arguments));}
 function syncVfxControls(){return battleRun((function*(){
+  (yield syncForestMotion());
   const q=(yield document.getElementById('vfxQuality'));
   if(q)q.value=battleEffects?((yield window.XtcgVfx?.read().quality)||'medium'):'off';
   (yield document.getElementById('battleEffects')).checked=battleEffects;
@@ -20589,6 +20628,7 @@ function setCardScale(value){return battleRun((function*(value){
 }).apply(this,arguments));}
 document.addEventListener('DOMContentLoaded',()=>{return battleRun((function*(){
   document.body.dataset.cardScale=(yield localStorage.getItem('xtcg-card-scale'))||'normal';
+  (yield syncForestMotion());
 }).call(this));});
 function updateFullscreenControl(){return battleRun((function*(){
   const btn=(yield document.getElementById('toggleFullscreen'));
@@ -20628,6 +20668,7 @@ function openGameSettings(){return battleRun((function*(){
 function setMotionSpeed(value){return battleRun((function*(value){
   if(!(yield ['normal','fast','off'].includes(value)))return;
   motionSpeed=value;(yield localStorage.setItem('xtcg-motion-speed',value));
+  (yield syncForestMotion());
   (yield document.querySelector('.room-arena .attack-guides')?.classList.toggle('still',value==='off'));
   if(value==='off')(yield clearVfx());
   (yield document.querySelector('.room-action-cue')?.classList.toggle('pulse',value!=='off'));
@@ -39145,6 +39186,10 @@ document.addEventListener('DOMContentLoaded',()=>{
 document.addEventListener('DOMContentLoaded',()=>{
   // Add the newest entry first. The button, date groups and read marker all use this list.
   const releases=[
+    {version:221,date:'2026-12-27',title:"森林召喚小旅人提示",items:[
+      "單機與連線對戰中，能召喚小旅人時，我方森林會亮起綠金色浮動光暈。點選森林後，改由空格提示入場位置。",
+      "關閉動畫、對戰特效或啟用系統的減少動態效果時，森林仍會顯示靜態亮框。"
+    ]},
     {version:220,date:'2026-12-27',title:"AI 戰術選擇與牌組連動",items:[
       "普通與困難 AI 會評估離場收益、回場時機、壓制祭品和進攻效果，再決定佈陣或進攻。",
       "改善惡魔旅人復活選擇、忍者小旅人進攻、馬戲團上靶、左鉤拳破圖及法術保護判斷。",
@@ -40055,7 +40100,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 </style>
 <script>
 (()=>{
-  const build=/* LEARNING_BUILD */220;
+  const build=/* LEARNING_BUILD */221;
   const choice=document.getElementById('learnSolo'),status=document.getElementById('learnStatus');
   const key='xtcg-learning-opt-in-v1';
   const enabled=()=>{try{return localStorage.getItem(key)==='yes'}catch{return false}};
@@ -41867,7 +41912,7 @@ button.hd-enlarge svg{width:16px;height:16px;flex:none}
 #starHome nav [data-resume]::after{grid-area:1/3/3/4;justify-self:start;margin-right:10px}
 #starHome [data-resume] small{display:block;grid-area:2/2;color:#a0f6ed;letter-spacing:normal;font:500 12px/1.55 system-ui}
 </style>
-<dialog id="checkpointDialog" data-build="220" aria-labelledby="checkpointTitle">
+<dialog id="checkpointDialog" data-build="221" aria-labelledby="checkpointTitle">
   <h2 id="checkpointTitle">繼續未完成的對戰</h2>
   <p id="checkpointInfo"></p>
   <small id="checkpointNote"></small>
@@ -42327,9 +42372,9 @@ document.addEventListener('DOMContentLoaded',()=>{
   function snapshot(b,lines){
     const d=b||DUEL,me=b?roomView.seat+1:1;
     const names=pile=>(pile||[]).map(c=>typeof c==='string'?c:c?.name).filter(n=>typeof n==='string');
-    const detail={format:'xtcg-public-1',build:220,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
+    const detail={format:'xtcg-public-1',build:221,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
       mode:b?'連線':d.adventure?'冒險':'單機',actions:lines.slice(-100),sides:[]};
-    const header=['v220 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
+    const header=['v221 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
     for(const p of [1,2]){
       const s=b?b.sides[p-1]:getP(p),field=b?s.field:s.fieldCard?.name;
       const side={race:s.race,score:b?s.score:calcScore(p).total,reward:s.reward,field:field||null,

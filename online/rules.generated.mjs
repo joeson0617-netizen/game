@@ -2721,6 +2721,7 @@ function renderOnlineRoom(){
         forest.type='button';forest.dataset.roomZone=i+'-forest';
         forest.textContent=roomForestPick?'取消召喚':'森林 · 小旅人';
         forest.setAttribute('aria-pressed',String(!!roomForestPick));
+        if(!roomForestPick)forest.classList.add('forest-ready');
         forest.onclick=()=>{
           roomForestPick=roomForestPick?null:{code:roomSession.code,revision:v.revision};
           renderOnlineRoom();
@@ -18240,7 +18241,7 @@ function render3DSide(p){
     '<button type="button" data-player="'+p+'" data-zone="wheel" class="md-cell'+pc+'" aria-haspopup="dialog" aria-controls="wheelViewer" onclick="openWheelViewer('+p+',false)">'+special.content+'</button>':
     '<div data-player="'+p+'" data-zone="energy" class="md-cell'+pc+'">'+special.content+'</div>';
   const forestReady=canChooseForest(p);
-  var foB='<div class="md-cell xlw37-forest'+pc+'" data-player="'+p+'" '+(forestReady?'onclick="summonTraveler('+p+')"':'aria-disabled="true"')+'>森林<b>∞</b><br>+小旅人</div>';
+  var foB='<div class="md-cell xlw37-forest'+pc+(forestReady?' forest-ready':'')+'" data-player="'+p+'" '+(forestReady?'onclick="summonTraveler('+p+')"':'aria-disabled="true"')+'>森林<b>∞</b><br>+小旅人</div>';
   var grB='<div data-player="'+p+'" data-zone="grave" class="md-cell'+pc+'" onclick="openZone('+p+',\'grave\')">墓地<b>'+st.grave.length+'</b>'+soulMarkup(graveSoulPoints(st.grave))+'</div>';
   var dkB='<div data-player="'+p+'" data-zone="deck" class="md-cell'+pc+(st.deck.length?' xlw37-deck-filled':' xlw37-deck-empty')+'" onclick="openZone('+p+',\'deck\')">牌庫<b>'+st.deck.length+'</b></div>';
   var xlB='<div data-player="'+p+'" data-zone="exile" class="md-cell'+pc+'" onclick="openZone('+p+',\'exile\')">除外<b>'+st.exile.length+'</b></div>';
@@ -18547,7 +18548,11 @@ function setBattleEffects(enabled){
   syncVfxControls();
   if(!enabled)clearVfx();
 }
+function syncForestMotion(){
+  document.body.dataset.forestMotion=battleEffects&&motionSpeed!=='off'?'on':'off';
+}
 function syncVfxControls(){
+  syncForestMotion();
   const q=document.getElementById('vfxQuality');
   if(q)q.value=battleEffects?(window.XtcgVfx?.read().quality||'medium'):'off';
   document.getElementById('battleEffects').checked=battleEffects;
@@ -18576,6 +18581,7 @@ function setCardScale(value){
 }
 document.addEventListener('DOMContentLoaded',()=>{
   document.body.dataset.cardScale=localStorage.getItem('xtcg-card-scale')||'normal';
+  syncForestMotion();
 });
 function updateFullscreenControl(){
   const btn=document.getElementById('toggleFullscreen');
@@ -18615,6 +18621,7 @@ function openGameSettings(){
 function setMotionSpeed(value){
   if(!['normal','fast','off'].includes(value))return;
   motionSpeed=value;localStorage.setItem('xtcg-motion-speed',value);
+  syncForestMotion();
   document.querySelector('.room-arena .attack-guides')?.classList.toggle('still',value==='off');
   if(value==='off')clearVfx();
   document.querySelector('.room-action-cue')?.classList.toggle('pulse',value!=='off');
