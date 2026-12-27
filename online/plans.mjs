@@ -428,7 +428,38 @@ export function lineEvidence(race,reports,catalog){
 
 // One isolated challenger at a time. Other policies must retain all previously
 // accepted line changes. A new branch competes against its nearest ancestor.
-export function lineProposal({race,current,manual,catalog,evidence,index,round,discover,retry}){
+// 第一次及每三輪的內建單卡對照。來源是本機牌表檢視，絕不當作玩家證據。
+// 必須通過牌表實變、初選和獨立留出驗證，才會儲存到 lineLab。
+export const LINE_SWAPS={
+  '魔法羊群':['大雷擊','山羊術'],'恐怖錄影帶':['前線號角','山羊術'],'獻祭移位':['前線號角','山羊術'],
+  '三元麻將':['魔法炸彈客','糖葫蘆小童'],'混合機械':['機械大豬','星兔浪人號-S'],
+  '惡靈幫除外':['大骷','墓地運輸者 凱拉'],'牡羊封鎖':['魔化森林妖精','妖精前線指揮家'],
+  '醉拳蘑菇':['山賊 詐欺師','金幣蘑菇'],'觀眾上靶':['直排輪布偶裝熊熊','馬戲團深夜小丑'],
+  '樂園回召':['黃金旅人','山羊勇者 魔羯座'],'玩具店偷襲':['騎士喵','喵喵球'],
+  '雙線偷襲':['幽靈喵','保喵'],'騎士追擊':['幽靈喵','魔拳喵喵'],'星兔戰線':['旅人車車','星兔英雄號-H']
+};
+function swapProposal({race,index,current,manual,retry}){
+  const name=LINE_NAMES[race][index],swap=LINE_SWAPS[name];
+  const old=current?.lineLab,prior=old?.edits?.[index];
+  if(!swap||prior?.swap)return null;
+  const [out,add]=swap;
+  // Some personalities use an alternate at the same mana cost.
+  const alternate=add==='山羊術'?(out==='大雷擊'?'復活術':'復原魔法'):null;
+  const pinned=[...OPENINGS[race][index],...(manual?.shared||[]),...(manual?.common||[]),
+    ...(manual?.lines?.[index]||[]),...(prior?.cards||[])];
+  if(pinned.includes(out)||pinned.includes(add)||manual?.bans.some(pair=>pair.every(c=>pinned.includes(c)||c===add)))return null;
+  const profile={parent:index,cards:prior?.cards||[],pressure:prior?.pressure||1,swap,...(alternate&&{alternate}),...(prior&&{prior})};
+  const title='單卡驗證 · '+name+' · '+out+(alternate?'／'+alternate:'')+' → '+add;
+  if(retry&&(retry.title!==title||JSON.stringify(retry.profile)!==JSON.stringify(profile)))return null;
+  const lineLab={edits:{...old?.edits,[index]:profile},extra:old?.extra||[]};
+  return {variant:{key:title,rule:{...blank(),...current,lineLab}},
+    test:{index,parent:index,baseIndex:index,discover:false,title,support:0,profile,source:'swap',...(retry&&{retryOf:retry.at})}};
+}
+export function lineProposal({race,current,manual,catalog,evidence,index,round,discover,retry,review=false}){
+  if(!discover&&(retry?.profile?.swap||!retry&&review&&round%3===0)){
+    const swap=swapProposal({race,index:retry?.index??index,current,manual,retry});
+    if(swap||retry)return swap;
+  }
   const groups=OPENINGS[race],n=groups.length;
   const old=current?.lineLab||{},extra=[...(old.extra||[])],edits={...old.edits};
   function fits(parent,cards){

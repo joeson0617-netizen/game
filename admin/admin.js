@@ -750,9 +750,9 @@ function renderLineStats({lineStats:stats,paused,lineEvolution:lab}){
       Date.now()>=lab.next?'等待排程領取':'下輪最早 '+fmt(lab.next);
     const panel=elStudy('div');
     panel.append(elStudy('h3','流派自動優化 · '+lab.done+' / '+lab.limit+' · '+status),
-      elStudy('p','每 48 小時普通、困難各兩項。優先探索至少 3 副不同真人主牌組出現的開局連動，既有流派輪流測試真人開局、戰術社團主牌搭配與內建方案。社團副數只計主牌共現，不代表勝場或實際出牌順序。對戰各派並交換先後手，另以 512 組獨立配對驗證，提升至少 2 個百分點且通過統計檢定才採用。'),
+      elStudy('p','每 48 小時普通、困難各兩項。優先探索至少 3 副不同真人主牌組出現的開局連動，既有流派輪流測試真人開局、戰術社團主牌搭配與內建方案。單卡驗證只比較符合人工核心及禁配的換牌，沒有實際換牌就不採用。社團副數只計主牌共現，不代表勝場或實際出牌順序。對戰各派並交換先後手，另以 512 組獨立配對驗證，提升至少 2 個百分點且通過統計檢定才採用。'),
       elStudy('p','生效調整 '+lab.active.length+' 項，含新增 '+lab.active.filter(x=>x.branch).length+' 派。新增流派沿用來源流派的人工核心及禁配。'),
-      ...lab.active.map(x=>elStudy('small',title(x)+' · '+x.name+'（'+(x.branch?'衍生自 '+stats.names[x.race][x.parent]:'優化')+'） · '+x.cards.join(' → ')+(x.pressure>1?'／進攻':'／守勢'))));
+      ...lab.active.map(x=>elStudy('small',title(x)+' · '+x.name+'（'+(x.branch?'衍生自 '+stats.names[x.race][x.parent]:'優化')+'） · '+(x.swap?'換牌 '+x.swap[0]+(x.alternate?'／'+x.alternate:'')+' → '+x.swap[1]:x.cards.join(' → ')+(x.pressure>1?'／進攻':'／守勢')))));
     if(lab.history.length)panel.append(studyTable(['時間','難度與種族','驗證方案','支持牌組','對照／候選勝場','結果'],
       lab.history.slice(0,12).map(x=>[fmt(x.at),title(x),x.title+(x.repeat?' · 複驗':x.retryOf?' · 重新初選':''),x.support?(x.source==='club'?'社團 ':'真人 ')+x.support+' 副':'內建調整',
         x.pairs?x.baseWins+'／'+x.candidateWins+'（各 '+x.pairs+' 場）':'—',x.passed?'已採用':x.reason])));
@@ -779,6 +779,15 @@ function renderHumanResults(root,data){
   const alert=studyBox('studyMetric');
   alert.append(elStudy('span','明顯退步組合'),elStudy('strong',flags.length+' 組'),elStudy('small','按難度與 AI 種族比較'));
   tiles.append(alert);box.append(tiles);
+  const metrics=trend.quality||[];
+  box.append(elStudy('h3','AI 決策成效 · v'+data.build),
+    elStudy('p','只計本版普通與困難已授權的真人單機對戰。沒有樣本時顯示「—」。'),
+    elStudy('p','無效發動率以已結算、可觀察的立即效果未改變資源或盤面為線索。召喚收益為標準打出或佈陣召喚前至下次決策的平均淨分差變化，含獻祭與連鎖。進攻誤判率比較宣告時預測和首次實戰勝負，含對方防牌。這些指標不直接決定採用。'));
+  const fraction=(a,b)=>b?ratio(a,b)+'（'+a+'/'+b+'）':'—';
+  if(metrics.length)box.append(studyTable(['難度與種族','場數','無效發動率','平均召喚收益','進攻誤判率'],
+    metrics.map(x=>[difficulties[x.level]+' · '+x.race,x.games+' 場',fraction(x.empty,x.effects),
+      x.deploys?(x.net/x.deploys).toFixed(2)+' 分（'+x.deploys+' 次）':'—',fraction(x.misses,x.attacks)])));
+  else box.append(elStudy('small','等待本版有決策紀錄的對局，舊版場次仍保留在勝率統計。'));
   const detail=elStudy('details');detail.open=renderHumanResults.expanded??flags.length>0;
   detail.ontoggle=()=>{if(detail.isConnected)renderHumanResults.expanded=detail.open};
   detail.append(elStudy('summary','查看各版本、先後手與退步複查'),
@@ -1915,7 +1924,7 @@ function coreEditor(data){
         const config=coreConfig(data,race,rule);
         const results=api.compareDecks(race,data.policy,config);
         preview.append(elStudy('p','每個流派各測普通和困難 57 副，顯示該卡放入的副數。自動候選可能因法力、對策及禁配而調整。'));
-        results.forEach(({total,normal,hard,mana},i)=>{
+        results.forEach(({total,normal,hard,mana,gaps,linked,names},i)=>{
           const groups=api.coreGroups(race,i,config);
           const rows=[],used=new Set();
           for(const [key,title] of [['shared','種族必備卡'],['line','流派核心卡'],['common','通用強力卡']]){
@@ -1929,7 +1938,10 @@ function coreEditor(data){
           rest.sort((a,b)=>(normal[b]||0)+(hard[b]||0)-(normal[a]||0)-(hard[a]||0));
           for(const n of rest)rows.push(['自適應卡',n,'自動',normal[n]||0,hard[n]||0]);
           const budget=[13,14,15].map(n=>n+' 點 '+(mana[n]||0)+' 副').join('、');
-          preview.append(elStudy('h4',labels[i]),elStudy('p','主牌法力合計（普通與困難）　'+budget),studyTable(['分類','主牌','來源','普通','困難'],rows));
+          const missing=Object.entries(gaps||{}).map(([n,k])=>n+' '+k+' 副').join('、');
+          preview.append(elStudy('h4',labels[i]),elStudy('p','主牌法力合計（普通與困難）　'+budget),
+            elStudy('p','主牌有至少三個搭檔的比例 '+ratio(linked,names)+'。每副同名只計一次，未計入所有額外區連動。'+
+              (missing?'檢索或召喚目標不足　'+missing+'。保留原牌組，待換牌驗證。':'')),studyTable(['分類','主牌','來源','普通','困難'],rows));
         });
         msg.textContent=(dirty?'尚未儲存。':'')+'已檢查 '+results.reduce((n,x)=>n+x.total*2,0)+' 副牌組。';
         return true;

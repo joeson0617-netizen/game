@@ -888,6 +888,58 @@ const AI_LINE_PLANS={
 };
 const aiLinkCache=new WeakMap();
 function aiLinkReason(a,b){
+  const old=aiBaseLinkReason(a,b);
+  if(old||!a||!b||a.name===b.name||a.is_extra_card||b.is_extra_card)return old;
+  function link(x,y){
+    const t=y.effect||'',n=y.name;
+    if(['中星城騎士','新手村阿姨','藥水NPC'].includes(x.name)&&/^見習/.test(n)&&y.race==='勇者公會')return '升級獎勵';
+    if(x.name==='女王石'&&/被展示時/.test(t))return '展示後得分';
+    if(['喵玩具店','喵店店喵'].includes(x.name)&&y.race==='喵喵賊'&&crossFieldCat(y))return '敵場接力';
+    if(x.name==='快樂墓園'&&/被除外時/.test(t)&&!/墓地的此卡被除外時/.test(t))return '除外';
+    if(x.name==='快樂墓園'&&/使你場上[^。]*被破壞/.test(t))return '自毀轉獎勵';
+    if(x.name==='虛擬大蘑菇王'&&n.includes('蘑菇')&&paIsUnitCard(y)&&paZeroTribute(y))return '蘑菇召喚';
+    if(x.name==='闆娘助手'&&aiPrintedDecay(y))return '同排免衰退';
+    if(x.name==='花公主'&&/魔法種子|灌溉/.test(t)&&y.race==='植物園')return '培育花苞';
+    if(x.name==='花皇'&&/灌溉|花苞子/.test(t)&&y.race==='植物園')return '灌溉加星';
+    if(x.name==='碳排放收集獸'&&['燃煤發電獸','燃油發電獸','天然氣發電獸'].includes(n))return '回合外回場';
+    if(x.name==='機械美杜莎'&&['X-200','噪音機器人'].includes(n))return '敵方機械化';
+    if(x.name==='胖骷伯爵'&&paIsUnitCard(y)&&y.sub_types?.includes('不死族')&&[1,2].includes(Number(y.star)))return '原始星數回召';
+    if(x.name==='打鼓猴子'&&/輪轉/.test(t)&&y.race==='馬戲團')return '輪轉後再上靶';
+    if(x.name==='野神殿的後花園'&&['野人傳教士','神父野人','打造神殿的野人'].includes(n))return '神殿回召';
+    return '';
+  }
+  return link(a,b)||link(b,a);
+}
+function aiDeckGaps(cards){
+  const issues=[];
+  if(!Object.keys(cards).some(n=>cards[n]&&n.includes('山羊術'))){
+    for(const name of ['魔法山羊','馴羊使者 牡羊座'])if(cards[name])issues.push(name);
+  }
+  if(cards['虛擬大蘑菇王']){
+    const count=CARDS.filter(c=>cards[c.name]&&!c.is_extra_card&&paIsUnitCard(c)&&paZeroTribute(c)&&c.name.includes('蘑菇'))
+      .reduce((sum,c)=>sum+cards[c.name],0);
+    if(count<2)issues.push('虛擬大蘑菇王');
+  }
+  return issues;
+}
+function aiTrialSwap(deck,profile,manual){
+  const [first,add]=profile.swap,line=AI_LINES[deck.race][deck.aiLine];
+  const drop=deck.cards[first]?first:profile.alternate;
+  if(!drop||add==='山羊術'&&!aiDeckGaps(deck.cards).some(n=>n==='魔法山羊'||n==='馴羊使者 牡羊座'))return deck;
+  const locked=[...line.open,...line.follow,...line.signature,...profile.cards,
+    ...manual.shared,...manual.common,...(manual.lines[deck.aiLine]||[])];
+  if(deck.cards[drop]!==1||deck.cards[add]||locked.includes(drop))return deck;
+  const card=CARDS.find(c=>c.name===add);
+  if(!card||card.is_extra_card||!aiFitsLine(deck,card)||!isCardAllowed(card,deck.race))return deck;
+  const cards={...deck.cards,[add]:1};delete cards[drop];
+  if(locked.some(n=>!cards[n])||manual.bans.some(pair=>pair.every(n=>cards[n])))return deck;
+  const old=aiDeckGaps(deck.cards);
+  if(aiDeckGaps(cards).some(n=>!old.includes(n)))return deck;
+  const mana=CARDS.reduce((sum,c)=>sum+(c.is_extra_card?0:(Number(c.mana_cost)||0)*(cards[c.name]||0)),0);
+  if(mana<13||mana>15||validateOfficialDeck({...deck,cards}).length)return deck;
+  return {...deck,cards,aiDeckGaps:aiDeckGaps(cards)};
+}
+function aiBaseLinkReason(a,b){
   if(!a||!b||a.name===b.name||a.is_extra_card||b.is_extra_card)return '';
   let memo=aiLinkCache.get(a);
   if(!memo){memo=new WeakMap();aiLinkCache.set(a,memo);}
@@ -945,7 +997,7 @@ function aiLinkReason(a,b){
   memo.set(b,reason);
   return reason;
 }
-function aiDeckLinks(deck,byName,rule){
+function aiDeckLinks(deck,byName,rule,reason=aiLinkReason){
   const names=Object.keys(deck.cards).filter(n=>deck.cards[n]&&byName.has(n)&&!byName.get(n).is_extra_card);
   const map=new Map(names.map(n=>[n,new Map()]));
   function add(a,b,label){
@@ -954,14 +1006,14 @@ function aiDeckLinks(deck,byName,rule){
   }
   for(let i=0;i<names.length;i++)for(let j=0;j<i;j++){
     const a=names[i],b=names[j];
-    add(a,b,aiLinkReason(byName.get(a),byName.get(b)));
+    add(a,b,reason(byName.get(a),byName.get(b)));
   }
   for(const [a,b] of [...(rule?.pairs||[]),...(rule?.chains||[])])add(a,b,'已學搭配');
   return map;
 }
 function aiLinkFit(c,links,byName){
   let count=0,help=0;
-  for(const [name,partners] of links)if(aiLinkReason(c,byName.get(name))){
+  for(const [name,partners] of links)if(aiBaseLinkReason(c,byName.get(name))){
     count++;
     if(partners.size<3)help++;
   }
@@ -984,7 +1036,7 @@ function aiLineSupport(deck,config,byName,policy,other,answer,hard){
     const c=byName.get(name);
     if(cards[name]||c?.race!==race||c.is_extra_card||c.is_god_card||c.card_type!=='單位卡'||
        !isCardAllowed(c,race)||!getCardLimit(c)||!aiFitsLine(deck,c))continue;
-    const links=aiDeckLinks({...deck,cards},byName,policy);
+    const links=aiDeckLinks({...deck,cards},byName,policy,aiBaseLinkReason);
     const drop=plan.flex.slice().sort((a,b)=>Math.min(3,links.get(a)?.size||0)-Math.min(3,links.get(b)?.size||0)).find(n=>{
       const old=byName.get(n);
       return cards[n]===1&&!locks.has(n)&&!old.is_extra_card&&!old.is_god_card&&old.card_type===c.card_type&&
@@ -1034,6 +1086,15 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=n
     const parent=profile.parent;
     const plain={...learningRule};delete plain.lineLab;
     const manual=cores?.manual||{shared:[],common:[],lines:[],bans:[]};
+    if(profile.swap&&index<count){
+      // 重用原流程與既有已驗證的流派，換牌不改攻守倍率或起手獎勵。
+      const prior=profile.prior?{...plain,lineLab:{edits:{[parent]:profile.prior},extra:[]}}:plain;
+      const base=aiBuildRaceDeck(race,level,playerDeck,parent,prior,false,null,persona,cores);
+      if(!base)return base;
+      const result=aiTrialSwap(base,profile,manual);
+      if(result!==base)result.aiProfile=profile;
+      return result;
+    }
     // Older manual settings only have two slots. Expand a copy for this deck
     // so later lines inherit the same locks without rewriting stored rules.
     const lines=AI_LINES[race].map((_,i)=>manual.lines[i]||[]);
@@ -1061,7 +1122,9 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=n
   if(!deck||level==='easy'||classic||deck.aiLine==null)return deck;
   const result=aiApplyCoreRules(deck,cores,byName,learningRule,playerDeck?.race,level==='hard',selection.answer);
   const styled=result&&later?aiPersonaDeck(result,persona,playerDeck?.race,learningRule,byName,selection.answer,level==='hard',cores?.manual):result;
-  return persona&&style==null?aiDeckGuard(styled,cores,learningRule,playerDeck?.race,level==='hard',selection.answer,byName):styled;
+  const final=persona&&style==null?aiDeckGuard(styled,cores,learningRule,playerDeck?.race,level==='hard',selection.answer,byName):styled;
+  if(final&&style==null)final.aiDeckGaps=aiDeckGaps(final.cards);
+  return final;
 }
 function aiBaseRaceDeck(race,level,playerDeck,round,learningRule,classic,style,persona,cores,byName,selection={}){
   if(!playableRaces().includes(race))return null;
@@ -1176,7 +1239,7 @@ function aiBaseRaceDeck(race,level,playerDeck,round,learningRule,classic,style,p
   const options=[];
   for(const c of CARDS)if(c.race===race&&c.card_type==='單位卡'&&!c.is_extra_card&&
     !c.is_god_card&&Number(c.tribute_cost)===0&&getCardLimit(c)>0)options.push(c);
-  const links=line&&!style&&(free<7||main<11)?aiDeckLinks(deck,byName,learningRule):null;
+  const links=line&&!style&&(free<7||main<11)?aiDeckLinks(deck,byName,learningRule,aiBaseLinkReason):null;
   const strength=c=>(Number(c.star)||0)*2+Math.min(7,Number(c.attack)||0)+(links?aiLinkFit(c,links,byName)*.7:0);
   options.sort((a,b)=>strength(b)-strength(a));
   for(const c of options)if(free<7||main<11)add(c.name);
@@ -1253,7 +1316,7 @@ function aiBaseRaceDeck(race,level,playerDeck,round,learningRule,classic,style,p
   if(offensive&&!hard&&level!=='easy'&&main<19&&!aiFormationRaces.has(race))add('肌肉魔法');
   const staples=['山羊術','魔法反制','睡眠反擊拳','地震術','馴羊使者 牡羊座','法力回收壺','以小博大','招魂','魔法炸彈客','櫻花女武士'];
   if(line&&!style&&main<20){
-    const current=aiDeckLinks(deck,byName,learningRule);
+    const current=aiDeckLinks(deck,byName,learningRule,aiBaseLinkReason);
     const fit=new Map(staples.map(n=>[n,aiLinkFit(byName.get(n),current,byName)]));
     staples.sort((a,b)=>fit.get(b)-fit.get(a));
   }
@@ -1305,6 +1368,7 @@ function isFieldCard(card){
   return !!card&&(card.card_type==='場地卡'||(card.card_type==='魔法卡'&&(card.magic_types||[]).includes('場地')));
 }
 function isMagicCard(card){return card?.card_type==='魔法卡'||card?.card_type==='場地卡';}
+function aiPrintedDecay(c){return /(?:^|\s)衰退(?:\s|$)/.test(c?.effect||'');}
 var XLW41_PRESET_DECKS=[{"id":"official_seed_1","name":"嚴陣以待的妖精王國","race":"妖精","cards":{"妖精女王 梅瑟琳":1,"盾牌妖精":1,"妖精戰士長 葛登":1,"妖精女孩 小英":1,"妖精司令 艾文":1,"風流妖精":1,"奇異妖精":1,"淨化老妖精":1,"妖精預言家":1,"守墓黑妖精 薩德":1,"妖精同胞情":1,"壯壯妖精":1,"黑妖精獄卒":1,"削弱藥水":1,"招魂":1,"山羊術":1,"盾牌人偶":1,"魔法反制":1,"睡眠反擊拳":1,"魔抗鐵拳":1}},{"id":"official_seed_2","name":"席捲世界的戰爭狂潮","race":"獸人","cards":{"扎克":1,"背刺獸人":1,"菜刀哥":1,"破甲獸人":1,"突擊獸人":1,"女獸人 卡煞":1,"獸人王 加爾帝":1,"盾牌獸人":1,"獸人挑戰者":1,"獸人弓箭手":1,"死靈法師獸人 莫亞":1,"符咒獸人":1,"阿庫瑪的戰錘":1,"獸人血戰幫 嗜血獸人":1,"傳說武器 戰斧牛排":1,"符咒獸人的符咒帽":1,"法術保護":1,"魔法反制":1,"終極無效化":1,"魔抗鐵拳":1}},{"id":"official_seed_3","name":"舉世聞名的高價藝術","race":"藝術品","cards":{"萌娜麗莎的大笑":1,"大鵰 像":1,"沉思的男人":1,"梵老爹":1,"向日葵小妹":1,"拿波崙":1,"頸部痠痛的女人":1,"番茄之子":1,"尿尿小男童":1,"星空":1,"牆壁上的香蕉":1,"哭泣的女人":1,"觀光阿姨":1,"地震術":1,"削弱藥水":1,"以小博大":1,"和平巨人":1,"盾牌人偶":1,"法術保護":1,"法力回收壺":1}},{"id":"official_seed_4","name":"我們已知用火......","race":"進化野人","cards":{"學會做盾牌的野人":1,"學會滑板的野人":1,"學不會維修的野人":1,"吃了毒蘑菇的野人":1,"學會投資的野人":1,"學會投擲的野人":1,"巨大野人":1,"學會做長矛的野人":1,"學會戰術的野人":1,"智慧野人":1,"超級賽野人":1,"寶寶野人":1,"女野人":1,"超級賽野人II":1,"削弱藥水":1,"招魂":1,"山羊術":1,"魔法反制":1,"法力回收壺":1,"終極無效化":1}},{"id":"official_seed_5","name":"森林湧現出海量小旅人!!","race":"特殊旅人","cards":{"金白藍旅人":1,"機械旅人":1,"惡魔旅人":1,"旅店常客":1,"胖旅人":1,"多頭機械旅人":1,"黃金旅人":1,"魔法旅人":1,"討拍旅人":1,"派對旅人":1,"大大術":1,"觀光樂園":1,"樹葉旅人":1,"觀光阿姨":1,"塗毒":1,"以小博大":1,"招魂":1,"山羊術":1,"盾牌人偶":1,"法力回收壺":1}}];
 const guildPresetExtras={
   official_seed_7:{'這個痛苦':3,'雙弓勇者':1,'大劍勇者':1},
@@ -1347,18 +1411,26 @@ XLW41_PRESET_DECKS.push(
 );
 const paIsUnitCard = c => c.card_type === '單位卡';
 const paZeroTribute = c => !c.effect?.startsWith('★<')&&Number(c.tribute_cost || 0)===0;
-export const build=221;
+function crossFieldCat(c){
+  return c?.race==='喵喵賊'&&paIsUnitCard(c)&&['喵玩具','喵喵球','漏食球'].includes(c.name);
+}
+export const build=223;
 export function compareDecks(race,policy,lists){
+  const byName=new Map(CARDS.map(c=>[c.name,c]));
   const main=new Map(CARDS.filter(c=>!c.is_extra_card).map(c=>[c.name,Number(c.mana_cost)||0]));
   const rivals=playableRaces(),personas=['guard','assault','adaptive'];
   return AI_LINES[race].map((_,line)=>{
-    const counts={normal:{},hard:{},mana:{},total:rivals.length*personas.length};
+    const counts={normal:{},hard:{},mana:{},gaps:{},linked:0,names:0,total:rivals.length*personas.length};
     for(const level of ['normal','hard'])for(const foe of rivals)for(const persona of personas){
       const rival=level==='normal'?{race:foe}:raceStarters(foe)[0];
       if(!rival)throw Error('缺少預組 '+foe);
       const deck=aiBuildRaceDeck(race,level,rival,line,policy?.[level]?.[race],false,null,persona,lists);
       if(!deck||deck.aiLine!==line||validateOfficialDeck(deck).length)throw Error('配牌失敗 '+[race,line,level,foe,persona]);
       if(lists?.manual?.bans.some(([a,b])=>deck.cards[a]&&deck.cards[b]))throw Error('禁配衝突');
+      for(const key of deck.aiDeckGaps||[])counts.gaps[key]=(counts.gaps[key]||0)+1;
+      for(const partners of aiDeckLinks(deck,byName,policy?.[level]?.[race]).values()){
+        counts.names++;if(partners.size>=3)counts.linked++;
+      }
       let mana=0;
       for(const [n,k] of Object.entries(deck.cards))if(main.has(n)){
         counts[level][n]=(counts[level][n]||0)+1;

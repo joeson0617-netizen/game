@@ -50,7 +50,7 @@ export function chooseVariant(results,pairs,batch=null,lineTest=null){
   if(!validScreen(results,pairs,results?.length))return -1;
   // No change in wins is still meaningful when the actual decisions
   // differ. An identical replay never competes with an active proposal.
-  const eligible=(r,i)=>lineTest?(r.better>r.worse&&r.changedActions>0&&(!lineTest.discover||r.changedDeck>0)):!batch||(
+  const eligible=(r,i)=>lineTest?(r.better>r.worse&&r.changedActions>0&&(!(lineTest.discover||lineTest.profile?.swap)||r.changedDeck>0)):!batch||(
     batch[i].key==='組牌'?r.changedDeck>0:
     batch[i].key==='打法'?r.changedActions>0:changed(r));
   const anyGain=results.some((r,i)=>eligible(r,i)&&r.better>r.worse);

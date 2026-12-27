@@ -64,14 +64,26 @@ function validReplay(t,events){
 }
 // Rebuild a canonical, bounded record. No personal labels, seat credentials, note
 // text, opening hands, shuffle order, IP, user IDs, or per-match time in storage.
+// Only aggregates from the current build. Missing fields are not zero samples.
+export function decisionQuality(rows,build){
+  const groups=new Map();
+  for(const row of rows){
+    if(row.build!==build||!row.quality||!['normal','hard'].includes(row.level))continue;
+    const m=JSON.parse(row.quality),key=row.level+'|'+row.race;
+    if(!groups.has(key))groups.set(key,{level:row.level,race:row.race,games:0,effects:0,empty:0,deploys:0,net:0,attacks:0,misses:0});
+    const sum=groups.get(key);sum.games++;
+    for(const name of ['effects','empty','deploys','net','attacks','misses'])sum[name]+=m[name];
+  }
+  return Array.from(groups.values());
+}
 export function cleanReport(r,paired,archived=false){
   const extended=r&&Object.hasOwn(r,'replays'),choices=r&&Object.hasOwn(r,'decisions');
-  const styled=r&&Object.hasOwn(r,'aiLine');
+  const styled=r&&Object.hasOwn(r,'aiLine'),quality=r&&Object.hasOwn(r,'quality');
   const personal=r&&Object.hasOwn(r,'aiPersona'),sampled=r&&Object.hasOwn(r,'tactics');
   const branch=personal&&r.build>=201&&Number.isInteger(r.aiLine)&&r.aiLine>=10&&r.aiLine<100;
   if(personal&&(r.build<189||!styled||!branch&&!(r.build>=199?[-1,0,1,2,3]:[-1,0,1]).includes(r.aiLine)||!['assault','guard','balanced','control','combo','adaptive'].includes(r.aiPersona)))return null;
   if(styled&&(r.build<144||r.mode!=='solo'||!['normal','hard'].includes(r.level)||!branch&&!(r.build>=174?[-1,0,1,2,3]:[-1,0,1]).includes(r.aiLine)))return null;
-  if(!exact(r,['build','mode','level',...(styled?['aiLine']:[]),...(personal?['aiPersona']:[]),...(sampled?['tactics']:[]),'scores','first','winner','decks','events',...(extended?['replays']:[]),...(choices?['decisions']:[])])||
+  if(!exact(r,['build','mode','level',...(styled?['aiLine']:[]),...(personal?['aiPersona']:[]),...(sampled?['tactics']:[]),'scores','first','winner','decks','events',...(extended?['replays']:[]),...(choices?['decisions']:[]),...(quality?['quality']:[])])||
     !(archived?Number.isSafeInteger(r.build)&&r.build>=81&&r.build<=BUILD:r.build===BUILD)||
     !seat(r.first)||!seat(r.winner)||!Array.isArray(r.scores)||r.scores.length!==2||
     !r.scores.every(s=>Number.isInteger(s)&&Math.abs(s)<10000)||
@@ -98,6 +110,14 @@ export function cleanReport(r,paired,archived=false){
     events.push({turn:last,actor:e.actor,kind:e.kind,card:e.card,target:e.target});
   }
   const clean={build:r.build,mode:r.mode,level:r.level,first:r.first,winner:r.winner,scores:r.scores,decks,events};
+  if(quality){
+    const m=r.quality,keys=['effects','empty','deploys','net','attacks','misses'];
+    if(paired||!personal||r.build<223||!exact(m,keys)||
+       keys.some(k=>!Number.isSafeInteger(m[k])||k!=='net'&&(m[k]<0||m[k]>10000))||
+       m.misses>m.attacks||m.empty>m.effects||Math.abs(m.net)>m.deploys*20000||
+       !m.deploys&&!m.attacks&&!m.effects)return null;
+    clean.quality=Object.fromEntries(keys.map(k=>[k,m[k]]));
+  }
   if(styled)clean.aiLine=r.aiLine;
   if(personal)clean.aiPersona=r.aiPersona;
   if(sampled){
@@ -922,7 +942,7 @@ export function createLearningInbox(sql,atomic){
     if(!report)return fail('請檢查遊戲版本、牌組與戰況格式');
     if(legacy&&report.build>=99)return fail('不適用舊版補入');
     // Optional analysis labels must not create a second copy of the same match.
-    const {replays,decisions,aiLine,aiPersona,tactics,...identity}=report;
+    const {replays,decisions,aiLine,aiPersona,tactics,quality,...identity}=report;
     const body=JSON.stringify(report),hash=await fingerprint(JSON.stringify(identity));
     return atomic(()=>{
       if(sql('SELECT 1 FROM studies WHERE hash=?',hash).length)return ok(manual?{duplicate:true}:undefined);
@@ -962,10 +982,11 @@ export function createLearningInbox(sql,atomic){
     const id=mark.n+'|'+mark.latest;
     if(trendCache?.id!==id){
       const rows=sql(`SELECT s.build,a.level,a.race,json_extract(s.body,'$.decks[0].race') enemy,
-        json_extract(s.body,'$.first') AS first, json_extract(s.body,'$.winner')=2 AS win
+        json_extract(s.body,'$.first') AS first, json_extract(s.body,'$.winner')=2 AS win,
+        json_extract(s.body,'$.quality') AS quality
         FROM ai_results a JOIN studies s ON a.seq=s.seq
         WHERE json_extract(s.body,'$.mode')='solo' AND json_extract(s.body,'$.source') IS NULL`);
-      trendCache={id,data:humanTrends(rows,BUILD)};
+      trendCache={id,data:{...humanTrends(rows,BUILD),quality:decisionQuality(rows,BUILD)}};
     }
     return trendCache.data;
   }
@@ -1153,7 +1174,7 @@ export function createLearningInbox(sql,atomic){
       }
       reports??=lineReports();
       const round=s.lineRounds?.[id]||0;
-      const proposal=lineProposal({race,index,round,catalog,current:s.policy[level][race],
+      const proposal=lineProposal({race,index,round,catalog,review:true,current:s.policy[level][race],
         manual:s.coreRules?.[race],evidence:lineEvidence(race,reports,catalog),discover:false});
       if(!proposal){
         row.state='skipped';row.reason='無符合目前核心與禁配的方案';changed=true;continue;
@@ -1243,7 +1264,7 @@ export function createLearningInbox(sql,atomic){
       if(!samples.has(race))samples.set(race,lineEvidence(race,reports,catalog));
       const evidence=samples.get(race).filter(row=>!fresh||!cycle.history.some(h=>h.key===key&&h.discover&&
         h.title.includes(row.cards.join('＋'))&&h.support>=row.count&&h.build===BUILD&&Date.now()-h.at<14*86400000));
-      const proposal=lineProposal({...o,catalog,evidence,discover:fresh});
+      const proposal=lineProposal({...o,catalog,evidence,discover:fresh,review:true});
       if(proposal)return issue(o,proposal);
     }
     return null;

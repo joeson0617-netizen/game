@@ -158,16 +158,15 @@ export function createArena(job,fixtureAt=null){
   }
   const races=g.playableRaces(),cache=new Map();
   assert.ok(!job.focus||races.includes(job.focus));
-  function deck(race,level,rival,round,rule,style=null){
+  function deck(race,level,rival,round,rule,style=null,personality='adaptive'){
     const scout=level==='hard'?rival:level==='normal'?{race:rival?.race}:null;
-    const key=JSON.stringify([race,level,scout?.race,scout?.cards,round,rule,style]);
+    const key=JSON.stringify([race,level,scout?.race,scout?.cards,round,rule,style,personality]);
     if(!cache.has(key)){
       // Building an AI deck must not advance the match RNG. Keep a stable
       // construction stream even if the browser adds another random choice.
       random=(job.seed^Math.imul(1+races.indexOf(race),0x9e3779b1)^round)>>>0;
-      // Both arms play the default solo personality. Keep the league's
-      // special opponent profiles and easy starter decks unchanged.
-      const persona=level!=='easy'&&style==null?'adaptive':null;
+      // The two arms share the same personality. Keep league and starter profiles unchanged.
+      const persona=level!=='easy'&&style==null?personality:null;
       const d=g.aiBuildRaceDeck(race,level,scout,round,rule,false,style,persona,job.cores?.[race]);
       assert.ok(d);assert.deepEqual(g.validateOfficialDeck(d),[]);
       if(level==='easy')assert.deepEqual(d.cards,g.raceStarters(race)[round%g.raceStarters(race).length].cards);
@@ -198,7 +197,10 @@ export function createArena(job,fixtureAt=null){
     }
     const incumbent=base[level]?.[race]||null;
     // Freeze the adversary against the incumbent's opening list in both arms.
-    const reference=level==='hard'?deck(race,level,null,ownRound,incumbent):{race};
+    // A card missing only in one personality must be tested there. Change
+    // personalities between pairs, never between seats or trial arms.
+    const persona=lineTest?.profile?.swap?['adaptive','assault','guard'][Math.floor((i+(job.offset||0))/2)%3]:'adaptive';
+    const reference=level==='hard'?deck(race,level,null,ownRound,incumbent,null,persona):{race};
     const style=job.league&&i>=152?2+enemyRound:null;
     const enemy=fixtureAt?setup.enemy:deck(other,level,reference,enemyRound,enemyRule,style);
     if(fixtureAt){
@@ -206,9 +208,11 @@ export function createArena(job,fixtureAt=null){
       assert.ok(!g.validateOfficialDeck(enemy).length,'回歸牌組不合法');
     }
     if(job.league)setup.style=style??enemyRound;
-    const original=deck(race,level,enemy,ownRound,incumbent);
-    const challenger=deck(race,level,enemy,testing?lineTest.index:ownRound,ownRule);
-    if(testing&&!challenger.aiProfile)throw Error('流派與核心限制不相容');
+    const original=deck(race,level,enemy,ownRound,incumbent,null,persona);
+    const challenger=deck(race,level,enemy,testing?lineTest.index:ownRound,ownRule,null,persona);
+    // A targeted swap may not fit the opponent-specific deck. Keep that paired
+    // control unchanged. A wholly unchanged deck cannot pass the screen.
+    if(testing&&!lineTest.profile?.swap&&!challenger.aiProfile)throw Error('流派與核心限制不相容');
     const own=alignSlots(original,challenger);
     nodes.clear();tasks.length=time=0;random=(seed+Math.imul(i+(job.offset||0),2654435761))>>>0;
     g.DUEL=g.PENDING=null;g.MULL_SEL={};g.EFFECT_ENGINE.eventSeq=0;
@@ -225,7 +229,7 @@ export function createArena(job,fixtureAt=null){
     assert.equal(d.firstPlayer,first);assert.equal(d.aiDifficulty,level);
     assert.equal(g.aiLearningPolicy(seat),ownRule);
     if(level!=='easy'){
-      assert.equal(g.getP(seat).aiPersona,'adaptive');
+      assert.equal(g.getP(seat).aiPersona,persona);
       assert.ok(g.aiTacticalMode(seat));
       if(style==null)assert.equal(g.getP(3-seat).aiPersona,'adaptive');
     }
