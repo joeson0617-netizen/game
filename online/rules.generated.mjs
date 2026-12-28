@@ -4189,6 +4189,10 @@ function aiSetupOpponent(playerId,id,level=document.getElementById('aiDifficulty
     const rival=level==='hard'?STORE.list[playerId]:level==='normal'?{race:STORE.list[playerId]?.race}:null;
     const rule=window.XtcgLearning?.rule(level,id);
     const round=level==='easy'||AI_ENABLED[1]?aiArenaRound:aiRandomLine(id,rule);
+    if(!persona&&!AI_ENABLED[1]&&level!=='easy'){
+      const parent=rule?.lineLab?.extra?.[round-AI_LINES[id].length]?.parent;
+      persona=aiSetupPersona(level,rival,AI_LINES[id][parent??round]);
+    }
     return aiBuildRaceDeck(id,level,rival,round,rule,false,null,persona,window.XtcgLearning?.cores?.(id));
   }
   // Only the simulation drivers may supply an arbitrary deck ID.
@@ -4234,10 +4238,37 @@ const AI_PERSONAS={
   combo:['連動型','保留能配合的素材，優先完成種族與卡牌連動。'],
   adaptive:['自適應型','依分差、戰線與手牌，在進攻、防守、均衡、控制和連動間切換。開局牌組不變。']
 };
-// 新單機與試打採用同一設定。舊存檔及分組研究仍使用各自的性格。
-const AI_SETUP_INFO='開局時等機率隨機抽選流派。AI 採用自適應型，依局勢切換戰術。';
-function aiSetupPersona(level){
-  return level==='normal'||level==='hard'?'adaptive':null;
+// 新單機與試打共用。明確指定的分組試驗、舊存檔與預組不重抽性格。
+const AI_SETUP_INFO='開局等機率抽選流派，AI 自動選擇進攻型、防守型或自適應型。';
+function aiSetupHint(level){
+  return AI_SETUP_INFO+(level==='hard'?'困難 AI 依你的完整牌組決定性格與配牌，對戰中可查看手牌、牌庫順序和所有區域。':
+    '普通 AI 依你宣告的種族決定性格與配牌，對戰只看公開資訊。');
+}
+// 正值先防快攻，負值搶在對方完成連動前進攻。混合打法保留自適應。
+const AI_RACE_TEMPO={
+  喵喵賊:2,獸人:2,蒸汽世界:2,進化野人:1,碳碳族:1,妖精:1,勇者公會:1,
+  植物園:0,骷髏人:0,虛擬世界:0,妖怪村莊:0,特殊旅人:0,機械軍團:0,
+  馬戲團:-1,甜點王國:-1,山羊族:-1,藝術品:-2,歡樂島:-2,發電獸:-2
+};
+function aiSetupPersona(level,rival,line){
+  if(level!=='normal'&&level!=='hard')return null;
+  const pace=AI_RACE_TEMPO[rival?.race]??0;
+  const plan=AI_LINE_PLANS[line?.title]?.style;
+  // 流派只影響相近的判斷，不能重抽或改變流派機率。
+  const shelter=plan==='counter'||plan==='build'&&pace===1;
+  let pressure=pace+(plan==='rush'?-1:shelter?1:0);
+  if(level==='hard'&&rival?.cards){
+    const s=aiScoutDeck(rival,new Map(CARDS.map(c=>[c.name,c])));
+    // 依主牌的快攻密度、進攻支援、需要準備的連動與防線修正種族預期。
+    // 完整額外區常包含未使用的單位，只能輔助判斷，不能單獨決定性格。
+    const rush=s.fast+Math.min(2,s.sneak*.5)+Math.min(2,s.boost);
+    const engine=s.setup+Math.min(2,s.field+s.fusion*.25+s.grave*.125);
+    if(rush>=5&&rush>=engine+1)return 'guard';
+    if(s.denial+s.block>=4||rush>=4&&engine>=4)return 'adaptive';
+    if(engine>=6&&engine>=rush+2)return 'assault';
+    pressure=Math.sign(pressure)+(rush>=4?1:engine>=4?-1:0);
+  }
+  return pressure>=2?'guard':pressure<=-2?'assault':'adaptive';
 }
 function duelStarterChoice(race,level){
   const group=document.getElementById('aiStarterChoices');
@@ -4278,8 +4309,7 @@ function updateDuelSetupHint(){
   const e1=validateOfficialDeck(a.value),e2=random||level!=='easy'?[]:opponent?validateOfficialDeck(opponent):['沒有可用的合格牌組'];
   node.textContent=e1.length||e2.length?'目前選取的牌組無法開始對戰。\nP1：'+(e1.join('；')||'合格')+'\nP2：'+(e2.join('；')||'合格'):'';
   if(node.textContent)return;
-  const info=AI_SETUP_INFO+(level==='hard'?'困難模式會依你的牌組配牌，並查看你的手牌、牌庫順序和所有區域來決定行動。':
-    '普通 AI 依你的種族微調牌組，只看公開資訊。');
+  const info=aiSetupHint(level);
   if(random){
     node.textContent='開始對戰時隨機抽選 AI 種族。'+(level==='easy'?'使用該族的完整預組。':info);
     return;
@@ -4494,11 +4524,16 @@ const aiAttackDenials=new Set(['盾牌人偶','地震術','削弱藥水','以小
 const aiAssaultRaces=new Set(['獸人','進化野人','喵喵賊','妖精','蒸汽世界','機械軍團','勇者公會']);
 const aiFormationRaces=new Set(['蒸汽世界','機械軍團','勇者公會']);
 function aiScoutDeck(deck,byName){
-  const count={block:0,fusion:0,grave:0,field:0,immediate:0,strongEntry:0,trap:0,power:0,magic:0,defense:0,denial:0,sneak:0};
+  const count={fast:0,setup:0,boost:0,block:0,fusion:0,grave:0,field:0,immediate:0,strongEntry:0,trap:0,power:0,magic:0,defense:0,denial:0,sneak:0};
   if(!deck?.cards)return count;
   for(const [name,qty] of Object.entries(deck.cards)){
     const c=byName.get(name);if(!c)continue;
     const n=Math.min(3,Number(qty)||0)*(c.is_extra_card?.25:1),text=c.effect||'';
+    if(!c.is_extra_card&&c.card_type==='單位卡'){
+      if(Number(c.tribute_cost)>0||/結束階段|遊戲結束時|開盤|充能|灌溉/.test(text))count.setup+=n;
+      if(!Number(c.tribute_cost)&&!hasPrintedShield(c)&&(Number(c.attack)>=4||/偷襲|滑行|貫穿|進攻時|進攻後|戰鬥成功/.test(text)))count.fast+=n;
+    }
+    if(!c.is_extra_card&&isMagicCard(c)&&['振奮藥水','肌肉魔法','魔抗鐵拳','前線號角','紅星獎盃'].includes(name))count.boost+=n;
     if(aiSuppliesBlock(c))count.block+=n;
     if(/合體/.test(text))count.fusion+=n;
     if(/墓地/.test(text))count.grave+=n;
@@ -4750,7 +4785,7 @@ function aiTacticalMode(p){
   const side=getP(p),persona=side.aiPersona;
   if(!persona||!Object.hasOwn(AI_PERSONAS,persona))return null;
   if(persona!=='adaptive')return persona;
-  // 每次用當下公開盤面與本方資源重新評估，不改牌組、不讀對方手牌或牌庫。
+  // 以公開盤面為主。只有困難在接近平手時才額外看對手手牌與抽牌路線。
   const foe=getP(3-p),mine=Object.values(side.slots).filter(Boolean),theirs=Object.values(foe.slots).filter(Boolean);
   const gap=calcScore(p).total-calcScore(3-p).total;
   if(DUEL.countdown)return gap>0?'guard':'assault';
@@ -4776,6 +4811,14 @@ function aiTacticalMode(p){
   if(gap>=4||gap>0&&side.hand.length<=2)return 'guard';
   if(gap<=-4&&mine.length)return 'assault';
   if(theirs.some(u=>aiBoardEngines.has(u.card.name)||Number(u.card.star)>=5)&&gap<=0)return 'control';
+  if(aiCompetitive(p)&&DUEL.active===p&&Math.abs(gap)<=2&&!side.earlyCondition&&mine.length){
+    const intel=aiOpponentIntel(p);
+    // 不把不同抽牌路線湊成同一手。防範不需祭品的偷襲。已知對手能連續防守且手上沒有法術解析時，優先解場。
+    if(intel&&foe.noAttackTurn!==nextTurnNumber(3-p)&&intel.routes.every(route=>route.hand.some(c=>
+        c.card_type==='單位卡'&&!Number(c.tribute_cost)&&/(?:^|\s|<)偷襲(?:\s|>|$)/.test(c.effect||'')&&!hasPrintedShield(c))))return 'guard';
+    if(intel&&theirs.length&&!side.hand.some(c=>c.name==='法術解析')&&
+       intel.hand.filter(c=>aiAttackDenials.has(c.name)||c.name==='睡眠反擊拳').length>=2)return 'control';
+  }
   if(DUEL.turn<=2&&side.hand.length>=3||mine.length<2&&side.hand.length>=3)return 'combo';
   if(mine.length>theirs.length&&side.hand.length>=2)return 'assault';
   if(side.hand.length<=1&&mine.length>1)return 'guard';
@@ -10301,7 +10344,7 @@ function startDuel(options){
     const level=document.getElementById('aiDifficulty')?.value||'normal';
     if(opponent===RANDOM_AI_RACE&&validateOfficialDeck(player).length){updateDuelSetupHint();return;}
     rotating=opponent==='@arena'||opponent===RANDOM_AI_RACE||playableRaces().includes(opponent);
-    enemy=aiSetupOpponent(player,opponent,level,duelStarterChoice(opponent,level),AI_ENABLED[1]?null:aiSetupPersona(level));
+    enemy=aiSetupOpponent(player,opponent,level,duelStarterChoice(opponent,level));
     if(!enemy){
       const hint=document.getElementById('duelSetupHint');
       if(hint)hint.textContent='沒有可用的合格 AI 牌組，請重新選擇種族。';

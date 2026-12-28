@@ -287,11 +287,16 @@ const aiAttackDenials=new Set(['盾牌人偶','地震術','削弱藥水','以小
 const aiAssaultRaces=new Set(['獸人','進化野人','喵喵賊','妖精','蒸汽世界','機械軍團','勇者公會']);
 const aiFormationRaces=new Set(['蒸汽世界','機械軍團','勇者公會']);
 function aiScoutDeck(deck,byName){
-  const count={block:0,fusion:0,grave:0,field:0,immediate:0,strongEntry:0,trap:0,power:0,magic:0,defense:0,denial:0,sneak:0};
+  const count={fast:0,setup:0,boost:0,block:0,fusion:0,grave:0,field:0,immediate:0,strongEntry:0,trap:0,power:0,magic:0,defense:0,denial:0,sneak:0};
   if(!deck?.cards)return count;
   for(const [name,qty] of Object.entries(deck.cards)){
     const c=byName.get(name);if(!c)continue;
     const n=Math.min(3,Number(qty)||0)*(c.is_extra_card?.25:1),text=c.effect||'';
+    if(!c.is_extra_card&&c.card_type==='單位卡'){
+      if(Number(c.tribute_cost)>0||/結束階段|遊戲結束時|開盤|充能|灌溉/.test(text))count.setup+=n;
+      if(!Number(c.tribute_cost)&&!hasPrintedShield(c)&&(Number(c.attack)>=4||/偷襲|滑行|貫穿|進攻時|進攻後|戰鬥成功/.test(text)))count.fast+=n;
+    }
+    if(!c.is_extra_card&&isMagicCard(c)&&['振奮藥水','肌肉魔法','魔抗鐵拳','前線號角','紅星獎盃'].includes(name))count.boost+=n;
     if(aiSuppliesBlock(c))count.block+=n;
     if(/合體/.test(text))count.fusion+=n;
     if(/墓地/.test(text))count.grave+=n;
@@ -1460,7 +1465,7 @@ const paZeroTribute = c => !c.effect?.startsWith('★<')&&Number(c.tribute_cost 
 function crossFieldCat(c){
   return c?.race==='喵喵賊'&&paIsUnitCard(c)&&['喵玩具','喵喵球','漏食球'].includes(c.name);
 }
-export const build=225;
+export const build=226;
 export function compareDecks(race,policy,lists){
   const byName=new Map(CARDS.map(c=>[c.name,c]));
   const main=new Map(CARDS.filter(c=>!c.is_extra_card).map(c=>[c.name,Number(c.mana_cost)||0]));
