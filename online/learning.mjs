@@ -1311,29 +1311,42 @@ export function createLearningInbox(sql,atomic){
   }
   // Keep this ledger separate from line swaps, video lessons and the race policy.
   const groups=decisionGroups(LINE_NAMES);
+  // Carry conclusions, never samples. v224–231 used this same 52-line
+  // scope order without a title field. A changed core or renamed line needs
+  // a fresh screen. An outstanding repeat still requires its own simulator.
+  const decisionId=scope=>'d:'+scope;
+  function compatibleDecision(s,t,record){
+    return record?.coreVersion===(s.coreVersion||0)&&Number.isInteger(record.build)&&
+      record.build>=224&&record.build<=BUILD&&
+      (record.title===t.title||record.title==null&&record.build<=231);
+  }
+  function closedDecision(record){
+    return ['adopted','skipped','rejected'].includes(record?.state);
+  }
   function decisionReview(s){
     const states=new Map();
     for(const j of Object.values(s.retests||{}))if(j.lineTest?.persona)states.set(j.lineTest.scope,'repeat');
     for(const j of jobs(s))if(j.lineTest?.persona)states.set(j.lineTest.scope,'running');
     return groups.map(({scope,level,race,index,persona,title})=>{
-      const record=s.decisionResults?.[scope],fresh=record?.build===BUILD&&record.coreVersion===(s.coreVersion||0);
+      const record=s.decisionResults?.[scope];
+      const fresh=compatibleDecision(s,{title},record)&&(record.build===BUILD||closedDecision(record));
       const chosen=decisionNames[s.decisions?.[scope]];
       const state=states.get(scope)||(fresh&&record.state!=='repeat'?record.state:'queued');
-      return {level,race,index,persona,title,chosen,...(fresh?record:{}),state};
+      return {level,race,index,persona,title,chosen,...(fresh?record:{}),state,carried:!!(fresh&&record.build<BUILD&&closedDecision(record))};
     });
   }
-  function claimDecision(s,excluded){
-    const pending=groups.filter(({scope,level,race})=>{
-      const old=s.decisionResults?.[scope];
-      return !excluded(level,race)&&!s.retests?.[level+'|'+race]&&
-        (!old||old.build!==BUILD||old.coreVersion!==(s.coreVersion||0)||['retry','repeat'].includes(old.state));
-    });
+  function openDecision(s,t){
+    const old=s.decisionResults?.[t.scope];
+    return !s.retests?.[t.level+'|'+t.race]&&!(closedDecision(old)&&compatibleDecision(s,t,old));
+  }
+  function claimDecision(s,excluded,skip=()=>false){
+    const pending=groups.filter(t=>!excluded(t.level,t.race)&&!skip(decisionId(t.scope))&&openDecision(s,t));
     // Across releases, start with missed work. Do not repeatedly restart at
     // the first race. Revisit interruptions after the ordinary runner's hour.
     const prior=t=>s.decisionResults?.[t.scope];
     const now=Date.now();
-    const test=pending.find(t=>prior(t)?.state==='repeat')||
-      pending.find(t=>prior(t)?.state==='retry'&&now-prior(t).at>=3600000)||
+    const test=pending.find(t=>prior(t)?.state==='repeat'&&compatibleDecision(s,t,prior(t)))||
+      pending.find(t=>prior(t)?.state==='retry'&&compatibleDecision(s,t,prior(t))&&now-prior(t).at>=3600000)||
       pending.find(t=>!prior(t))||
       pending.sort((a,b)=>prior(a).at-prior(b).at)[0];
     if(!test)return null;
@@ -1346,9 +1359,9 @@ export function createLearningInbox(sql,atomic){
     const t=job.lineTest;
     metadata.decisionGroup=t.title;
     const state=outcome?.errors?'retry':extra.queued?'repeat':decision.passed?'adopted':decision.skipped?'skipped':'rejected';
-    const first=metadata.screen.length?metadata.screen:s.decisionResults?.[t.scope]?.screens||[];
+    const first=job.track==='repeat'?s.decisionResults?.[t.scope]?.screens||[]:metadata.screen;
     const screens=first.map(({label,better,worse,changedActions})=>({label,better,worse,changedActions}));
-    (s.decisionResults??={})[t.scope]={at:Date.now(),build:BUILD,coreVersion:t.coreVersion,state,
+    (s.decisionResults??={})[t.scope]={at:Date.now(),build:BUILD,coreVersion:t.coreVersion,title:t.title,state,
       reason:decision.reason,variant:metadata.variant,screens,
       ...(outcome?.pairs&&!outcome.errors&&{pairs:outcome.pairs,baseWins:outcome.baseWins,candidateWins:outcome.candidateWins})};
   }
@@ -1424,7 +1437,9 @@ export function createLearningInbox(sql,atomic){
       const manual=claimLineBatch(s,excluded);
       if(manual)return manual;
     }
-    if(decisionStudy&&evolve&&!lane&&[1,2,5,8].includes(slot)){
+    const study=decisionStudy&&evolve&&!lane&&slot!==null;
+    const reserved=study&&[1,2,5,8].includes(slot);
+    if(reserved){
       const group=claimDecision(s,excluded);
       if(group)return group;
     }
@@ -1477,6 +1492,11 @@ export function createLearningInbox(sql,atomic){
       const manual=claimLineBatch(s,excluded);
       if(manual)return manual;
     }
+    // The runner stops at the first empty claim, even on slot zero.
+    if(study&&!reserved){
+      const group=claimDecision(s,excluded);
+      if(group)return group;
+    }
     save(s);
     return null;
   }
@@ -1525,6 +1545,7 @@ export function createLearningInbox(sql,atomic){
   const researchId=(s,key)=>'r:'+s.batch?.id+':'+key;
   const lineId=(s,i)=>'l:'+s.lineBatch?.id+':'+i;
   function itemId(s,job){
+    if(job.lineTest?.persona)return decisionId(job.lineTest.scope);
     return job.lineTest?.manualId?lineId(s,job.lineTest.position):
       job.batchId&&job.videoKey?researchId(s,job.videoKey):null;
   }
@@ -1577,12 +1598,13 @@ export function createLearningInbox(sql,atomic){
       const repeat=checks(s).find(t=>{
         if(t.track!=='repeat')return false;
         const id=itemId(s,s.retests[t.key]);
-        return id&&!skip(id);
+        return id&&(v.decisionStudy||!id.startsWith('d:'))&&!skip(id);
       });
       if(repeat)return scheduleCheck(s,repeat,null);
       const research=()=>claimResearch(s,null,()=>false,key=>skip(researchId(s,key)));
       const lines=()=>claimLineBatch(s,()=>false,i=>skip(lineId(s,i)));
-      return v.claimed%2?lines()||research():research()||lines();
+      const batch=v.claimed%2?lines()||research():research()||lines();
+      return batch||(v.decisionStudy?claimDecision(s,()=>false,skip):null);
     };
     let job=pick();
     if(!job&&v.lastFailed){delete v.lastFailed;job=pick()}
@@ -1592,7 +1614,12 @@ export function createLearningInbox(sql,atomic){
     const ready=id=>(v.failures[id]||0)<2;
     if(!s.batch?.paused&&[...pendingResearch()].some(key=>ready(researchId(s,key))))return true;
     if(!s.lineBatch?.paused&&s.lineBatch?.rows.some((row,i)=>!row.state&&ready(lineId(s,i))))return true;
-    return Object.values(s.retests||{}).some(j=>itemId(s,j)&&ready(itemId(s,j)));
+    if(v.decisionStudy&&groups.some(t=>ready(decisionId(t.scope))&&openDecision(s,t)))return true;
+    return checks(s).some(t=>{
+      if(t.track!=='repeat')return false;
+      const id=itemId(s,s.retests[t.key]);
+      return id&&(v.decisionStudy||!id.startsWith('d:'))&&ready(id);
+    });
   }
   function finishRun(s,b){
     if(!compatibleRunner(b)||b.build!==BUILD)return conflict();
@@ -1726,6 +1753,7 @@ export function createLearningInbox(sql,atomic){
       const slot=b.research===true?(b.slot??0):null;
       if(slot!==null&&(!Number.isInteger(slot)||slot<0||slot>=10))return fail('研究輪次無效');
       const v=b.run&&startRun(s,b.run);
+      if(v)v.decisionStudy=b.decisionStudy===true&&b.evolve===true&&slot!==null;
       const job=v?.mode==='continuous'?nextContinuous(s,v):
         nextJob(s,b.level,b.exclude,b.videos===true,slot,b.league===true,b.defer,b.evolve===true,b.decisionStudy===true);
       if(v)trackClaim(s,v,job);

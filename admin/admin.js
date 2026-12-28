@@ -646,10 +646,11 @@ function renderDecisionReview(data){
   const box=studyBox('researchPanel'),filters=studyBox('studyActions'),body=studyBox('studyPanel');
   const labels={queued:'待初選',running:'驗證中',retry:'中斷待重試',repeat:'待複驗',adopted:'通過',skipped:'初選未入選',rejected:'未通過'};
   const closed=rows.filter(r=>['adopted','skipped','rejected'].includes(r.state)).length;
+  const carried=rows.filter(r=>r.carried).length;
   const progress=elStudy('progress');progress.max=rows.length;progress.value=closed;
   progress.setAttribute('aria-label','戰術分組已結案數');
-  box.append(elStudy('strong',closed+' / '+rows.length+' 已結案 · 目前套用 '+rows.filter(r=>r.chosen).length+' 組'+(data.paused?' · 驗證暫停':'')),progress,
-    elStudy('p','一般排程分批比較攻守節奏、防牌與反制、終盤得分。每組固定流派、難度及開局性格，用相同牌組與對手輪換先後手。自適應型以開局性格歸組。'),
+  box.append(elStudy('strong',closed+' / '+rows.length+' 已結案（含跨版保留 '+carried+'） · 目前套用 '+rows.filter(r=>r.chosen).length+' 組'+(data.paused?' · 驗證暫停':'')),progress,
+    elStudy('p','一般排程與手動連續驗證共用進度，分批比較攻守節奏、防牌與反制、終盤得分。每組固定流派、難度及開局性格，用相同牌組與對手輪換先後手。自適應型以開局性格歸組。'),
     elStudy('p','初選不計入正式結果。另測 512 組，勝率至少提升 2 個百分點且通過配對檢定才採用。提升達 1 個百分點但未通過時，再測一次並合併 1,024 組判定。'));
   function select(id,title,list){
     const last=$(id)?.value;
@@ -669,7 +670,7 @@ function renderDecisionReview(data){
         active:r.chosen,open:['running','repeat'].includes(r.state),waiting:['queued','retry'].includes(r.state),
         kept:['rejected','skipped'].includes(r.state)
       })[state.value]));
-    const texts=subset.map(r=>[r.race+' · '+r.title,difficulties[r.level],labels[r.state],r.chosen||'原打法',
+    const texts=subset.map(r=>[r.race+' · '+r.title,difficulties[r.level],labels[r.state]+(r.carried?'（v'+r.build+' 保留）':''),r.chosen||'原打法',
       r.screens?.map(x=>x.label+' '+(x.better-x.worse)).join('／')||'',
       r.pairs?r.baseWins+' → '+r.candidateWins+' 勝（'+r.pairs+' 組）':'',
       [r.variant,r.reason].filter(Boolean).join(' · ')]);
@@ -915,11 +916,12 @@ function releasePanel(data){
   const jobs=data.active??data.pendingJobs??[];
   const queued=data.research?.rows.filter(r=>r.state==='queued').length||0;
   const lineWaiting=data.lineBatch?.rows.filter(r=>r.state==='queued').length||0;
+  const decisionWaiting=data.decisionReview?.filter(r=>['queued','retry','repeat'].includes(r.state)).length||0;
   const silent=jobs.length&&jobs.every(j=>Date.now()-(j.progress?.at||j.issued||Date.now())>12*60000);
   const state=data.paused?'管理員已暫停':silent?'超過 12 分鐘未回報，請查看 GitHub 執行狀態':
     jobs.length?'正在驗證':data.versionPause?'上輪因版本更新暫停驗證，等待新版接續':data.deferred?'驗證延後，請核對版本':
     data.validation?.more?'等待下一批連續驗證':
-    (lineWaiting&&!data.lineBatch.paused||queued&&!data.research?.batch?.paused)?'等待驗證':
+    (decisionWaiting||lineWaiting&&!data.lineBatch.paused||queued&&!data.research?.batch?.paused)?'等待驗證':
     lineWaiting?'流派批次已暫停':queued?'研究批次已暫停':'目前沒有執行中的驗證';
   const cards=elStudy('div');cards.className='release-grid';
   const add=(name,value)=>{
@@ -936,6 +938,7 @@ function releasePanel(data){
   add('執行中組合',String(jobs.length));
   add('研究批次排隊中',String(queued));
   if(data.lineBatch)add('流派批次排隊中',String(lineWaiting));
+  if(data.decisionReview)add('戰術性格待初選、複驗或重試',String(decisionWaiting));
   if(data.validation)validationPanel(data.validation,add);
   root.replaceChildren(cards);
 }

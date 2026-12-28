@@ -162,7 +162,7 @@ export async function train({origin,key,level,selectedOnly=false,continuous=fals
         console.log('本次排程已執行 '+minutes+' 分鐘，剩餘工作留待下次。');
         break;
       }
-      const claim=await call(selectedOnly?{action:'selectedTrial',selectionId}:{action:'trial',...(run&&{run}),...(evolve&&!level&&{evolve:true,...(run?.mode==='regular'&&{decisionStudy:true})}),...(research&&{research:true,slot:n%10,...(league&&{league:true})}),...(videos&&{videos:true}),...(level?{level,exclude:visited}:!continuous&&deferredKeys.size?{defer:[...deferredKeys]}:{})});
+      const claim=await call(selectedOnly?{action:'selectedTrial',selectionId}:{action:'trial',...(run&&{run}),...(evolve&&!level&&{evolve:true,...(run&&{decisionStudy:true})}),...(research&&{research:true,slot:n%10,...(league&&{league:true})}),...(videos&&{videos:true}),...(level?{level,exclude:visited}:!continuous&&deferredKeys.size?{defer:[...deferredKeys]}:{})});
       if(claim.versionChanged)return stopForUpgrade(claim);
       const {job,deferred,workerBuild,notice}=claim;
       if(deferred){console.log('房間服務 v'+workerBuild+' 使用不同的對戰程式，待更新排程後再驗證。');return decisions}

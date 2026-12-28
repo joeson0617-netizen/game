@@ -9,7 +9,7 @@ on:
         type: boolean
         default: false
       continuous:
-        description: '連續驗證現有研究與流派批次，最多 5 批，每批 60 項或 180 分鐘。指定優先，連續優先於整輪'
+        description: '連續驗證研究、流派批次與戰術性格分組，最多 5 批，每批 60 項或 180 分鐘。指定優先，連續優先於整輪'
         type: boolean
         default: false
       full_round:

@@ -4129,6 +4129,256 @@ function aiChainFollow(p,name,rule=aiLearningPolicy(p)){
   if(aiContextualLearning(rule)&&(DUEL.studyPlayed?.[p]?.[DUEL.turn]?.length||0)>=2)return false;
   return !!prior&&rule?.chains?.some(([a,b])=>b===name&&prior.includes(a));
 }
+// 戰術評分只排列規則引擎已提供的選項。靜態資料按卡片物件快取，
+// 不把手牌、場況、實際可發動性或其他玩家的資料存到卡片與存檔上。
+// 牌名中的空格有意義。未列出的展示字樣不改變規則引擎辨識的名稱。
+const aiTacticNames=new Map(DEFAULT_CARDS.map(c=>[c.name.replace(/\s+/g,''),c.name]));
+const aiTacticSources={
+  '蒸氣砲塔':'蒸汽砲塔'
+};
+function aiEarAttacker(c){
+  const attack=offFieldStat(c.attack),stars=offFieldStat(c.star);
+  return c.card_type==='單位卡'&&hasKw(c,'貫穿')&&Number.isFinite(attack)&&attack===2*stars;
+}
+function aiBoardPartner(a,c,t,b){
+  if(t.spell)return '';
+  if(c.name==='大耳賊'&&aiEarAttacker(b))return '貫穿攻手';
+  if(a.needs.some(([z,n])=>z==='board'&&n===b.name))return '指定場上來源';
+  if(t.needs.some(([z,n])=>z==='board'&&n===c.name))return '支援留場搭檔';
+  if(c.is_extra_card&&t.needs.some(([z,n])=>z==='extra'&&n===c.name))return '額外區來源';
+  if(c.name==='小魔隊長'&&b.name==='小魔護士')return '先備金幣小魔';
+  if(c.name==='小骷龍'&&b.name==='快樂墓園')return '先除外再備墓';
+  if(c.name==='幽靈人口'&&b.name==='骷髏拳擊手')return '墓地不死族計數';
+  if(a.text.includes('亡魂')&&t.text.includes('還魂'))return '留墓支付還魂';
+  if(c.name==='爛羊'&&b.sub_types?.includes('山羊'))return '留墓等待山羊被破壞';
+  if(c.name==='喵玩具'&&b.name==='喵玩具店')return '敵場回收';
+  if(c.name==='力場保護'&&t.field)return '保護場地';
+  if(c.name==='骨中劍'&&b.race==='骷髏人'&&t.selfBreak)return '自毀接力';
+  if(a.field&&b.name==='打造神殿的野人'&&['野神殿','野神殿的後花園'].includes(c.name))return '場地抗性';
+  if(['無影腳','左鉤拳'].includes(c.name)&&b.sub_types?.includes('野人')&&!t.guard)return '野人進攻後看推擠路線';
+  if(c.name.startsWith('野人工藝 ')&&b.sub_types?.includes('野人'))return '野人工藝支援';
+  if(['增幅藥水','回復藥水','護甲藥水'].includes(c.name)&&b.name==='藥水NPC')return '升級備藥水';
+  if(c.name==='懸賞令'&&t.unit&&!t.guard&&b.race==='獸人')return '配合戰鬥成功';
+  if(a.unit&&t.unit&&c.sub_types?.includes('山羊')&&b.name==='紅山羊')return '山羊加攻';
+  if(a.unit&&t.unit&&b.sub_types?.includes('山羊')&&c.name==='紅山羊')return '山羊加攻';
+  if(c.name==='傳送門'&&t.unit&&!t.guard&&/進攻時|戰鬥成功/.test(t.text))return '調整進攻戰線';
+  if(c.name==='紅星盃賽場觀眾'&&t.unit&&!t.guard&&Number(b.attack)>=4)return '集中獎盃戰線';
+  if(a.unit&&c.race==='特殊旅人'&&/召喚.*小旅人/.test(a.text)&&b.name==='金白藍旅人')return '同排小旅人加星';
+  if(t.unit&&/召喚.*小旅人/.test(t.text)&&c.name==='金白藍旅人')return '同排小旅人加星';
+  if(a.unit&&/上靶時|開盤[:：]/.test(a.text)&&b.race==='馬戲團'&&/使.*上靶/.test(t.text))return '上靶素材';
+  if(a.unit&&a.selfBreak&&c.race==='骷髏人'&&/使你場上.*被破壞/.test(t.text))return '自毀來源';
+  if(a.unit&&c.race==='進化野人'&&c.sub_types?.includes('野人')&&b.name==='野神殿的後花園')return '預留神殿素材';
+  const reason=aiLinkReason(c,b);
+  if(['合體','升級','充能','通電','灌溉','偷襲','橫放','變羊','戰鬥場地','保護','進攻支援','鄰位支援',
+    '同排免衰退','培育花苞','灌溉加星','神殿回召','升級獎勵','敵方機械化','輪轉後再上靶'].includes(reason))return reason;
+  return '';
+}
+const aiCardPlans=new WeakMap();
+function aiCardPlan(c){
+  const old=aiCardPlans.get(c);
+  if(old&&old.name===c.name&&old.print===c.effect&&old.suppressed===!!c.taurusOriginal)return old;
+  const unit=c.card_type==='單位卡',field=isFieldCard(c),spell=isMagicCard(c)&&!field;
+  const token=!unit&&!field&&!spell,disabled=token||!!c.is_banned;
+  const text=c.taurusOriginal?'':(c.effect||'').replace(/\s+/g,'');
+  const events=[...new Set(effectDefinitions(c).map(d=>d.timing))];
+  const ability=!c.taurusOriginal&&mainUnitAbilities[c.name]?.label||'';
+  const windowText=text.match(/使用時機[:：]([^\]］】]+)/)?.[1]||'';
+  const immediate=events.includes('immediate')||/立即[:：]/.test(text);
+  const battle=unit&&c.name!=='大耳賊'&&/此(?:卡|單位)(?:進攻|偷襲|戰鬥成功)|偷襲|貫穿|滑行/.test(text);
+  const reveal=events.includes('revealed')||/此卡被展示時/.test(text);
+  const recycled=/你墓地的此卡|此卡進入墓地時|亡魂/.test(text);
+  const guard=unit&&(c.attack==null||hasPrintedShield(c)||/無法進攻/.test(text));
+  const react=/無效化|打出當下/.test(text)||/敵方|防守/.test(windowText);
+  const sacrifice=/此(?:卡|單位)被獻祭時/.test(text);
+  const selfBreak=/此(?:卡|單位)被破壞時/.test(text);
+  const summon=/召喚|被額外打出/.test(text);
+  const pay=Number(text.match(/耗能(\d+)/)?.[1]||0);
+  const timing=[],strategy=[];
+  if(token)timing.push('配件或衍生物，不入牌組');
+  else if(c.is_banned)timing.push('禁用，僅核對卡文');
+  else if(c.is_extra_card)timing.push('先滿足額外區或指定來源條件');
+  if(windowText)timing.push(windowText);
+  else if(spell)timing.push(c.name==='以大欺小'?'防守成功時計攻擊力差':'主要階段檢查專屬魔法條件');
+  else if(field)timing.push('主要階段檢查場地替換');
+  if(unit&&!disabled)timing.push(Number(c.tribute_cost)>0?'扣除祭品後評估入場':'檢查入場空位與限制');
+  if(ability)timing.push('主要階段可用時，'+ability);
+  if(unit||c.is_extra_card){
+    for(const m of text.matchAll(/(?:你的?|敵方)?(?:主要階段|防守階段|結束階段|召喚階段|戰術階段|回合結束)(?:開始|結束)?(?:後|前|時)?/g))
+      if(!timing.includes(m[0]))timing.push(m[0]);
+  }
+  if(battle)timing.push('進攻前檢查戰鬥條件');
+  if(recycled)timing.push('進入墓地或墓地待機');
+  if(reveal)timing.push('展示時');
+  if(sacrifice)timing.push('被獻祭時');
+  if(selfBreak)timing.push('被破壞時');
+  if(immediate)timing.push('打出才計立即收益');
+  if(reveal)strategy.push('留手配合展示');
+  if(/開盤[:：]|此卡上靶時/.test(text))strategy.push('留作上靶或開盤素材');
+  if(/輪轉/.test(text))strategy.push('先備轉盤再輪轉');
+  if(react)strategy.push('保留回應，核對對方威脅與代價');
+  if(sacrifice)strategy.push('比較獻祭收益與留場分數');
+  if(selfBreak)strategy.push('有合法後續才計破壞收益');
+  if(recycled)strategy.push('保留墓地用途，避免重複計回場收益');
+  if(summon&&!/敵方打出.*召喚/.test(windowText))strategy.push('先備來源與空位');
+  if(/合體/.test(text))strategy.push('保留合體材料並核對目標');
+  if(pay)strategy.push('先備能量再支付');
+  if(/升級/.test(text))strategy.push('核對升級來源與額外區');
+  if(/抽.張牌|加入手牌|回手牌/.test(text))strategy.push('缺牌時優先銜接補牌');
+  if(/獎勵[+＋]|增加.*獎勵/.test(text))strategy.push('先確保得分條件');
+  if(/敵方.*(?:破壞|除外|橫放|綁架)/.test(text))strategy.push('比較解場淨收益與離場效果');
+  if(field)strategy.push('比較留場與替換成本');
+  if(unit)strategy.push(guard?'留守戰線，保護後排':battle?'先找有收益的進攻線':
+    Number(c.star)>Number(c.attack)?'保分並預留保護':'比較戰鬥交換與祭品用途');
+  if(spell&&!strategy.length)strategy.push(/攻擊力|戰鬥/.test(text)?'保留至能改變戰鬥結果':'先核對可用目標與後續施法');
+  if(token)strategy.push('依產生效果與盤面用途處理');
+  if(c.name==='大耳賊')strategy.splice(0,strategy.length,'確認貫穿攻擊能打到送給敵方的單位，再換取破壞獎勵');
+  if(c.name==='小陷阱')strategy.unshift('對方本回合入場至少兩個後，優先破壞原始攻擊力不超過三的關鍵單位');
+  if(c.name==='左鉤拳'||c.name==='無影腳')strategy.unshift('先檢查推擠方向、破圖及移出後的去向');
+  if(c.name==='魔法炸彈客')strategy.unshift('保留一張牌庫費用，空庫不預留');
+  if(c.name==='旅巨人')strategy.unshift('左側小旅人加星，右側小旅人加攻');
+  if(c.name==='大樹')strategy.unshift('入場後預留兩個位置給小旅人');
+  // Named prerequisites are directional. A mention in a restriction, the
+  // opponent's text or a name fragment is not a partner.
+  const needs=[];
+  for(const m of text.matchAll(/(你(?:的)?(?:場上|墓地|手牌|額外區))([^，,。；「或你]{0,14})「([^」]+)」/g)){
+    if(m[3]===c.name||/沒有|不存在|以外|不能|不可|除非|無法/.test(m[2])||/以外|之外/.test(text.slice(m.index+m[0].length,m.index+m[0].length+2)))continue;
+    const zone=m[1].endsWith('場上')?'board':m[1].endsWith('手牌')?'hand':m[1].endsWith('墓地')?'grave':'extra';
+    const name=aiTacticNames.get(m[3])||aiTacticSources[m[3]];
+    if(name&&name!==c.name&&!needs.some(([z,n])=>z===zone&&n===name))needs.push([zone,name]);
+  }
+  const plan={name:c.name,print:c.effect,suppressed:!!c.taurusOriginal,unit,field,spell,disabled,text,events,
+    timing,strategy,needs,ability,immediate,battle,reveal,recycled,guard,react,sacrifice,selfBreak,summon,pay};
+  aiCardPlans.set(c,plan);
+  return plan;
+}
+// c 是本次候選，b 是搭檔。只在對應區域評估搭配，不把配牌相容性當成現成效果。
+function aiTacticLink(c,b,zone){
+  if(!b||c.name===b.name||b.is_banned||b.taurusOriginal)return '';
+  const a=aiCardPlan(c);
+  if(a.disabled||a.suppressed)return '';
+  if(zone!=='board'&&a.needs.some(([z,n])=>z===zone&&n===b.name))return '指定來源';
+  const t=aiCardPlan(b);
+  if(zone==='grave'){
+    if(c.name==='惡作劇的小朋友'&&t.unit&&b.race==='馬戲團'&&(t.events.includes('wheel_open')||t.events.includes('wheel_entry')))return '結束階段同上靶';
+    if(c.name==='骷髏拳擊手'&&b.name==='幽靈人口')return '雙倍不死族';
+    if(c.name==='小骷龍'&&b.name==='盜墓賊')return '自除外備墓';
+    if(c.name==='招魂'&&t.unit)return t.immediate?'回收立即':'回收單位';
+    if(c.name==='法力回收壺'&&t.spell)return '回收魔法';
+    if(c.name==='復活術'&&t.unit&&Number(b.star)>=3)return '落後八分回場';
+    if(c.name==='胖骷伯爵'&&b.sub_types?.includes('不死族')&&[1,2].includes(Number(b.star)))return '備墓湊二星';
+    if(/你墓地.*除外/.test(a.text)&&/墓地.*被除外時/.test(t.text))return '墓地除外';
+    if(/還魂/.test(a.text)&&/亡魂/.test(t.text))return '還魂';
+    return '';
+  }
+  if(zone==='extra'){
+    if(b.name==='紅星盃賽場觀眾'&&c.name==='紅星獎盃')return '下次主要階段接力';
+    if(b.name==='大耳賊'&&aiEarAttacker(c))return '貫穿接大耳賊';
+    if(t.needs.some(([z,n])=>z==='board'&&n===c.name))return '額外區接力';
+    return '';
+  }
+  if(t.disabled)return '';
+  if(zone==='board')return aiBoardPartner(a,c,t,b);
+  if(zone==='hand'){
+    if(c.name==='大耳賊')return '';
+    if(a.recycled&&c.race==='骷髏人'&&b.name==='瘟疫教主'&&!c.is_extra_card)return '留手供堆墓';
+    if(c.name==='瘟疫教主'&&t.recycled&&b.race==='骷髏人')return '手牌堆墓';
+    if(c.name==='獸人弟弟'&&b.name==='招魂')return '回手得分';
+    if(c.name==='廢墟探險家'&&Number(b.tribute_cost)>0)return '獻祭後補牌';
+    if(c.name==='雨傘妖怪'&&Number(b.tribute_cost)>0)return '備墓後獻祭回場';
+    if(c.name==='喵玩具'&&['喵玩具店','喵店店喵'].includes(b.name))return '敵場接力';
+    if(a.unit&&a.selfBreak&&c.race==='骷髏人'&&b.name==='骨中劍')return '預備自毀';
+    if(a.unit&&a.reveal&&/展示.*手牌|手牌.*展示/.test(t.text)&&c.race===b.race)return '等待展示來源';
+    if(a.unit&&b.name==='盾牌人偶'&&!a.selfBreak&&(a.guard||a.ability||Number(c.star)>=3))return '防守護住場面';
+    if(a.unit&&b.name==='法術保護'&&!/魔法抗性|不會被.*魔法/.test(a.text)&&(a.ability||Number(c.star)>=3))return '防止指定';
+    if(a.unit&&b.name==='招魂'&&!/消逝/.test(a.text)&&!a.immediate&&!a.recycled)return '交換後回手';
+    if(a.unit&&b.name==='紅星獎盃'&&!a.guard&&Number(c.attack)>=4)return '獎盃攻手';
+    if(c.name==='紅星盃賽場觀眾'&&b.name==='紅星獎盃')return '獎盃在場後接力';
+    if(t.reveal&&/展示.*手牌|手牌.*展示/.test(a.text)&&c.race===b.race)return '留手展示';
+    if(t.needs.some(([z,n])=>z==='board'&&n===c.name))return '先備場上來源';
+    if(a.field&&b.name==='力場保護')return '預留場地保護';
+    if(t.field&&c.name==='力場保護')return '保護候選場地';
+    if(a.unit&&b.name==='招魂'&&a.immediate&&!/消逝/.test(a.text))return '回收再打出';
+    if(a.spell&&b.name==='法力回收壺'&&!/消逝/.test(a.text))return '回收再施法';
+    if(a.unit&&a.battle&&!a.guard&&['魔法反制','法術解析','終極無效化','法術保護','魔法炸彈客'].includes(b.name))return '為進攻留反制';
+    if(a.unit&&t.unit&&a.sacrifice&&Number(b.tribute_cost)>0)return '準備祭品';
+    if(t.unit&&!t.guard&&c.name==='紅星獎盃'&&Number(b.attack)>=4)return '獎盃進攻';
+    if(a.unit&&t.unit&&/合體/.test(a.text)&&aiLinkReason(c,b)==='合體')return '保留合體搭檔';
+  }
+  return '';
+}
+// 只有本方區域與敵方公開戰場參與。空位、剩餘能量、手牌與戰線每次重算。
+// 這些是選項間的小幅排序差，不解除保留條件、不推定立即已發動或戰鬥已成功。
+function aiTacticValue(p,c,action,spent=[]){
+  if(!c||!aiScorePlanning(p))return 0;
+  const a=aiCardPlan(c);
+  if(a.disabled||a.suppressed)return 0;
+  const side=getP(p),open=action==='opening',entry=action==='play'||action==='summon';
+  const cost=Array.isArray(spent)?spent:[];
+  const late=DUEL.countdown||side.earlyCondition||getP(3-p).earlyCondition;
+  const live=paUnits(p).filter(([k,u])=>!cost.includes(k)&&!u.taurusBlock&&!u.leavingByDestruction);
+  const at=(card,zone)=>card!==c&&!!aiTacticLink(c,card,zone);
+  const reserve=side.hand.some(b=>{
+    if(b===c||b.name==='魔法炸彈客'&&!side.deck.length)return false;
+    const link=aiTacticLink(c,b,'hand');
+    // 偷襲須先取得接力目標。起手保留原有喵喵賊調度，入場再算反制。
+    return !!link&&!(open&&link==='為進攻留反制'&&a.text.includes('偷襲'));
+  });
+  const board=live.some(([,u])=>at(u.card,'board'))||!a.field&&side.fieldCard&&at(side.fieldCard,'board');
+  const handOnly=a.reveal||a.events.includes('wheel_open')||c.name==='魔法炸彈客'&&side.deck.length>0;
+  if(action==='tribute'){
+    if(a.sacrifice)return -2;
+    if(c.name==='惡作劇的小朋友'&&side.grave.some(x=>at(x,'grave'))&&!late)return -2;
+    if(a.recycled&&side.fieldCard?.name!=='快樂墓園'&&
+       (c.name==='廢墟探險家'&&side.deck.length>0||['火把骷髏 小哀妮','雨傘妖怪','幽靈人口'].includes(c.name)&&!late))return -1;
+    return !late&&(reserve||board&&a.ability)?2:0;
+  }
+  if(open)return (reserve?1:0)+(a.guard&&live.length===0?1:0)+(a.react&&reserve?1:0);
+  if(entry&&action==='summon'&&a.immediate&&!a.ability&&!a.battle){
+    // 無立即收益。若還有施展主動效果或戰鬥的用途，交給下方單獨判斷。
+    return side.hand.includes(c)&&!late?-2:0;
+  }
+  let value=board?2:0;
+  if(reserve&&(!entry||aiHasEntrySpace(p,1,cost)))value++;
+  if(entry&&!late&&side.hand.includes(c)){
+    if(handOnly)value-=3;
+    if(a.recycled&&c.race==='骷髏人'&&side.hand.some(b=>b.name==='瘟疫教主'))value-=3;
+    if(a.reveal&&side.hand.some(b=>b!==c&&aiTacticLink(c,b,'hand')==='等待展示來源'))value-=2;
+  }
+  if(a.pay&&side.energy<a.pay)value-=2;
+  if(a.guard&&!live.length&&entry&&!late)value++;
+  if(a.battle&&entry&&!a.guard&&!late){
+    const ready=!(DUEL.turn===1&&DUEL.firstPlayer===p)&&side.noAttackTurn!==DUEL.turn&&
+      !DUEL.tacticMode&&[2,3].includes(DUEL.phIdx)&&paUnits(3-p).length>0;
+    if(!ready&&!a.immediate)value--;
+  }
+  if(a.summon&&a.immediate&&action==='play'&&!/敵方場上/.test(a.text)){
+    const need=c.name==='大樹'||c.name==='虛擬大蘑菇王'?3:2;
+    if(!aiHasEntrySpace(p,need,cost)&&!late)value-=2;
+  }
+  if(a.needs.length){
+    const unresolved=a.needs.every(([z,n])=>z==='board'?
+      side.fieldCard?.name!==n&&!live.some(([,u])=>u.card.name===n):
+      !side[z]?.some(x=>x.name===n&&x!==c));
+    if(unresolved&&a.immediate&&action==='play'&&!late)value-=2;
+  }
+  if((a.text.includes('墓地')||a.text.includes('還魂')||c.name==='小骷龍')&&side.grave.length&&
+     side.grave.some(b=>at(b,'grave'))&&!hasGraveGuard(p))value+=2;
+  if((a.text.includes('額外區')||c.name==='紅星獎盃'||/貫穿/.test(a.text))&&side.extra.some(b=>at(b,'extra')))value++;
+  if(action==='search'&&a.unit&&!late&&Number(c.tribute_cost)>live.length)value-=2;
+  if(action==='ability'&&a.summon&&!aiHasEntrySpace(p,1))value-=2;
+  return Math.min(4,Math.max(-4,value));
+}
+function aiBestAbility(p,options){
+  if(!aiScorePlanning(p)||options.length<2)return options[0];
+  // Preserve the engine order on ties and when choosing borrowed effects.
+  if(options.some(o=>o.part!==undefined))return options[0];
+  let best=options[0],score=-Infinity;
+  for(const o of options){
+    const value=aiTacticValue(p,getP(p).slots[o.slot].card,'ability');
+    if(value>score){score=value;best=o;}
+  }
+  return best;
+}
 function aiLiveCombo(p,c,vacated=[]){
   // 牌組相容性只用於配牌。實戰仍須扣掉祭品，檢查可用位置和立即效果。
   if(!aiScorePlanning(p)||!paIsUnitCard(c))return true;
@@ -4286,6 +4536,12 @@ const AI_RACE_TEMPO={
 };
 function aiSetupPersona(level,rival,line){
   if(level!=='normal'&&level!=='hard')return null;
+  // 普通只依宣告種族及已抽中的流派套用通過配對驗證的例外。
+  // 速攻流派也可能適合防守，不能一律用 rush 抵消守勢。
+  if(level==='normal'){
+    if(!Object.hasOwn(AI_RACE_TEMPO,rival?.race))return 'adaptive';
+    if(line?.title==='旅人戰陣'&&['歡樂島','藝術品','山羊族'].includes(rival.race))return 'guard';
+  }
   const pace=AI_RACE_TEMPO[rival?.race]??0;
   const plan=AI_LINE_PLANS[line?.title]?.style;
   // 流派只影響相近的判斷，不能重抽或改變流派機率。
@@ -13067,7 +13323,7 @@ function aiOpeningBonus(p,c,intel){
   const route=getP(p).aiRoute;
   const start=route==='show'?['馬戲團劇場','表演人偶','馬戲團好夥伴']:
     route==='retrofit'?['抗性機器人','星兔英雄號-H','旅人車車']:null;
-  return aiBaseOpeningBonus(p,c,intel)+(start?.includes(c.name)?14:0);
+  return aiBaseOpeningBonus(p,c,intel)+(start?.includes(c.name)?14:0)+aiTacticValue(p,c,'opening');
 }
 function aiBaseOpeningBonus(p,c,intel){
   if(aiNormalClassicMachine(p)){
@@ -20473,6 +20729,10 @@ function aiMagicChoices(p,allowed){
   }
   aiGuardChoice(p,options);
   aiGuardReserve(p,options);
+  if(options.length>1&&aiScorePlanning(p))for(const o of options){
+    if(o.priority>=0&&!o.lastResort&&!o.decisive&&!aiAssaultSpell(p,o.card)&&!usesAiDefenseTargets(p,o.card))
+      o.priority+=Math.max(0,aiTacticValue(p,o.card,'spell'))*.2;
+  }
   // Break ties among usable spells only. A learned order cannot enable an illegal or withheld spell.
   const route=aiActiveLine(p)&&aiLineProfile(p);
   if(route?.stage&&options.length>1&&aiLineStarted(p,route))for(const o of options){
@@ -20690,7 +20950,7 @@ function aiTakeTurn(delay=500){
       if(next&&upgradeFromHand(aiP,next.name,next.source,next.zone))return aiTakeTurn(600);
       const graveOrc=orcGraveOptions(aiP)[0];
       if(graveOrc&&useOrcGrave(aiP,graveOrc))return aiTakeTurn(500);
-      const ability=mainUnitOptions(aiP).find(o=>{
+      const legalAbilities=mainUnitOptions(aiP).filter(o=>{
         if(o.cancelsAttack)return false;
         if(aiScorePlanning(aiP)){
           const u=getP(aiP).slots[o.slot],name=o.part??fairyName(u);
@@ -20703,6 +20963,7 @@ function aiTakeTurn(delay=500){
         return aiHasEntrySpace(aiP,1)&&(aiHospitalReserve(aiP,[5])||
           !getP(aiP).hand.some(c=>c.name==='小骨灰'&&standardMaterials(aiP,c,true))||DUEL.stdSummonDone);
       });
+      const ability=aiBestAbility(aiP,legalAbilities);
       if(ability&&useMainUnitAbility(aiP,ability.slot,ability.part))return aiTakeTurn(600);
       const johnSlot=johnUpgradeSlots(aiP)[0];
       if(johnSlot&&upgradeJohn(aiP,johnSlot))return aiTakeTurn(600);
@@ -22338,6 +22599,7 @@ function aiSummonValue(p,c,played=false){
   if(aiScoreEngine({card:c}))v+=7;
   if(played&&c.effect?.includes('立即'))v+=aiHoldImmediate(p,c)?-30:6;
   if(aiScorePlanning(p)){
+    v+=aiTacticValue(p,c,played?'play':'summon');
     // 召喚沒有立即。只在確實要消耗手上實卡時扣留牌價值，墓地同名卡不受影響。
     if(!played&&side.hand.includes(c)&&effectDefinitions(c).some(d=>d.sourceOnly&&d.timing==='immediate'))v-=6;
     if(!DUEL.countdown&&!side.earlyCondition&&!getP(3-p).earlyCondition&&side.hand.includes(c)&&
@@ -22605,7 +22867,7 @@ function aiTributePlan(p,card,materials,needed){
 function aiBaseTributePlan(p,card,materials,needed){
   const side=getP(p),needsSpace=!hasFreeSlot(p),options=materials.map(key=>{
     const u=side.slots[key];
-    let loss=aiFieldValue(p,u);
+    let loss=aiFieldValue(p,u)+(u.taurusBlock?0:aiTacticValue(p,u.card,'tribute',[key]));
     if(aiScorePlanning(p)&&fieldTextCount(p,u,'闆娘助手')&&paUnits(p).some(([k,v])=>k[0]===key[0]&&aiPrintedDecay(v.card)))loss+=30;
     if(aiWildGarden(p)){
       if(aiWildKeeper(u.card))loss+=u.card.name==='教皇野人'?100:65;
@@ -22785,7 +23047,7 @@ function aiFairyRecovery(p,c){
   return aiRecoveryValue(p,c);
 }
 function aiDeploymentBonus(p,c,tributes,planning=false){
-  return aiBaseDeploymentBonus(p,c,tributes,planning)+aiRouteEntry(p,c,tributes||[]);
+  return aiBaseDeploymentBonus(p,c,tributes,planning)+aiRouteEntry(p,c,tributes||[])+aiTacticValue(p,c,'play',tributes);
 }
 function aiBaseDeploymentBonus(p,c,tributes,planning=false){
   if(aiScorePlanning(p)&&getP(p).race==='骷髏人'&&!DUEL.countdown){
@@ -24336,7 +24598,8 @@ function resolveSearchToHand(ctx,zones,eligible,message,{reveal=false,done=()=>{
   resolveShownCard(p,entry,ctx.card.name,receive);
 }
 function paSearchToHand(p, zones, eligible, message, { optional, shuffle = true, source = '', priority = null } = {}) {
-  const found = paChooseZone(p, zones, eligible, message, window.replayingLegacyPrivateSearch?.()?optional||zones.includes('deck'):optional, priority);
+  const rank=priority||(aiScorePlanning(p)?c=>aiTacticValue(p,c,'search'):null);
+  const found = paChooseZone(p, zones, eligible, message, window.replayingLegacyPrivateSearch?.()?optional||zones.includes('deck'):optional, rank);
   if (found) {
     if(found.zone==='grave'){
       if(!recoverGraveAt(p,found.index))return false;
