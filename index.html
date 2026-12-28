@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="zh-TW">
 <head>
-<meta name="xtcg-build" content="230">
-<meta name="xtcg-cache" content="xtcg-20261228-updates-244">
+<meta name="xtcg-build" content="231">
+<meta name="xtcg-cache" content="xtcg-20261228-updates-245">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>星靈王XTCG非官方線上版</title>
@@ -7577,6 +7577,37 @@ const AI_VERIFIED_ROUTES={
 function aiVerifiedRoute(race,index,level,persona){return battleRun((function*(race,index,level,persona){
   return AI_VERIFIED_ROUTES[(yield [level,race,index,persona].join('|'))]||null;
 }).apply(this,arguments));}
+// v231 配對驗收只通過旅人戰陣的兩個防守組。保持原本的起手、性格及抽派機率。
+// 只補起義旅人。人工核心、禁配、對局反制與已採用的研究先保留。
+function aiTravelerFormation(deck,level,persona,config,byName,rule,other,answer){return battleRun((function*(deck,level,persona,config,byName,rule,other,answer){
+  if((yield deck?.race)!=='特殊旅人'||deck.aiLine!==0||persona!=='guard'||!(yield ['normal','hard'].includes(level))||
+     !(yield config?.manual)||deck.aiProfile||deck.aiBranch!=null||deck.studyStyle!=null)return deck;
+  const {race,cards}=deck,manual=config.manual,line=AI_LINES[race][0],add='起義旅人';
+  if(cards[add]||!cards['旅店常客']||!cards['金白藍旅人']||!(yield aiFitsLine(deck,(yield byName.get(add))))||
+     !(yield isCardAllowed((yield byName.get(add)),race)))return deck;
+  const locks=new Set([...manual.shared,...manual.common,...(manual.lines[0]||[]),
+    ...line.signature,...line.open,...line.follow,...(AI_SHARED_CORES[race]||[]),
+    ...(yield aiProtectedAnswers(deck,other,rule||{},answer,level==='hard')),...((yield rule?.research?.pool)||[]),
+    ...(yield (yield battleIter(aiBattleGuards,"filter",n=>{return battleRun((function*(){return (cards[n]);}).call(this));})).slice(0,1))]);
+  const main=(yield battleIter((yield Object.keys(cards)),"filter",n=>{return battleRun((function*(){return (!(yield byName.get(n)).is_extra_card);}).call(this));}));
+  const free=n=>{return battleRun((function*(){return ((yield byName.get(n)).card_type==='單位卡'&&!(yield Number((yield byName.get(n)).tribute_cost)));}).call(this));};
+  const cost=n=>{return battleRun((function*(){return ((yield Number((yield byName.get(n)).mana_cost||0)));}).call(this));};
+  const units=(yield battleIter(main,"reduce",(v,n)=>{return battleRun((function*(){return (v+(yield free(n))*cards[n]);}).call(this));},0)),mana=(yield battleIter(main,"reduce",(v,n)=>{return battleRun((function*(){return (v+(yield cost(n))*cards[n]);}).call(this));},0));
+  const old=(yield aiDeckGaps(cards));
+  let best=deck,penalty=Infinity;
+  for(const drop of (yield main.reverse())){
+    if((yield locks.has(drop))||cards[drop]!==1)continue;
+    const budget=mana+(yield cost(add))-(yield cost(drop)),starters=units+(yield free(add))-(yield free(drop));
+    if(budget<13||budget>15||starters<(yield Math.min(7,units)))continue;
+    const next={...cards,[add]:1};delete next[drop];
+    if((yield battleIter(manual.bans,"some",pair=>{return battleRun((function*(){return ((yield battleIter(pair,"every",n=>{return battleRun((function*(){return (next[n]);}).call(this));})));}).call(this));}))||(yield validateOfficialDeck({...deck,cards:next})).length)continue;
+    const gaps=(yield aiDeckGaps(next));
+    if((yield battleIter(gaps,"some",n=>{return battleRun((function*(){return (!(yield old.includes(n)));}).call(this));})))continue;
+    const score=2*(yield Math.abs(mana-budget))+(yield Math.max(0,units-starters))+4*gaps.length;
+    if(score<penalty){penalty=score;best={...deck,cards:next,aiDeckGaps:gaps}}
+  }
+  return best;
+}).apply(this,arguments));}
 function aiRouteDeck(deck,route,config,byName,rule,other,hard,answer){return battleRun((function*(deck,route,config,byName,rule,other,hard,answer){
   // 公開驗證時有載入人工核心與禁配。未取得設定時不猜測哪些卡可以取代。
   if(!route||!deck||!(yield config?.manual))return deck;
@@ -7659,7 +7690,9 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=n
   const styled=result&&later?(yield aiPersonaDeck(result,persona,(yield playerDeck?.race),learningRule,byName,selection.answer,level==='hard',(yield cores?.manual))):result;
   const guarded=persona&&style==null?(yield aiDeckGuard(styled,cores,learningRule,(yield playerDeck?.race),level==='hard',selection.answer,byName)):styled;
   const route=!inherited&&style==null&&persona&&(yield aiVerifiedRoute(race,deck.aiLine,level,persona));
-  const final=(yield aiRouteDeck(guarded,route,cores,byName,learningRule,(yield playerDeck?.race),level==='hard',selection.answer));
+  const routed=(yield aiRouteDeck(guarded,route,cores,byName,learningRule,(yield playerDeck?.race),level==='hard',selection.answer));
+  const final=inherited||style!=null||classic?routed:
+    (yield aiTravelerFormation(routed,level,persona,cores,byName,learningRule,(yield playerDeck?.race),selection.answer));
   if(final&&style==null)final.aiDeckGaps=(yield aiDeckGaps(final.cards));
   return final;
 }).apply(this,arguments));}
@@ -40046,6 +40079,9 @@ document.addEventListener('DOMContentLoaded',()=>{
 document.addEventListener('DOMContentLoaded',()=>{
   // Add the newest entry first. The button, date groups and read marker all use this list.
   const releases=[
+    {version:231,date:'2026-12-28',title:"特殊旅人防守配牌調整",items:[
+      "普通與困難 AI 使用「旅人戰陣」防守型時，會在保留核心與反制牌的前提下補入起義旅人，搭配旅店常客、金白藍旅人鋪場。若與禁止混搭或牌組限制衝突，維持原配牌。"
+    ]},
     {version:230,date:'2026-12-28',title:"亡靈法師反制修正與 AI 出牌判斷",items:[
       "修正亡靈法師還魂反制無影腳時，攻擊可能停在等待結算的問題。",
       "普通與困難 AI 會比較效果代價、入場空間及保留手牌的價值，並改善花苞養成與同排衰退保護的安排。",
@@ -41022,7 +41058,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 </dialog>
 <script>
 (()=>{
-  const build=/* LEARNING_BUILD */230;
+  const build=/* LEARNING_BUILD */231;
   const choice=document.getElementById('learnSolo'),status=document.getElementById('learnStatus');
   const key='xtcg-learning-opt-in-v1';
   const confirm=document.getElementById('learnConfirm'),ask=document.getElementById('learnAsk');
@@ -42912,7 +42948,7 @@ button.hd-enlarge svg{width:16px;height:16px;flex:none}
 #starHome nav [data-resume]::after{grid-area:1/3/3/4;justify-self:start;margin-right:10px}
 #starHome [data-resume] small{display:block;grid-area:2/2;color:#a0f6ed;letter-spacing:normal;font:500 12px/1.55 system-ui}
 </style>
-<dialog id="checkpointDialog" data-build="230" aria-labelledby="checkpointTitle">
+<dialog id="checkpointDialog" data-build="231" aria-labelledby="checkpointTitle">
   <h2 id="checkpointTitle">繼續未完成的對戰</h2>
   <p id="checkpointInfo"></p>
   <small id="checkpointNote"></small>
@@ -43372,9 +43408,9 @@ document.addEventListener('DOMContentLoaded',()=>{
   function snapshot(b,lines){
     const d=b||DUEL,me=b?roomView.seat+1:1;
     const names=pile=>(pile||[]).map(c=>typeof c==='string'?c:c?.name).filter(n=>typeof n==='string');
-    const detail={format:'xtcg-public-1',build:230,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
+    const detail={format:'xtcg-public-1',build:231,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
       mode:b?'連線':d.adventure?'冒險':'單機',actions:lines.slice(-100),sides:[]};
-    const header=['v230 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
+    const header=['v231 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
     for(const p of [1,2]){
       const s=b?b.sides[p-1]:getP(p),field=b?s.field:s.fieldCard?.name;
       const side={race:s.race,score:b?s.score:calcScore(p).total,reward:s.reward,field:field||null,

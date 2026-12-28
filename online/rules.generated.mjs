@@ -5498,6 +5498,37 @@ const AI_VERIFIED_ROUTES={
 function aiVerifiedRoute(race,index,level,persona){
   return AI_VERIFIED_ROUTES[[level,race,index,persona].join('|')]||null;
 }
+// v231 配對驗收只通過旅人戰陣的兩個防守組。保持原本的起手、性格及抽派機率。
+// 只補起義旅人。人工核心、禁配、對局反制與已採用的研究先保留。
+function aiTravelerFormation(deck,level,persona,config,byName,rule,other,answer){
+  if(deck?.race!=='特殊旅人'||deck.aiLine!==0||persona!=='guard'||!['normal','hard'].includes(level)||
+     !config?.manual||deck.aiProfile||deck.aiBranch!=null||deck.studyStyle!=null)return deck;
+  const {race,cards}=deck,manual=config.manual,line=AI_LINES[race][0],add='起義旅人';
+  if(cards[add]||!cards['旅店常客']||!cards['金白藍旅人']||!aiFitsLine(deck,byName.get(add))||
+     !isCardAllowed(byName.get(add),race))return deck;
+  const locks=new Set([...manual.shared,...manual.common,...(manual.lines[0]||[]),
+    ...line.signature,...line.open,...line.follow,...(AI_SHARED_CORES[race]||[]),
+    ...aiProtectedAnswers(deck,other,rule||{},answer,level==='hard'),...(rule?.research?.pool||[]),
+    ...aiBattleGuards.filter(n=>cards[n]).slice(0,1)]);
+  const main=Object.keys(cards).filter(n=>!byName.get(n).is_extra_card);
+  const free=n=>byName.get(n).card_type==='單位卡'&&!Number(byName.get(n).tribute_cost);
+  const cost=n=>Number(byName.get(n).mana_cost||0);
+  const units=main.reduce((v,n)=>v+free(n)*cards[n],0),mana=main.reduce((v,n)=>v+cost(n)*cards[n],0);
+  const old=aiDeckGaps(cards);
+  let best=deck,penalty=Infinity;
+  for(const drop of main.reverse()){
+    if(locks.has(drop)||cards[drop]!==1)continue;
+    const budget=mana+cost(add)-cost(drop),starters=units+free(add)-free(drop);
+    if(budget<13||budget>15||starters<Math.min(7,units))continue;
+    const next={...cards,[add]:1};delete next[drop];
+    if(manual.bans.some(pair=>pair.every(n=>next[n]))||validateOfficialDeck({...deck,cards:next}).length)continue;
+    const gaps=aiDeckGaps(next);
+    if(gaps.some(n=>!old.includes(n)))continue;
+    const score=2*Math.abs(mana-budget)+Math.max(0,units-starters)+4*gaps.length;
+    if(score<penalty){penalty=score;best={...deck,cards:next,aiDeckGaps:gaps}}
+  }
+  return best;
+}
 function aiRouteDeck(deck,route,config,byName,rule,other,hard,answer){
   // 公開驗證時有載入人工核心與禁配。未取得設定時不猜測哪些卡可以取代。
   if(!route||!deck||!config?.manual)return deck;
@@ -5580,7 +5611,9 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=n
   const styled=result&&later?aiPersonaDeck(result,persona,playerDeck?.race,learningRule,byName,selection.answer,level==='hard',cores?.manual):result;
   const guarded=persona&&style==null?aiDeckGuard(styled,cores,learningRule,playerDeck?.race,level==='hard',selection.answer,byName):styled;
   const route=!inherited&&style==null&&persona&&aiVerifiedRoute(race,deck.aiLine,level,persona);
-  const final=aiRouteDeck(guarded,route,cores,byName,learningRule,playerDeck?.race,level==='hard',selection.answer);
+  const routed=aiRouteDeck(guarded,route,cores,byName,learningRule,playerDeck?.race,level==='hard',selection.answer);
+  const final=inherited||style!=null||classic?routed:
+    aiTravelerFormation(routed,level,persona,cores,byName,learningRule,playerDeck?.race,selection.answer);
   if(final&&style==null)final.aiDeckGaps=aiDeckGaps(final.cards);
   return final;
 }
