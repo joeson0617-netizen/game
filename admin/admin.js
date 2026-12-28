@@ -453,6 +453,7 @@ function closeStudy(){
   $('coreEditor')?.replaceChildren();
   $('lineBatch')?.replaceChildren();
   $('decisionReview')?.replaceChildren();
+  $('rosterReview')?.replaceChildren();
   for(const id of ['researchBatch','studySelection','studyOverview','studyProgress','studyMatchups','studyVideos','studyReplay','studyStats','studyLines','studyTables','studyPolicy','studyHistory','studyState','studyMessage','studyRace','studyBuild','studyReceipt','studyEligible'])$(id).replaceChildren();
   for(const id of ['studySource','studyLevel','studySeat','studyStyle','studyPersona'])$(id).selectedIndex=0;
   $('learnTab').textContent='AI 學習中心';
@@ -638,6 +639,41 @@ async function lineBatchAction(data,op){
       }
     }
   }
+}
+function renderRosterReview(data){
+  const root=$('rosterReview'),rows=data.rosterReview;
+  if(!root)return;
+  if(!rows?.length){root.textContent='等待新版學習服務提供配牌驗證資料。';return}
+  const box=studyBox('researchPanel'),filters=studyBox('studyActions'),body=studyBox('studyPanel');
+  const labels={queued:'待初選',alert:'退步待複查',running:'驗證中',retry:'中斷待重試',repeat:'待複驗',adopted:'比較通過',skipped:'初選未入選',rejected:'未通過'};
+  const done=rows.filter(r=>['adopted','skipped','rejected'].includes(r.state)).length;
+  const bar=elStudy('progress');bar.max=rows.length;bar.value=done;
+  bar.setAttribute('aria-label','玩家配牌已結案組數');
+  box.append(elStudy('strong',done+' / '+rows.length+' 已結案 · 套用混合配牌 '+rows.filter(r=>r.chosen).length+' 組'+(data.paused?' · 驗證暫停':'')),bar,
+    elStudy('p','勇者公會優先。依完整主牌、實戰順序與社團共通卡位提出候選。普通、困難和三種開局性格各自驗證，初選後另測 512 組。勝率需增加至少 2 個百分點並通過配對檢定。'),
+    elStudy('p','同族每新增 12 場可學習戰況會重新取樣。退步訊號只會安排對照複查。還原原配牌也要通過同一門檻。下表的勝場是 AI 模擬成績。'));
+  function select(id,label,options,initial=''){
+    const old=$(id)?.value??initial;
+    const item=studySelect(id,label,options,filters);
+    if(options.some(([k])=>k===old))item.value=old;
+    item.onchange=draw;return item;
+  }
+  const race=select('rosterRace','種族',[['','全部種族'],...[...new Set(rows.map(r=>r.race))].map(r=>[r,r])],
+    rows.find(r=>r.state==='running')?.race||'勇者公會');
+  const difficulty=select('rosterLevel','難度',[['','全部'],['normal','普通'],['hard','困難']]);
+  const style=select('rosterStyle','性格',[['','全部'],['assault','進攻型'],['guard','防守型'],['adaptive','自適應型']]);
+  const status=select('rosterStatus','進度',[['','全部'],['active','已套用'],...Object.entries(labels)]);
+  function draw(){
+    const subset=rows.filter(r=>(!race.value||r.race===race.value)&&(!difficulty.value||r.level===difficulty.value)&&
+      (!style.value||style.value===r.persona)&&(!status.value||(status.value==='active'?r.chosen:r.state===status.value)));
+    const cells=subset.map(r=>[r.race+' · '+r.title,difficulties[r.level],labels[r.state],r.chosen?'混合配牌':'原配牌',
+      r.check?'還原對照':r.games==null?'待取樣':r.games+' 場 · '+r.lists+' 副 · 社團 '+r.club+' 卡位',
+      r.screen?r.screen.baseWins+' → '+r.screen.candidateWins:'—',
+      r.pairs?r.baseWins+' → '+r.candidateWins+' 勝（'+r.pairs+' 組）':'—',r.reason||'']);
+    body.replaceChildren(elStudy('p','符合條件 '+subset.length+' 組'),
+      studyTable(['種族、流派與性格','難度','進度','現行配牌','依據','初選勝場','正式驗證','最近結果'],cells,'沒有符合條件的配牌。'));
+  }
+  box.append(filters,body);root.replaceChildren(box);draw();
 }
 function renderDecisionReview(data){
   const root=$('decisionReview'),rows=data.decisionReview;
@@ -916,12 +952,13 @@ function releasePanel(data){
   const jobs=data.active??data.pendingJobs??[];
   const queued=data.research?.rows.filter(r=>r.state==='queued').length||0;
   const lineWaiting=data.lineBatch?.rows.filter(r=>r.state==='queued').length||0;
+  const rosterWaiting=data.rosterReview?.filter(r=>['queued','retry','repeat','alert'].includes(r.state)).length||0;
   const decisionWaiting=data.decisionReview?.filter(r=>['queued','retry','repeat'].includes(r.state)).length||0;
   const silent=jobs.length&&jobs.every(j=>Date.now()-(j.progress?.at||j.issued||Date.now())>12*60000);
   const state=data.paused?'管理員已暫停':silent?'超過 12 分鐘未回報，請查看 GitHub 執行狀態':
     jobs.length?'正在驗證':data.versionPause?'上輪因版本更新暫停驗證，等待新版接續':data.deferred?'驗證延後，請核對版本':
     data.validation?.more?'等待下一批連續驗證':
-    (decisionWaiting||lineWaiting&&!data.lineBatch.paused||queued&&!data.research?.batch?.paused)?'等待驗證':
+    (rosterWaiting||decisionWaiting||lineWaiting&&!data.lineBatch.paused||queued&&!data.research?.batch?.paused)?'等待驗證':
     lineWaiting?'流派批次已暫停':queued?'研究批次已暫停':'目前沒有執行中的驗證';
   const cards=elStudy('div');cards.className='release-grid';
   const add=(name,value)=>{
@@ -938,6 +975,7 @@ function releasePanel(data){
   add('執行中組合',String(jobs.length));
   add('研究批次排隊中',String(queued));
   if(data.lineBatch)add('流派批次排隊中',String(lineWaiting));
+  if(data.rosterReview)add('玩家配牌待驗證或複查',String(rosterWaiting));
   if(data.decisionReview)add('戰術性格待初選、複驗或重試',String(decisionWaiting));
   if(data.validation)validationPanel(data.validation,add);
   root.replaceChildren(cards);
@@ -974,6 +1012,7 @@ function renderStudyStatus(data){
     renderLearningOverview(data);
     renderLineBatch(data);
     renderDecisionReview(data);
+  renderRosterReview(data);
     renderLineStats(data);
     const jobs=data.pendingJobs??(data.pending?[data.pending]:[]);
     const status=data.paused?'驗證已暫停':jobs.length?(data.active?'驗證工作 · ':'待驗證 · ')+jobs.map(job=>difficulties[job.level]+' '+job.race).join('、'):data.versionPause?'上輪因版本更新暫停驗證，等待新版接續':'開放驗證';
@@ -1104,7 +1143,8 @@ function renderPolicyDetails(policy){
 }
 const studyLevels=['easy','normal','hard'];
 const validationPaths={
-  decision:['戰術分組','各族流派、難度及開局性格獨立比較。只採用通過正式配對檢定的組合。'],
+  roster:['玩家配牌','依完整主牌與玩家連動分別驗證，通過後才套用。'],
+    decision:['戰術分組','各族流派、難度及開局性格獨立比較。只採用通過正式配對檢定的組合。'],
   line:['流派自動優化','玩家主牌組與出牌連動產生候選，和各流派輪換先後手，通過獨立驗證才加入。'],
   league:['四組對練','最多四套候選牌組，對戰 19 族的第一派、第二派及搶攻、守勢對照組。初選 304 組，正式配對重新抽取開局。'],
   explore:['組牌探索','普通、困難可試驗冷門卡、費用配置、連動及局勢戰術。'],

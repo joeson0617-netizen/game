@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="zh-TW">
 <head>
-<meta name="xtcg-build" content="232">
-<meta name="xtcg-cache" content="xtcg-20261228-updates-246">
+<meta name="xtcg-build" content="233">
+<meta name="xtcg-cache" content="xtcg-20261228-updates-247">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>星靈王XTCG非官方線上版</title>
@@ -7898,6 +7898,51 @@ function aiRouteDeck(deck,route,config,byName,rule,other,hard,answer){return bat
   }
   return deck;
 }).apply(this,arguments));}
+// v233. Only the validated opening scope may change the original line.
+// Carry the entire extra zone and the opponent-specific answer through the rebuild.
+function aiPlayerFormation(deck,level,persona,config,byName,rule,other,answer){return battleRun((function*(deck,level,persona,config,byName,rule,other,answer){
+  if(!deck||!(yield config?.formations)||deck.aiBranch!=null||deck.studyStyle!=null)return deck;
+  const scope=(yield aiDecisionScope(level,{...deck,aiPersona:persona}));
+  const plan=scope&&config.formations[scope];
+  if(!plan||!(yield Array.isArray(plan.cards))||plan.cards.length>8||!(yield Array.isArray(plan.steps))||plan.steps.length>3)return deck;
+  const {race,aiLine:i}=deck,line=AI_LINES[race][i];
+  const manual=config.manual||{shared:[],common:[],lines:[],bans:[]},hard=level==='hard';
+  const allowed=n=>{return battleRun((function*(){
+    const c=(yield byName.get(n));
+    return c&&!c.is_extra_card&&(yield getCardLimit(c))>0&&(yield isCardAllowed(c,race))&&(yield aiFitsLine(deck,c));
+  }).call(this));};
+  const fixed=[...new Set([...manual.shared,...manual.common,...(manual.lines[i]||[]),
+    ...line.signature,...(yield battleIter([...line.open,...line.follow,...((yield deck.aiProfile?.cards)||[]),
+      ...((yield rule?.research?.pool)||[]),...(yield aiProtectedAnswers(deck,other,rule||{},answer,hard))],"filter",n=>{return battleRun((function*(){return (deck.cards[n]);}).call(this));}))])];
+  const bans=manual.bans;
+  const wanted=(yield fixed.slice());
+  for(const n of plan.cards){
+    if(!(yield allowed(n))||(yield wanted.includes(n))||(yield battleIter(bans,"some",pair=>{return battleRun((function*(){return ((yield pair.includes(n))&&(yield battleIter(pair,"every",x=>{return battleRun((function*(){return (x===n||(yield wanted.includes(x)));}).call(this));})));}).call(this));})))continue;
+    (yield wanted.push(n));
+  }
+  // Previously approved swaps and staged lines keep every card. Only test sequencing on them.
+  if(deck.aiProfile)wanted.length=fixed.length;
+  const extra=(yield battleIter((yield Object.keys(deck.cards)),"filter",n=>{return battleRun((function*(){return ((yield byName.get(n)).is_extra_card);}).call(this));}));
+  const free=cards=>{return battleRun((function*(){return ((yield battleIter((yield Object.keys(cards)),"reduce",(s,n)=>{return battleRun((function*(){
+    const c=(yield byName.get(n));
+    return s+(!c.is_extra_card&&c.card_type==='單位卡'&&!(yield Number(c.tribute_cost))?cards[n]:0);
+  }).call(this));},0)));}).call(this));};
+  const old=(yield aiDeckGaps(deck.cards));
+  let result=deck;
+  // A late optional support may not fit. Rebuild from the incumbent each time.
+  for(;wanted.length>fixed.length;(yield wanted.pop())){
+    const lines=(yield battleIter(AI_LINES[race],"map",(_,j)=>{return battleRun((function*(){return (j===i?wanted:manual.lines[j]||[]);}).call(this));}));
+    const next=(yield aiApplyCoreRules(deck,{...config,manual:{...manual,lines}},byName,rule,other,hard,answer));
+    if(!next||!(yield battleIter(wanted,"every",n=>{return battleRun((function*(){return (next.cards[n]);}).call(this));}))||(yield battleIter(bans,"some",pair=>{return battleRun((function*(){return ((yield battleIter(pair,"every",n=>{return battleRun((function*(){return (next.cards[n]);}).call(this));})));}).call(this));}))||
+       !(yield battleIter(extra,"every",n=>{return battleRun((function*(){return (next.cards[n]===deck.cards[n]);}).call(this));}))||(yield validateOfficialDeck(next)).length)continue;
+    const mana=(yield battleIter((yield Object.keys(next.cards)),"reduce",(sum,n)=>{return battleRun((function*(){return (sum+((yield byName.get(n)).is_extra_card?0:(yield Number((yield byName.get(n)).mana_cost||0))*next.cards[n]));}).call(this));},0));
+    if(mana<13||mana>15||(yield free(next.cards))<(yield Math.min(7,(yield free(deck.cards)))))continue;
+    if((yield battleIter((yield aiDeckGaps(next.cards)),"some",n=>{return battleRun((function*(){return (!(yield old.includes(n)));}).call(this));})))continue;
+    result=next;break;
+  }
+  const steps=(yield battleIter(plan.steps,"filter",n=>{return battleRun((function*(){return ((yield allowed(n))&&result.cards[n]);}).call(this));}));
+  return {...result,aiFormation:{steps,stage:plan.stage,guild:race==='勇者公會'&&i===2},aiDeckGaps:(yield aiDeckGaps(result.cards))};
+}).apply(this,arguments));}
 function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=null,classic=false,style=null,persona=null,cores=null,inherited=false){return battleRun((function*(){
   // A learned branch inherits its parent's compatibility rules, locks and extra zone.
   const lab=!classic&&style==null&&level!=='easy'&&(yield learningRule?.lineLab);
@@ -7915,7 +7960,8 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=n
       if(!base)return base;
       const result=(yield aiTrialSwap(base,profile,manual));
       if(result!==base)result.aiProfile=profile;
-      return result;
+      return !inherited&&(yield cores?.formations)&&result.aiProfile?
+        (yield aiPlayerFormation(result,level,persona,cores,new Map((yield battleIter(CARDS,"map",c=>{return battleRun((function*(){return ([c.name,c]);}).call(this));}))),learningRule,(yield playerDeck?.race))):result;
     }
     // Older manual settings only have two slots. Expand a copy for this deck
     // so later lines inherit the same locks without rewriting stored rules.
@@ -7928,7 +7974,8 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=n
       if(deck&&(yield battleIter(pins,"every",n=>{return battleRun((function*(){return (deck.cards[n]);}).call(this));}))&&!(yield battleIter(manual.bans,"some",pair=>{return battleRun((function*(){return ((yield battleIter(pair,"every",n=>{return battleRun((function*(){return (deck.cards[n]);}).call(this));})));}).call(this));}))){
         deck.aiProfile=profile;
         if(index>=count){deck.aiBranch=10+index-count;deck.name=race+' · '+(yield profile.cards.join('＋'));}
-        return deck;
+        return !inherited&&(yield cores?.formations)&&index<count?
+          (yield aiPlayerFormation(deck,level,persona,cores,new Map((yield battleIter(CARDS,"map",c=>{return battleRun((function*(){return ([c.name,c]);}).call(this));}))),learningRule,(yield playerDeck?.race))):deck;
       }
     }
     // A later manual edit always wins over the tested package.
@@ -7949,6 +7996,8 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=n
   const routed=(yield aiRouteDeck(guarded,route,cores,byName,learningRule,(yield playerDeck?.race),level==='hard',selection.answer));
   const final=inherited||style!=null||classic?routed:
     (yield aiTravelerFormation(routed,level,persona,cores,byName,learningRule,(yield playerDeck?.race),selection.answer));
+  if(!inherited&&style==null&&!classic&&(yield cores?.formations))
+    return (yield aiPlayerFormation(final,level,persona,cores,byName,learningRule,(yield playerDeck?.race),selection.answer));
   if(final&&style==null)final.aiDeckGaps=(yield aiDeckGaps(final.cards));
   return final;
 }).apply(this,arguments));}
@@ -8206,6 +8255,7 @@ function buildPState(deckOrId){return battleRun((function*(deckOrId){
     name:d.name,race:d.race,deck:dk,hand:(yield dk.splice(0,4)),extra:ex,
     ...(d.aiProfile?{aiProfile:d.aiProfile,aiBranch:d.aiBranch}:{}),
     ...(d.aiRoute?{aiRoute:d.aiRoute}:{}),
+    ...(d.aiFormation?{aiFormation:d.aiFormation}:{}),
     ...(d.aiLine!=null?{aiLine:d.aiLine}:{}),...(d.studyStyle?{studyStyle:d.studyStyle}:{}),...(d.aiPersona?{aiPersona:d.aiPersona}:{}),
     grave:[],exile:[],wheel:[],fieldCard:null,slots:{},
     reward:0,energy:0,mullDone:false
@@ -13178,7 +13228,40 @@ function aiLineStarted(p,profile,tributes=[]){return battleRun((function*(){
   const turn=(yield DUEL.lineLeadTurn?.[p]);
   return !!profile.stage&&turn!=null&&turn>=DUEL.turn-1&&turn<=DUEL.turn;
 }).apply(this,arguments));}
+function aiFormationBonus(p,c,opening,tributes){return battleRun((function*(p,c,opening,tributes){
+  const side=(yield getP(p)),plan=side.aiFormation;
+  if(!plan||!(yield aiActiveLine(p))||c.card_type!=='單位卡')return 0;
+  const has=n=>{return battleRun((function*(){return ((yield battleIter(side.hand,"some",x=>{return battleRun((function*(){return (x!==c&&x.name===n);}).call(this));})));}).call(this));};
+  const kept=n=>{return battleRun((function*(){return ((yield battleIter((yield paUnits(p)),"some",([k,u])=>{return battleRun((function*(){return (!(yield tributes.includes(k))&&!u.taurusBlock&&(yield fieldUnitName(u))===n);}).call(this));})));}).call(this));};
+  const room=opening||(yield aiHasEntrySpace(p,2,tributes));
+  if(plan.guild){
+    const coin='金幣小魔',spare=n=>{return battleRun((function*(){return ((yield battleIter(side.extra,"some",x=>{return battleRun((function*(){return (x.name===n);}).call(this));})));}).call(this));};
+    if(c.name==='小魔隊長')return room&&(yield spare(coin))?(opening?8:15):0;
+    if(c.name==='小魔護士'){
+      if(opening)return (yield has('小魔隊長'))?4:0;
+      const grave=(yield battleIter(side.grave,"some",x=>{return battleRun((function*(){return (x.name===coin);}).call(this));}))||(yield battleIter(tributes,"some",k=>{return battleRun((function*(){return ((yield side.slots[k]?.card.name)===coin);}).call(this));}));
+      return room&&grave&&!(yield hasGraveGuard(p))?14:DUEL.countdown?0:-12;
+    }
+    if(c.name==='葉靈訓練師 米兒'){
+      // A defensive response stays in hand. Never cast it just to make a Leaf.
+      const ready=(yield battleIter(side.hand,"some",x=>{return battleRun((function*(){return ((yield isMagicCard(x))&&!(yield isFieldCard(x))&&!(yield ['削弱藥水','睡眠反擊拳','法術保護','魔法反制'].includes(x.name)));}).call(this));}));
+      return room&&ready&&(yield spare('葉靈'))?(opening?9:16):0;
+    }
+  }
+  const stage=opening?'opening':DUEL.countdown?'countdown':DUEL.turn<=4?'opening':'middle';
+  if(plan.stage!=='any'&&plan.stage!==stage)return 0;
+  const i=(yield plan.steps.indexOf(c.name));
+  if(i<0||!room||!opening&&(yield aiReservedBomber(p,c)))return 0;
+  const lead=plan.steps[i-1],next=plan.steps[i+1];
+  if(lead&&!opening&&(yield kept(lead)))return 11;
+  if(next&&(yield has(next)))return opening?6:9;
+  return !opening&&(yield has(lead))&&!DUEL.countdown?-4:0;
+}).apply(this,arguments));}
 function aiLineBonus(p,c,opening,tributes=[]){return battleRun((function*(){
+  const bonus=(yield aiOriginalLineBonus(p,c,opening,tributes));
+  return bonus<0||!(yield getP(p)).aiFormation?bonus:bonus+(yield aiFormationBonus(p,c,opening,tributes));
+}).apply(this,arguments));}
+function aiOriginalLineBonus(p,c,opening,tributes=[]){return battleRun((function*(){
   const line=(yield aiActiveLine(p)),plan=line&&AI_LINE_PLANS[line.title];
   if(c.name==='野神殿的後花園'&&(yield aiWildGarden(p)))return opening?38:(yield aiFieldUtility(p,c));
   if((yield aiScorePlanning(p))&&c.name==='闆娘助手'&&((yield battleIter((yield getP(p)).hand,"some",aiPrintedDecay))||(yield battleIter((yield paUnits(p)),"some",([,u])=>{return battleRun((function*(){return ((yield aiPrintedDecay(u.card)));}).call(this));}))))
@@ -40342,6 +40425,9 @@ document.addEventListener('DOMContentLoaded',()=>{
 document.addEventListener('DOMContentLoaded',()=>{
   // Add the newest entry first. The button, date groups and read marker all use this list.
   const releases=[
+    {version:233,date:'2026-12-28',title:"AI 玩家牌組與實戰連動",items:[
+      "勇者公會優先，分種族、流派、難度與戰術性格比較玩家連動和混合配牌。驗證通過才採用，退步時自動複查。"
+    ]},
     {version:232,date:'2026-12-28',title:"戰術驗證接續與單卡連動",items:[
       "一般驗證在其他項目用完時接續戰術性格分組，手動連續驗證也能分批完成。學習中心顯示待驗與跨版保留數。",
       "普通 AI 抽到旅人戰陣，對上歡樂島、藝術品或山羊族會選防守型。只看公開種族，保留等機率抽派。",
@@ -41326,7 +41412,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 </dialog>
 <script>
 (()=>{
-  const build=/* LEARNING_BUILD */232;
+  const build=/* LEARNING_BUILD */233;
   const choice=document.getElementById('learnSolo'),status=document.getElementById('learnStatus');
   const key='xtcg-learning-opt-in-v1';
   const confirm=document.getElementById('learnConfirm'),ask=document.getElementById('learnAsk');
@@ -41405,6 +41491,10 @@ document.addEventListener('DOMContentLoaded',()=>{
       policy=data.policy;decisions=data.decisions||null;cores={...data.provisional,...data.cores};
       for(const [race,manual] of Object.entries(data.coreRules||{}))cores[race]={learned:cores[race]||[],manual};
       last=Date.now();
+      for(const [race,formations] of Object.entries(data.formations||{})){
+        const group=cores[race];
+        cores[race]={...(Array.isArray(group)?{learned:group}:group),formations};
+      }
     }catch{policy=null;decisions=null;cores=null;picks.clear()}finally{
       pending=false;
     }
@@ -43216,7 +43306,7 @@ button.hd-enlarge svg{width:16px;height:16px;flex:none}
 #starHome nav [data-resume]::after{grid-area:1/3/3/4;justify-self:start;margin-right:10px}
 #starHome [data-resume] small{display:block;grid-area:2/2;color:#a0f6ed;letter-spacing:normal;font:500 12px/1.55 system-ui}
 </style>
-<dialog id="checkpointDialog" data-build="232" aria-labelledby="checkpointTitle">
+<dialog id="checkpointDialog" data-build="233" aria-labelledby="checkpointTitle">
   <h2 id="checkpointTitle">繼續未完成的對戰</h2>
   <p id="checkpointInfo"></p>
   <small id="checkpointNote"></small>
@@ -43676,9 +43766,9 @@ document.addEventListener('DOMContentLoaded',()=>{
   function snapshot(b,lines){
     const d=b||DUEL,me=b?roomView.seat+1:1;
     const names=pile=>(pile||[]).map(c=>typeof c==='string'?c:c?.name).filter(n=>typeof n==='string');
-    const detail={format:'xtcg-public-1',build:232,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
+    const detail={format:'xtcg-public-1',build:233,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
       mode:b?'連線':d.adventure?'冒險':'單機',actions:lines.slice(-100),sides:[]};
-    const header=['v232 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
+    const header=['v233 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
     for(const p of [1,2]){
       const s=b?b.sides[p-1]:getP(p),field=b?s.field:s.fieldCard?.name;
       const side={race:s.race,score:b?s.score:calcScore(p).total,reward:s.reward,field:field||null,

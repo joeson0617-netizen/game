@@ -108,7 +108,7 @@ async function compare(job,play,playVariants,progress){
 
 // No training samples leave the database. Workers receive only aggregate weights.
 export async function train({origin,key,level,selectedOnly=false,continuous=false,batch=1,
-  reportRun=continuous,runId=crypto.randomUUID(),onFinish=()=>{},videos=false,research=false,league=false,evolve=false,play=arena.simulate,playVariants=arena.simulateVariants,request=fetch}){
+  playerStudy=false,reportRun=continuous,runId=crypto.randomUUID(),onFinish=()=>{},videos=false,research=false,league=false,evolve=false,play=arena.simulate,playVariants=arena.simulateVariants,request=fetch}){
   if(level!==undefined&&!['easy','normal','hard'].includes(level))throw Error('驗證難度不符');
   if(selectedOnly&&level)throw Error('指定驗證不能與整輪驗證並用');
   if(continuous&&(level||selectedOnly||!videos||!research||!evolve||!reportRun||
@@ -162,7 +162,7 @@ export async function train({origin,key,level,selectedOnly=false,continuous=fals
         console.log('本次排程已執行 '+minutes+' 分鐘，剩餘工作留待下次。');
         break;
       }
-      const claim=await call(selectedOnly?{action:'selectedTrial',selectionId}:{action:'trial',...(run&&{run}),...(evolve&&!level&&{evolve:true,...(run&&{decisionStudy:true})}),...(research&&{research:true,slot:n%10,...(league&&{league:true})}),...(videos&&{videos:true}),...(level?{level,exclude:visited}:!continuous&&deferredKeys.size?{defer:[...deferredKeys]}:{})});
+      const claim=await call(selectedOnly?{action:'selectedTrial',selectionId}:{action:'trial',...(run&&{run}),...(evolve&&!level&&{evolve:true,...(run&&{decisionStudy:true,...(playerStudy&&{playerStudy:true})})}),...(research&&{research:true,slot:n%10,...(league&&{league:true})}),...(videos&&{videos:true}),...(level?{level,exclude:visited}:!continuous&&deferredKeys.size?{defer:[...deferredKeys]}:{})});
       if(claim.versionChanged)return stopForUpgrade(claim);
       const {job,deferred,workerBuild,notice}=claim;
       if(deferred){console.log('房間服務 v'+workerBuild+' 使用不同的對戰程式，待更新排程後再驗證。');return decisions}
@@ -171,6 +171,7 @@ export async function train({origin,key,level,selectedOnly=false,continuous=fals
         if(!job.selectionId||(selectionId&&job.selectionId!==selectionId))throw Error('指定工作不符');
         selectionId=job.selectionId;
       }
+      if(job.lineTest?.roster)console.log('玩家配牌分組',job.level,job.race,job.lineTest.title);
       if(job.lineTest?.persona)console.log('戰術分組',job.level,job.race,job.lineTest.title);
       if(job.lineTest?.manualId)console.log('流派批次',job.lineTest.position+1,job.level,job.race,job.lineTest.title);
       if(job.batchId)console.log('研究批次',job.level,job.race,job.variants.map(v=>v.key).join('、'));
@@ -239,7 +240,7 @@ export async function train({origin,key,level,selectedOnly=false,continuous=fals
 }
 if(import.meta.main){
   const env=process.env,continuous=env.XTCG_CONTINUOUS==='true';
-  await train({selectedOnly:env.XTCG_SELECTED_ONLY==='true',videos:true,research:true,league:true,evolve:true,
+  await train({playerStudy:true,selectedOnly:env.XTCG_SELECTED_ONLY==='true',videos:true,research:true,league:true,evolve:true,
     origin:env.XTCG_ORIGIN||'https://xtcg.pages.dev',level:env.XTCG_LEVEL||undefined,key:env.LEARNING_RUNNER_KEY,
     continuous,batch:Number(env.XTCG_BATCH||1),reportRun:true,
     runId:env.GITHUB_RUN_ID?env.GITHUB_RUN_ID+'-'+env.GITHUB_RUN_ATTEMPT:crypto.randomUUID(),

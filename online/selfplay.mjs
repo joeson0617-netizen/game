@@ -176,16 +176,21 @@ export function createArena(job,fixtureAt=null,localDeck=null,localPersona=null)
   }
   const races=g.playableRaces(),cache=new Map();
   assert.ok(!job.focus||races.includes(job.focus));
-  function deck(race,level,rival,round,rule,style=null,personality='adaptive'){
+  function deck(race,level,rival,round,rule,style=null,personality='adaptive',formation){
     const scout=level==='hard'?rival:level==='normal'?{race:rival?.race}:null;
-    const key=JSON.stringify([race,level,scout?.race,scout?.cards,round,rule,style,personality]);
+    const key=JSON.stringify([race,level,scout?.race,scout?.cards,round,rule,style,personality,formation===null?false:formation]);
     if(!cache.has(key)){
       // Building an AI deck must not advance the match RNG. Keep a stable
       // construction stream even if the browser adds another random choice.
       random=(job.seed^Math.imul(1+races.indexOf(race),0x9e3779b1)^round)>>>0;
       // The two arms share the same personality. Keep league and starter profiles unchanged.
       const persona=level!=='easy'&&style==null?personality:null;
-      const d=g.aiBuildRaceDeck(race,level,scout,round,rule,false,style,persona,job.cores?.[race]);
+      let config=job.cores?.[race];
+      if(formation!==undefined){
+        const current=Array.isArray(config)?{learned:config}:config;
+        config={...current,formations:{...current?.formations,[job.lineTest.scope]:formation}};
+      }
+      const d=g.aiBuildRaceDeck(race,level,scout,round,rule,false,style,persona,config);
       assert.ok(d);assert.deepEqual(g.validateOfficialDeck(d),[]);
       if(level==='easy')assert.deepEqual(d.cards,g.raceStarters(race)[round%g.raceStarters(race).length].cards);
       cache.set(key,d);
@@ -224,7 +229,7 @@ export function createArena(job,fixtureAt=null,localDeck=null,localPersona=null)
     // Freeze the adversary against the incumbent's opening list in both arms.
     // A card missing only in one personality must be tested there. Change
     // personalities between pairs, never between seats or trial arms.
-    const persona=localPersona||localDeck?.aiPersona||lineTest?.persona||(lineTest?.profile?.swap?['adaptive','assault','guard'][Math.floor((i+(job.offset||0))/2)%3]:'adaptive');
+    const persona=localPersona||localDeck?.aiPersona||lineTest?.formStyle||lineTest?.persona||(lineTest?.profile?.swap?['adaptive','assault','guard'][Math.floor((i+(job.offset||0))/2)%3]:'adaptive');
     const reference=level==='hard'?deck(race,level,null,ownRound,incumbent,null,persona):{race};
     const style=job.league&&i>=152?2+enemyRound:null;
     const enemy=fixtureAt?setup.enemy:deck(other,level,reference,enemyRound,enemyRule,style);
@@ -234,11 +239,16 @@ export function createArena(job,fixtureAt=null,localDeck=null,localPersona=null)
     }
     if(job.league)setup.style=style??enemyRound;
     const original=deck(race,level,enemy,ownRound,incumbent,null,persona);
-    const challenger=testing&&localDeck?localDeck:deck(race,level,enemy,testing?lineTest.index:ownRound,ownRule,null,persona);
+    const challenger=testing&&localDeck?localDeck:deck(race,level,enemy,testing?lineTest.index:ownRound,ownRule,null,persona,
+      testing&&lineTest.roster?policy.formation:undefined);
+    if(testing&&lineTest.roster){
+      assert.ok(Object.hasOwn(policy,'formation'));
+      assert.equal(g.aiDecisionScope(level,challenger),lineTest.scope);
+    }
     // A targeted swap may not fit the opponent-specific deck. Keep that paired
     // control unchanged. A wholly unchanged deck cannot pass the screen.
     if(testing&&lineTest.persona)assert.equal(composition(original),composition(challenger));
-    if(testing&&!localPersona&&!lineTest.persona&&!lineTest.profile?.swap&&!challenger.aiProfile)throw Error('流派與核心限制不相容');
+    if(testing&&!lineTest.roster&&!localPersona&&!lineTest.persona&&!lineTest.profile?.swap&&!challenger.aiProfile)throw Error('流派與核心限制不相容');
     const own=alignSlots(original,challenger);
     nodes.clear();tasks.length=time=0;random=(seed+Math.imul(i+(job.offset||0),2654435761))>>>0;
     g.DUEL=g.PENDING=null;g.MULL_SEL={};g.EFFECT_ENGINE.eventSeq=0;

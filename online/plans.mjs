@@ -564,3 +564,67 @@ export function lineProposal({race,current,manual,catalog,evidence,index,round,d
   return {variant,test:{index,parent,baseIndex:discover?parent:index,discover,title,support:sample?.count||0,
     profile,...(sample?.source==='club'&&{source:'club'}),...(retry&&{retryOf:retry.at})}};
 }
+
+// Compact player evidence. No actor identity, opponent, timeline, deck ID or
+// complete list leaves this function. Weight a repeated list only once for slots.
+const clubFormations={"植物園":[[],[]],"勇者公會":[["藥水NPC","這個怪物","揹著牢籠的巨魔","公平勇者","魔法炸彈客","光榮回歸"],["藥水NPC","小魔寶箱","這個怪物","魔族四天王 賢者","公平勇者","魔法炸彈客"],["小魔寶箱","這個怪物","揹著牢籠的巨魔","魔族四天王 賢者","魔法炸彈客","法力回收壺"],["小魔寶箱","這個怪物","揹著牢籠的巨魔","魔族四天王 賢者","公平勇者","魔法炸彈客"]],"馬戲團":[["馬戲團深夜小丑","喵草","表演還沒結束","飛機大砲","興奮噁心的觀眾","火圈巨熊"],["馬戲團深夜小丑","喵草","火圈巨熊","鐵桶猴子","馬戲團團長","直排輪布偶裝熊熊"],["喵草","馬戲團團長","表演還沒結束","飛機大砲","興奮噁心的觀眾","火圈巨熊"]],"歡樂島":[["魔法炸彈客","山羊術","旺來酥","女王石","刈包","法術保護"],["魔法炸彈客","和平巨人","招魂","山羊術"],[]],"虛擬世界":[["山羊術","虛擬酒館","法力回收壺","魔法炸彈客","法術保護","闆娘追隨者"],["迷你骨灰","復活的亡靈蘑菇","亡靈護士","大骨灰","亡靈醫院院長","亡靈醫院"]],"碳碳族":[[],[]],"發電獸":[["魔法炸彈客","地熱發電獸","-2度C 冷氣旅人","燃油發電獸","碳排放收集獸","生質能發電獸"],["魔法炸彈客","燃油發電獸","-2度C 冷氣旅人","招魂","盾牌人偶","法力回收壺"]],"妖怪村莊":[["雪女","雨傘妖怪","牆壁妖怪","土蜘蛛","長脖子的女人","山羊術"],["雪女","雨傘妖怪","山羊術","終極無效化","座敷童子","九尾妖狐"]],"山羊族":[["飛天山羊","羊商人","盜版山羊","黑山羊","幽靈山羊","恐怖稻草人"],[]],"蒸汽世界":[["魔法炸彈客","黑暗商人 皮皮","黑暗道具 充能增幅器","維修員 阿莫德","招魂","山羊術"],["黑暗道具 充能增幅器","魔法炸彈客","黑暗商人 皮皮","蒸汽半械人","招魂","山羊術"]],"骷髏人":[["除屍雞","老骷","瘋狂粉絲","招魂","山羊術","迷你骷"],["除屍雞","炸骷","老骷","瘋狂粉絲","招魂","山羊術"],["除屍雞","老骷","炸骷","死亡馬車","骷妖","瘋狂粉絲"]],"機械軍團":[[],["抗性機器人","磁場搗亂機","鋼鐵哥","緊急維修廠","恐怖的垃圾收藏家","盾牌人偶"],["抗性機器人","磁場搗亂機","機械師 瑪琪","緊急維修廠","恐怖的垃圾收藏家","盾牌人偶"]],"甜點王國":[["魔法炸彈客","法術保護","法力回收壺","糖果拳","水晶糖","巧克大力士"],["法力回收壺","糖果拳","魔法炸彈客","法術保護","招魂","水晶糖"]],"獸人":[["獸人弓箭手","符咒獸人","魔法炸彈客","肌肉魔法","法術保護","魔抗鐵拳"],["魔法炸彈客","法術保護","武器繳納","委託者 戴比","符咒獸人","獸人爺爺"],["魔法炸彈客","法術保護","武器繳納","獸人爺爺","符咒獸人的符咒帽","委託者 戴比"]],"喵喵賊":[["終極無效化","法力回收壺","老喵","醫療喵","黑喵","叮噹喵"],["次元突擊喵","虎老大","法力回收壺","終極無效化","老喵","醫療喵"],["終極無效化","醫療喵","黑喵","魔法反制","法力回收壺","次元突擊喵"],["山羊術","魔法炸彈客","法力回收壺","喵女","次元突擊喵","騎士喵"]],"特殊旅人":[["惡魔旅人","法力回收壺","法術保護","山羊術","小陷阱","樹葉旅人"],["惡魔旅人","法力回收壺","法術保護","樹葉旅人","旅人紀念碑","泡澡旅人"],["山羊術","法術保護","法力回收壺","魔法炸彈客","招魂","觀光阿姨"]],"進化野人":[["法術保護","學會做盾牌的野人","山羊術","智慧野人","巨大野人","超級賽野人"],["法術保護","山羊術","智慧野人","巨大野人","學會做長矛的野人","學會做盾牌的野人"],["法術保護","魔法炸彈客","魔法反制","山羊術","超級賽野人","超級賽野人II"],[]],"藝術品":[["牆壁上的香蕉","大鵰 像","魔法炸彈客","觀光阿姨","梵老爹","拿波崙"],["魔法炸彈客","大鵰 像","觀光阿姨","星空","梵老爹","沉思的男人"],["牆壁上的香蕉","魔法炸彈客","觀光阿姨","梵老爹","最後的早餐","萌娜麗莎的大笑"]],"妖精":[["奇異妖精","妖精司令 艾文","妖精女孩 小英","風流妖精","終極無效化","守墓黑妖精 薩德"],[],["觀光阿姨","魔法炸彈客","奇異妖精","妖精女王 梅瑟琳","妖精女孩 小英","風流妖精"]]};
+export function rosterPlan({race,index},reports,catalog){
+  const signature=OPENINGS[race][index],community=clubFormations[race]?.[index]||[];
+  const main=n=>{
+    const c=catalog.cards[n],id=CORE_CHOICES[n];
+    return c&&!c.extra&&!c.banned&&id&&(!id[0]||id[0]===race)&&!!(id[1]&(1<<index));
+  };
+  const votes=new Map(),sequences=new Map(),decks=new Set();
+  let games=0;
+  for(const report of reports){
+    const counted=new Set(),moves=new Set(),seen=new Set();
+    for(const actor of report.mode==='online'?[1,2]:[1])vote(report,actor,counted,moves,seen);
+    if(counted.size)games++;
+  }
+  function vote(report,actor,counted,moves,seen){
+    const d=report.decks[actor-1];
+    if(report.source==='review'||d?.race!==race)return;
+    const cards=Object.keys(d.cards).filter(n=>!catalog.cards[n]?.extra).sort();
+    const fit=signature.filter(n=>d.cards[n]).length;
+    if(fit<Math.min(2,signature.length)||cards.reduce((v,n)=>v+d.cards[n],0)!==20)return;
+    const id=JSON.stringify(cards.map(n=>[n,d.cards[n]]));
+    const used=new Set(),window=[];
+    for(const e of report.events){
+      if(e.actor!==actor||!['play','summon','effect','spell','counter'].includes(e.kind)||
+         !d.cards[e.card]||!main(e.card))continue;
+      used.add(e.card);
+      if(window.at(-1)?.card===e.card)continue;
+      window.push(e);
+      while(window.length>3||window[0].turn<e.turn-4)window.shift();
+      if(window.length<2||new Set(window.map(x=>x.card)).size!==window.length||
+         !catalog.cards[window[0].card].unit)continue;
+      const steps=window.map(x=>x.card),stage=stageOf(e),key=JSON.stringify([stage,steps]);
+      if(seen.has(key))continue;
+      seen.add(key);
+      const xs=sequences.get(key)||{steps,stage,count:0,wins:0};
+      xs.count++;xs.wins+=Number(report.winner===actor);sequences.set(key,xs);
+    }
+    for(const n of cards){
+      if(!main(n)||signature.includes(n))continue;
+      const v=votes.get(n)||{name:n,count:0,fit:0,used:0,wins:0};
+      if(!decks.has(id))v.fit+=fit;
+      if(!counted.has(n)){v.count++;counted.add(n)}
+      if(used.has(n)&&!moves.has(n)){v.used++;moves.add(n)}
+      v.wins+=Number(used.has(n)&&report.winner===actor);
+      votes.set(n,v);
+    }
+    decks.add(id);
+  }
+  const rank=v=>v.fit+Math.min(6,v.used+v.wins)+Number(community.includes(v.name))*3;
+  const picks=[...votes.values()].filter(v=>v.count>=3).sort((a,b)=>rank(b)-rank(a)).slice(0,5).map(v=>v.name);
+  const weight=x=>(x.count+x.wins)*x.steps.length;
+  const route=[...sequences.values()].filter(x=>x.count>=3).sort((a,b)=>weight(b)-weight(a))[0];
+  const guild=race==='勇者公會'&&index===2;
+  // The guild's two token engines are complementary. Retain counter slots
+  // from the current opponent-aware list instead of publishing a player list.
+  const pack=guild?['小魔隊長','小魔護士','葉靈訓練師 米兒','魔族四天王 賢者','睡眠反擊拳','削弱藥水']:[];
+  const steps=route?.steps||signature.slice(0,3);
+  const cards=[...new Set([...pack,...steps.filter(n=>!signature.includes(n)),...picks,...community])]
+    .filter(main).slice(0,8);
+  return {formation:{cards,steps,stage:route?.stage||'any'},games,lists:decks.size,club:community.length};
+}

@@ -5819,6 +5819,51 @@ function aiRouteDeck(deck,route,config,byName,rule,other,hard,answer){
   }
   return deck;
 }
+// v233. Only the validated opening scope may change the original line.
+// Carry the entire extra zone and the opponent-specific answer through the rebuild.
+function aiPlayerFormation(deck,level,persona,config,byName,rule,other,answer){
+  if(!deck||!config?.formations||deck.aiBranch!=null||deck.studyStyle!=null)return deck;
+  const scope=aiDecisionScope(level,{...deck,aiPersona:persona});
+  const plan=scope&&config.formations[scope];
+  if(!plan||!Array.isArray(plan.cards)||plan.cards.length>8||!Array.isArray(plan.steps)||plan.steps.length>3)return deck;
+  const {race,aiLine:i}=deck,line=AI_LINES[race][i];
+  const manual=config.manual||{shared:[],common:[],lines:[],bans:[]},hard=level==='hard';
+  const allowed=n=>{
+    const c=byName.get(n);
+    return c&&!c.is_extra_card&&getCardLimit(c)>0&&isCardAllowed(c,race)&&aiFitsLine(deck,c);
+  };
+  const fixed=[...new Set([...manual.shared,...manual.common,...(manual.lines[i]||[]),
+    ...line.signature,...[...line.open,...line.follow,...(deck.aiProfile?.cards||[]),
+      ...(rule?.research?.pool||[]),...aiProtectedAnswers(deck,other,rule||{},answer,hard)].filter(n=>deck.cards[n])])];
+  const bans=manual.bans;
+  const wanted=fixed.slice();
+  for(const n of plan.cards){
+    if(!allowed(n)||wanted.includes(n)||bans.some(pair=>pair.includes(n)&&pair.every(x=>x===n||wanted.includes(x))))continue;
+    wanted.push(n);
+  }
+  // Previously approved swaps and staged lines keep every card. Only test sequencing on them.
+  if(deck.aiProfile)wanted.length=fixed.length;
+  const extra=Object.keys(deck.cards).filter(n=>byName.get(n).is_extra_card);
+  const free=cards=>Object.keys(cards).reduce((s,n)=>{
+    const c=byName.get(n);
+    return s+(!c.is_extra_card&&c.card_type==='單位卡'&&!Number(c.tribute_cost)?cards[n]:0);
+  },0);
+  const old=aiDeckGaps(deck.cards);
+  let result=deck;
+  // A late optional support may not fit. Rebuild from the incumbent each time.
+  for(;wanted.length>fixed.length;wanted.pop()){
+    const lines=AI_LINES[race].map((_,j)=>j===i?wanted:manual.lines[j]||[]);
+    const next=aiApplyCoreRules(deck,{...config,manual:{...manual,lines}},byName,rule,other,hard,answer);
+    if(!next||!wanted.every(n=>next.cards[n])||bans.some(pair=>pair.every(n=>next.cards[n]))||
+       !extra.every(n=>next.cards[n]===deck.cards[n])||validateOfficialDeck(next).length)continue;
+    const mana=Object.keys(next.cards).reduce((sum,n)=>sum+(byName.get(n).is_extra_card?0:Number(byName.get(n).mana_cost||0)*next.cards[n]),0);
+    if(mana<13||mana>15||free(next.cards)<Math.min(7,free(deck.cards)))continue;
+    if(aiDeckGaps(next.cards).some(n=>!old.includes(n)))continue;
+    result=next;break;
+  }
+  const steps=plan.steps.filter(n=>allowed(n)&&result.cards[n]);
+  return {...result,aiFormation:{steps,stage:plan.stage,guild:race==='勇者公會'&&i===2},aiDeckGaps:aiDeckGaps(result.cards)};
+}
 function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=null,classic=false,style=null,persona=null,cores=null,inherited=false){
   // A learned branch inherits its parent's compatibility rules, locks and extra zone.
   const lab=!classic&&style==null&&level!=='easy'&&learningRule?.lineLab;
@@ -5836,7 +5881,8 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=n
       if(!base)return base;
       const result=aiTrialSwap(base,profile,manual);
       if(result!==base)result.aiProfile=profile;
-      return result;
+      return !inherited&&cores?.formations&&result.aiProfile?
+        aiPlayerFormation(result,level,persona,cores,new Map(CARDS.map(c=>[c.name,c])),learningRule,playerDeck?.race):result;
     }
     // Older manual settings only have two slots. Expand a copy for this deck
     // so later lines inherit the same locks without rewriting stored rules.
@@ -5849,7 +5895,8 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=n
       if(deck&&pins.every(n=>deck.cards[n])&&!manual.bans.some(pair=>pair.every(n=>deck.cards[n]))){
         deck.aiProfile=profile;
         if(index>=count){deck.aiBranch=10+index-count;deck.name=race+' · '+profile.cards.join('＋');}
-        return deck;
+        return !inherited&&cores?.formations&&index<count?
+          aiPlayerFormation(deck,level,persona,cores,new Map(CARDS.map(c=>[c.name,c])),learningRule,playerDeck?.race):deck;
       }
     }
     // A later manual edit always wins over the tested package.
@@ -5870,6 +5917,8 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=n
   const routed=aiRouteDeck(guarded,route,cores,byName,learningRule,playerDeck?.race,level==='hard',selection.answer);
   const final=inherited||style!=null||classic?routed:
     aiTravelerFormation(routed,level,persona,cores,byName,learningRule,playerDeck?.race,selection.answer);
+  if(!inherited&&style==null&&!classic&&cores?.formations)
+    return aiPlayerFormation(final,level,persona,cores,byName,learningRule,playerDeck?.race,selection.answer);
   if(final&&style==null)final.aiDeckGaps=aiDeckGaps(final.cards);
   return final;
 }
@@ -6127,6 +6176,7 @@ function buildPState(deckOrId){
     name:d.name,race:d.race,deck:dk,hand:dk.splice(0,4),extra:ex,
     ...(d.aiProfile?{aiProfile:d.aiProfile,aiBranch:d.aiBranch}:{}),
     ...(d.aiRoute?{aiRoute:d.aiRoute}:{}),
+    ...(d.aiFormation?{aiFormation:d.aiFormation}:{}),
     ...(d.aiLine!=null?{aiLine:d.aiLine}:{}),...(d.studyStyle?{studyStyle:d.studyStyle}:{}),...(d.aiPersona?{aiPersona:d.aiPersona}:{}),
     grave:[],exile:[],wheel:[],fieldCard:null,slots:{},
     reward:0,energy:0,mullDone:false
@@ -11106,7 +11156,40 @@ function aiLineStarted(p,profile,tributes=[]){
   const turn=DUEL.lineLeadTurn?.[p];
   return !!profile.stage&&turn!=null&&turn>=DUEL.turn-1&&turn<=DUEL.turn;
 }
+function aiFormationBonus(p,c,opening,tributes){
+  const side=getP(p),plan=side.aiFormation;
+  if(!plan||!aiActiveLine(p)||c.card_type!=='單位卡')return 0;
+  const has=n=>side.hand.some(x=>x!==c&&x.name===n);
+  const kept=n=>paUnits(p).some(([k,u])=>!tributes.includes(k)&&!u.taurusBlock&&fieldUnitName(u)===n);
+  const room=opening||aiHasEntrySpace(p,2,tributes);
+  if(plan.guild){
+    const coin='金幣小魔',spare=n=>side.extra.some(x=>x.name===n);
+    if(c.name==='小魔隊長')return room&&spare(coin)?(opening?8:15):0;
+    if(c.name==='小魔護士'){
+      if(opening)return has('小魔隊長')?4:0;
+      const grave=side.grave.some(x=>x.name===coin)||tributes.some(k=>side.slots[k]?.card.name===coin);
+      return room&&grave&&!hasGraveGuard(p)?14:DUEL.countdown?0:-12;
+    }
+    if(c.name==='葉靈訓練師 米兒'){
+      // A defensive response stays in hand. Never cast it just to make a Leaf.
+      const ready=side.hand.some(x=>isMagicCard(x)&&!isFieldCard(x)&&!['削弱藥水','睡眠反擊拳','法術保護','魔法反制'].includes(x.name));
+      return room&&ready&&spare('葉靈')?(opening?9:16):0;
+    }
+  }
+  const stage=opening?'opening':DUEL.countdown?'countdown':DUEL.turn<=4?'opening':'middle';
+  if(plan.stage!=='any'&&plan.stage!==stage)return 0;
+  const i=plan.steps.indexOf(c.name);
+  if(i<0||!room||!opening&&aiReservedBomber(p,c))return 0;
+  const lead=plan.steps[i-1],next=plan.steps[i+1];
+  if(lead&&!opening&&kept(lead))return 11;
+  if(next&&has(next))return opening?6:9;
+  return !opening&&has(lead)&&!DUEL.countdown?-4:0;
+}
 function aiLineBonus(p,c,opening,tributes=[]){
+  const bonus=aiOriginalLineBonus(p,c,opening,tributes);
+  return bonus<0||!getP(p).aiFormation?bonus:bonus+aiFormationBonus(p,c,opening,tributes);
+}
+function aiOriginalLineBonus(p,c,opening,tributes=[]){
   const line=aiActiveLine(p),plan=line&&AI_LINE_PLANS[line.title];
   if(c.name==='野神殿的後花園'&&aiWildGarden(p))return opening?38:aiFieldUtility(p,c);
   if(aiScorePlanning(p)&&c.name==='闆娘助手'&&(getP(p).hand.some(aiPrintedDecay)||paUnits(p).some(([,u])=>aiPrintedDecay(u.card))))

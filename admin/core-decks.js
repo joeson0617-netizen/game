@@ -1171,7 +1171,8 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=n
       if(!base)return base;
       const result=aiTrialSwap(base,profile,manual);
       if(result!==base)result.aiProfile=profile;
-      return result;
+      return !inherited&&cores?.formations&&result.aiProfile?
+        aiPlayerFormation(result,level,persona,cores,new Map(CARDS.map(c=>[c.name,c])),learningRule,playerDeck?.race):result;
     }
     // Older manual settings only have two slots. Expand a copy for this deck
     // so later lines inherit the same locks without rewriting stored rules.
@@ -1184,7 +1185,8 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=n
       if(deck&&pins.every(n=>deck.cards[n])&&!manual.bans.some(pair=>pair.every(n=>deck.cards[n]))){
         deck.aiProfile=profile;
         if(index>=count){deck.aiBranch=10+index-count;deck.name=race+' · '+profile.cards.join('＋');}
-        return deck;
+        return !inherited&&cores?.formations&&index<count?
+          aiPlayerFormation(deck,level,persona,cores,new Map(CARDS.map(c=>[c.name,c])),learningRule,playerDeck?.race):deck;
       }
     }
     // A later manual edit always wins over the tested package.
@@ -1205,6 +1207,8 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=n
   const routed=aiRouteDeck(guarded,route,cores,byName,learningRule,playerDeck?.race,level==='hard',selection.answer);
   const final=inherited||style!=null||classic?routed:
     aiTravelerFormation(routed,level,persona,cores,byName,learningRule,playerDeck?.race,selection.answer);
+  if(!inherited&&style==null&&!classic&&cores?.formations)
+    return aiPlayerFormation(final,level,persona,cores,byName,learningRule,playerDeck?.race,selection.answer);
   if(final&&style==null)final.aiDeckGaps=aiDeckGaps(final.cards);
   return final;
 }
@@ -1496,7 +1500,7 @@ const paZeroTribute = c => !c.effect?.startsWith('★<')&&Number(c.tribute_cost 
 function crossFieldCat(c){
   return c?.race==='喵喵賊'&&paIsUnitCard(c)&&['喵玩具','喵喵球','漏食球'].includes(c.name);
 }
-export const build=232;
+export const build=233;
 export function compareDecks(race,policy,lists){
   const byName=new Map(CARDS.map(c=>[c.name,c]));
   const main=new Map(CARDS.filter(c=>!c.is_extra_card).map(c=>[c.name,Number(c.mana_cost)||0]));
