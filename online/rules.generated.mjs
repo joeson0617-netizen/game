@@ -1971,17 +1971,23 @@ function renderAttackArrows(board,arrows,room=false){
     const line=svg(g,'path',{fill:'none',stroke:'currentColor','stroke-width':5});
     const flow=svg(g,'path',{fill:'none',class:'flow',stroke:'white','stroke-width':2.5});
     const tip=svg(g,'path',{class:'attack-tip',d:'M0 0 L-17 -9 L-13 0 L-17 9 Z',fill:'currentColor',stroke:'#101421','stroke-width':2});
-    links.push({a,b,g,lines:[border,line,flow],tip});
+    // Keep numbers upright and outside the rotated group. The curve and tip keep their original geometry.
+    const n=links.length+1;
+    g.dataset.order=n;
+    const badge=svg(layer,'text',{class:'battle-order','text-anchor':'middle',dy:'.35em','data-order':n});
+    badge.textContent=String.fromCodePoint(0x245f+n);
+    links.push({a,b,g,lines:[border,line,flow],tip,badge});
   }
+  window.XtcgBattleUI?.forecast(board,links,room);
   function layout(){
     const box=layer.getBoundingClientRect();
     if(!box.width||!box.height)return;
     layer.setAttribute('viewBox','0 0 '+box.width+' '+box.height);
-    for(const {a,b,g,lines,tip} of links){
+    for(const {a,b,g,lines,tip,badge} of links){
       const start=a.getBoundingClientRect(),end=b.getBoundingClientRect();
       const x=start.left+start.width/2,y=start.top+start.height/2;
       const dx=end.left+end.width/2-x,dy=end.top+end.height/2-y,len=Math.hypot(dx,dy);
-      g.style.display=len?'':'none';
+      badge.style.display=g.style.display=len?'':'none';
       if(!len)continue;
       const scale=Math.min(1,Math.max(.68,start.width/85),len/42);
       const inset=r=>Math.min(len*.25,r.height*.26,r.width*.33);
@@ -1991,6 +1997,10 @@ function renderAttackArrows(board,arrows,room=false){
       g.setAttribute('transform','translate('+(x+offset-box.left+dx*origin/len)+' '+(y-box.top+dy*origin/len)+') rotate('+Math.atan2(dy,dx)*180/Math.PI+') scale('+scale+')');
       // 二次貝茲曲線在箭頭內收尾，尖端沿終點切線指向目標。
       const length=distance/scale,bend=(dy<0?1:-1)*Math.min(distance*.21,52)/scale;
+      // Place the order marker on the source half, away from the destination and star controls.
+      const along=origin+distance*.30,across=2*.3*.7*bend*scale;
+      badge.setAttribute('x',x+offset-box.left+(along*dx-across*dy)/len);
+      badge.setAttribute('y',y-box.top+(along*dy+across*dx)/len);
       const t=1-9/length;
       const curve='M0 0 Q'+(length*t/2)+' '+(bend*t)+' '+(length*t)+' '+(2*bend*t*(1-t));
       for(const line of lines)line.setAttribute('d',curve);
@@ -2585,7 +2595,7 @@ function renderOnlineRoom(){
       exit.onclick=leaveFinishedRoom;
       bar.appendChild(exit);document.getElementById('roomDialog').scrollTop=0;
     }
-    const arena=document.createElement('section');arena.className='room-arena';arena.setAttribute('aria-label','對戰戰場');controls.appendChild(arena);
+    const arena=document.createElement('section');arena.className='room-arena';if(!b.result)arena.dataset.playing='';arena.setAttribute('aria-label','對戰戰場');controls.appendChild(arena);
     appendOpponentHand(arena,b.sides[1-v.seat].handCount);
     for(const i of [1-v.seat,v.seat]){
       if(i===v.seat){
@@ -3115,7 +3125,11 @@ function renderOnlineRoom(){
       phaseBar.appendChild(button);
     }
     hand.scrollLeft=handScroll;
-    if(!b.result)layoutPhaseActions(phaseBar);
+    if(!b.result){
+      window.XtcgBattleUI?.actions(phaseBar,b.phase===PHASES[1],b.placement||(roomAttackPick?'rangedAttack':roomForestPick?'token':null),
+        b.targetChooser===v.seat+1||!!b.effectTargets?.length,v.seat+1);
+      layoutPhaseActions(phaseBar);
+    }
     // Finish positioning the controls before measuring destinations.
     playRoomTransfers(controls,v.seat,moves,previousUnits);
   }else if(v.phase==='openingComplete'){
@@ -3596,7 +3610,7 @@ function publicAttackArrows(){
     const enemy=getP(3-player).slots;
     for(const [from,unit] of Object.entries(getP(player).slots)){
       if(unit?.state!=='atk')continue;
-      const targets=new Set(unit.multiTargets||[]);
+      const targets=new Set();
       if(battle?.attacker===unit){
         const to=battle.dk.startsWith('t')?battle.dk:Object.keys(enemy).find(key=>enemy[key]===battle.defender);
         if(to)targets.add(to);
@@ -3607,12 +3621,26 @@ function publicAttackArrows(){
         const resolving=seq?.attacker===player&&seq.lanes?.[seq.index-1]===from;
         if(!resolving||seq.lanes.slice(seq.index).includes(from))targets.add(currentAttackPosition(player,from));
       }
+      // A pending hit has already been shifted out of multiTargets. Display it before the rest.
+      for(const target of unit.multiTargets||[])targets.add(target);
       for(const target of targets){
         const trophy=target&&laneTrophy(target);
         if(trophy)arrows.push({player,from,to:'star'+trophy.lane});
         else if(target&&enemy[target])arrows.push({player,from,to:target});
       }
     }
+  }
+  // Mirror resolveAllBattles, including a moved attacker, repeat attack or a pending pierce.
+  // This is a display order only. Never consume the sequence or reorder a unit's selected targets.
+  if(arrows.length>1){
+    const lanes=seq?.lanes?.slice(seq.index)||LANES_LR.flatMap(n=>['f'+n,'b'+n]);
+    const current=battle?.attacker||seq?.pierceWindow?.attackerUnit;
+    const rank=({player,from})=>{
+      if(current&&getP(player).slots[from]===current)return -1;
+      const index=lanes.indexOf(from);
+      return index<0?lanes.length:index;
+    };
+    arrows.sort((a,b)=>rank(a)-rank(b));
   }
   return arrows;
 }
@@ -13787,7 +13815,7 @@ function tacticAdvanceHint(finishLabel){
   return '';
 }
 function humanAdvancePhase(){
-  if(EFFECT_TARGET_PICKER||DUEL?._summonResponse||DUEL?._battleSequence||PENDING?.type==='slideAttack')return;
+  if(EFFECT_TARGET_PICKER||DUEL?._summonResponse||DUEL?._battleSequence||PENDING||DUEL?.enemyAim||DUEL?.entryPick)return;
   if(!DUEL||DUEL._magicResponse||DUEL.active!==1||AI_ENABLED[DUEL.active])return;
   if(DUEL.phIdx===3&&(!DUEL.tacticMode||tacticAdvanceHint(tacticFinishLabel(DUEL.active))))return;
   if(confirmPhaseAdvance(PHASES[DUEL.phIdx]))advancePhase();
@@ -18754,7 +18782,7 @@ function render3DSide(p){
         Object.keys(getP(DUEL.active).slots).some(from=>tacticAttackAllowed(DUEL.active,from)&&legalAttackPositions(DUEL.active,from).includes(k)));
       const choosingAim=enemyTarget&&(DUEL.enemyAim||PENDING?.type==='rangedAttack');
       const aimMark=choosingAim?(PENDING?.first===k?' data-quake-selected="':' data-quake-to="')+k+'"':'';
-      return '<div data-unit-slot="'+k+'" data-player="'+p+'"'+aimMark+' class="md-cell'+pc+sc+targetClass+(ownAttack?' xlw36-attacker':'')+(enemyTarget?' xlw36-target':'')+(legal?' hl':'')+(legal&&PENDING&&PENDING.type==='tribute'?' xlw76-tribute':'')+(moving?' move-origin':isT&&!legal?' dim-target':'')+'"'+(u.card.fusionMaterials?.length?' title="雙擊查看合體素材"':'')+' onmouseover="setInsp(\''+escAttr(u.card.name)+'\',\''+escAttr(u.card.artId||'')+'\')" onclick="activateBoardSlot('+p+',\''+k+'\')">'+
+      return '<div data-unit-name="'+xlw71Escape(u.card.name)+'" data-unit-slot="'+k+'" data-player="'+p+'"'+aimMark+' class="md-cell'+pc+sc+targetClass+(ownAttack?' xlw36-attacker':'')+(enemyTarget?' xlw36-target':'')+(legal?' hl':'')+(legal&&PENDING&&PENDING.type==='tribute'?' xlw76-tribute':'')+(moving?' move-origin':isT&&!legal?' dim-target':'')+'"'+(u.card.fusionMaterials?.length?' title="雙擊查看合體素材"':'')+' onmouseover="setInsp(\''+escAttr(u.card.name)+'\',\''+escAttr(u.card.artId||'')+'\')" onclick="activateBoardSlot('+p+',\''+k+'\')">'+
       '<img src="'+mobileImg(v.local_image)+'">'+
       '<div class="md-stat-pill" style="--stat-digits:'+unitStatDigits(stats.attack,stats.star)+'"><span class="'+(changed?'xlw77-changed':'')+'">'+(badges.blocking?blockShield():'攻'+attackLabel(stats.attack))+'</span> <span class="'+(stats.star!==(Number(u.card.star)||0)?'xlw77-changed':'')+'">★'+stats.star+'</span></div>'+cornerMarkup(u,badges)+'</div>';
     }).join('');
@@ -19515,7 +19543,11 @@ function renderDuelBoard(){
   if(handScroll&&sameBattle)document.querySelector('#duelArea .xlw-hand-p1 .md-hand').scrollLeft=handScroll;
   positionLocalHistory();
   window.renderAttackArrows?.(document.querySelector?.('#duelArea .md-board-3d'),publicAttackArrows());
-  if(!DUEL.gameResult&&!pick&&!sliding)layoutPhaseActions(document.querySelector?.('#duelArea .md-phase-wheel'));
+  if(!DUEL.gameResult&&!pick&&!sliding){
+    const panel=document.querySelector?.('#duelArea .md-phase-wheel');
+    window.XtcgBattleUI?.actions(panel,DUEL.phIdx===1,PENDING?.p===1?PENDING.type:DUEL.enemyAim?'rangedAttack':null,!!EFFECT_TARGET_PICKER,1);
+    layoutPhaseActions(panel);
+  }
   if(globalThis.XtcgLibrary&&!pick&&!DUEL.gameResult){
     const magic=DUEL._magicResponse,entry=DUEL._summonResponse,between=DUEL._battleSequence?.pierceWindow;
     const actor=magic?.priority||entry?.enemy||between?.priority;

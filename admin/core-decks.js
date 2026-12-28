@@ -1465,7 +1465,7 @@ const paZeroTribute = c => !c.effect?.startsWith('★<')&&Number(c.tribute_cost 
 function crossFieldCat(c){
   return c?.race==='喵喵賊'&&paIsUnitCard(c)&&['喵玩具','喵喵球','漏食球'].includes(c.name);
 }
-export const build=226;
+export const build=228;
 export function compareDecks(race,policy,lists){
   const byName=new Map(CARDS.map(c=>[c.name,c]));
   const main=new Map(CARDS.filter(c=>!c.is_extra_card).map(c=>[c.name,Number(c.mana_cost)||0]));

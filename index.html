@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="zh-TW">
 <head>
-<meta name="xtcg-build" content="226">
-<meta name="xtcg-cache" content="xtcg-20261228-updates-240">
+<meta name="xtcg-build" content="228">
+<meta name="xtcg-cache" content="xtcg-20261228-updates-242">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>星靈王XTCG非官方線上版</title>
@@ -1375,9 +1375,10 @@ body[data-screen="duel"]:has(#duelArea .md-arena[data-playing]) #gameHeader #due
 </section>
 <div class="settings-other">
 <section style="padding:12px;border:1px solid #586583;border-radius:10px;background:#0c162b">
-<label style="display:flex;gap:8px;align-items:center;color:#ffdf98"><input type="checkbox" id="learnSolo" style="width:20px;height:20px;flex:none">協助 AI 學習 · 自動分享單機與冒險戰況</label>
-<p style="font-size:14px;line-height:1.6;margin:7px 0">自願開啟，僅限此瀏覽器。從下場起，完賽後自動傳送雙方種族、牌組張數與卡名、逐回合出牌與戰鬥、難度、AI 組牌流派、性格、逐回合戰術與分差、勝負分數，AI 每回合防守及反制選項的次數統計，以及最多三個 AI 進攻回合的公開盤面與選擇試算，供管理員分析及訓練。省略暱稱、牌組名稱、牌序和房號。保留最近 2,000 場。取消勾選可停止後續分享。連線對戰每場另行詢問。</p>
-<small id="learnStatus" role="status"></small></section>
+<label style="display:flex;gap:8px;align-items:center;color:#ffdf98"><input type="checkbox" id="learnSolo" checked autocomplete="off" aria-describedby="learnStatus" style="width:20px;height:20px;flex:none">匿名回報 · 自動分享單機與冒險戰況</label>
+<p style="font-size:14px;line-height:1.6;margin:7px 0">自願分享，僅限此瀏覽器。確認後從下一場起，完賽時傳送雙方種族、牌組張數與卡名、逐回合出牌與戰鬥、難度、AI 組牌流派、性格、逐回合戰術與分差、勝負分數，AI 每回合防守及反制選項的次數統計，以及最多三個 AI 進攻回合的公開盤面與選擇試算，供管理員分析及訓練。省略暱稱、牌組名稱、牌序和房號。保留最近 2,000 場。取消勾選可停止後續分享。連線對戰每場另行詢問。</p>
+<small id="learnStatus" role="status"></small>
+<button type="button" id="learnConfirm" hidden>同意自動分享</button></section>
 <p><label>戰鬥音效音量 <input id="battleVolume" type="range" min="0" max="100" value="35"> <output id="battleVolumeValue" for="battleVolume">35%</output></label></p>
 <p><label>卡牌顯示大小 <select id="cardScale" onchange="setCardScale(this.value)"><option value="compact">小</option><option value="normal">標準</option><option value="large">大</option></select></label></p>
 <p><button type="button" id="toggleFullscreen" onclick="toggleGameFullscreen()">進入全螢幕</button> <span id="fullscreenStatus" role="status"></span></p>
@@ -1496,7 +1497,7 @@ body[data-card-scale="large"] :is(.room-arena,.room-hand){--room-scale:1.12}
   .room-inspected-card img{height:clamp(160px,29vh,350px)}
   .room-inspected-card .md-insp-txt{height:auto;max-height:20vh}
 }
-@media(min-width:801px),(max-width:800px) and (orientation:portrait){
+@media(min-width:801px),(max-width:800px) and (orientation:portrait),(orientation:landscape) and (max-height:540px){
   .room-arena{display:grid;grid-template-columns:minmax(110px,15%) minmax(0,1fr) minmax(110px,15%);gap:4px 8px;padding:8px 10px;border:2px solid #977346;border-radius:14px;background:linear-gradient(150deg,#382b24,#112030 33%,#161a29 68%,#392926);box-shadow:inset 0 0 0 2px #ffe3b00d,0 8px 20px #0006}
   .room-arena>*{grid-column:1/-1}
   .room-arena>.room-hidden-hand{grid-row:2;margin:0}
@@ -4055,17 +4056,23 @@ function renderAttackArrows(board,arrows,room=false){return battleRun((function*
     const line=(yield svg(g,'path',{fill:'none',stroke:'currentColor','stroke-width':5}));
     const flow=(yield svg(g,'path',{fill:'none',class:'flow',stroke:'white','stroke-width':2.5}));
     const tip=(yield svg(g,'path',{class:'attack-tip',d:'M0 0 L-17 -9 L-13 0 L-17 9 Z',fill:'currentColor',stroke:'#101421','stroke-width':2}));
-    (yield links.push({a,b,g,lines:[border,line,flow],tip}));
+    // Keep numbers upright and outside the rotated group. The curve and tip keep their original geometry.
+    const n=links.length+1;
+    g.dataset.order=n;
+    const badge=(yield svg(layer,'text',{class:'battle-order','text-anchor':'middle',dy:'.35em','data-order':n}));
+    badge.textContent=(yield String.fromCodePoint(0x245f+n));
+    (yield links.push({a,b,g,lines:[border,line,flow],tip,badge}));
   }
+  (yield window.XtcgBattleUI?.forecast(board,links,room));
   function layout(){return battleRun((function*(){
     const box=(yield layer.getBoundingClientRect());
     if(!box.width||!box.height)return;
     (yield layer.setAttribute('viewBox','0 0 '+box.width+' '+box.height));
-    for(const {a,b,g,lines,tip} of links){
+    for(const {a,b,g,lines,tip,badge} of links){
       const start=(yield a.getBoundingClientRect()),end=(yield b.getBoundingClientRect());
       const x=start.left+start.width/2,y=start.top+start.height/2;
       const dx=end.left+end.width/2-x,dy=end.top+end.height/2-y,len=(yield Math.hypot(dx,dy));
-      g.style.display=len?'':'none';
+      badge.style.display=g.style.display=len?'':'none';
       if(!len)continue;
       const scale=(yield Math.min(1,(yield Math.max(.68,start.width/85)),len/42));
       const inset=r=>{return battleRun((function*(){return ((yield Math.min(len*.25,r.height*.26,r.width*.33)));}).call(this));};
@@ -4075,6 +4082,10 @@ function renderAttackArrows(board,arrows,room=false){return battleRun((function*
       (yield g.setAttribute('transform','translate('+(x+offset-box.left+dx*origin/len)+' '+(y-box.top+dy*origin/len)+') rotate('+(yield Math.atan2(dy,dx))*180/Math.PI+') scale('+scale+')'));
       // 二次貝茲曲線在箭頭內收尾，尖端沿終點切線指向目標。
       const length=distance/scale,bend=(dy<0?1:-1)*(yield Math.min(distance*.21,52))/scale;
+      // Place the order marker on the source half, away from the destination and star controls.
+      const along=origin+distance*.30,across=2*.3*.7*bend*scale;
+      (yield badge.setAttribute('x',x+offset-box.left+(along*dx-across*dy)/len));
+      (yield badge.setAttribute('y',y-box.top+(along*dy+across*dx)/len));
       const t=1-9/length;
       const curve='M0 0 Q'+(length*t/2)+' '+(bend*t)+' '+(length*t)+' '+(2*bend*t*(1-t));
       for(const line of lines)(yield line.setAttribute('d',curve));
@@ -4669,7 +4680,7 @@ function renderOnlineRoom(){return battleRun((function*(){
       exit.onclick=leaveFinishedRoom;
       (yield bar.appendChild(exit));(yield document.getElementById('roomDialog')).scrollTop=0;
     }
-    const arena=(yield document.createElement('section'));arena.className='room-arena';(yield arena.setAttribute('aria-label','對戰戰場'));(yield controls.appendChild(arena));
+    const arena=(yield document.createElement('section'));arena.className='room-arena';if(!b.result)arena.dataset.playing='';(yield arena.setAttribute('aria-label','對戰戰場'));(yield controls.appendChild(arena));
     (yield appendOpponentHand(arena,b.sides[1-v.seat].handCount));
     for(const i of [1-v.seat,v.seat]){
       if(i===v.seat){
@@ -5198,7 +5209,11 @@ function renderOnlineRoom(){return battleRun((function*(){
       (yield phaseBar.appendChild(button));
     }
     hand.scrollLeft=handScroll;
-    if(!b.result)(yield layoutPhaseActions(phaseBar));
+    if(!b.result){
+      (yield window.XtcgBattleUI?.actions(phaseBar,b.phase===PHASES[1],b.placement||(roomAttackPick?'rangedAttack':roomForestPick?'token':null),
+        b.targetChooser===v.seat+1||!!(yield b.effectTargets?.length),v.seat+1));
+      (yield layoutPhaseActions(phaseBar));
+    }
     // Finish positioning the controls before measuring destinations.
     (yield playRoomTransfers(controls,v.seat,moves,previousUnits));
   }else if(v.phase==='openingComplete'){
@@ -5678,7 +5693,7 @@ function publicAttackArrows(){return battleRun((function*(){
     const enemy=(yield getP(3-player)).slots;
     for(const [from,unit] of (yield Object.entries((yield getP(player)).slots))){
       if((yield unit?.state)!=='atk')continue;
-      const targets=new Set(unit.multiTargets||[]);
+      const targets=new Set();
       if((yield battle?.attacker)===unit){
         const to=(yield battle.dk.startsWith('t'))?battle.dk:(yield battleIter((yield Object.keys(enemy)),"find",key=>{return battleRun((function*(){return (enemy[key]===battle.defender);}).call(this));}));
         if(to)(yield targets.add(to));
@@ -5689,12 +5704,26 @@ function publicAttackArrows(){return battleRun((function*(){
         const resolving=(yield seq?.attacker)===player&&(yield seq.lanes?.[seq.index-1])===from;
         if(!resolving||(yield (yield seq.lanes.slice(seq.index)).includes(from)))(yield targets.add((yield currentAttackPosition(player,from))));
       }
+      // A pending hit has already been shifted out of multiTargets. Display it before the rest.
+      for(const target of unit.multiTargets||[])(yield targets.add(target));
       for(const target of targets){
         const trophy=target&&(yield laneTrophy(target));
         if(trophy)(yield arrows.push({player,from,to:'star'+trophy.lane}));
         else if(target&&enemy[target])(yield arrows.push({player,from,to:target}));
       }
     }
+  }
+  // Mirror resolveAllBattles, including a moved attacker, repeat attack or a pending pierce.
+  // This is a display order only. Never consume the sequence or reorder a unit's selected targets.
+  if(arrows.length>1){
+    const lanes=(yield seq?.lanes?.slice(seq.index))||(yield battleIter(LANES_LR,"flatMap",n=>{return battleRun((function*(){return (['f'+n,'b'+n]);}).call(this));}));
+    const current=(yield battle?.attacker)||(yield seq?.pierceWindow?.attackerUnit);
+    const rank=({player,from})=>{return battleRun((function*(){
+      if(current&&(yield getP(player)).slots[from]===current)return -1;
+      const index=(yield lanes.indexOf(from));
+      return index<0?lanes.length:index;
+    }).call(this));};
+    (yield arrows.sort((a,b)=>{return battleRun((function*(){return ((yield rank(a))-(yield rank(b)));}).call(this));}));
   }
   return arrows;
 }).apply(this,arguments));}
@@ -15837,7 +15866,7 @@ function tacticAdvanceHint(finishLabel){return battleRun((function*(finishLabel)
   return '';
 }).apply(this,arguments));}
 function humanAdvancePhase(){return battleRun((function*(){
-  if(EFFECT_TARGET_PICKER||(yield DUEL?._summonResponse)||(yield DUEL?._battleSequence)||(yield PENDING?.type)==='slideAttack')return;
+  if(EFFECT_TARGET_PICKER||(yield DUEL?._summonResponse)||(yield DUEL?._battleSequence)||PENDING||(yield DUEL?.enemyAim)||(yield DUEL?.entryPick))return;
   if(!DUEL||DUEL._magicResponse||DUEL.active!==1||AI_ENABLED[DUEL.active])return;
   if(DUEL.phIdx===3&&(!DUEL.tacticMode||(yield tacticAdvanceHint((yield tacticFinishLabel(DUEL.active))))))return;
   if((yield confirmPhaseAdvance(PHASES[DUEL.phIdx])))(yield advancePhase());
@@ -20787,7 +20816,7 @@ function render3DSide(p){return battleRun((function*(p){
         (yield battleIter((yield Object.keys((yield getP(DUEL.active)).slots)),"some",from=>{return battleRun((function*(){return ((yield tacticAttackAllowed(DUEL.active,from))&&(yield (yield legalAttackPositions(DUEL.active,from)).includes(k)));}).call(this));})));
       const choosingAim=enemyTarget&&(DUEL.enemyAim||(yield PENDING?.type)==='rangedAttack');
       const aimMark=choosingAim?((yield PENDING?.first)===k?' data-quake-selected="':' data-quake-to="')+k+'"':'';
-      return '<div data-unit-slot="'+k+'" data-player="'+p+'"'+aimMark+' class="md-cell'+pc+sc+targetClass+(ownAttack?' xlw36-attacker':'')+(enemyTarget?' xlw36-target':'')+(legal?' hl':'')+(legal&&PENDING&&PENDING.type==='tribute'?' xlw76-tribute':'')+(moving?' move-origin':isT&&!legal?' dim-target':'')+'"'+((yield u.card.fusionMaterials?.length)?' title="雙擊查看合體素材"':'')+' onmouseover="setInsp(\''+(yield escAttr(u.card.name))+'\',\''+(yield escAttr(u.card.artId||''))+'\')" onclick="activateBoardSlot('+p+',\''+k+'\')">'+
+      return '<div data-unit-name="'+(yield xlw71Escape(u.card.name))+'" data-unit-slot="'+k+'" data-player="'+p+'"'+aimMark+' class="md-cell'+pc+sc+targetClass+(ownAttack?' xlw36-attacker':'')+(enemyTarget?' xlw36-target':'')+(legal?' hl':'')+(legal&&PENDING&&PENDING.type==='tribute'?' xlw76-tribute':'')+(moving?' move-origin':isT&&!legal?' dim-target':'')+'"'+((yield u.card.fusionMaterials?.length)?' title="雙擊查看合體素材"':'')+' onmouseover="setInsp(\''+(yield escAttr(u.card.name))+'\',\''+(yield escAttr(u.card.artId||''))+'\')" onclick="activateBoardSlot('+p+',\''+k+'\')">'+
       '<img src="'+(yield mobileImg(v.local_image))+'">'+
       '<div class="md-stat-pill" style="--stat-digits:'+(yield unitStatDigits(stats.attack,stats.star))+'"><span class="'+(changed?'xlw77-changed':'')+'">'+(badges.blocking?(yield blockShield()):'攻'+(yield attackLabel(stats.attack)))+'</span> <span class="'+(stats.star!==((yield Number(u.card.star))||0)?'xlw77-changed':'')+'">★'+stats.star+'</span></div>'+(yield cornerMarkup(u,badges))+'</div>';
     }).apply(this,arguments));})).join(''));
@@ -21548,7 +21577,11 @@ function renderDuelBoard(){return battleRun((function*(){
   if(handScroll&&sameBattle)(yield document.querySelector('#duelArea .xlw-hand-p1 .md-hand')).scrollLeft=handScroll;
   (yield positionLocalHistory());
   (yield window.renderAttackArrows?.((yield document.querySelector?.('#duelArea .md-board-3d')),(yield publicAttackArrows())));
-  if(!DUEL.gameResult&&!pick&&!sliding)(yield layoutPhaseActions((yield document.querySelector?.('#duelArea .md-phase-wheel'))));
+  if(!DUEL.gameResult&&!pick&&!sliding){
+    const panel=(yield document.querySelector?.('#duelArea .md-phase-wheel'));
+    (yield window.XtcgBattleUI?.actions(panel,DUEL.phIdx===1,(yield PENDING?.p)===1?PENDING.type:DUEL.enemyAim?'rangedAttack':null,!!EFFECT_TARGET_PICKER,1));
+    (yield layoutPhaseActions(panel));
+  }
   if(globalThis.XtcgLibrary&&!pick&&!DUEL.gameResult){
     const magic=DUEL._magicResponse,entry=DUEL._summonResponse,between=(yield DUEL._battleSequence?.pierceWindow);
     const actor=(yield magic?.priority)||(yield entry?.enemy)||(yield between?.priority);
@@ -33624,6 +33657,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     }
     quick=box;
     (online?document.getElementById('roomDialog'):document.body).append(box);
+    window.XtcgBattleUI?.preview(box,online);
   }
   document.addEventListener('click',previewTap,true);
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&quick)dismissQuick()});
@@ -33751,19 +33785,15 @@ document.addEventListener('DOMContentLoaded',()=>{
     clearTimeout(earlyTimer);earlyNode?.remove();earlyNode=null;
   }
   function positionEarlyNotice(el){
-    // The counter row is mounted after the phase is updated. A spell such as
-    // 駁回!! can open it on the same frame as the declaration.
-    requestAnimationFrame(()=>{
-      if(!el.isConnected||el.hidden)return;
-      el.style.top='';
-      const panel=el.parentNode.querySelector(el.parentNode===document.body?'#duelArea .counter-panel':'.counter-panel');
-      if(!panel)return;
-      const box=panel.getBoundingClientRect(),notice=el.getBoundingClientRect();
-      if(!box.height||notice.bottom<=box.top||notice.top>=box.bottom)return;
-      const half=notice.height/2;
-      el.style.top=(box.top>notice.height+10?box.top-half-8:Math.min(innerHeight-half,box.bottom+half+8))+'px';
-    });
+    // The live banner supplies the text. Animate a highlight around it without obscuring the field.
+    const scope=el.parentNode===document.body?document.getElementById('duelArea'):el.parentNode;
+    const banner=scope?.querySelector('.early-banner');
+    if(!banner)return;
+    const r=banner.getBoundingClientRect();
+    Object.assign(el.style,{left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px'});
   }
+  window.addEventListener?.('resize',()=>{if(earlyNode)positionEarlyNotice(earlyNode)});
+  document.addEventListener?.('scroll',()=>{if(earlyNode)positionEarlyNotice(earlyNode)},true);
   function syncEarlyNotice(game,seat,parent){
     const sides=game===DUEL?[game.p1,game.p2]:roomView?.battle?.sides;
     if(!sides)return;
@@ -33789,6 +33819,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     function reveal(){
       if(earlyNode!==el)return;
       el.hidden=false;positionEarlyNotice(el);
+      requestAnimationFrame(()=>{if(el.isConnected)positionEarlyNotice(el)});
       const ms=motionSpeed==='fast'?1200:2100;
       if(motionSpeed!=='off'&&!matchMedia('(prefers-reduced-motion: reduce)').matches)
         el.animate([{opacity:0},{opacity:1,offset:.13},{opacity:1,offset:.76},{opacity:0}],
@@ -39856,6 +39887,12 @@ document.addEventListener('DOMContentLoaded',()=>{
 document.addEventListener('DOMContentLoaded',()=>{
   // Add the newest entry first. The button, date groups and read marker all use this list.
   const releases=[
+    {version:228,date:'2026-12-28',title:"對戰介面與進攻順序",items:[
+      "手機橫向可同時查看戰場與手牌，選目標時縮小卡圖和宣告提示。主按鈕跟隨操作更新，卡片詳情可直接施法。進攻箭頭標示戰鬥順序與公開攻擊力，手機放大戰況、手牌收合及選取提示。"
+    ]},
+    {version:227,date:'2026-12-28',title:"匿名回報首次分享確認",items:[
+      "單機與冒險對戰首次符合條件的完賽畫面會詢問一次，選擇「同意並分享」才會送出本場並開啟自動分享。也可在遊戲設定確認預勾的選項或取消勾選。保留既有選擇，連線仍須雙方逐場同意。"
+    ]},
     {version:226,date:'2026-12-28',title:"AI 依對手選擇戰術性格與配牌",items:[
       "普通 AI 只依你宣告的種族和自身流派選擇進攻型、防守型或自適應型，對戰時只看公開資訊。",
       "困難 AI 會看完整牌組，依快攻、阻擋與連動需求決定性格和反制牌。自適應型也會評估手牌與接下來可能抽到的牌。",
@@ -40789,24 +40826,96 @@ document.addEventListener('DOMContentLoaded',()=>{
 </script>
 <style>
 #gameSettings{max-width:94vw;max-height:90dvh;overflow:auto;box-sizing:border-box}
-#learnStatus{color:#a7ddff}
+#learnStatus{display:block;color:#a7ddff;line-height:1.55;margin:6px 0}
+#learnConfirm[hidden]{display:none}
+#learnAsk{box-sizing:border-box;inset:0;margin:auto;width:min(416px,94vw);max-width:94vw;max-height:90dvh;overflow:auto;padding:clamp(16px,4vw,24px);border:1px solid #617ba3;border-radius:16px;background:#101c34;color:#e9f3ff;box-shadow:0 12px 60px #050a19aa;font:15px/1.55 system-ui,sans-serif}
+#learnAsk::backdrop{background:#040b1bd1}
+#learnOutcome{display:block;margin-bottom:8px;color:#94ebd9;font-weight:600}
+#learnAsk h2{font-size:20px;color:#ffdf98;line-height:1.4;margin:0 0 10px}
+#learnAsk p{margin:8px 0}
+#learnAsk details{font-size:14px;color:#b8cde9;margin:12px 0}
+#learnAsk summary{color:#9bddff;cursor:pointer;padding:4px 0}
+#learnAsk .learn-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+#learnAsk button,#learnConfirm{font:600 15px/1.35 system-ui,sans-serif;border-radius:9px;min-height:44px;margin:0;padding:9px 12px;color:#ebf3ff;background:#1c304c;border:1px solid #6085ac;cursor:pointer}
+#learnAsk button{flex:1 0 auto}
+#learnAsk #learnAccept,#learnConfirm{background:#164e55;border-color:#58bdae;color:#e2fff8}
+#learnAsk button:focus-visible,#learnConfirm:focus-visible{outline:2px solid #ffe1a4;outline-offset:2px}
 [data-learn-receipt]{display:block;line-height:1.5;font-size:13px;color:#c6eaf5}
 [data-learn-receipt]:empty{display:none}
 #viewDuel .md-arena:not([data-playing]) .md-phase-wheel [data-learn-receipt]{grid-column:1/-1!important;order:1;text-align:center;white-space:normal}
 </style>
+<dialog id="learnAsk" aria-labelledby="learnAskTitle" aria-describedby="learnOutcome learnAskText">
+  <span id="learnOutcome"></span>
+  <h2 id="learnAskTitle">分享匿名戰況給 AI 學習？</h2>
+  <p id="learnAskText">同意後會分享本場，並在這個瀏覽器自動分享之後完成的單機與冒險對戰。可隨時在遊戲設定關閉。</p>
+  <p>包含雙方牌組、逐回合行動與比分，不含暱稱、牌組名稱和牌序。</p>
+  <details><summary>分享內容與用途</summary><p>管理員可分析雙方種族、卡名與張數、難度、勝負、AI 流派、性格、戰術、分差、防守及反制次數，以及最多三個進攻回合的公開盤面與試算，用於 AI 訓練。保留最近 2,000 場。連線對戰須另經雙方同意。</p></details>
+  <div class="learn-actions"><button type="button" id="learnDecline" autofocus>關閉分享</button><button type="button" id="learnAccept">同意並分享</button></div>
+</dialog>
 <script>
 (()=>{
-  const build=/* LEARNING_BUILD */226;
+  const build=/* LEARNING_BUILD */228;
   const choice=document.getElementById('learnSolo'),status=document.getElementById('learnStatus');
   const key='xtcg-learning-opt-in-v1';
-  const enabled=()=>{try{return localStorage.getItem(key)==='yes'}catch{return false}};
+  const confirm=document.getElementById('learnConfirm'),ask=document.getElementById('learnAsk');
   const online=()=>['http:','https:'].includes(location.protocol);
-  choice.checked=enabled();
-  choice.onchange=()=>{
-    try{localStorage.setItem(key,choice.checked?'yes':'no')}catch{}
-    choice.checked=enabled();
-    status.textContent=choice.checked?'已開啟，從下場起生效。':'自動分享已關閉。';
-  };
+  // A checked suggestion and an invitation already shown are never consent.
+  // Keep the original yes/no values. Only a deliberate action may write yes.
+  let temporary,invited=null;
+  function preference(){
+    if(temporary!==undefined)return temporary;
+    try{return localStorage.getItem(key)}catch{return null}
+  }
+  const enabled=()=>preference()==='yes';
+  function syncChoice(){
+    const value=preference(),pending=value!=='yes'&&value!=='no';
+    choice.checked=value!=='no';
+    confirm.hidden=!pending;
+    status.textContent=(pending?'尚未確認，不會自動傳送。可取消勾選來關閉。':
+      value==='yes'?'已開啟自動分享。取消勾選可停止後續分享。':'自動分享已關閉。')+
+      (temporary!==undefined?' 瀏覽器無法儲存，選擇只在此頁有效。':'');
+  }
+  function save(value){
+    try{localStorage.setItem(key,value);temporary=undefined}
+    catch{temporary=value}
+    syncChoice();
+  }
+  choice.onchange=()=>save(choice.checked?'yes':'no');
+  confirm.onclick=()=>{if(!confirm.hidden&&choice.checked&&preference()!=='no')save('yes')};
+  syncChoice();
+  function respond(agree){
+    const d=invited;
+    if(!d||!ask.open)return;
+    invited=null;
+    ask.close();
+    if(d!==DUEL||!d.gameResult||preference()!=='shown')return;
+    save(agree?'yes':'no');
+    if(agree)share(d);
+  }
+  document.getElementById('learnAccept').onclick=()=>respond(true);
+  document.getElementById('learnDecline').onclick=()=>respond(false);
+  ask.oncancel=e=>{e.preventDefault();respond(false)};
+  // A decision in another tab takes precedence over an old invitation.
+  window.addEventListener?.('storage',e=>{
+    if(e.key!==key&&e.key!==null)return;
+    temporary=undefined;
+    if(invited){invited=null;if(ask.open)ask.close()}
+    syncChoice();
+  });
+  function invite(d){
+    if(d!==DUEL||!d.gameResult||!d.shareStudy?.report||d.studyUndo||
+       d.training||d.practice||d.deckTrial||preference()!==null||
+       !online()||document.body.dataset.screen!=='duel'||!AI_ENABLED[2]||AI_ENABLED[1]||
+       window.XLW_ROOM_SERVER||window.xlwRoomChoice||window.XLW_AUTOTEST?.running||window.XLW_BATCH?.running||
+       !ask?.showModal||ask.open)return;
+    const scores=d.shareStudy.report.scores;
+    document.getElementById('learnOutcome').textContent=(d.gameResult.winner===1?'我方獲勝':'對手獲勝')+
+      ' · 我方 '+scores[0]+' 比 '+scores[1]+' 對手';
+    ask.showModal();
+    invited=d;
+    // Refreshing or leaving without answering must not opt in or ask again.
+    save('shown');
+  }
   let policy=null,decisions=null,cores=null,pending=false,last=0;
   const picks=new Map();
   const matchup=(level,race,other)=>[level,race,other].join('|');
@@ -40848,7 +40957,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     if(live)d.learned={2:live};
     const code=decisions?.[aiDecisionScope(d.aiDifficulty,d.p2)];
     if(code&&!d.training&&!d.adventure)d.decisionTrials={2:code};
-    if(d.deckTrial)return; // Use the current policy without preparing a learning report.
+    if(d.deckTrial||d.training||d.practice)return; // Use the current policy without preparing a learning report.
     if(!online()||window.XLW_AUTOTEST?.running||window.XLW_BATCH?.running||
        window.XLW_ROOM_SERVER||window.xlwRoomChoice||document.body.dataset.screen!=='duel')return;
     const decks=[deck(d.p1),deck(d.p2)];
@@ -40890,7 +40999,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   }
   async function finish(d,scores){
     const s=d.shareStudy;
-    if(!s||s.finished||!online()||!d.gameResult||AI_ENABLED[1]||!AI_ENABLED[2]||
+    if(!s||s.finished||d.deckTrial||d.training||d.practice||!online()||!d.gameResult||AI_ENABLED[1]||!AI_ENABLED[2]||
        window.XLW_ROOM_SERVER||window.xlwRoomChoice||window.XLW_AUTOTEST?.running||window.XLW_BATCH?.running)return;
     s.finished=true;
     const auto=s.automatic&&enabled();
@@ -40908,6 +41017,8 @@ document.addEventListener('DOMContentLoaded',()=>{
     const decisions=window.XtcgEvidence?.finish(d);
     if(decisions?.length)s.report.decisions=decisions;
     if(auto)return share(d);
+    // Adventure renders its own result dialog during the same turn.
+    if(preference()===null)window.queueMicrotask?.(()=>invite(d));
   }
   // A one-off click never writes the automatic sharing preference. Both paths
   // send only the frozen match data, even if the player edited their feedback.
@@ -42633,7 +42744,7 @@ button.hd-enlarge svg{width:16px;height:16px;flex:none}
 #starHome nav [data-resume]::after{grid-area:1/3/3/4;justify-self:start;margin-right:10px}
 #starHome [data-resume] small{display:block;grid-area:2/2;color:#a0f6ed;letter-spacing:normal;font:500 12px/1.55 system-ui}
 </style>
-<dialog id="checkpointDialog" data-build="226" aria-labelledby="checkpointTitle">
+<dialog id="checkpointDialog" data-build="228" aria-labelledby="checkpointTitle">
   <h2 id="checkpointTitle">繼續未完成的對戰</h2>
   <p id="checkpointInfo"></p>
   <small id="checkpointNote"></small>
@@ -43093,9 +43204,9 @@ document.addEventListener('DOMContentLoaded',()=>{
   function snapshot(b,lines){
     const d=b||DUEL,me=b?roomView.seat+1:1;
     const names=pile=>(pile||[]).map(c=>typeof c==='string'?c:c?.name).filter(n=>typeof n==='string');
-    const detail={format:'xtcg-public-1',build:226,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
+    const detail={format:'xtcg-public-1',build:228,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
       mode:b?'連線':d.adventure?'冒險':'單機',actions:lines.slice(-100),sides:[]};
-    const header=['v226 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
+    const header=['v228 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
     for(const p of [1,2]){
       const s=b?b.sides[p-1]:getP(p),field=b?s.field:s.fieldCard?.name;
       const side={race:s.race,score:b?s.score:calcScore(p).total,reward:s.reward,field:field||null,
@@ -44274,6 +44385,307 @@ document.addEventListener('DOMContentLoaded',()=>{
   observer.observe(document.body,{attributes:true,attributeFilter:['data-screen']});
   observer.observe(document.getElementById('deckStats'),{childList:true});
 });
+</script>
+<style>
+/* 對戰資訊只取公開格位。序號與箭頭共用不接收點擊的 SVG。 */
+.attack-guides .battle-order{font:900 18px/1 system-ui;fill:#fff;stroke:#08112a;stroke-width:4.5;paint-order:stroke;stroke-linejoin:round}
+.attack-guides .battle-order[data-order="1"]{fill:#ffe297;font-size:20px}
+.attack-guides g[data-order="1"] .flow{stroke-width:3.4}
+.battle-forecast{display:flex;align-items:center;justify-content:center;gap:8px;flex:none;min-width:0;
+  border:1px solid #4a6279;border-radius:7px;background:linear-gradient(95deg,#13233b,#1b273d 55%,#112337);
+  font-size:clamp(12px,2.8vw,14px);line-height:1.45;color:#e7f4ff;padding:2px 6px}
+.battle-forecast b{white-space:nowrap;color:#ffe09a}
+.battle-forecast span{white-space:nowrap;overflow:auto;scrollbar-width:thin}
+#roomControls>.battle-forecast{grid-column:2}
+#roomControls .room-hidden-hand .room-action-cue b{min-height:0;padding:1px 6px;font-size:11px;line-height:1.2}
+#roomControls .room-hidden-hand .room-action-cue{flex:none;white-space:nowrap}
+:is(#duelArea,#roomControls) .phase-dock:has(.phase-next):not(:has(.phase-tray)){grid-template-columns:minmax(0,min(100%,210px)) 1fr}
+:is(#duelArea,#roomControls) .phase-dock:has([data-wait-target]){grid-template-columns:minmax(0,min(58%,210px)) minmax(0,1fr)}
+@media(max-width:800px){#roomControls>.battle-forecast{grid-column:1/-1}}
+:is(#duelArea,#roomControls) .phase-next:disabled[data-pick]{opacity:1!important;color:#ffe7a2!important;background:#352c28!important;cursor:default;border-color:#887450;box-shadow:none}
+body .early-declaration{padding:0;translate:none;inset:0 auto auto 0;font-size:0;letter-spacing:0;background:none;
+  border:2px solid var(--edge);border-radius:8px;box-shadow:inset 0 0 14px #ffd87840,0 0 8px #eab3596e}
+body .early-declaration::before,body .early-declaration::after{display:none}
+/* Keep spell artwork out of the field, including the instant before the targeting prompt mounts. */
+body .battle-card-cue[data-cue="magic"],body:has(.effect-source,.entry-target,.effect-valid-target) .battle-card-cue{
+  inset:4px 6px auto auto;display:flex;align-items:center;gap:5px;padding:0;max-width:52vw;
+  border-radius:6px;background:#0e1528f5;font-size:12px}
+body .battle-card-cue[data-cue="magic"] img,body:has(.effect-source,.entry-target,.effect-valid-target) .battle-card-cue img{
+  width:27px!important;height:37px!important;object-fit:contain}
+body .battle-card-cue[data-cue="magic"] span,body:has(.effect-source,.entry-target,.effect-valid-target) .battle-card-cue span{
+  margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:44vw;padding:3px 5px;font-size:12px}
+body:has(.effect-valid-target,.entry-target,[data-quake-to],.md-cell.hl) .phase-notice{visibility:hidden}
+@supports (anchor-name:--spell-source){
+  :is(#duelArea,#roomControls) .battle-decisions .effect-source{anchor-name:--spell-source}
+  body:not(:has(#roomDialog[open])):has(#duelArea .battle-decisions .effect-source)>.battle-card-cue[data-cue="magic"],
+  #roomDialog:has(#roomControls .battle-decisions .effect-source)>.battle-card-cue[data-cue="magic"]{
+    position-anchor:--spell-source;inset:anchor(center) auto auto anchor(left);translate:0 -50%;padding:0}
+  :is(#duelArea,#roomControls) .battle-decisions .effect-source{min-height:29px;box-sizing:border-box}
+  body:not(:has(#roomDialog[open])):has(#duelArea .battle-decisions .effect-source)>.battle-card-cue[data-cue="magic"] span,
+  #roomDialog:has(#roomControls .battle-decisions .effect-source)>.battle-card-cue[data-cue="magic"] span{display:none}
+  :is(body:not(:has(#roomDialog[open])),#roomDialog):has(.battle-decisions .effect-source)>.battle-card-cue[data-cue="magic"] img{width:20px!important;height:28px!important}
+  body:has(>.battle-card-cue[data-cue="magic"]) #duelArea .battle-decisions .effect-source,
+  #roomDialog:has(>.battle-card-cue[data-cue="magic"]) #roomControls .battle-decisions .effect-source{padding-left:23px!important}
+}
+body:has(#duelArea .md-arena:not([data-playing]))>.tap-card,
+#roomDialog:has(.room-arena:not([data-playing]))>.tap-card{display:none}
+.tap-card[data-dock]{inset:auto;margin:0}
+.tap-card .tap-more{display:none}
+.tap-card[data-dock="inspector"]{grid-template-columns:minmax(0,1fr) auto;grid-template-rows:minmax(72px,1fr) minmax(90px,auto) auto;
+  gap:5px;padding:7px;background:#101a2c}
+.tap-card[data-dock="inspector"] .tap-art{grid-area:1/1/2/-1;justify-self:center;min-height:0;height:100%;max-width:100%}
+.tap-card[data-dock="inspector"] .tap-art img{height:100%;max-width:100%;object-fit:contain}
+.tap-card[data-dock="inspector"] section{grid-area:2/1/3/-1;max-height:18dvh;min-height:0;font-size:14px}
+.tap-card[data-dock="inspector"] .tap-close{grid-area:3/2}
+.tap-card[data-dock="inspector"] .tap-use{grid-area:3/1;min-height:38px}
+.tap-card:is([data-dock="hand"],[data-dock="side"]){grid-template-columns:auto minmax(0,1fr) auto auto;
+  align-items:center;gap:4px;padding:4px;background:linear-gradient(100deg,#1b3450,#101b31);border-radius:9px}
+.tap-card:is([data-dock="hand"],[data-dock="side"]) section{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.tap-card[data-dock]:not([data-dock="inspector"]) .tap-art{grid-area:1/1;min-width:28px;min-height:40px}
+.tap-card[data-dock]:not([data-dock="inspector"]) .tap-art img{height:40px}
+.tap-card[data-dock]:not([data-dock="inspector"]) .tap-art span{display:none}
+.tap-card[data-dock]:not([data-dock="inspector"]) .tap-more{display:block;grid-area:1/2;min-width:0;text-overflow:ellipsis;
+  overflow:hidden;white-space:nowrap;text-align:left;color:#ffe4a0;background:none;border:none;font-weight:700;font-size:15px}
+.tap-card[data-dock]:not([data-dock="inspector"]) .tap-use{grid-area:1/3;min-width:54px}
+.tap-card[data-dock]:not([data-dock="inspector"]) .tap-close{grid-area:1/4;min-height:42px}
+.touch-target{position:fixed;z-index:100008;pointer-events:none;max-width:88vw;border:1px solid #ffdf86;
+  font:700 15px/1.4 system-ui;border-radius:7px;color:#ffe8b2;padding:5px 9px;background:#0c172cf5;box-shadow:0 3px 12px #0008}
+:is(#duelArea,#roomControls) .touch-focus{outline:3px solid #fff0a3!important;outline-offset:-2px;z-index:12}
+:is(#duelArea,#roomControls) .touch-focus>img{scale:1.18}
+@media(max-width:650px),(pointer:coarse){
+  :is(#duelArea,#roomControls) .battle-score{gap:0;align-items:stretch;border-radius:6px;background:#07122e60}
+  :is(#duelArea,#roomControls) .battle-score button{min-height:36px!important;padding-inline:4px!important;min-width:40px;touch-action:manipulation}
+  :is(#duelArea,#roomControls) :is(.xlw-hand-toggle,.room-hand-caption){min-height:40px!important;touch-action:manipulation}
+}
+@media(max-width:480px){
+  :is(#duelArea,#roomControls) .phase-dock:has(.phase-next[data-pick]):has(.phase-tray){grid-template-columns:38% minmax(0,1fr)}
+  :is(#duelArea,#roomControls) .phase-dock .phase-next[data-pick]{font-size:13px!important;word-break:keep-all}
+  :is(#duelArea,#roomControls) .battle-forecast{gap:5px;padding:2px 4px}
+  :is(#duelArea,#roomControls) .battle-score button{padding-inline:2px!important}
+}
+/* 矮橫屏採固定戰線與右側操作區。大視窗及完賽維持原有排列。 */
+@media(orientation:landscape) and (max-height:540px) and (max-width:1100px){
+  #viewDuel:has(.md-arena[data-playing]) #mobileBattleNav{display:none!important}
+  #viewDuel:has(.md-arena[data-playing]){padding:0!important;gap:0!important}
+  body[data-screen="duel"] #gameHeader{min-height:36px;height:36px;box-sizing:border-box;padding:1px 5px;gap:4px}
+  body[data-screen="duel"] #gameHeader h1{display:none}
+  body[data-screen="duel"] #gameHeader button{min-height:30px;margin:0;padding:2px 6px}
+  #viewDuel #duelArea:has(.md-arena[data-playing]){padding:0!important;display:block;overflow-y:auto;height:100%!important;min-height:0}
+  #roomDialog:has(.room-arena){padding:0;max-width:none;max-height:none;width:100vw;height:100dvh;border:0;margin:0}
+  #viewDuel #duelArea .md-arena[data-playing],#roomDialog #roomControls:has(.room-arena[data-playing]){
+    --rail:clamp(180px,30vw,306px);--hand-h:clamp(62px,20dvh,96px);
+    box-sizing:border-box;display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr) var(--rail);
+    grid-template-rows:0 34px 19px auto minmax(0,1fr) auto auto auto var(--hand-h) 0px;
+    padding:1px max(4px,env(safe-area-inset-right)) max(4px,env(safe-area-inset-bottom)) max(4px,env(safe-area-inset-left))!important;
+    min-height:0;height:calc(100dvh - 36px)!important;max-height:none;gap:3px!important;align-items:stretch;overflow:visible}
+  #roomDialog #roomControls:has(.room-arena[data-playing]){height:100dvh!important;grid-template-rows:36px 34px 19px auto minmax(0,1fr) auto auto auto var(--hand-h) 0px}
+  #roomDialog #roomControls>.room-session-bar{grid-area:1/1/2/-1;min-height:0;padding:1px 3px;margin:0;flex-wrap:nowrap;overflow-x:auto;gap:4px}
+  #roomDialog #roomControls .room-session-bar>*{flex-shrink:0;min-height:28px;font-size:12px;margin-block:0}
+  #duelArea .md-arena[data-playing]>.md-hud{grid-area:2/1/3/2;min-width:0;min-height:0;padding:1px 4px;margin:0;gap:2px;overflow:hidden;flex-wrap:nowrap!important}
+  #duelArea .md-arena[data-playing]>.md-hud.p1{grid-column:2}
+  #duelArea .md-hud>div:first-child{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #duelArea .md-hud>div:first-child :is(span,small){display:none}
+  :is(#duelArea,#roomControls) .battle-score{gap:0}
+  :is(#duelArea,#roomControls) .battle-score button{min-height:30px!important;font-size:11px!important;min-width:0;padding:1px 3px!important}
+  #duelArea .battle-score .public-mana span{font-size:0}
+  #duelArea .battle-score .public-mana span::after{content:"法力";font-size:11px}
+  #duelArea .md-arena[data-playing]>.room-hidden-hand{grid-area:3/1/4/3;min-height:0;margin:0}
+  #duelArea .md-arena[data-playing]:has(.battle-forecast)>.room-hidden-hand{justify-self:start;max-width:24%}
+  #duelArea .md-arena[data-playing]:has(.battle-forecast) .room-backs{display:none}
+  #duelArea .md-arena[data-playing]>.battle-forecast{grid-area:3/1/4/3;margin-left:24%;padding:0 3px;font-size:12px;gap:4px}
+  #duelArea .md-arena[data-playing]>.md-stage{grid-area:4/1/10/3;min-height:0!important;height:auto;min-width:0;padding:0;margin:0!important}
+  #duelArea .md-arena[data-playing] .md-board-3d{min-width:0!important;width:100%!important;height:100%;max-height:none;min-height:0;box-sizing:border-box;transform:none;
+    display:grid;grid-template-rows:1fr 1fr 20px 1fr 1fr;gap:3px;padding:3px}
+  #duelArea .md-arena[data-playing] .md-board-3d :is(.md-row,.md-star-strip){grid-template-columns:repeat(2,minmax(0,1fr)) repeat(5,minmax(0,1.6fr)) repeat(2,minmax(0,1fr));
+    gap:2px;margin:0;min-height:0;height:auto}
+  #duelArea .md-arena[data-playing] .md-board-3d .md-cell,#roomControls .room-arena[data-playing] .room-cell{height:100%!important;min-height:0!important;min-width:0;
+    padding:0;box-sizing:border-box;font-size:10px;line-height:1.1}
+  #duelArea .md-arena[data-playing] .md-row .md-cell>img,#roomControls .room-arena[data-playing] .room-cell>img{min-height:0;height:96%;max-height:100%;width:auto;max-width:100%;object-fit:contain}
+  #duelArea .md-star-strip .md-star{height:100%;min-height:0;line-height:1;padding:0}
+  #roomDialog #roomControls>.room-arena[data-playing]{grid-area:2/1/10/3;grid-template-columns:17% minmax(0,1fr) 17%;
+    grid-template-rows:31px 16px minmax(0,1fr) auto minmax(0,1fr) 31px;min-width:0;min-height:0;gap:2px;padding:2px;border-width:1px}
+  #roomControls .room-arena>.room-grid{grid-template-rows:repeat(2,minmax(0,1fr));gap:2px}
+  #roomControls .room-arena .room-zones>.room-zone-rail{display:grid;gap:2px}
+  #roomControls .room-arena .room-player-hud{min-height:0;padding:0 5px}
+  #roomControls .room-arena .room-player-hud strong{font-size:13px}
+  #roomControls .room-arena .room-zone-rail>*{font-size:10px;line-height:1.1;min-width:0;padding:1px}
+  #roomControls .room-star-lines{gap:1px}
+  #roomControls .room-star-lines>span{font-size:11px;padding:1px;min-height:16px}
+  #roomControls .room-star-lines .room-action-cue{font-size:11px;min-height:16px;line-height:1.2;padding:0}
+  #roomDialog #roomControls>.battle-forecast{grid-area:3/3/5/4;font-size:11px;padding:1px 3px}
+  #roomDialog #roomControls:not(:has(.battle-forecast))>.battle-prompts{grid-row:3/6}
+  :is(#duelArea .md-arena[data-playing],#roomDialog #roomControls:has(.room-arena[data-playing]))>.battle-prompts{
+    grid-area:5/3/6/4;min-width:0;min-height:0;overflow:auto;max-height:none;margin:0;padding:0;background:#141d2e;border-radius:6px}
+  #duelArea .md-arena[data-playing]>.battle-prompts{grid-row:3/6}
+  :is(#duelArea,#roomControls) .battle-prompts :is(.early-banner,.attack-warning,.countdown-banner){
+    padding:2px 5px;gap:1px 4px;margin:0;min-height:0;font-size:12px;line-height:1.2;flex-wrap:wrap}
+  :is(#duelArea,#roomControls) .battle-prompts .early-banner span{font-size:11px;white-space:normal}
+  :is(#duelArea,#roomControls) .battle-prompts .battle-decisions{padding:2px;margin:0;font-size:12px;line-height:1.2}
+  :is(#duelArea,#roomControls) .battle-decisions :is(div,p,.effect-source){margin:0;padding:1px!important;font-size:12px}
+  :is(#duelArea,#roomControls) .battle-decisions button{padding:3px;margin:1px;min-height:30px;font-size:12px}
+  #duelArea .md-arena[data-playing]>.xlw36-hint{grid-area:6/3/7/4;font-size:11px;line-height:1.2;max-height:36px;overflow:auto;padding:1px;margin:0}
+  :is(#duelArea .md-arena[data-playing],#roomDialog #roomControls:has(.room-arena[data-playing]))>.phase-readout{
+    grid-area:2/3/3/4;display:flex;flex-direction:column;padding:0 3px;justify-content:center;gap:1px;min-height:0;margin:0}
+  :is(#duelArea,#roomControls) .phase-readout .phase-caption{margin:0;padding:0;font-size:11px;line-height:14px;overflow:auto;white-space:nowrap}
+  :is(#duelArea,#roomControls) .phase-readout .phase-track{gap:2px;height:17px;margin:0}
+  :is(#duelArea,#roomControls) .phase-readout .phase-track .md-ph-btn{height:17px;min-height:0!important;padding:0!important;font:600 clamp(8px,1.27vw,12px)/1 system-ui!important}
+  :is(#duelArea,#roomControls) .phase-track .phase-code{display:none}
+  #duelArea .md-arena[data-playing]>.md-phase-wheel,#roomDialog #roomControls:has(.room-arena[data-playing])>.room-phase-bar{
+    grid-area:7/3/8/4;min-height:0;max-height:26dvh;overflow:auto;position:static;padding:2px;margin:0;gap:1px}
+  :is(#duelArea,#roomControls) .phase-dock{grid-template-columns:minmax(0,1fr);height:38px;margin:0;gap:2px}
+  :is(#duelArea,#roomControls) .phase-dock:has(.phase-next):has(.phase-tray){grid-template-columns:42% minmax(0,1fr)}
+  :is(#duelArea,#roomControls) .phase-dock:not(:has(.phase-next)) .phase-tray{grid-column:1/-1}
+  :is(#duelArea,#roomControls) .phase-dock :is(.phase-next,.phase-options button){font-size:13px!important;padding:1px 4px!important}
+  #duelArea .md-arena[data-playing]>.xlw-hand-p1{grid-area:8/3/10/4;min-width:0;margin:0}
+  #duelArea .xlw-hand-p1 .xlw-hand-toggle,#roomDialog #roomControls:has(.room-arena[data-playing])>.room-hand-caption{
+    grid-area:8/3/9/4;min-height:30px!important;height:30px;margin:0;padding:1px;font-size:12px}
+  #roomDialog #roomControls:has(.room-arena[data-playing])>.room-hand,#duelArea .xlw-hand-p1 .md-hand{grid-area:9/3/10/4;
+    gap:4px;overflow-x:auto;overflow-y:hidden;min-width:0;box-sizing:border-box;padding:4px 2px;margin:0;height:var(--hand-h);
+    justify-content:safe center;align-items:center;scrollbar-width:thin}
+  #viewDuel #duelArea .md-arena[data-playing] .xlw-hand-p1,#roomDialog #roomControls:has(.room-arena[data-playing]) .room-hand{--card-h:calc(var(--hand-h) - 16px)}
+  #roomControls .room-hidden-hand .room-action-cue b{height:16px;box-sizing:border-box}
+  #roomControls .room-hidden-hand{font-size:11px}
+  #roomControls .room-hidden-hand .room-backs{max-width:32%;overflow:hidden}
+  #roomControls .room-arena[data-playing] .room-player-hud{flex-wrap:nowrap}
+  #roomControls .room-arena[data-playing] .room-player-hud strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #duelArea .md-hud>div:first-child{min-width:0}
+  #duelArea .md-board-3d .xlw37-forest,#duelArea .md-board-3d [data-zone="wheel"]{font-size:clamp(8px,1.23vw,11px);line-height:1.06}
+  #roomControls .room-arena .room-zone-rail>[data-zone-kind="wheel"] .room-zone-action{font-size:clamp(8px,1.2vw,11px)}
+  #roomControls .room-arena .room-zone-rail>[data-zone-kind="wheel"]{font-size:clamp(8px,1.2vw,11px);gap:0}
+  #duelArea .md-arena[data-playing] .md-phase-wheel .phase-next[data-pick]{font-size:clamp(11px,1.5vw,14px)!important}
+  #duelArea .md-hud>div:last-child{gap:0!important}
+  #roomControls .room-grid .room-cell .room-unit-stats{font-size:10px;line-height:1.1}
+  #duelArea .md-phase-wheel .phase-dock:not(:has(.phase-tray)),#roomControls .room-phase-bar .phase-dock:not(:has(.phase-tray)){grid-template-columns:minmax(0,1fr)}
+  #duelArea .battle-decisions:has(.effect-source):has([onclick="cancelEffectTargetSelection()"]){display:flex;align-items:center;justify-content:space-between;gap:2px;flex-wrap:wrap}
+  #duelArea .battle-decisions:has([onclick="cancelEffectTargetSelection()"])>.effect-source~div[style*="facc15"]{display:none}
+  #roomControls .battle-prompts:has(.effect-source),#duelArea .battle-prompts:has(.effect-source){display:flex;flex-direction:column}
+  :is(#duelArea,#roomControls) .battle-prompts:has(.effect-source) .battle-decisions{order:-1}
+  #roomControls .battle-prompts:has(.effect-source) .early-banner span,#duelArea .battle-prompts:has(.effect-source) .early-banner span{display:none}
+  #duelArea .md-arena[data-playing]>#localHistory,#roomDialog #roomControls:has(.room-arena[data-playing])>.room-reference{
+    grid-column:1/-1;grid-row:10;min-width:0;margin:0;padding:3px}
+  #roomControls .room-reference .room-inspected-card{display:none}
+  .tap-card[data-dock="side"]{gap:2px;padding:2px}
+  .tap-card[data-dock="side"] .tap-art{display:none}
+  .tap-card[data-dock="side"] .tap-more{font-size:13px!important}
+}
+</style>
+<script>
+window.XtcgBattleUI=(()=>{
+  if(!window.matchMedia||!window.addEventListener)return;
+  const compact=matchMedia('(orientation:landscape) and (max-height:540px) and (max-width:1100px)');
+  const describe=cell=>{
+    if(cell.dataset.starLane)return '★'+cell.dataset.starLane+' 獎盃';
+    const name=cell.dataset.unitName||cell.dataset.roomCard||'空格';
+    const stat=cell.querySelector('.md-stat-pill>span,.room-unit-stats>b');
+    if(!stat)return name;
+    const power=stat.querySelector('.block-shield')?'阻擋':stat.textContent.replace(/攻\s*(.+)/,'$1 攻');
+    const status=Array.from(cell.querySelectorAll('.unit-symbol'),icon=>icon.getAttribute('aria-label')).filter(s=>s?.includes('抗性'));
+    if(stat.matches('.xlw77-changed,[data-change]'))status.unshift('已修正');
+    return name+' '+power+(status.length?'（'+status.join('、')+'）':'');
+  };
+  function forecast(board,links,room){
+    if(!links.length)return;
+    const row=document.createElement('div');
+    row.className='battle-forecast';row.setAttribute('role','status');
+    const {a,b}=links[0];
+    const count=document.createElement('b'),text=document.createElement('span');
+    count.textContent='① '+(links.length>1?'共 '+links.length+' 場':'交戰');
+    text.textContent=describe(a)+' → '+describe(b);
+    row.append(count,text);
+    // Only read the already displayed unit stats and badges, never the opposing hand.
+    (room?board:board.parentElement).before(row);
+    // The priority label belongs beside the forecast, clear of the arrow and its endpoint.
+    const cue=room&&board.querySelector('.room-action-cue');
+    if(cue)board.querySelector('.room-hidden-hand')?.append(cue);
+  }
+  const labels={deploy:'選擇入場位置',token:'選擇入場位置',move:'選擇移動位置',tribute:'選擇祭品',rangedAttack:'選擇進攻目標'};
+  function actions(panel,defending,placement,effect,viewer){
+    if(!panel)return;
+    const root=panel.closest('#duelArea,#roomControls');
+    if(!root)return;
+    const label=effect?'選擇效果目標':labels[placement];
+    let button=panel.querySelector('.phase-next');
+    if(label){
+      if(!button){
+        button=document.createElement('button');button.type='button';
+        button.className='gold phase-next';panel.prepend(button);
+      }
+      button.disabled=true;button.title=button.textContent=label;button.dataset.pick=effect?'effect':placement;
+      if(effect)button.dataset.waitTarget='';
+    }else if(defending&&button&&!button.disabled&&!button.hasAttribute('data-hand-timing')&&button.textContent.startsWith('下一階段')){
+      const count=root.querySelectorAll('.attack-guides g[data-player="'+(3-viewer)+'"]').length;
+      if(count)button.textContent='開始戰鬥（'+count+' 場）';
+    }
+  }
+
+  // Keep the existing preview and its revision-checked cast handler alive through a board repaint.
+  function placePreview(box){
+    if(!box?.isConnected)return;
+    const room=box.parentElement.id==='roomDialog';
+    const root=document.getElementById(room?'roomControls':'duelArea');
+    const inspector=root.querySelector(room?'.room-inspected-card':'.md-inspector');
+    const hand=root.querySelector(room?'.room-hand':'.xlw-hand-p1');
+    const desktop=(innerWidth>1100||room&&!compact.matches&&innerWidth>800)&&inspector?.offsetWidth;
+    box.dataset.dock=desktop?'inspector':compact.matches?'side':'hand';
+    const r=(desktop?inspector:hand)?.getBoundingClientRect();
+    if(!r?.width)return;
+    if(desktop){
+      const end=room?r.bottom:root.querySelector('#localHistory')?.getBoundingClientRect().top;
+      Object.assign(box.style,{top:r.top+'px',left:r.left+'px',width:r.width+'px',height:Math.min(innerHeight-r.top-4,Math.max(246,(end||r.bottom)-r.top))+'px'});
+    }else{
+      const w=compact.matches?r.width:Math.min(490,innerWidth-8);
+      Object.assign(box.style,{left:(compact.matches?r.left:(innerWidth-w)/2)+'px',width:w+'px',height:''});
+      const panel=root.querySelector('.md-phase-wheel,.room-phase-bar');
+      const cards=root.querySelector('.md-hand,.room-hand');
+      const edge=cards?.getBoundingClientRect().top||r.top;
+      const y=compact.matches?(panel?.getBoundingClientRect().top||r.top)-box.offsetHeight-3:
+        (edge>box.offsetHeight+6?edge-box.offsetHeight:Math.min(innerHeight-box.offsetHeight-5,r.bottom+3));
+      box.style.top=Math.max(3,Math.min(innerHeight-box.offsetHeight-3,y))+'px';
+    }
+  }
+  function preview(box){
+    const title=box.querySelector('strong');
+    const more=document.createElement('button');
+    more.type='button';more.className='tap-more';more.textContent=title.textContent+' ›';
+    more.setAttribute('aria-label','展開卡文 '+title.textContent);
+    more.onclick=()=>box.querySelector('.tap-art').click();
+    box.insertBefore(more,box.querySelector('.tap-close'));
+    placePreview(box);
+    requestAnimationFrame(()=>placePreview(box));
+  }
+  function reposition(){
+    for(const box of document.querySelectorAll('.tap-card[data-dock]'))placePreview(box);
+  }
+  window.addEventListener('resize',reposition);
+  document.addEventListener('scroll',reposition,true);
+
+  // This is visual feedback only. The original touch, hold, drag and double-tap handlers own all commands.
+  let focus;
+  function clear(){
+    if(!focus)return;
+    focus.cell.classList.remove('touch-focus');focus.tip.remove();focus=null;
+  }
+  document.addEventListener('pointerdown',e=>{
+    clear();
+    if(e.pointerType==='mouse'||!e.isPrimary)return;
+    const cell=e.target.closest?.('#duelArea [data-unit-slot],#roomControls .room-cell[data-slot]');
+    if(!cell||!cell.matches('.hl,.entry-target,.effect-valid-target,[data-quake-to],.xlw36-attacker,.xlw36-target,[data-fusion-target],.room-cell:is(button,[role="button"])'))return;
+    const tip=document.createElement('div');
+    tip.className='touch-target';tip.setAttribute('aria-hidden','true');
+    const r=cell.getBoundingClientRect(),room=cell.closest('#roomDialog');
+    tip.textContent=(cell.dataset.unitSlot||cell.dataset.slot).toUpperCase()+' · '+describe(cell);
+    (room||document.body).append(tip);
+    tip.style.left=Math.max(4,Math.min(innerWidth-tip.offsetWidth-4,r.left+r.width/2-tip.offsetWidth/2))+'px';
+    tip.style.top=Math.max(2,r.top-tip.offsetHeight-9)+'px';
+    cell.classList.add('touch-focus');
+    focus={cell,tip,x:e.clientX,y:e.clientY};
+  },true);
+  document.addEventListener('pointermove',e=>{
+    if(focus&&Math.hypot(e.clientX-focus.x,e.clientY-focus.y)>12)clear();
+  },true);
+  for(const type of ['pointerup','pointercancel','battle-drag-start','blur'])window.addEventListener(type,clear,true);
+  return {actions,forecast,preview};
+})();
 </script>
 <script>
 // Shared by duel and preview. No network, duel state or gameplay RNG.
