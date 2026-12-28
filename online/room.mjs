@@ -6,6 +6,37 @@ function requireRule(condition,message){
   if(!condition)throw new Error(message);
 }
 
+// Only an opaque delivery id and the existing rate-limit timestamp go into room storage.
+// The text has the same short lifetime as the quick notification. A restart can drop it.
+const recentQuickTexts=new Map();
+function quickText(id,now){
+  for(const [key,item] of recentQuickTexts)if(now>=item.until)recentQuickTexts.delete(key);
+  return recentQuickTexts.get(id)?.text;
+}
+function sendQuick(room,player,payload,now){
+  requireRule(room.players.length===2&&room.phase!=='closed'&&!room.left,'對手不在房間');
+  const preset=Object.hasOwn(payload,'index');
+  if(preset)requireRule(Number.isInteger(payload.index)&&payload.index>=0&&payload.index<11,'無效的快捷訊息');
+  else{
+    const text=payload.text;
+    requireRule(typeof text==='string'&&text.length<=120&&Array.from(text.trim()).length<=60&&
+      !/[\p{Cc}\p{Cs}\p{Zl}\p{Zp}\p{Bidi_Control}]/u.test(text)&&/[^\s\p{Default_Ignorable_Code_Point}\p{M}]/u.test(text),
+      '請輸入 1 至 60 字的單行訊息');
+  }
+  requireRule(player.lastQuickAt==null||now-player.lastQuickAt>=4000,'每 4 秒可傳送一次訊息');
+  player.lastQuickAt=now;
+  delete player.quickTextId;
+  delete player.quickIndex;
+  if(preset)player.quickIndex=payload.index;
+  else{
+    quickText(null,now);
+    if(recentQuickTexts.size>=512)recentQuickTexts.delete(recentQuickTexts.keys().next().value);
+    player.quickTextId=crypto.randomUUID();
+    recentQuickTexts.set(player.quickTextId,{text:payload.text.trim(),until:now+8000});
+  }
+  return true;
+}
+
 const cardName=label=>Object.hasOwn(catalog.aliases,label)?catalog.aliases[label]:label;
 export function buildDeck(deck){
   requireRule(deck&&catalog.races.includes(deck.race)&&deck.cards&&typeof deck.cards==='object'&&!Array.isArray(deck.cards),'牌組格式或宣告種族錯誤');
@@ -40,6 +71,7 @@ function needsBattleViewRefresh(views){
     view?.roomViewVersion!==52||!Array.isArray(view.attackArrows)||!Array.isArray(view.attackRestrictions)||!Array.isArray(view.handDrops)||!Array.isArray(view.moveDrops)||
     (view.canAdvance&&view.finishTacticLabel)||
     (view.choice&&typeof view.choice.message!=='string')||
+    (view.choice?.boardDecision?.handIndexes&&['旅途的經驗','傳奇靴喵','次元突擊喵'].includes(view.choice.names?.[0]))||
     (view.choice&&!view.choice.boardDecision&&['選一條敵方星星戰線','選擇要破壞敵方單位的星星戰線','宣言禁止敵方下回合入場的戰線','放置紅星獎盃','選擇一條星星戰線','幻術調位','選擇推擠方向'].includes(view.choice.message))||
     (view.effectSourceName==='地震術'&&view.choice&&view.choice.quakePairs===undefined)||
     (view.choice&&!view.choice.quakePairs&&!view.choice.boardDecision&&
@@ -62,7 +94,7 @@ function shuffle(cards){
 }
 
 function replayRoom(room,commands){
-  return runBattle(room.players,room.seed,commands,room.firstPlayer,room.legacyEndCommands,room.legacyEnvyCommands,room.legacyGraveCommands,room.legacyDeclarationCommands,room.legacyRulingCommands,room.legacyExtraChoiceCommands,room.legacyAttackResetCommands,room.legacySixDeclarationCommands,room.legacySixRulingCommands,room.legacyPrivateSearchCommands,room.legacyShowCommands,room.legacyRevealRulingCommands,room.legacyNorthSearchCommands,room.legacyWheelAttackCommands,room.legacyTributePlacementCommands,room.legacyAuditCommands,room.legacyDecisionCommands,room.legacyFlightCommands,room.legacyExileCommands??room.commands.length,room.legacySneakCommands??room.commands.length,room.legacyResolutionCommands??room.commands.length,room.legacyTreasureCommands??room.commands.length,room.legacySoulCommands??room.commands.length,room.legacyFriendCommands??room.commands.length,room.legacyWildCommands??room.commands.length,room.legacyZoneReturnCommands??room.commands.length,room.legacyCableCommands??room.commands.length,room.legacyMoveCommands??room.commands.length,room.legacyAxeCommands??room.commands.length,room.legacyV76Commands??room.commands.length,room.legacyDragonCommands??room.commands.length,room.legacySniperCommands??room.commands.length,room.legacyCatCommands??room.commands.length,room.legacyDismantleCommands??room.commands.length,room.legacyCircusCommands??room.commands.length,room.legacyFairyScoreCommands??room.commands.length,room.legacyEndOrderCommands??room.commands.length,room.legacyBootSearchCommands??room.commands.length,room.legacyMainStartCommands??room.commands.length,room.legacyFusionOrderCommands??room.commands.length,room.legacyFusionPositionCommands??room.commands.length,room.legacySpiritCommands??room.commands.length,room.legacyDestructionCommands??room.commands.length,room.legacyWheelEntryCommands??room.commands.length,room.legacyPushCommands??room.commands.length,room.legacyStayCommands??room.commands.length,room.legacyWheelBoostCommands??room.commands.length,room.legacyMechaCommands??room.commands.length,room.legacyPlantPoisonCommands??room.commands.length,room.legacyReturnOrderCommands??room.commands.length,room.legacyGoatAttackCommands??room.commands.length,room.legacyParasiteCommands??room.commands.length,room.legacyOrder188Commands??room.commands.length,room.legacyCatExpiryCommands??room.commands.length,room.legacyExpiry191Commands??room.commands.length,room.legacyRulings203Commands??room.commands.length,room.legacyDrumCommands??room.commands.length,room.legacyRelayCommands??room.commands.length,room.legacyTrapCommands??room.commands.length,room.legacySpinOrderCommands??room.commands.length,room.legacyBeerCommands??room.commands.length);
+  return runBattle(room.players,room.seed,commands,room.firstPlayer,room.legacyEndCommands,room.legacyEnvyCommands,room.legacyGraveCommands,room.legacyDeclarationCommands,room.legacyRulingCommands,room.legacyExtraChoiceCommands,room.legacyAttackResetCommands,room.legacySixDeclarationCommands,room.legacySixRulingCommands,room.legacyPrivateSearchCommands,room.legacyShowCommands,room.legacyRevealRulingCommands,room.legacyNorthSearchCommands,room.legacyWheelAttackCommands,room.legacyTributePlacementCommands,room.legacyAuditCommands,room.legacyDecisionCommands,room.legacyFlightCommands,room.legacyExileCommands??room.commands.length,room.legacySneakCommands??room.commands.length,room.legacyResolutionCommands??room.commands.length,room.legacyTreasureCommands??room.commands.length,room.legacySoulCommands??room.commands.length,room.legacyFriendCommands??room.commands.length,room.legacyWildCommands??room.commands.length,room.legacyZoneReturnCommands??room.commands.length,room.legacyCableCommands??room.commands.length,room.legacyMoveCommands??room.commands.length,room.legacyAxeCommands??room.commands.length,room.legacyV76Commands??room.commands.length,room.legacyDragonCommands??room.commands.length,room.legacySniperCommands??room.commands.length,room.legacyCatCommands??room.commands.length,room.legacyDismantleCommands??room.commands.length,room.legacyCircusCommands??room.commands.length,room.legacyFairyScoreCommands??room.commands.length,room.legacyEndOrderCommands??room.commands.length,room.legacyBootSearchCommands??room.commands.length,room.legacyMainStartCommands??room.commands.length,room.legacyFusionOrderCommands??room.commands.length,room.legacyFusionPositionCommands??room.commands.length,room.legacySpiritCommands??room.commands.length,room.legacyDestructionCommands??room.commands.length,room.legacyWheelEntryCommands??room.commands.length,room.legacyPushCommands??room.commands.length,room.legacyStayCommands??room.commands.length,room.legacyWheelBoostCommands??room.commands.length,room.legacyMechaCommands??room.commands.length,room.legacyPlantPoisonCommands??room.commands.length,room.legacyReturnOrderCommands??room.commands.length,room.legacyGoatAttackCommands??room.commands.length,room.legacyParasiteCommands??room.commands.length,room.legacyOrder188Commands??room.commands.length,room.legacyCatExpiryCommands??room.commands.length,room.legacyExpiry191Commands??room.commands.length,room.legacyRulings203Commands??room.commands.length,room.legacyDrumCommands??room.commands.length,room.legacyRelayCommands??room.commands.length,room.legacyTrapCommands??room.commands.length,room.legacySpinOrderCommands??room.commands.length,room.legacyBeerCommands??room.commands.length,room.legacyHeroCommands??room.commands.length);
 }
 
 // Public revisions never repeat, even when the command list is shortened.
@@ -238,14 +270,7 @@ export function changeRoom(room,action,token,payload,protectResponses=false,now=
     return;
   }
   requireRule(player,'玩家身分不符');
-  if(action==='quick'){
-    requireRule(room.players.length===2&&room.phase!=='closed'&&!room.left,'對手不在房間');
-    requireRule(Number.isInteger(payload.index)&&payload.index>=0&&payload.index<6,'無效的快捷訊息');
-    requireRule(player.lastQuickAt==null||now-player.lastQuickAt>=4000,'每 4 秒可傳送一次訊息');
-    player.lastQuickAt=now;
-    player.quickIndex=payload.index;
-    return true;
-  }
+  if(action==='quick')return sendQuick(room,player,payload,now);
   if(['rematch','cancelRematch','leaveResult'].includes(action))
     return prepareRematch(room,player,action,payload);
   if(room.phase==='battle'&&(room.views?.[0]?.roomViewVersion??0)<21)room.legacyEndCommands??=room.commands.length;
@@ -291,8 +316,9 @@ export function changeRoom(room,action,token,payload,protectResponses=false,now=
       room.legacyDestructionCommands??=room.commands.length;
       room.legacyWheelEntryCommands??=room.commands.length;
       room.legacyWheelBoostCommands??=room.commands.length;room.legacyMechaCommands??=room.commands.length;room.legacyPlantPoisonCommands??=room.commands.length;room.legacyReturnOrderCommands??=room.commands.length;room.legacyGoatAttackCommands??=room.commands.length;room.legacyParasiteCommands??=room.commands.length;room.legacyOrder188Commands??=room.commands.length;room.legacyCatExpiryCommands??=room.commands.length;room.legacyExpiry191Commands??=room.commands.length;room.legacyRulings203Commands??=room.commands.length;room.legacyDrumCommands??=room.commands.length;room.legacyRelayCommands??=room.commands.length;room.legacyTrapCommands??=room.commands.length;room.legacySpinOrderCommands??=room.commands.length;room.legacyBeerCommands??=room.commands.length;
+      room.legacyHeroCommands??=room.commands.length;
       room.legacyPushCommands??=room.commands.length;room.legacyStayCommands??=room.commands.length;
-      room.views=runBattle(room.players,room.seed,room.commands,room.firstPlayer,room.legacyEndCommands,room.legacyEnvyCommands,room.legacyGraveCommands,room.legacyDeclarationCommands,room.legacyRulingCommands,room.legacyExtraChoiceCommands,room.legacyAttackResetCommands,room.legacySixDeclarationCommands,room.legacySixRulingCommands,room.legacyPrivateSearchCommands,room.legacyShowCommands,room.legacyRevealRulingCommands,room.legacyNorthSearchCommands,room.legacyWheelAttackCommands,room.legacyTributePlacementCommands,room.legacyAuditCommands,room.legacyDecisionCommands,room.legacyFlightCommands,room.legacyExileCommands??room.commands.length,room.legacySneakCommands??room.commands.length,room.legacyResolutionCommands??room.commands.length,room.legacyTreasureCommands??room.commands.length,room.legacySoulCommands??room.commands.length,room.legacyFriendCommands??room.commands.length,room.legacyWildCommands??room.commands.length,room.legacyZoneReturnCommands??room.commands.length,room.legacyCableCommands??room.commands.length,room.legacyMoveCommands??room.commands.length,room.legacyAxeCommands??room.commands.length,room.legacyV76Commands??room.commands.length,room.legacyDragonCommands??room.commands.length,room.legacySniperCommands??room.commands.length,room.legacyCatCommands??room.commands.length,room.legacyDismantleCommands??room.commands.length,room.legacyCircusCommands??room.commands.length,room.legacyFairyScoreCommands??room.commands.length,room.legacyEndOrderCommands??room.commands.length,room.legacyBootSearchCommands??room.commands.length,room.legacyMainStartCommands??room.commands.length,room.legacyFusionOrderCommands??room.commands.length,room.legacyFusionPositionCommands??room.commands.length,room.legacySpiritCommands??room.commands.length,room.legacyDestructionCommands??room.commands.length,room.legacyWheelEntryCommands??room.commands.length,room.legacyPushCommands??room.commands.length,room.legacyStayCommands??room.commands.length,room.legacyWheelBoostCommands??room.commands.length,room.legacyMechaCommands??room.commands.length,room.legacyPlantPoisonCommands??room.commands.length,room.legacyReturnOrderCommands??room.commands.length,room.legacyGoatAttackCommands??room.commands.length,room.legacyParasiteCommands??room.commands.length,room.legacyOrder188Commands??room.commands.length,room.legacyCatExpiryCommands??room.commands.length,room.legacyExpiry191Commands??room.commands.length,room.legacyRulings203Commands??room.commands.length,room.legacyDrumCommands??room.commands.length,room.legacyRelayCommands??room.commands.length,room.legacyTrapCommands??room.commands.length,room.legacySpinOrderCommands??room.commands.length,room.legacyBeerCommands??room.commands.length);
+      room.views=runBattle(room.players,room.seed,room.commands,room.firstPlayer,room.legacyEndCommands,room.legacyEnvyCommands,room.legacyGraveCommands,room.legacyDeclarationCommands,room.legacyRulingCommands,room.legacyExtraChoiceCommands,room.legacyAttackResetCommands,room.legacySixDeclarationCommands,room.legacySixRulingCommands,room.legacyPrivateSearchCommands,room.legacyShowCommands,room.legacyRevealRulingCommands,room.legacyNorthSearchCommands,room.legacyWheelAttackCommands,room.legacyTributePlacementCommands,room.legacyAuditCommands,room.legacyDecisionCommands,room.legacyFlightCommands,room.legacyExileCommands??room.commands.length,room.legacySneakCommands??room.commands.length,room.legacyResolutionCommands??room.commands.length,room.legacyTreasureCommands??room.commands.length,room.legacySoulCommands??room.commands.length,room.legacyFriendCommands??room.commands.length,room.legacyWildCommands??room.commands.length,room.legacyZoneReturnCommands??room.commands.length,room.legacyCableCommands??room.commands.length,room.legacyMoveCommands??room.commands.length,room.legacyAxeCommands??room.commands.length,room.legacyV76Commands??room.commands.length,room.legacyDragonCommands??room.commands.length,room.legacySniperCommands??room.commands.length,room.legacyCatCommands??room.commands.length,room.legacyDismantleCommands??room.commands.length,room.legacyCircusCommands??room.commands.length,room.legacyFairyScoreCommands??room.commands.length,room.legacyEndOrderCommands??room.commands.length,room.legacyBootSearchCommands??room.commands.length,room.legacyMainStartCommands??room.commands.length,room.legacyFusionOrderCommands??room.commands.length,room.legacyFusionPositionCommands??room.commands.length,room.legacySpiritCommands??room.commands.length,room.legacyDestructionCommands??room.commands.length,room.legacyWheelEntryCommands??room.commands.length,room.legacyPushCommands??room.commands.length,room.legacyStayCommands??room.commands.length,room.legacyWheelBoostCommands??room.commands.length,room.legacyMechaCommands??room.commands.length,room.legacyPlantPoisonCommands??room.commands.length,room.legacyReturnOrderCommands??room.commands.length,room.legacyGoatAttackCommands??room.commands.length,room.legacyParasiteCommands??room.commands.length,room.legacyOrder188Commands??room.commands.length,room.legacyCatExpiryCommands??room.commands.length,room.legacyExpiry191Commands??room.commands.length,room.legacyRulings203Commands??room.commands.length,room.legacyDrumCommands??room.commands.length,room.legacyRelayCommands??room.commands.length,room.legacyTrapCommands??room.commands.length,room.legacySpinOrderCommands??room.commands.length,room.legacyBeerCommands??room.commands.length,room.legacyHeroCommands??room.commands.length);
       return true;
     }
     return;
@@ -442,6 +468,7 @@ export function changeRoom(room,action,token,payload,protectResponses=false,now=
     room.legacyDestructionCommands??=room.commands.length;
     room.legacyWheelEntryCommands??=room.commands.length;
     room.legacyWheelBoostCommands??=room.commands.length;room.legacyMechaCommands??=room.commands.length;room.legacyPlantPoisonCommands??=room.commands.length;room.legacyReturnOrderCommands??=room.commands.length;room.legacyGoatAttackCommands??=room.commands.length;room.legacyParasiteCommands??=room.commands.length;room.legacyOrder188Commands??=room.commands.length;room.legacyCatExpiryCommands??=room.commands.length;room.legacyExpiry191Commands??=room.commands.length;room.legacyRulings203Commands??=room.commands.length;room.legacyDrumCommands??=room.commands.length;room.legacyRelayCommands??=room.commands.length;room.legacyTrapCommands??=room.commands.length;room.legacySpinOrderCommands??=room.commands.length;room.legacyBeerCommands??=room.commands.length;
+    room.legacyHeroCommands??=room.commands.length;
     room.legacyPushCommands??=room.commands.length;room.legacyStayCommands??=room.commands.length;
     room.commands=commands;
     return;
@@ -457,7 +484,7 @@ export function changeRoom(room,action,token,payload,protectResponses=false,now=
   player.deck.push(...back);shuffle(player.deck);
   player.mullDone=true;
   if(room.players.every(p=>p.mullDone)){
-    room.seed=crypto.getRandomValues(new Uint32Array(1))[0];room.commands=[];room.legacyCableCommands=0;room.legacyMoveCommands=0;room.legacyAxeCommands=0;room.legacyV76Commands=0;room.legacyDragonCommands=0;room.legacySniperCommands=0;room.legacyCatCommands=0;room.legacyDismantleCommands=0;room.legacyCircusCommands=0;room.legacyFairyScoreCommands=0;room.legacyEndOrderCommands=0;room.legacyBootSearchCommands=0;room.legacyMainStartCommands=0;room.legacyFusionOrderCommands=0;room.legacyFusionPositionCommands=0;room.legacySpiritCommands=0;room.legacyDestructionCommands=0;room.legacyWheelEntryCommands=0;room.legacyPushCommands=0;room.legacyStayCommands=0;room.legacyWheelBoostCommands=0;room.legacyMechaCommands=0;room.legacyPlantPoisonCommands=0;room.legacyReturnOrderCommands=0;room.legacyGoatAttackCommands=0;room.legacyParasiteCommands=0;room.legacyOrder188Commands=0;room.legacyCatExpiryCommands=0;room.legacyExpiry191Commands=0;room.legacyRulings203Commands=0;room.legacyDrumCommands=0;room.legacyRelayCommands=0;room.legacyTrapCommands=0;room.legacySpinOrderCommands=0;room.legacyBeerCommands=0;
+    room.seed=crypto.getRandomValues(new Uint32Array(1))[0];room.commands=[];room.legacyCableCommands=0;room.legacyMoveCommands=0;room.legacyAxeCommands=0;room.legacyV76Commands=0;room.legacyDragonCommands=0;room.legacySniperCommands=0;room.legacyCatCommands=0;room.legacyDismantleCommands=0;room.legacyCircusCommands=0;room.legacyFairyScoreCommands=0;room.legacyEndOrderCommands=0;room.legacyBootSearchCommands=0;room.legacyMainStartCommands=0;room.legacyFusionOrderCommands=0;room.legacyFusionPositionCommands=0;room.legacySpiritCommands=0;room.legacyDestructionCommands=0;room.legacyWheelEntryCommands=0;room.legacyPushCommands=0;room.legacyStayCommands=0;room.legacyWheelBoostCommands=0;room.legacyMechaCommands=0;room.legacyPlantPoisonCommands=0;room.legacyReturnOrderCommands=0;room.legacyGoatAttackCommands=0;room.legacyParasiteCommands=0;room.legacyOrder188Commands=0;room.legacyCatExpiryCommands=0;room.legacyExpiry191Commands=0;room.legacyRulings203Commands=0;room.legacyDrumCommands=0;room.legacyRelayCommands=0;room.legacyTrapCommands=0;room.legacySpinOrderCommands=0;room.legacyBeerCommands=0;room.legacyHeroCommands=0;
     room.views=runBattle(room.players,room.seed,room.commands,room.firstPlayer,room.legacyEndCommands);room.phase='battle';
   }
 }
@@ -484,8 +511,9 @@ export function viewRoom(room,token,now=Date.now()){
   const undo=undoOption(room,seat+1);
   const notice=battle&&room.undoNotice?.revision===roomRevision(room)?room.undoNotice.text:null;
   const other=room.players[1-seat];
-  const quick=other?.quickIndex!=null&&now-other.lastQuickAt<8000?
-    {at:other.lastQuickAt,index:other.quickIndex}:null;
+  const text=other?.quickTextId&&quickText(other.quickTextId,now);
+  const quick=other&&now-other.lastQuickAt<8000&&(text||other.quickIndex!=null)?
+    {at:other.lastQuickAt,...(text?{text}:{index:other.quickIndex})}:null;
   const wins=roomWins(room);
   return {seat,round:room.round||1,wins,bestOf:room.bestOf||0,lockDecks:!!room.lockDecks,seriesWinner:seriesWinner(room,wins),...(quick?{quick}:{}),
     ...(battle?.result?{rematch:(room.rematch||[null,null]).map(Boolean),left:!!room.left}:{}),
