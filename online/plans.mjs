@@ -398,31 +398,49 @@ export function clubCandidates(race,parent,catalog){
       CORE_CHOICES[n]?.[0]===race&&(CORE_CHOICES[n][1]&(1<<parent))))
     .map(([a,b,count,bias])=>({cards:[a,b],count,bias,source:'club'}));
 }
+// Only main-deck anchors become pins. Extra summons can occur between two
+// anchors (e.g. the Count reviving bombs), but never vote for a main-deck slot.
+const lineStages={opening:'開局',middle:'第 5 回合起',countdown:'倒數'};
+const stageOf=e=>e.countdown?'countdown':e.turn<=4?'opening':'middle';
 export function lineEvidence(race,reports,catalog){
   const routes=new Map();
-  const eligible=n=>CORE_CHOICES[n]?.[0]===race&&catalog.cards[n]?.unit;
   for(const r of reports)for(const p of r.mode==='online'?[1,2]:[1]){
     const d=r.decks[p-1];
-    if(d?.race!==race)continue;
+    if(r.source==='review'||d?.race!==race)continue;
     const main=Object.entries(d.cards).filter(([n])=>!catalog.cards[n]?.extra).sort(([a],[b])=>a<b?-1:1);
     if(main.reduce((s,[,k])=>s+k,0)!==20)continue;
-    const id=JSON.stringify(main);
-    const turns=r.events.filter(e=>e.actor===p&&e.turn<=4);
-    const units=turns.filter(e=>['play','summon'].includes(e.kind)&&eligible(e.card)&&d.cards[e.card]);
-    const aggressive=turns.some(e=>['attackWin','attackLoss'].includes(e.kind));
-    for(const [j,a] of units.entries()){
-      if(a.turn>3||!catalog.cards[a.card].free)continue;
-      const b=units.slice(j+1).find(e=>e.card!==a.card&&e.turn-a.turn<=1);
-      if(!b)continue;
-      const cards=[a.card,b.card],key=JSON.stringify(cards);
-      if(!routes.has(key))routes.set(key,{cards,decks:new Set(),wins:0,attacks:0});
-      const row=routes.get(key);
+    const id=JSON.stringify(main),attack=new Set(),seen=new Set();
+    let last,unit;
+    function pair(a,b){
+      if(!a||a.card===b.card||b.turn-a.turn>1)return;
+      const cards=[a.card,b.card];
+      if(!cards.some(n=>CORE_CHOICES[n][0]===race&&catalog.cards[n].unit))return;
+      // The payoff determines the window, including a turn 4 → 5 transition.
+      const stage=stageOf(b),key=JSON.stringify([stage,...cards]);
+      if(!routes.has(key))routes.set(key,{stage,cards,decks:new Set(),wins:0,attacks:0});
+      seen.add(routes.get(key));
+    }
+    for(const e of r.events){
+      if(e.actor!==p)continue;
+      if(e.kind==='attackWin'||e.kind==='attackLoss')attack.add(stageOf(e));
+      if(!['play','summon','spell','effect'].includes(e.kind)||!d.cards[e.card])continue;
+      const c=catalog.cards[e.card],owner=CORE_CHOICES[e.card]?.[0];
+      if(!c||c.extra||c.banned||c.god||!(owner===race||owner===''&&!c.unit))continue;
+      // Keep the unit-to-unit track even when a spell is played in between.
+      if(c.unit&&(e.kind==='play'||e.kind==='summon')){
+        if(unit!==last)pair(unit,e);
+        unit=e;
+      }
+      pair(last,e);
+      last=e;
+    }
+    for(const row of seen){
       if(row.decks.has(id))continue;
-      row.decks.add(id);row.wins+=Number(r.winner===p);row.attacks+=Number(aggressive);
+      row.decks.add(id);row.wins+=Number(r.winner===p);row.attacks+=Number(attack.has(row.stage));
     }
   }
   return [...routes.values()].filter(r=>r.decks.size>=3)
-    .map(({cards,decks,wins,attacks})=>({cards,count:decks.size,wins,attacks}))
+    .map(({cards,stage,decks,wins,attacks})=>({cards,stage,count:decks.size,wins,attacks}))
     .sort((a,b)=>b.count-a.count||b.wins-a.wins);
 }
 
@@ -448,7 +466,7 @@ function swapProposal({race,index,current,manual,retry}){
   const pinned=[...OPENINGS[race][index],...(manual?.shared||[]),...(manual?.common||[]),
     ...(manual?.lines?.[index]||[]),...(prior?.cards||[])];
   if(pinned.includes(out)||pinned.includes(add)||manual?.bans.some(pair=>pair.every(c=>pinned.includes(c)||c===add)))return null;
-  const profile={parent:index,cards:prior?.cards||[],pressure:prior?.pressure||1,swap,...(alternate&&{alternate}),...(prior&&{prior})};
+  const profile={parent:index,cards:prior?.cards||[],pressure:prior?.pressure||1,...(prior?.stage&&{stage:prior.stage}),swap,...(alternate&&{alternate}),...(prior&&{prior})};
   const title='單卡驗證 · '+name+' · '+out+(alternate?'／'+alternate:'')+' → '+add;
   if(retry&&(retry.title!==title||JSON.stringify(retry.profile)!==JSON.stringify(profile)))return null;
   const lineLab={edits:{...old?.edits,[index]:profile},extra:old?.extra||[]};
@@ -456,25 +474,33 @@ function swapProposal({race,index,current,manual,retry}){
     test:{index,parent:index,baseIndex:index,discover:false,title,support:0,profile,source:'swap',...(retry&&{retryOf:retry.at})}};
 }
 export function lineProposal({race,current,manual,catalog,evidence,index,round,discover,retry,review=false}){
-  if(!discover&&(retry?.profile?.swap||!retry&&review&&round%3===0)){
+  let sourceRound=round;
+  if(!discover&&(retry?.profile?.swap||!retry&&review)){
     const swap=swapProposal({race,index:retry?.index??index,current,manual,retry});
-    if(swap||retry)return swap;
+    if(retry||swap&&round%3===0)return swap;
+    // Reserved single-card rounds must not always consume the same time window.
+    if(swap)sourceRound-=Math.ceil(round/3);
   }
   const groups=OPENINGS[race],n=groups.length;
   const old=current?.lineLab||{},extra=[...(old.extra||[])],edits={...old.edits};
   function fits(parent,cards){
-    const forced=[...cards,...(manual?.shared||[]),...(manual?.common||[]),...(manual?.lines[parent]||[])];
-    return cards.every(c=>CORE_CHOICES[c]?.[0]===race&&(CORE_CHOICES[c][1]&(1<<parent)))&&
-      !manual?.bans.some(pair=>pair.every(c=>forced.includes(c)));
+    const forced=new Set([...cards,...(manual?.shared||[]),...(manual?.common||[]),...(manual?.lines?.[parent]||[])]);
+    const hasUnit=cards.some(n=>CORE_CHOICES[n]?.[0]===race&&catalog.cards[n]?.unit);
+    return cards.every(c=>{
+      const [owner,mask]=CORE_CHOICES[c]||[];
+      return (owner===race||owner===''&&hasUnit&&!catalog.cards[c]?.unit)&&(mask&(1<<parent));
+    })&&[...forced].reduce((sum,n)=>sum+(CORE_CHOICES[n]?.[2]??Infinity),0)<=15&&
+      !manual?.bans.some(pair=>pair.every(c=>forced.has(c)));
   }
-  let parent,sample,cards,pressure;
+  let parent,sample,cards,pressure,stage;
   if(retry){
     // Rebuild only the interrupted profile on top of today's policy and locks.
     // v201 stored the two cards and stance only in the generated title.
     parent=retry.parent;
     if(!groups[parent])return null;
     if(retry.profile){
-      ({cards,pressure}=retry.profile);
+      ({cards,pressure,stage}=retry.profile);
+      if(stage&&!Object.hasOwn(lineStages,stage))return null;
     }else if(retry.build===201){
       const [,names,stance]=retry.title.split(' · ');
       cards=names===LINE_NAMES[race][parent]?[]:names.split('＋');
@@ -504,13 +530,15 @@ export function lineProposal({race,current,manual,catalog,evidence,index,round,d
   }else{
     const previous=index<n?edits[index]:extra[index-n];
     parent=index<n?index:previous.parent;
-    // 真人開局有實際出牌順序，社團只有主牌共現與攻略傾向，分開輪試、絕不合計票數。
+    // 真人對局有實際出牌順序，社團只有主牌共現與攻略傾向，分開輪試、絕不合計票數。
     const live=evidence.filter(row=>row.cards.some(c=>groups[parent].includes(c))&&fits(parent,row.cards));
     const club=clubCandidates(race,parent,catalog).filter(row=>fits(parent,row.cards));
-    const sources=[live,club].filter(rows=>rows.length);
+    // Rotate time windows independently so frequent openings cannot starve finishes.
+    const sources=[...Object.keys(lineStages).map(stage=>live.filter(r=>r.stage===stage)),
+      live.filter(r=>!r.stage),club].filter(rows=>rows.length);
     if(sources.length){
-      const rows=sources[round%sources.length];
-      sample=rows[Math.floor(round/sources.length)%rows.length];
+      const rows=sources[sourceRound%sources.length];
+      sample=rows[Math.floor(sourceRound/sources.length)%rows.length];
     }
     const pool=groups[parent].filter(c=>catalog.cards[c]?.unit&&fits(parent,[c]));
     const open=pool.filter(c=>catalog.cards[c].free);
@@ -518,15 +546,19 @@ export function lineProposal({race,current,manual,catalog,evidence,index,round,d
     const follow=pool.filter(c=>c!==first);
     cards=index>=n?previous.cards:sample?.cards||[first,follow[round%follow.length]].filter(Boolean);
     if(!fits(parent,cards))return null;
-    if(index>=n)sample=evidence.find(row=>row.cards.every((v,i)=>v===cards[i]));
-    if(previous&&cards.join('|')===previous.cards.join('|'))pressure=previous.pressure>1?.9:1.12;
+    if(index>=n){
+      stage=previous.stage;
+      sample=evidence.find(row=>row.stage===stage&&row.cards.every((v,i)=>v===cards[i]));
+    }
+    if(previous&&previous.stage===(stage||sample?.stage)&&cards.join('|')===previous.cards.join('|'))pressure=previous.pressure>1?.9:1.12;
   }
   const aggressive=sample?.source==='club'?(sample.bias?sample.bias>0:round%2===0):
     sample?sample.attacks*2>=sample.count:round%2===0;
   pressure??=aggressive?1.12:.9;
-  const profile={parent,cards,pressure};
+  stage??=sample?.stage;
+  const profile={parent,cards,pressure,...(stage&&{stage})};
   if(index<n)edits[index]=profile;else extra[index-n]=profile;
-  const title=(discover?'新流派':'流派優化')+' · '+(cards.join('＋')||LINE_NAMES[race][parent])+(pressure>1?' · 進攻':' · 守勢');
+  const title=(discover?'新流派':'流派優化')+' · '+(cards.join('＋')||LINE_NAMES[race][parent])+(pressure>1?' · 進攻':' · 守勢')+(stage?' · '+lineStages[stage]:'');
   if(retry&&title!==retry.title)return null;
   const variant={key:title,rule:{...blank(),...current,lineLab:{edits,extra}}};
   return {variant,test:{index,parent,baseIndex:discover?parent:index,discover,title,support:sample?.count||0,

@@ -1076,7 +1076,51 @@ function aiDeckGuard(deck,config,rule,other,hard,answer,byName){
   }
   return deck;
 }
-function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=null,classic=false,style=null,persona=null,cores=null){
+const AI_VERIFIED_ROUTES={
+  "normal|馬戲團|2|assault": "show",
+  "normal|馬戲團|2|guard": "show",
+  "hard|馬戲團|2|assault": "show",
+  "hard|馬戲團|2|guard": "show",
+  "hard|馬戲團|2|adaptive": "show"
+};
+function aiVerifiedRoute(race,index,level,persona){
+  return AI_VERIFIED_ROUTES[[level,race,index,persona].join('|')]||null;
+}
+function aiRouteDeck(deck,route,config,byName,rule,other,hard,answer){
+  // 公開驗證時有載入人工核心與禁配。未取得設定時不猜測哪些卡可以取代。
+  if(!route||!deck||!config?.manual)return deck;
+  const i=deck.aiLine,race=deck.race,line=AI_LINES[race][i],show=route==='show';
+  const manual=config.manual;
+  const learned=Array.isArray(config)?config:config?.learned;
+  const required=show?['馬戲團劇場','表演人偶','馬戲團好夥伴','馬戲團深夜小丑','打鼓猴子','節目主持人']:
+    ['抗性機器人','星兔英雄號-H','星兔狙擊號-R','星兔浪人號-S','禁忌改裝師'];
+  const support=show?['表演還沒結束','招魂','魔法炸彈客','圈圈魔法師 小圓','鈴鐺幫壯壯小丑 庫德樂','塗毒']:
+    ['廢棄的零件','恐怖的垃圾收藏家','旅人車車','分解場','飛機哥','瘋狂粉絲'];
+  const responses=aiProtectedAnswers(deck,other,rule||{},answer,hard);
+  const preserve=[...responses,...(rule?.research?.pool||[]),...line.open,...line.follow,...line.signature,
+    ...(AI_SHARED_CORES[race]||[]),...aiBattleGuards.filter(n=>deck.cards[n]).slice(0,1)].filter(n=>deck.cards[n]);
+  const pins=[...manual.shared,...manual.common,...(manual.lines[i]||[])];
+  // 逐步讓出支援牌。核心組合無法成立就不改牌、不調整打法。
+  for(let k=support.length;k>=0;k--){
+    const wanted=[...new Set([...pins,...preserve,...required,...support.slice(0,k)])];
+    if(wanted.length>20||manual.bans.some(pair=>pair.every(n=>wanted.includes(n)))||
+       wanted.reduce((m,n)=>m+Number(byName.get(n)?.mana_cost||0),0)>15)continue;
+    const lines=AI_LINES[race].map((_,j)=>j===i?wanted:manual.lines[j]||[]);
+    const result=aiApplyCoreRules(deck,{learned,manual:{...manual,lines}},byName,rule,other,hard,answer);
+    if(!result||!wanted.every(n=>result.cards[n])||manual.bans.some(pair=>pair.every(n=>result.cards[n])))continue;
+    const main=Object.keys(result.cards).filter(n=>!byName.get(n).is_extra_card);
+    const mana=main.reduce((m,n)=>m+result.cards[n]*Number(byName.get(n).mana_cost||0),0);
+    if(mana<13||mana>15||validateOfficialDeck(result).length)continue;
+    const free=cards=>Object.keys(cards).reduce((n,key)=>{
+      const c=byName.get(key);
+      return n+(!c.is_extra_card&&c.card_type==='單位卡'&&!Number(c.tribute_cost)?cards[key]:0);
+    },0);
+    if(free(result.cards)<Math.min(7,free(deck.cards)))continue;
+    return {...result,aiRoute:route};
+  }
+  return deck;
+}
+function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=null,classic=false,style=null,persona=null,cores=null,inherited=false){
   // A learned branch inherits its parent's compatibility rules, locks and extra zone.
   const lab=!classic&&style==null&&level!=='easy'&&learningRule?.lineLab;
   const count=AI_LINES[race]?.length||0;
@@ -1089,7 +1133,7 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=n
     if(profile.swap&&index<count){
       // 重用原流程與既有已驗證的流派，換牌不改攻守倍率或起手獎勵。
       const prior=profile.prior?{...plain,lineLab:{edits:{[parent]:profile.prior},extra:[]}}:plain;
-      const base=aiBuildRaceDeck(race,level,playerDeck,parent,prior,false,null,persona,cores);
+      const base=aiBuildRaceDeck(race,level,playerDeck,parent,prior,false,null,persona,cores,true);
       if(!base)return base;
       const result=aiTrialSwap(base,profile,manual);
       if(result!==base)result.aiProfile=profile;
@@ -1102,7 +1146,7 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=n
     const pins=[...manual.shared,...manual.common,...lines[parent]];
     if(!manual.bans.some(pair=>pair.every(n=>pins.includes(n)))){
       const config={learned:Array.isArray(cores)?cores:cores?.learned,manual:{...manual,lines}};
-      const deck=aiBuildRaceDeck(race,level,playerDeck,parent,plain,false,null,persona,config);
+      const deck=aiBuildRaceDeck(race,level,playerDeck,parent,plain,false,null,persona,config,true);
       if(deck&&pins.every(n=>deck.cards[n])&&!manual.bans.some(pair=>pair.every(n=>deck.cards[n]))){
         deck.aiProfile=profile;
         if(index>=count){deck.aiBranch=10+index-count;deck.name=race+' · '+profile.cards.join('＋');}
@@ -1110,7 +1154,7 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=n
       }
     }
     // A later manual edit always wins over the tested package.
-    return aiBuildRaceDeck(race,level,playerDeck,parent,plain,false,null,persona,cores);
+    return aiBuildRaceDeck(race,level,playerDeck,parent,plain,false,null,persona,cores,true);
   }
   const lists=Array.isArray(cores)?cores:cores?.learned;
   const byName=new Map();
@@ -1122,7 +1166,9 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=n
   if(!deck||level==='easy'||classic||deck.aiLine==null)return deck;
   const result=aiApplyCoreRules(deck,cores,byName,learningRule,playerDeck?.race,level==='hard',selection.answer);
   const styled=result&&later?aiPersonaDeck(result,persona,playerDeck?.race,learningRule,byName,selection.answer,level==='hard',cores?.manual):result;
-  const final=persona&&style==null?aiDeckGuard(styled,cores,learningRule,playerDeck?.race,level==='hard',selection.answer,byName):styled;
+  const guarded=persona&&style==null?aiDeckGuard(styled,cores,learningRule,playerDeck?.race,level==='hard',selection.answer,byName):styled;
+  const route=!inherited&&style==null&&persona&&aiVerifiedRoute(race,deck.aiLine,level,persona);
+  const final=aiRouteDeck(guarded,route,cores,byName,learningRule,playerDeck?.race,level==='hard',selection.answer);
   if(final&&style==null)final.aiDeckGaps=aiDeckGaps(final.cards);
   return final;
 }
@@ -1414,7 +1460,7 @@ const paZeroTribute = c => !c.effect?.startsWith('★<')&&Number(c.tribute_cost 
 function crossFieldCat(c){
   return c?.race==='喵喵賊'&&paIsUnitCard(c)&&['喵玩具','喵喵球','漏食球'].includes(c.name);
 }
-export const build=224;
+export const build=225;
 export function compareDecks(race,policy,lists){
   const byName=new Map(CARDS.map(c=>[c.name,c]));
   const main=new Map(CARDS.filter(c=>!c.is_extra_card).map(c=>[c.name,Number(c.mana_cost)||0]));

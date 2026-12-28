@@ -102,12 +102,14 @@ export function cleanReport(r,paired,archived=false){
   const events=[];
   let last=1;
   for(const e of r.events){
-    if(!exact(e,['turn','actor','kind','card','target'])||!seat(e.actor)||!Number.isInteger(e.turn)||e.turn<last||e.turn>200||
+    const countdown=e?.countdown===true;
+    if(countdown&&r.build<225||!countdown&&events.at(-1)?.countdown)return null;
+    if(!exact(e,['turn','actor','kind','card','target',...(countdown?['countdown']:[])])||!seat(e.actor)||!Number.isInteger(e.turn)||e.turn<last||e.turn>200||
         !kinds.includes(e.kind)||(e.kind==='arrange'?e.card!=='':!card(e.card))||e.target!==''&&!card(e.target))return null;
     if(e.kind==='counterHit'&&(r.build<112||!e.target||!events.some(x=>x.kind==='counter'&&
        x.actor===e.actor&&x.turn===e.turn&&x.card===e.card&&x.target===e.target)))return null;
     last=e.turn;
-    events.push({turn:last,actor:e.actor,kind:e.kind,card:e.card,target:e.target});
+    events.push({turn:last,actor:e.actor,kind:e.kind,card:e.card,target:e.target,...(countdown&&{countdown})});
   }
   const clean={build:r.build,mode:r.mode,level:r.level,first:r.first,winner:r.winner,scores:r.scores,decks,events};
   if(quality){
@@ -944,6 +946,8 @@ export function createLearningInbox(sql,atomic){
     if(legacy&&report.build>=99)return fail('不適用舊版補入');
     // Optional analysis labels must not create a second copy of the same match.
     const {replays,decisions,aiLine,aiPersona,tactics,quality,...identity}=report;
+    // Countdown is public context for an action, not another match identity.
+    identity.events=report.events.map(({countdown,...action})=>action);
     const body=JSON.stringify(report),hash=await fingerprint(JSON.stringify(identity));
     return atomic(()=>{
       if(sql('SELECT 1 FROM studies WHERE hash=?',hash).length)return ok(manual?{duplicate:true}:undefined);
@@ -1261,12 +1265,18 @@ export function createLearningInbox(sql,atomic){
     // to the public policy, history or the validation runner.
     const reports=lineReports();
     options.sort((a,b)=>a.at-b.at||a.used-b.used);
-    const samples=new Map();
+    const samples=new Map(),lastStage=new Map();
+    // Within a race give windows not yet screened a turn before revisiting a frequent opening.
+    for(const h of cycle.history)if(h.level===level&&h.discover&&h.profile?.stage){
+      const key=h.key+'|'+h.profile.stage;
+      if(!lastStage.has(key))lastStage.set(key,h.at);
+    }
     for(const fresh of discover?[true,false]:[false])for(const o of options){
       const {race,key}=o;
       if(!samples.has(race))samples.set(race,lineEvidence(race,reports,catalog));
       const evidence=samples.get(race).filter(row=>!fresh||!cycle.history.some(h=>h.key===key&&h.discover&&
-        h.title.includes(row.cards.join('＋'))&&h.support>=row.count&&h.build===BUILD&&Date.now()-h.at<14*86400000));
+        h.profile?.stage===row.stage&&h.title.includes(row.cards.join('＋'))&&h.support>=row.count&&h.build===BUILD&&Date.now()-h.at<14*86400000));
+      if(fresh)evidence.sort((a,b)=>(lastStage.get(key+'|'+a.stage)||0)-(lastStage.get(key+'|'+b.stage)||0));
       const proposal=lineProposal({...o,catalog,evidence,discover:fresh,review:true});
       if(proposal)return issue(o,proposal);
     }

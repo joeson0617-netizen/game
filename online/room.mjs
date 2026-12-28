@@ -509,7 +509,8 @@ export function pairedStudy(room){
     return {race:p.race,cards};
   });
   const safe=name=>Object.hasOwn(catalog.cards,name)?name:'';
-  const events=s.events.map(({turn,actor,kind,card,target})=>({turn,actor,kind,card:safe(card),target:safe(target)}))
+  const events=s.events.map(({turn,actor,kind,card,target,countdown})=>({turn,actor,kind,card:safe(card),target:safe(target),
+    ...(countdown&&{countdown:true})}))
     .filter(e=>e.card||e.kind==='arrange');
   return {build:s.build,mode:'online',level:'pvp',first:room.firstPlayer,winner:result.winner,scores:result.scores,decks,events};
 }

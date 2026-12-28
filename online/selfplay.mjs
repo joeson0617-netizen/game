@@ -105,7 +105,11 @@ class SimulationFault extends Error{
 
 // Local regression fixtures use the same engine. Worker jobs never supply a
 // callback and keep the scheduled opponent grid and policy unchanged.
-export function createArena(job,fixtureAt=null){
+// Optional process-local challenger. Neither workerData nor a remote validation
+// job can supply a player list. Normal comparisons still build both arms.
+export function createArena(job,fixtureAt=null,localDeck=null,localPersona=null){
+  // Only the private paired harness supplies a fourth argument. No remote job can set it.
+  if(localPersona)assert.ok(job.lineTest&&!fixtureAt&&!localDeck&&!job.lineTest.persona&&['assault','guard','adaptive'].includes(localPersona));
   const root=new URL('../',import.meta.url);
   const html=readFileSync(new URL(existsSync(new URL('index.html',root))?'index.html':'game/index.html',root),'utf8');
   assert.ok(html.includes('/* LEARNING_BUILD */'+BUILD+';'));
@@ -189,6 +193,11 @@ export function createArena(job,fixtureAt=null){
     return cache.get(key);
   }
   const {level,base,seed,lineTest}=job;
+  if(localDeck){
+    assert.ok(lineTest&&!lineTest.persona&&!fixtureAt&&localDeck.race===job.race);
+    assert.equal(localDeck.aiLine,lineTest.baseIndex);
+    assert.deepEqual(g.validateOfficialDeck(localDeck),[]);
+  }
   const grid=fixtureAt?null:makeFixtures(job,races,LINE_NAMES);
   return function match(i,policy,branch=null){
     probe=branch;
@@ -215,7 +224,7 @@ export function createArena(job,fixtureAt=null){
     // Freeze the adversary against the incumbent's opening list in both arms.
     // A card missing only in one personality must be tested there. Change
     // personalities between pairs, never between seats or trial arms.
-    const persona=lineTest?.persona||(lineTest?.profile?.swap?['adaptive','assault','guard'][Math.floor((i+(job.offset||0))/2)%3]:'adaptive');
+    const persona=localPersona||localDeck?.aiPersona||lineTest?.persona||(lineTest?.profile?.swap?['adaptive','assault','guard'][Math.floor((i+(job.offset||0))/2)%3]:'adaptive');
     const reference=level==='hard'?deck(race,level,null,ownRound,incumbent,null,persona):{race};
     const style=job.league&&i>=152?2+enemyRound:null;
     const enemy=fixtureAt?setup.enemy:deck(other,level,reference,enemyRound,enemyRule,style);
@@ -225,11 +234,11 @@ export function createArena(job,fixtureAt=null){
     }
     if(job.league)setup.style=style??enemyRound;
     const original=deck(race,level,enemy,ownRound,incumbent,null,persona);
-    const challenger=deck(race,level,enemy,testing?lineTest.index:ownRound,ownRule,null,persona);
+    const challenger=testing&&localDeck?localDeck:deck(race,level,enemy,testing?lineTest.index:ownRound,ownRule,null,persona);
     // A targeted swap may not fit the opponent-specific deck. Keep that paired
     // control unchanged. A wholly unchanged deck cannot pass the screen.
     if(testing&&lineTest.persona)assert.equal(composition(original),composition(challenger));
-    if(testing&&!lineTest.persona&&!lineTest.profile?.swap&&!challenger.aiProfile)throw Error('流派與核心限制不相容');
+    if(testing&&!localPersona&&!lineTest.persona&&!lineTest.profile?.swap&&!challenger.aiProfile)throw Error('流派與核心限制不相容');
     const own=alignSlots(original,challenger);
     nodes.clear();tasks.length=time=0;random=(seed+Math.imul(i+(job.offset||0),2654435761))>>>0;
     g.DUEL=g.PENDING=null;g.MULL_SEL={};g.EFFECT_ENGINE.eventSeq=0;
