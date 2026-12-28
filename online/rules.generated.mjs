@@ -4910,14 +4910,14 @@ const aiFormationRaces=new Set(['蒸汽世界','機械軍團','勇者公會']);
 function aiMatchupAnswers(rival,byName,line){
   if(!rival?.cards)return null;
   let units=0,free=0,fast=0,points=0,burst=0,smalls=0,engines=0,joins=0,tribute=0,travelers=0;
-  let block=0,goat=0,goatSupport=0,grave=0,revive=0,fusion=0,urgent=0,trap=0,field=0,defense=0;
+  let block=0,goat=0,goatSupport=0,grave=0,revive=0,fusion=0,urgent=0,trap=0,field=0,defense=0,sweep=0;
   for(const [name,qty] of Object.entries(rival.cards)){
     const c=byName.get(name),n=Math.min(3,Number(qty)||0);
     if(!c||!(n>0)||c.is_extra_card)continue;
     const text=c.effect||'',unit=c.card_type==='單位卡',cost=Number(c.tribute_cost)||0;
     const atk=Number(c.attack),stars=Number(c.star);
     if(isFieldCard(c))field+=n;
-    if(isMagicCard(c)&&/我方防守階段/.test(text))defense+=n;
+    if(isMagicCard(c)&&/我方(?:主要\s*[/／]\s*)?防守階段/.test(text))defense+=n;
     if(name==='山羊術'||unit&&text.includes('仍視為打出單位')&&text.includes('山羊術'))goat+=n;
     else if(/山羊術/.test(text)&&/尋找|加入手牌|回手牌/.test(text))goatSupport+=n;
     if(/召喚\s*[1-9一二三個張隻至多]*\s*小旅人|小旅人.{0,8}被召喚/.test(text))travelers+=n;
@@ -4936,6 +4936,8 @@ function aiMatchupAnswers(rival,byName,line){
     if(Number.isFinite(stars)&&stars<=2&&!/不會被破壞|破壞抗性/.test(text))smalls+=n;
     const life=/你墓地的此卡|從你墓地打出此卡|此(?:卡|單位).{0,6}(?:進入墓地時|被破壞時)|亡魂|還魂|上靶\s*↑/.test(text);
     if(life)grave+=n;
+    // 大雷擊要放棄召喚。只計可能留在前排、被破壞後有實際分差的早期單位。
+    if(!cost&&stars>=2&&!life&&!/偷襲|破壞抗性|不會被破壞|魔法抗性|無法進攻/.test(text))sweep+=n;
     const immediate=text.match(/立即\s*[:：]([^。]*)/)?.[1]||'';
     if(immediate&&/破壞|額外打出|召喚|綁架|輪轉|獎勵\s*[+＋]\s*[2-9]|抽\s*[2-9]|禁錮|不得進攻|除外|上靶/.test(immediate))urgent+=n;
     if((atk<=3||c.attack==='X')&&!hasPrintedShield(c)&&!life&&!/不會被破壞|破壞抗性/.test(text)){
@@ -4949,6 +4951,8 @@ function aiMatchupAnswers(rival,byName,line){
   const spread=travelers>=3||joins>=4&&grave<3;
   const early=fast>=5||fast>=3&&points+burst>=2||points>=3&&burst>=2;
   const material=tribute>=6&&free>=5;
+  // 獸人搶攻與喵喵賊回手常在清場門檻前結算。優先封鎖下一回合及保留防守時機。
+  const pressure=rival.race==='獸人'||rival.race==='喵喵賊';
   const formation=fusion>=3||joins>=2||free>=3&&engines>=3&&trap>=Math.ceil(units/2);
   return {
     '破甲小兵':block>=3?4:block*1.5,
@@ -4959,8 +4963,9 @@ function aiMatchupAnswers(rival,byName,line){
     '笨手笨腳的維修員':Math.min(6,fusion)+(fusion>=3&&rush?5:0),
     '打斷你一下':urgent?Math.min(10,2+2*urgent)+(control?3:0):0,
     '小陷阱':formation&&trap>=3&&engines?Math.min(10,engines+Math.min(5,trap)+(fusion>=3?3:0)):0,
-    '大雷擊':early&&units>=6?Math.min(11,4+fast+points)-(rush?3:0):0,
-    'CPU過載':spread&&smalls>=4&&units>=7?Math.min(10,3+joins+travelers)+(build?-2:2):0,
+    ...(pressure?{'和平巨人':16}:{}),
+    '大雷擊':!pressure&&early&&units>=6&&sweep>=3?Math.min(11,4+fast+points)-(rush?3:0):0,
+    'CPU過載':!pressure&&spread&&smalls>=4&&units>=7?Math.min(10,3+joins+travelers)+(build?-2:2):0,
     '天氣晴':3*field,
     '法術解析':defense
   };
@@ -5042,6 +5047,10 @@ function aiBalanceMagic(deck,byName,free,hard,offensive,scout,vsOrcs,vsCats,answ
   if(vsOrcs)for(const n of ['和平巨人','法力回收壺','山羊術','魔法反制','終極無效化'])keep.add(n);
   // A counter for the opponent's main phase cannot stop a sneak trigger in our defense phase.
   if(vsOrcs){values['睡眠反擊拳']=88;values['魔法反制']=61;}
+  if(needs&&(vsOrcs||vsCats)){
+    keep.add('和平巨人');keep.add('盾牌人偶');
+    values['和平巨人']=105;values['盾牌人偶']=100;values['削弱藥水']=96;
+  }
   if(vsCats){
     values['地震術']=82;values['睡眠反擊拳']=67;values['終極無效化']=46;
     keep.add('盾牌人偶');
@@ -5174,7 +5183,7 @@ function aiPersonaDeck(deck,persona,other,policy,byName,answer,hard,manual,needs
     const i=flex.findIndex(n=>{
       const c=byName.get(n);
       return (Number(c.mana_cost)||0)===(Number(add.mana_cost)||0)&&
-        (c.card_type==='單位卡')===(add.card_type==='單位卡')&&(!free(c)||free(add)||openers>5);
+        (c.card_type==='單位卡')===(add.card_type==='單位卡')&&(!free(c)||free(add)||openers>(needs?7:5));
     });
     if(i<0)continue;
     const remove=flex[i],cards={...out.cards,[name]:1};
@@ -5295,7 +5304,7 @@ function aiStudyStyle(p){
 }
 
 // Match the full package cost and only change neutral flex slots.
-function aiResearchDeck(deck,other,rule,byName,firstAnswer,hard){
+function aiResearchDeck(deck,other,rule,byName,firstAnswer,hard,needs){
   const {kind,pool}=rule.research;
   const protectedNames=aiProtectedAnswers(deck,other,rule,firstAnswer,hard);
   const line=AI_LINES[deck.race]?.[deck.aiLine];
@@ -5305,7 +5314,10 @@ function aiResearchDeck(deck,other,rule,byName,firstAnswer,hard){
     const c=byName.get(n);
     return !c.is_god_card&&deck.cards[n]===1&&c.race!==deck.race&&!protectedNames.has(n);
   }).reverse();
-  const choices=pool.filter(n=>!deck.cards[n]);
+  const missing=pool.filter(n=>!deck.cards[n]);
+  const choices=missing.filter(n=>needs?.[n]!==0&&!(n==='破甲小兵'&&needs&&deck.cards['盾甲騎士 巨蟹座']));
+  // 整組研究不可拆成只換入一部分。單卡研究則可繼續找下一個合用的選項。
+  if(kind==='core'&&choices.length!==missing.length)return deck;
   const size=kind==='core'?choices.length:kind==='single'?1:2;
   if(!size||size>2||size>slots.length||choices.length<size)return deck;
   if(choices.some(n=>{
@@ -5315,7 +5327,7 @@ function aiResearchDeck(deck,other,rule,byName,firstAnswer,hard){
   const groups=names=>size===1?names.map(n=>[n]):names.flatMap((n,i)=>names.slice(i+1).map(m=>[n,m]));
   const cost=names=>names.reduce((sum,n)=>sum+(Number(byName.get(n).mana_cost)||0),0);
   const free=names=>names.filter(n=>!isMagicCard(byName.get(n))&&!Number(byName.get(n).tribute_cost)).length;
-  const removable=groups(slots),reserve=free(main)-5;
+  const removable=groups(slots),reserve=needs?aiFreeMain(deck.cards,byName)-7:free(main)-5;
   for(const add of groups(choices)){
     for(const drop of removable){
       if(cost(add)!==cost(drop)||free(drop)-free(add)>Math.max(0,reserve))continue;
@@ -5389,7 +5401,7 @@ function aiTestDeckChoice(original,other,rule,byName,firstAnswer,hard,needs){
   return original;
 }
 // 平價攻略的備牌只在開局前換入。沿用圖中 20 張主牌，不動收藏或預組。
-function aiCatBudgetDeck(deck,other,variant){
+function aiCatBudgetDeck(deck,other,variant,needs){
   const names=AI_ARENA.cats.main.split('|');
   if(variant||['骷髏人','妖怪村莊','虛擬世界'].includes(other))names[names.indexOf('瘟疫喵')]='騎士喵';
   if(variant){
@@ -5399,8 +5411,9 @@ function aiCatBudgetDeck(deck,other,variant){
       ['歡樂島','馬戲團'].includes(other)?['山羊術','打斷你一下']:
       other==='喵喵賊'?['山羊術','和平巨人']:
       ['甜點王國','藝術品','獸人'].includes(other)?['山羊術','前線號角']:['山羊術','法術保護'];
-    names[names.indexOf('終極無效化')]=pair[0];
-    names[names.indexOf('叮噹喵')]=pair[1];
+    const selected=pair.some(n=>needs?.[n]===0)?['山羊術','法術保護']:pair;
+    names[names.indexOf('終極無效化')]=selected[0];
+    names[names.indexOf('叮噹喵')]=selected[1];
   }
   const candidate={...deck,cards:Object.fromEntries(names.map(n=>[n,1]))};
   return validateOfficialDeck(candidate).length?null:candidate;
@@ -5580,7 +5593,8 @@ function aiApplyCoreRules(deck,config,byName,rule,other,hard,answer,needs){
   const original=Object.keys(deck.cards);
   const main=original.filter(n=>!byName.get(n).is_extra_card);
   const budget=main.reduce((sum,n)=>sum+deck.cards[n]*Number(byName.get(n).mana_cost||0),0);
-  if(budget>=13&&required.every(n=>deck.cards[n])&&!bans.some(([a,b])=>deck.cards[a]&&deck.cards[b]))return deck;
+  if(budget>=13&&required.every(n=>deck.cards[n])&&!bans.some(([a,b])=>deck.cards[a]&&deck.cards[b])&&
+      !main.some(n=>needs?.[n]===0&&!pins.includes(n)))return deck;
   const keep=aiCoreLocks(deck,rule||{},other,null,hard,[]);
   const lines=AI_LINES[race][i],priority=[...required,...lines.open,...lines.follow,...main.filter(n=>keep.has(n)),...groups.line,...groups.common];
   const cards=Object.fromEntries(original.filter(n=>byName.get(n).is_extra_card).map(n=>[n,deck.cards[n]]));
@@ -5598,9 +5612,9 @@ function aiApplyCoreRules(deck,config,byName,rule,other,hard,answer,needs){
   for(const n of required)add(n,1);
   // Keep paid cards ahead of interchangeable free slots. If a manual spell
   // needs space, lower-priority spells yield first, never a user's pinned card.
-  const preferred=[...new Set([...priority,...main])].filter(n=>deck.cards[n]);
+  const preferred=[...new Set([...priority,...main])].filter(n=>deck.cards[n]&&(needs?.[n]!==0||pins.includes(n)));
   for(const n of preferred)if(priority.includes(n)||Number(byName.get(n).mana_cost))add(n,deck.cards[n]);
-  if(signature.length){
+  if(signature.length||needs){
     const freeUnit=n=>byName.get(n)?.card_type==='單位卡'&&!Number(byName.get(n).tribute_cost);
     let free=Object.keys(cards).reduce((sum,n)=>sum+(!byName.get(n).is_extra_card&&freeUnit(n)?cards[n]:0),0);
     for(const n of preferred)if(free<7&&!cards[n]&&freeUnit(n)){
@@ -5980,7 +5994,7 @@ function aiRouteDeck(deck,route,config,byName,rule,other,hard,answer){
 }
 // v233. Only the validated opening scope may change the original line.
 // Carry the entire extra zone and the opponent-specific answer through the rebuild.
-function aiPlayerFormation(deck,level,persona,config,byName,rule,other,answer){
+function aiPlayerFormation(deck,level,persona,config,byName,rule,other,answer,needs){
   if(!deck||!config?.formations||deck.aiBranch!=null||deck.studyStyle!=null)return deck;
   const scope=aiDecisionScope(level,{...deck,aiPersona:persona});
   const plan=scope&&config.formations[scope];
@@ -6000,7 +6014,7 @@ function aiPlayerFormation(deck,level,persona,config,byName,rule,other,answer){
   // Keep v233 layouts reproducible. Only a new mixed proposal adds dedicated cards.
   const picks=route&&plan.layout==='mix'?[...new Set([...route.cards,...plan.cards])].slice(0,8):plan.cards;
   for(const n of picks){
-    if(!allowed(n)||wanted.includes(n)||bans.some(pair=>pair.includes(n)&&pair.every(x=>x===n||wanted.includes(x))))continue;
+    if(needs?.[n]===0||!allowed(n)||wanted.includes(n)||bans.some(pair=>pair.includes(n)&&pair.every(x=>x===n||wanted.includes(x))))continue;
     wanted.push(n);
   }
   // Previously approved swaps and staged lines keep every card. Only test sequencing on them.
@@ -6015,7 +6029,7 @@ function aiPlayerFormation(deck,level,persona,config,byName,rule,other,answer){
   // A late optional support may not fit. Rebuild from the incumbent each time.
   for(;wanted.length>fixed.length;wanted.pop()){
     const lines=AI_LINES[race].map((_,j)=>j===i?wanted:manual.lines[j]||[]);
-    const next=aiApplyCoreRules(deck,{...config,manual:{...manual,lines}},byName,rule,other,hard,answer);
+    const next=aiApplyCoreRules(deck,{...config,manual:{...manual,lines}},byName,rule,other,hard,answer,needs);
     if(!next||!wanted.every(n=>next.cards[n])||bans.some(pair=>pair.every(n=>next.cards[n]))||
        !extra.every(n=>next.cards[n]===deck.cards[n])||validateOfficialDeck(next).length)continue;
     const mana=Object.keys(next.cards).reduce((sum,n)=>sum+(byName.get(n).is_extra_card?0:Number(byName.get(n).mana_cost||0)*next.cards[n]),0);
@@ -6026,12 +6040,31 @@ function aiPlayerFormation(deck,level,persona,config,byName,rule,other,answer){
   const steps=plan.steps.filter(n=>allowed(n)&&result.cards[n]);
   return {...result,aiFormation:{steps,stage:plan.stage,guild:race==='勇者公會'&&i===2,...(route&&{route:line.title})},aiDeckGaps:aiDeckGaps(result.cards)};
 }
+function aiFreeMain(cards,byName){
+  return Object.keys(cards).reduce((num,n)=>{
+    const c=byName.get(n);
+    return num+(!c.is_extra_card&&c.card_type==='單位卡'&&!Number(c.tribute_cost)?cards[n]:0);
+  },0);
+}
 function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=null,classic=false,style=null,persona=null,cores=null,inherited=false){
   // A learned branch inherits its parent's compatibility rules, locks and extra zone.
   const lab=!classic&&style==null&&level!=='easy'&&learningRule?.lineLab;
   const count=AI_LINES[race]?.length||0;
   const index=round%(count+(lab?.extra?.length||0));
   const profile=lab&&(index<count?lab.edits?.[index]:lab.extra?.[index-count]);
+  const byName=new Map();
+  for(const c of CARDS)byName.set(c.name,c);
+  const needs=level==='hard'&&!style&&!classic?aiMatchupAnswers(playerDeck,byName,AI_LINES[race]?.[profile?.parent??index]):null;
+  const pins=cores?.manual?.common||[];
+  // 最後一次換牌仍須適合這個對手。只放棄本局不相容的候選，保留已驗證的原始資料。
+  const usable=d=>!!d&&(!needs||aiFreeMain(d.cards,byName)>=7&&
+    !Object.keys(d.cards).some(n=>needs[n]===0&&!pins.includes(n))&&
+    !(d.cards['破甲小兵']&&d.cards['盾甲騎士 巨蟹座']&&!pins.includes('破甲小兵')&&!pins.includes('盾甲騎士 巨蟹座')));
+  function formation(base,answer){
+    if(inherited||!cores?.formations||style!=null||classic)return base;
+    const candidate=aiPlayerFormation(base,level,persona,cores,byName,learningRule,playerDeck?.race,answer,needs);
+    return usable(candidate)?candidate:base;
+  }
   if(profile){
     const parent=profile.parent;
     const plain={...learningRule};delete plain.lineLab;
@@ -6042,9 +6075,8 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=n
       const base=aiBuildRaceDeck(race,level,playerDeck,parent,prior,false,null,persona,cores,true);
       if(!base)return base;
       const result=aiTrialSwap(base,profile,manual);
-      if(result!==base)result.aiProfile=profile;
-      return !inherited&&cores?.formations&&result.aiProfile?
-        aiPlayerFormation(result,level,persona,cores,new Map(CARDS.map(c=>[c.name,c])),learningRule,playerDeck?.race):result;
+      if(result!==base&&usable(result))result.aiProfile=profile;
+      return usable(result)&&result.aiProfile?formation(result):base;
     }
     // Older manual settings only have two slots. Expand a copy for this deck
     // so later lines inherit the same locks without rewriting stored rules.
@@ -6054,21 +6086,17 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=n
     if(!manual.bans.some(pair=>pair.every(n=>pins.includes(n)))){
       const config={learned:Array.isArray(cores)?cores:cores?.learned,manual:{...manual,lines}};
       const deck=aiBuildRaceDeck(race,level,playerDeck,parent,plain,false,null,persona,config,true);
-      if(deck&&pins.every(n=>deck.cards[n])&&!manual.bans.some(pair=>pair.every(n=>deck.cards[n]))){
+      if(usable(deck)&&pins.every(n=>deck.cards[n])&&!manual.bans.some(pair=>pair.every(n=>deck.cards[n]))){
         deck.aiProfile=profile;
         if(index>=count){deck.aiBranch=10+index-count;deck.name=race+' · '+profile.cards.join('＋');}
-        return !inherited&&cores?.formations&&index<count?
-          aiPlayerFormation(deck,level,persona,cores,new Map(CARDS.map(c=>[c.name,c])),learningRule,playerDeck?.race):deck;
+        return index<count?formation(deck):deck;
       }
     }
     // A later manual edit always wins over the tested package.
     return aiBuildRaceDeck(race,level,playerDeck,parent,plain,false,null,persona,cores,true);
   }
   const lists=Array.isArray(cores)?cores:cores?.learned;
-  const byName=new Map();
-  for(const c of CARDS)byName.set(c.name,c);
-  const selection={config:cores,
-    needs:level==='hard'&&!style&&!classic?aiMatchupAnswers(playerDeck,byName,AI_LINES[race]?.[index]):null};
+  const selection={config:cores,needs};
   // Complete the signature package before spending neutral personality slots.
   const later=!classic&&!style&&level!=='easy'&&AI_LINES[race]?.[round%AI_LINES[race].length]?.signature.length;
   const deck=aiBaseRaceDeck(race,level,playerDeck,round,learningRule,classic,style,later?null:persona,lists,byName,selection);
@@ -6080,10 +6108,14 @@ function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=n
   const routed=aiRouteDeck(guarded,route,cores,byName,learningRule,playerDeck?.race,level==='hard',selection.answer);
   const final=inherited||style!=null||classic?routed:
     aiTravelerFormation(routed,level,persona,cores,byName,learningRule,playerDeck?.race,selection.answer);
-  if(!inherited&&style==null&&!classic&&cores?.formations)
-    return aiPlayerFormation(final,level,persona,cores,byName,learningRule,playerDeck?.race,selection.answer);
-  if(final&&style==null)final.aiDeckGaps=aiDeckGaps(final.cards);
-  return final;
+  const compatible=usable(final);
+  if(needs&&!compatible&&learningRule?.catBudget&&race==='喵喵賊'&&index<2){
+    const fallback=aiBuildRaceDeck(race,level,playerDeck,round,{...learningRule,catBudget:false},classic,style,persona,cores,inherited);
+    if(usable(fallback))return fallback;
+  }
+  const ready=needs&&!compatible?[routed,guarded,styled,result].find(usable)||final:final;
+  if(ready&&style==null)ready.aiDeckGaps=aiDeckGaps(ready.cards);
+  return formation(ready,selection.answer);
 }
 function aiBaseRaceDeck(race,level,playerDeck,round,learningRule,classic,style,persona,cores,byName,selection={}){
   if(!playableRaces().includes(race))return null;
@@ -6152,8 +6184,9 @@ function aiBaseRaceDeck(race,level,playerDeck,round,learningRule,classic,style,p
       deck.name+=style===2?'搶攻':'守勢';
     }
   }
-  if(race==='喵喵賊'&&variant<2&&learningRule?.catBudget&&['normal','hard'].includes(level)){
-    const budget=aiCatBudgetDeck(deck,playerDeck?.race,variant);
+  // 平價攻略沒有這兩種快攻所需的防守卡位。本局以同流派的標準配額安排防牌。
+  if(race==='喵喵賊'&&variant<2&&learningRule?.catBudget&&!needs?.['和平巨人']&&['normal','hard'].includes(level)){
+    const budget=aiCatBudgetDeck(deck,playerDeck?.race,variant,needs);
     if(budget)return aiPersonaDeck(budget,persona,playerDeck?.race,learningRule,byName,null,hard);
   }
   // Give each category its own budget. Remaining slots retain the usual
@@ -6225,6 +6258,8 @@ function aiBaseRaceDeck(race,level,playerDeck,round,learningRule,classic,style,p
   if(needs&&(vsOrcs||vsCats)){
     for(const n of ['魔法炸彈客','山羊術','法力回收壺'])add(n);
     reserveAnswer();
+    if(vsOrcs&&playerDeck.cards['紅星獎盃'])for(const n of ['魔法反制','終極無效化'])add(n);
+    for(const n of ['盾牌人偶',vsCats?'地震術':'睡眠反擊拳','削弱藥水'])add(n);
   }
   if(vsOrcs){
     // 保留防守牌，避免把格子全用在反制。只有困難會依對手的實際牌表再加反制。
@@ -6330,7 +6365,7 @@ function aiBaseRaceDeck(race,level,playerDeck,round,learningRule,classic,style,p
     return compatible(aiResearchDeck(tested,playerDeck?.race,rule,byName,firstAnswer,hard),tested);
   }
   const researched=learningRule?.research&&['normal','hard'].includes(level)
-    ?compatible(aiResearchDeck(tested,playerDeck?.race,learningRule,byName,firstAnswer,hard),tested):tested;
+    ?compatible(aiResearchDeck(tested,playerDeck?.race,learningRule,byName,firstAnswer,hard,needs),tested):tested;
   if(level==='easy')return researched;
   const styled=aiPersonaDeck(researched,persona,playerDeck?.race,learningRule,byName,firstAnswer,hard,null,needs);
   return aiRetainCores(styled,wanted,playerDeck?.race,learningRule,byName,firstAnswer,hard);
@@ -11824,6 +11859,7 @@ function aiUsePeaceAgainstOrcs(p){
   const q=3-p;
   if(getP(q).noAttackTurn===nextTurnNumber(q)||DUEL.countdown&&DUEL.stars?.[3])return false;
   const threats=aiOrcThreats(p);
+  if(aiCompetitive(p)&&aiScorePlanning(p)&&paUnits(p).length&&aiNextAttackThreat(p))return true;
   if(!threats.length)return false;
   if(aiOrcLead(p)>=8||getP(p).earlyCondition||DUEL.countdown)return true;
   return !!getP(q).earlyCondition&&threats.some(([k,u])=>legalAttackPositions(q,k).some(to=>{
@@ -20861,6 +20897,7 @@ function aiShouldCast(p,card){
   if(isFieldCard(card))return aiWantsField(p,card);
   if(name==='招魂'&&aiWildGarden(p)&&!aiWildFinal(p)&&!aiWildRecall(p)&&
      side.hand.some(c=>wildCard(c)&&paIsUnitCard(c)&&standardMaterials(p,c,true)))return false;
+  if(aiCompetitive(p)&&name==='和平巨人'&&DUEL.countdown&&DUEL.stars?.[3])return false;
   if(aiVsOrcs(p)){
     if(name==='和平巨人')return aiUsePeaceAgainstOrcs(p);
     if(name==='法力回收壺'&&side.grave.some(c=>c.name==='和平巨人')&&

@@ -849,6 +849,47 @@ export function createLearningInbox(sql,atomic){
       return {race,coreStats:stats[race],studies,book:tacticBook(race,rows,catalog),games,samples,wins,losses,paths,aiGames:r.aiGames,levels:status,failures,situations,matchups,chains};
     });
   }
+  // The global number remains the optimistic edit lock. Validation receipts use
+  // the interval since the last actual change to their own race, including jobs in flight.
+  function coreRanges(s){
+    const version=s.coreVersion||0;
+    if(s.coreRanges?.version===version)return s.coreRanges;
+    const since=Object.fromEntries(Object.keys(LINE_NAMES).map(r=>[r,version]));
+    return {version,since};
+  }
+  function sameRaceCore(s,race,stamp){
+    const v=s.coreVersion||0;
+    if(stamp===v)return true;
+    if(!Number.isSafeInteger(stamp)||stamp<0||stamp>v||s.coreRanges?.version!==v)return false;
+    return stamp>=s.coreRanges.since[race];
+  }
+  function migrateCoreRanges(s){
+    if(s.coreRanges||![236,237].includes(s.build)||s.coreVersion!==28)return;
+    // Public v234 (revision 20) -> v237 (28). Each successful edit affected exactly
+    // one race. These eight distinct removals account for all eight increments.
+    // Without complete evidence keep the old, conservative version check.
+    const removed={藝術品:'牆壁上的香蕉',植物園:'花園阿姨',歡樂島:'龍虎派師姐',碳碳族:'大樹',
+      發電獸:'-2度C 冷氣旅人',機械軍團:'禁忌改裝師',甜點王國:'糖果人',特殊旅人:'學會當忍者的小旅人'};
+    const rules=s.coreRules,guild=rules?.勇者公會;
+    if(!guild||guild.shared?.join('|')!=='藥水NPC|光榮回歸'||guild.common.length||guild.bans.length||
+       guild.lines.some(line=>line.length)||Object.entries(removed).some(([race,n])=>rules[race]?.shared.includes(n)))return;
+    const ranges=coreRanges(s);
+    for(const race of Object.keys(ranges.since))if(!Object.hasOwn(removed,race))ranges.since[race]=20;
+    // Freeze the original receipt check once. A later unsuccessful challenger must not
+    // disable an incumbent. Never reconstruct a missing plan from a win count.
+    ranges.restored={};
+    for(const t of groups){
+      const chosen=s.formations?.[t.scope],rec=s.rosterResults?.[t.scope],p=chosen?.plan;
+      if(!chosen||chosen.coreVersion>=28||ranges.since[t.race]!==20||chosen.coreVersion<20||
+          chosen.title!==t.title||rec?.title!==t.title||rec.coreVersion!==chosen.coreVersion||
+          rec.state!=='adopted'||rec.check||!Number.isInteger(rec.build)||rec.build<233||
+          rec.build>s.build||!(rec.pairs>=TRIAL_PAIRS)||!(rec.candidateWins>rec.baseWins)||
+          !Array.isArray(p?.cards)||p.cards.length>8||!Array.isArray(p.steps)||p.steps.length>3||
+          ![...p.cards,...p.steps].every(card))continue;
+      ranges.restored[t.scope]=chosen.coreVersion;
+    }
+    s.coreRanges=ranges;
+  }
   const state=()=>{
     const s=JSON.parse(sql('SELECT body FROM learner WHERE id=1')[0]?.body||'null');
     if(!s)return {build:BUILD,revision:0,policy:empty(),previous:null,paused:false,seen:{},history:[],job:null,analysis112:true,analysis113:true,variants114:true};
@@ -856,6 +897,7 @@ export function createLearningInbox(sql,atomic){
       s.seen={};s.review={};s.job=null;s.variants114=true;save(s);
     }
     if(s.build!==BUILD){
+      migrateCoreRanges(s);
       if(s.validation&&(s.validation.reason==='running'||s.validation.more)){
         s.validation.reason='upgrade';s.validation.more=false;delete s.validation.held;
       }
@@ -1322,7 +1364,7 @@ export function createLearningInbox(sql,atomic){
   // a fresh screen. An outstanding repeat still requires its own simulator.
   const decisionId=scope=>'d:'+scope;
   function compatibleDecision(s,t,record){
-    return record?.coreVersion===(s.coreVersion||0)&&Number.isInteger(record.build)&&
+    return sameRaceCore(s,t.race,record?.coreVersion)&&Number.isInteger(record.build)&&
       record.build>=224&&record.build<=BUILD&&
       (record.title===t.title||record.title==null&&record.build<=231);
   }
@@ -1335,7 +1377,7 @@ export function createLearningInbox(sql,atomic){
     for(const j of jobs(s))if(j.lineTest?.persona)states.set(j.lineTest.scope,'running');
     return groups.map(({scope,level,race,index,persona,title})=>{
       const record=s.decisionResults?.[scope];
-      const fresh=compatibleDecision(s,{title},record)&&(record.build===BUILD||closedDecision(record));
+      const fresh=compatibleDecision(s,{title,race},record)&&(record.build===BUILD||closedDecision(record));
       const chosen=decisionNames[s.decisions?.[scope]];
       const state=states.get(scope)||(fresh&&record.state!=='repeat'?record.state:'queued');
       return {level,race,index,persona,title,chosen,...(fresh?record:{}),state,carried:!!(fresh&&record.build<BUILD&&closedDecision(record))};
@@ -1376,11 +1418,15 @@ export function createLearningInbox(sql,atomic){
   // Keep the pilot first. decisionGroups already interleaves the other races.
   const priority=t=>t.race==='勇者公會'&&t.index===2?0:1;
   const rosterGroups=groups.slice().sort((a,b)=>priority(a)-priority(b));
+  function validFormation(s,t,chosen){
+    if(!chosen||chosen.title!==t.title||!sameRaceCore(s,t.race,chosen.coreVersion))return false;
+    return !s.coreRanges?.restored||chosen.coreVersion>=28||s.coreRanges.restored[t.scope]===chosen.coreVersion;
+  }
   function activeFormations(s){
     const out={};
     for(const t of groups){
       const chosen=s.formations?.[t.scope];
-      if(chosen&&chosen.coreVersion===(s.coreVersion||0)&&chosen.title===t.title)
+      if(validFormation(s,t,chosen))
         (out[t.race]??={})[t.scope]=chosen.plan;
     }
     return out;
@@ -1396,8 +1442,9 @@ export function createLearningInbox(sql,atomic){
       for(const j of list)if(j.lineTest?.roster)active.set(j.lineTest.scope,{state,test:j.lineTest});
     return rosterGroups.map(t=>{
       const old=s.rosterResults?.[t.scope],selected=s.formations?.[t.scope];
-      const valid=r=>r?.coreVersion===(s.coreVersion||0)&&r.title===t.title;
-      const chosen=!!selected&&valid(selected),fresh=!!old&&valid(old);
+      const chosen=validFormation(s,t,selected);
+      const fresh=!!old&&old.title===t.title&&sameRaceCore(s,t.race,old.coreVersion)&&
+        !(old.state==='adopted'&&!old.check&&!chosen);
       // Race-level decline only triggers an isolated comparison. It never turns
       // off a winning build by itself, nor claims the decline was caused by it.
       const n=alerts.get(t.level+'|'+t.race)||0;
@@ -1411,6 +1458,7 @@ export function createLearningInbox(sql,atomic){
       const info=running?.test||(fresh?old:null);
       const check=running?info.check:alarm||!!(info?.check&&state!=='queued');
       return {...t,...(fresh?old:{}),state,chosen,
+        ...(chosen&&s.coreRanges?.restored?.[t.scope]===selected.coreVersion&&{restored:true}),
         layout:chosen?(selected.plan.layout||'legacy'):null,trendN:n,through:mark?.latest||0,check,
         games:info?.games,lists:info?.lists,club:info?.club};
     });
@@ -1771,14 +1819,18 @@ export function createLearningInbox(sql,atomic){
       const error=checkCoreRule(b.race,b.rule,CORE_CHOICES);
       if(error)return fail(error);
       const {shared,lines,common,bans}=b.rule;
+      const ranges=coreRanges(s);
       const rules=s.coreRules??={};
+      const previous=JSON.stringify(rules[b.race]);
       if(shared.length+lines.flat().length+common.length+bans.length)
         rules[b.race]={shared,lines,common,bans};
       else delete rules[b.race];
-      // Do not invalidate a running submission or alter a pending retest.
       s.coreVersion=b.version+1;
+      if(previous!==JSON.stringify(rules[b.race]))ranges.since[b.race]=s.coreVersion;
+      ranges.version=s.coreVersion;
+      s.coreRanges=ranges;
       save(s);
-      return ok({coreVersion:s.coreVersion,coreRules:rules});
+      return ok({coreVersion:s.coreVersion,coreRules:rules,coreSince:ranges.since});
     }
     if(path==='lineBatch')return manageLineBatch(s,b);
     if(path==='researchBatch')return manageResearch(s,b);
@@ -1799,7 +1851,7 @@ export function createLearningInbox(sql,atomic){
     if(path==='watch'){
       const tick={stamp:stamp(s),active:active(s)};
       if(b.stamp===tick.stamp)return ok(tick);
-      return ok({...tick,...current(s),decisionReview:decisionReview(s),rosterReview:rosterReview(s),validation:runView(s),lineBatch:lineBatchView(s),lineEvolution:lineOverview(s),research:researchBoard(s),requests:selectionList(s),overview:overview(s),lineStats:lineStats(s),progress:progress(s),videos:videoStudies(s),history:s.history,paused:s.paused,
+      return ok({...tick,...current(s),coreSince:coreRanges(s).since,decisionReview:decisionReview(s),rosterReview:rosterReview(s),validation:runView(s),lineBatch:lineBatchView(s),lineEvolution:lineOverview(s),research:researchBoard(s),requests:selectionList(s),overview:overview(s),lineStats:lineStats(s),progress:progress(s),videos:videoStudies(s),history:s.history,paused:s.paused,
         canRollback:!!s.previous,training:summary(),lastRunner:s.lastRunner||null,deferred:s.deferred||null,versionPause:s.versionPause||null});
     }
     if(path==='dashboard'){
@@ -1810,7 +1862,7 @@ export function createLearningInbox(sql,atomic){
       const total=sql('SELECT count(*) n FROM studies')[0].n;
       reindex(s);backfill(s);
       const pendingJobs=jobs(s).map(({race,level})=>({race,level}));
-      return ok({...current(s),...(b.before==null?{lineNames:LINE_NAMES,decisionReview:decisionReview(s),rosterReview:rosterReview(s),lineEvolution:lineOverview(s),validation:runView(s),lineBatch:lineBatchView(s),research:researchBoard(s),requests:selectionList(s),overview:overview(s),lineStats:lineStats(s),progress:progress(s),videos:videoStudies(s),lastRunner:s.lastRunner||null,deferred:s.deferred||null,versionPause:s.versionPause||null,training:summary(),stamp:stamp(s),active:active(s)}:{}),manualHistory:b.manualHistory===true,total,paused:s.paused,canRollback:!!s.previous,history:s.history,pendingJobs,pending:pendingJobs[0]||null,next,
+      return ok({...current(s),...(b.before==null?{coreSince:coreRanges(s).since,lineNames:LINE_NAMES,decisionReview:decisionReview(s),rosterReview:rosterReview(s),lineEvolution:lineOverview(s),validation:runView(s),lineBatch:lineBatchView(s),research:researchBoard(s),requests:selectionList(s),overview:overview(s),lineStats:lineStats(s),progress:progress(s),videos:videoStudies(s),lastRunner:s.lastRunner||null,deferred:s.deferred||null,versionPause:s.versionPause||null,training:summary(),stamp:stamp(s),active:active(s)}:{}),manualHistory:b.manualHistory===true,total,paused:s.paused,canRollback:!!s.previous,history:s.history,pendingJobs,pending:pendingJobs[0]||null,next,
         ...pageReviews(rows.slice(0,30))});
     }
     if(path==='selectedTrial'){
@@ -1929,7 +1981,7 @@ export function createLearningInbox(sql,atomic){
       if(!job.direct&&!job.league&&b.screen.every(r=>!r.errors))
         extra.screenCoverage=grid(job.screenSeed,job.screenPairs*(b.follow&&!b.follow.errors?2:1));
       if(complete)extra.coverage=grid(job.seed,job.pairs);
-      if(!skipped&&job.lineTest&&job.lineTest.coreVersion!==(s.coreVersion||0)){
+      if(!skipped&&job.lineTest&&!sameRaceCore(s,job.race,job.lineTest.coreVersion)){
         decision={passed:false,reason:'人工核心設定已變更，保留原流派'};
         if(repeat)delete s.retests[key];
       }else if(complete&&repeat){

@@ -670,7 +670,7 @@ function renderRosterReview(data){
       r.check?'還原對照':r.games==null?'待取樣':r.games+' 場 · '+r.lists+' 副 · 社團 '+r.club+' 卡位',
       r.screens?.length?r.screens.map(x=>x.label+' '+(x.errors?'中斷':x.baseWins+' → '+x.candidateWins)).join(' ／ '):
         r.screen?r.screen.baseWins+' → '+r.screen.candidateWins:'—',
-      r.pairs?r.baseWins+' → '+r.candidateWins+' 勝（'+r.pairs+' 組）':'—',[r.variant,r.reason].filter(Boolean).join(' · ')]);
+      r.pairs?r.baseWins+' → '+r.candidateWins+' 勝（'+r.pairs+' 組）':'—',[r.restored?'已核對並沿用舊版配牌':'',r.variant,r.reason].filter(Boolean).join(' · ')]);
     body.replaceChildren(elStudy('p','符合條件 '+subset.length+' 組'),
       studyTable(['種族、流派與性格','難度','進度','現行配牌','依據','初選勝場','正式驗證','最近結果'],cells,'沒有符合條件的配牌。'));
   }
@@ -1941,7 +1941,7 @@ function coreEditor(data){
     const all=api.coreChoices(),names=Object.keys(all).filter(n=>!all[n][0]||all[n][0]===race)
       .sort((a,b)=>Number(!!all[b][0])-Number(!!all[a][0])||a.localeCompare(b,'zh-Hant'));
     notice.textContent='';
-    const label=elStudy('p','只提供合法主牌，排除神族、小旅人本體、額外及禁用卡。禁止混搭在所有流派都生效，兩張卡最多保留其中一張。');
+    const label=elStudy('p','本族核心適用版次 '+(data.coreSince?.[race]??version)+' 起。調整設定只會讓本族配牌及戰術性格重新驗證。只提供合法主牌，排除神族、小旅人本體、額外及禁用卡。禁止混搭在所有流派都生效，兩張卡最多保留其中一張。');
     const grid=studyBox('coreGrid'),tools=studyBox('coreTools'),preview=studyBox('corePreview'),msg=elStudy('p');
     msg.setAttribute('role','status');
     const button=(title,run)=>{const b=elStudy('button',title);b.type='button';b.onclick=run;return b};
@@ -1955,14 +1955,15 @@ function coreEditor(data){
     const save=button('儲存本族設定',async()=>{
       if(studyRequest||data!==studyData||!token||!dirty||!compare())return;
       if(version!==(data.coreVersion||0)){msg.textContent='設定已更新，請捨棄修改後再編輯。';return}
-      if(!confirm('儲存「'+race+'」的核心與禁配設定？將套用於重新取得策略後的新對戰與新驗證。已領取的工作和複驗沿用原設定。'))return;
+      if(!confirm('儲存「'+race+'」的核心與禁配設定？變更後只重新驗證本族配牌與戰術性格。其他種族的進度保留。'))return;
       stopWatch();
       const ctl=studyRequest=new AbortController();
       body.inert=true;racePick.disabled=true;msg.textContent='儲存中…';
       try{
         const result=await studyApi({action:'setCores',build:data.build,version,race,rule},ctl);
         if(data!==studyData)return;
-        data.coreVersion=version=result.coreVersion;data.coreRules=result.coreRules;
+        data.coreVersion=version=result.coreVersion;data.coreRules=result.coreRules;data.coreSince=result.coreSince;
+        label.textContent=label.textContent.replace(/適用版次 \d+ 起/,'適用版次 '+(result.coreSince?.[race]??version)+' 起');
         dirty=false;save.disabled=true;undo.disabled=true;
         coreComparisons.delete(race);
         renderProgress(data);msg.textContent='已儲存「'+race+'」。其他種族和研究排程維持原狀。';
