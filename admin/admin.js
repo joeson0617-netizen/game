@@ -649,8 +649,8 @@ function renderRosterReview(data){
   const done=rows.filter(r=>['adopted','skipped','rejected'].includes(r.state)).length;
   const bar=elStudy('progress');bar.max=rows.length;bar.value=done;
   bar.setAttribute('aria-label','玩家配牌已結案組數');
-  box.append(elStudy('strong',done+' / '+rows.length+' 已結案 · 套用混合配牌 '+rows.filter(r=>r.chosen).length+' 組'+(data.paused?' · 驗證暫停':'')),bar,
-    elStudy('p','勇者公會優先。依完整主牌、實戰順序與社團共通卡位提出候選。普通、困難和三種開局性格各自驗證，初選後另測 512 組。勝率需增加至少 2 個百分點並通過配對檢定。'),
+  box.append(elStudy('strong',done+' / '+rows.length+' 已結案 · 套用驗證方案 '+rows.filter(r=>r.chosen).length+' 組'+(data.paused?' · 驗證暫停':'')),bar,
+    elStudy('p','勇者公會試點後輪流驗證各族。比較原配牌與混合配牌的流派連動，參考完整主牌、實戰順序與社團共通卡位。普通、困難和三種開局性格各自驗證，初選後另測 512 組。勝率需增加至少 2 個百分點並通過配對檢定。'),
     elStudy('p','同族每新增 12 場可學習戰況會重新取樣。退步訊號只會安排對照複查。還原原配牌也要通過同一門檻。下表的勝場是 AI 模擬成績。'));
   function select(id,label,options,initial=''){
     const old=$(id)?.value??initial;
@@ -666,10 +666,11 @@ function renderRosterReview(data){
   function draw(){
     const subset=rows.filter(r=>(!race.value||r.race===race.value)&&(!difficulty.value||r.level===difficulty.value)&&
       (!style.value||style.value===r.persona)&&(!status.value||(status.value==='active'?r.chosen:r.state===status.value)));
-    const cells=subset.map(r=>[r.race+' · '+r.title,difficulties[r.level],labels[r.state],r.chosen?'混合配牌':'原配牌',
+    const cells=subset.map(r=>[r.race+' · '+r.title,difficulties[r.level],labels[r.state],r.chosen?r.layout==='keep'?'原配牌＋連動':r.layout==='mix'?'混合配牌＋連動':'混合配牌':'原配牌',
       r.check?'還原對照':r.games==null?'待取樣':r.games+' 場 · '+r.lists+' 副 · 社團 '+r.club+' 卡位',
-      r.screen?r.screen.baseWins+' → '+r.screen.candidateWins:'—',
-      r.pairs?r.baseWins+' → '+r.candidateWins+' 勝（'+r.pairs+' 組）':'—',r.reason||'']);
+      r.screens?.length?r.screens.map(x=>x.label+' '+(x.errors?'中斷':x.baseWins+' → '+x.candidateWins)).join(' ／ '):
+        r.screen?r.screen.baseWins+' → '+r.screen.candidateWins:'—',
+      r.pairs?r.baseWins+' → '+r.candidateWins+' 勝（'+r.pairs+' 組）':'—',[r.variant,r.reason].filter(Boolean).join(' · ')]);
     body.replaceChildren(elStudy('p','符合條件 '+subset.length+' 組'),
       studyTable(['種族、流派與性格','難度','進度','現行配牌','依據','初選勝場','正式驗證','最近結果'],cells,'沒有符合條件的配牌。'));
   }
@@ -1898,6 +1899,10 @@ function renderVideoStudies(data){
 const coreComparisons=new Map();
 function coreConfig(data,race,manual=data.coreRules?.[race]){
   const learned=data.cores?.[race]||data.provisional?.[race];
+  // Editing manual locks changes the core version. Preview those drafts
+  // without current approvals, just as the learning service will do on save.
+  const formations=arguments.length===2&&!data.paused&&data.formations?.[race];
+  if(formations)return {learned:learned||[],manual,formations};
   return manual?{manual,learned:learned||[]}:learned;
 }
 function coreEditor(data){
@@ -2039,12 +2044,12 @@ function coreEditor(data){
 function coreComparison(data,r){
   const race=r.race,groups=r.coreStats,all=groups[0];
   const lists=data.cores?.[race]||data.provisional?.[race];
-  const key=JSON.stringify([data.build,data.revision,lists,data.paused,data.coreVersion]);
+  const key=JSON.stringify([data.build,data.revision,lists,data.paused,data.coreVersion,data.formations?.[race]]);
   const panel=studyBox('studyPanel'),button=elStudy('button','比較 AI 配牌'),result=studyBox('coreResults');
   button.type='button';
   result.setAttribute('aria-live','polite');
   panel.append(elStudy('h3','玩家與 AI 主牌採用率'),
-    elStudy('p','每條流派、每個難度各組 57 副，涵蓋 19 族對手與 3 種戰術性格。普通只看種族，困難可看對手第一副預組。使用目前策略重新配牌，非歷史對戰或勝率。'+(data.paused?'學習暫停，未套用採用率清單。':'')),
+    elStudy('p','每條流派、每個難度各組 57 副，涵蓋 19 族對手與 3 種戰術性格。普通只看種族，困難可看對手第一副預組。使用目前策略與已通過的流派方案重新配牌，數字表示模擬牌組的採用率。'+(data.paused?'學習暫停，未套用採用率清單。':'')),
     button,result);
   function render(lines){
     result.replaceChildren();

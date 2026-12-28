@@ -89,6 +89,12 @@ const AI_ARENA={
     main:'雙斧野人|巨大野人|野人首領|寶寶野人|學會投資的野人|採集毒蘑菇的野人|學會投擲的野人|學會戰術的野人|馴羊使者 牡羊座|學會做長矛的野人|學會滑板的野人|學不會維修的野人|學會造飛行器的野人|第一次綁架的野人|山羊術|削弱藥水|睡眠反擊拳|魔法反制|盾牌人偶|地震術'}
 };
 var aiArenaRound=0;
+function aiDecisionScope(level,side){
+  if(!['normal','hard'].includes(level)||!side||side.aiBranch!=null||side.studyStyle!=null||
+     !['assault','guard','adaptive'].includes(side.aiPersona)||!Number.isInteger(side.aiLine)||
+     !AI_LINES[side.race]?.[side.aiLine])return null;
+  return [level,side.race,side.aiLine,side.aiPersona].join('|');
+}
 function raceStarters(race){
   return XLW41_PRESET_DECKS.filter(d=>d.race===race);
 }
@@ -1154,6 +1160,52 @@ function aiRouteDeck(deck,route,config,byName,rule,other,hard,answer){
   }
   return deck;
 }
+function aiPlayerFormation(deck,level,persona,config,byName,rule,other,answer){
+  if(!deck||!config?.formations||deck.aiBranch!=null||deck.studyStyle!=null)return deck;
+  const scope=aiDecisionScope(level,{...deck,aiPersona:persona});
+  const plan=scope&&config.formations[scope];
+  if(!plan||!Array.isArray(plan.cards)||plan.cards.length>8||!Array.isArray(plan.steps)||plan.steps.length>3)return deck;
+  const {race,aiLine:i}=deck,line=AI_LINES[race][i];
+  const manual=config.manual||{shared:[],common:[],lines:[],bans:[]},hard=level==='hard';
+  const allowed=n=>{
+    const c=byName.get(n);
+    return c&&!c.is_extra_card&&getCardLimit(c)>0&&isCardAllowed(c,race)&&aiFitsLine(deck,c);
+  };
+  const fixed=[...new Set([...manual.shared,...manual.common,...(manual.lines[i]||[]),
+    ...line.signature,...[...line.open,...line.follow,...(deck.aiProfile?.cards||[]),
+      ...(rule?.research?.pool||[]),...aiProtectedAnswers(deck,other,rule||{},answer,hard)].filter(n=>deck.cards[n])])];
+  const bans=manual.bans;
+  const wanted=fixed.slice();
+  const route=plan.linePlan===234&&AI_PLAYER_ROUTES[line.title];
+  // Keep v233 layouts reproducible. Only a new mixed proposal adds dedicated cards.
+  const picks=route&&plan.layout==='mix'?[...new Set([...route.cards,...plan.cards])].slice(0,8):plan.cards;
+  for(const n of picks){
+    if(!allowed(n)||wanted.includes(n)||bans.some(pair=>pair.includes(n)&&pair.every(x=>x===n||wanted.includes(x))))continue;
+    wanted.push(n);
+  }
+  // Previously approved swaps and staged lines keep every card. Only test sequencing on them.
+  if(deck.aiProfile||route&&plan.layout==='keep')wanted.length=fixed.length;
+  const extra=Object.keys(deck.cards).filter(n=>byName.get(n).is_extra_card);
+  const free=cards=>Object.keys(cards).reduce((s,n)=>{
+    const c=byName.get(n);
+    return s+(!c.is_extra_card&&c.card_type==='單位卡'&&!Number(c.tribute_cost)?cards[n]:0);
+  },0);
+  const old=aiDeckGaps(deck.cards);
+  let result=deck;
+  // A late optional support may not fit. Rebuild from the incumbent each time.
+  for(;wanted.length>fixed.length;wanted.pop()){
+    const lines=AI_LINES[race].map((_,j)=>j===i?wanted:manual.lines[j]||[]);
+    const next=aiApplyCoreRules(deck,{...config,manual:{...manual,lines}},byName,rule,other,hard,answer);
+    if(!next||!wanted.every(n=>next.cards[n])||bans.some(pair=>pair.every(n=>next.cards[n]))||
+       !extra.every(n=>next.cards[n]===deck.cards[n])||validateOfficialDeck(next).length)continue;
+    const mana=Object.keys(next.cards).reduce((sum,n)=>sum+(byName.get(n).is_extra_card?0:Number(byName.get(n).mana_cost||0)*next.cards[n]),0);
+    if(mana<13||mana>15||free(next.cards)<Math.min(7,free(deck.cards)))continue;
+    if(aiDeckGaps(next.cards).some(n=>!old.includes(n)))continue;
+    result=next;break;
+  }
+  const steps=plan.steps.filter(n=>allowed(n)&&result.cards[n]);
+  return {...result,aiFormation:{steps,stage:plan.stage,guild:race==='勇者公會'&&i===2,...(route&&{route:line.title})},aiDeckGaps:aiDeckGaps(result.cards)};
+}
 function aiBuildRaceDeck(race,level,playerDeck,round=aiArenaRound,learningRule=null,classic=false,style=null,persona=null,cores=null,inherited=false){
   // A learned branch inherits its parent's compatibility rules, locks and extra zone.
   const lab=!classic&&style==null&&level!=='easy'&&learningRule?.lineLab;
@@ -1450,6 +1502,63 @@ function aiBaseRaceDeck(race,level,playerDeck,round,learningRule,classic,style,p
 }
 const dragonTileNames=['紅中哥','白板哥','發財哥'];
 const windTileNames=['東大哥','北小妹','西小弟','南大姊'];
+function aiPlanRoute(start,bridge,finish,ready,attack='',keep=start){
+  return {start,bridge,finish,ready,attack,keep,cards:[start,bridge,finish]};
+}
+function aiPlanType(c,n){return c.sub_types?.includes(n)}
+const AI_PLAYER_ROUTES={
+  仙人掌反擊:aiPlanRoute('樵夫','胖胖仙人掌','爆爆仙人掌',x=>x.has('胖胖仙人掌')&&x.extra('迷你仙人掌')&&x.room(2),'胖胖仙人掌','胖胖仙人掌'),
+  繁種開花:aiPlanRoute('小農夫','種子繁殖員','花公主',x=>x.has('魔法種子')&&x.extra('花苞子'),'','種子繁殖員'),
+  小魔與勇者:aiPlanRoute('小魔隊長','小魔護士','魔族四天王 賢者',x=>x.has('金幣小魔')&&x.enemy.length<=2,'','金幣小魔'),
+  寶箱守分:aiPlanRoute('小魔隊長','小魔寶箱','寶箱怪',x=>x.held('守護寶藏')&&x.has('小魔寶箱')&&x.s.deck.length>0,'','小魔寶箱'),
+  見習進攻升級:aiPlanRoute('中星城騎士','藥水NPC','見習劍士',x=>x.has('中星城騎士')||x.has('藥水NPC'),'見習劍士'),
+  團長開盤:aiPlanRoute('馬戲團好夥伴','打鼓猴子','馬戲團團長',x=>x.s.grave.some(c=>c.race==='馬戲團'&&/開盤|上靶/.test(c.effect)),'','打鼓猴子'),
+  觀眾上靶:aiPlanRoute('興奮噁心的觀眾','節目主持人','馬戲團深夜小丑',x=>x.s.wheel.length>=3&&x.has('興奮噁心的觀眾')),
+  人偶輪轉:aiPlanRoute('馬戲團好夥伴','打鼓猴子','馬戲團深夜小丑',x=>x.s.wheel.length>=3&&x.room(2)&&x.has('打鼓猴子'),'','打鼓猴子'),
+  夜市美食:aiPlanRoute('女王石','珍珠ㄋㄟ茶','沒花鹿',x=>x.has('女王石')&&x.hand.some(c=>/被展示時|展示此卡時/.test(c.effect)),'沒花鹿'),
+  四風小四喜:aiPlanRoute('東大哥','北小妹','南大姊',x=>x.has('北小妹')&&x.s.deck.some(c=>aiPlanType(c,'麻將'))),
+  三元麻將:aiPlanRoute('糖葫蘆小童','白板哥','紅中哥',x=>x.has('糖葫蘆小童')&&x.room(2)&&x.pool('發財哥','白板哥')),
+  醉拳蘑菇:aiPlanRoute('闆娘助手','醉拳小子','釀酒酒客',x=>x.safeLane()&&x.extra('渣釀酒'),'醉拳小子'),
+  亡靈醫院:aiPlanRoute('小骨灰','亡靈病患兄弟','亡靈護士長',x=>x.room(2)&&x.soulTarget(),'','亡靈護士長'),
+  噴碳車搶攻:aiPlanRoute('吹碳子','吸管接龍','旅人噴碳車',x=>x.room(2)&&x.s.deck.some(c=>aiPlanType(c,'碳'))),
+  大樹轉乘:aiPlanRoute('大樹','下車鈴旅人','旅人捷運',x=>x.units.filter(c=>c.name==='小旅人').length>=3&&x.enemy.length),
+  風力重砲:aiPlanRoute('風力發電獸','天然氣發電獸','重裝電砲獸',x=>x.has('重裝電砲獸')||x.has('風力發電獸')&&x.held('重裝電砲獸'),'重裝電砲獸'),
+  地熱獎勵:aiPlanRoute('風力發電獸','天然氣發電獸','地熱發電獸',x=>x.has('天然氣發電獸')&&x.buried('碳排放收集獸')&&x.room(2),'地熱發電獸','天然氣發電獸'),
+  恐怖錄影帶:aiPlanRoute('貞美子','恐怖錄影帶','伽椰美子',x=>x.has('貞美子')&&x.held('恐怖錄影帶')&&x.field==='恐怖的井'),
+  獻祭移位:aiPlanRoute('瓶子長長','牆壁妖怪','土蜘蛛',x=>x.spent('瓶子長長')&&x.enemy.length>0,'土蜘蛛',null),
+  魔法羊群:aiPlanRoute('紅山羊','藍山羊','魔法山羊',x=>x.s.grave.some(c=>c.name.includes('山羊術'))&&x.has('藍山羊')&&x.enemy.length>0,'藍山羊'),
+  牧犬倒數:aiPlanRoute('紅山羊','旅人騎羊','牧山羊犬',x=>x.has('紅山羊')&&x.room(2)&&x.reviveSheep(),'旅人騎羊'),
+  滑行砲擊:aiPlanRoute('蒸汽火砲兵','蒸汽滑行兵','蒸汽坦克',x=>x.s.energy>=3&&x.enemy.length>0,'蒸汽火砲兵'),
+  蒸汽船突圍:aiPlanRoute('蒸汽盾牌兵','蒸汽魔盜團 通電寶','航海道具 蒸汽船',x=>x.enemy.some(c=>Number(c.star)<=2),'航海道具 蒸汽船'),
+  擲骨爆破:aiPlanRoute('除屍雞','炸骷','擲骨者',x=>x.s.grave.some(c=>aiPlanType(c,'不死族')&&Number(c.star)<=3)&&x.room(2),'擲骨者',null),
+  惡靈幫除外:aiPlanRoute('除屍雞','惡靈幫騎士','惡靈幫幫主 骷霸',x=>x.s.grave.filter(c=>aiPlanType(c,'不死族')).length>=2,'','惡靈幫騎士'),
+  瘟疫墓園:aiPlanRoute('造墓者 小布','瘟疫傳教士','瘟疫教主',x=>x.field==='快樂墓園'&&(x.held('炸骷')||x.has('炸骷')),'',null),
+  星兔戰線:aiPlanRoute('星兔機甲號-X','星兔英雄號-H','星兔浪人號-S',x=>x.has('星兔機甲號-X')&&x.units.filter(c=>aiPlanType(c,'機械')).length>=2&&x.enemy.length>0,'','星兔機甲號-X'),
+  機械改造拆解:aiPlanRoute('機械美杜莎','夾娃娃機','X-200',x=>x.has('機械美杜莎')&&x.enemy.length&&x.units.some(c=>aiPlanType(c,'機械')&&c.name!=='機械美杜莎')),
+  混合機械:aiPlanRoute('機械美杜莎','星兔機甲號-X','X-200',x=>x.has('機械美杜莎')&&x.has('星兔機甲號-X')&&x.enemy.length),
+  蛋糕分切:aiPlanRoute('抹茶蛋糕','千層派','糕點分切師',x=>x.fused,'糕點分切師','千層派'),
+  軟糖吞食:aiPlanRoute('小熊軟糖','跳跳糖','巨型糖果機',x=>x.room(3)&&2*x.s.deck.filter(c=>c.race==='甜點王國'&&c.card_type==='單位卡').length>x.s.deck.length,'',null),
+  嗜血快攻:aiPlanRoute('獸人粉絲','破甲獸人','菜刀哥',x=>x.has('獸人粉絲')&&x.enemy.length>0,'菜刀哥'),
+  武器回收:aiPlanRoute('找不到飛斧的飛斧獸人','扎克','獸人武器商',x=>x.s.reward>=2&&x.s.grave.some(c=>c.race==='獸人'&&c.card_type==='魔法卡'&&/裝備/.test(c.magic_types)),'扎克'),
+  弓手突擊:aiPlanRoute('盾牌獸人','突擊獸人','獸人弓箭手',x=>x.has('盾牌獸人')&&x.enemy.length>0,'獸人弓箭手'),
+  雙線偷襲:aiPlanRoute('公關姐姐喵','雙子喵','次元突擊喵',x=>x.has('公關姐姐喵')&&x.has('雙子喵'),'雙子喵'),
+  騎士追擊:aiPlanRoute('醫療喵','騎士喵','魔拳喵喵',x=>x.has('騎士喵')&&x.enemy.length>0,'騎士喵','騎士喵'),
+  匕首偷襲:aiPlanRoute('公關姐姐喵','幽靈喵','老喵',x=>x.has('公關姐姐喵')&&x.has('幽靈喵'),'幽靈喵'),
+  玩具店偷襲:aiPlanRoute('公關姐姐喵','喵玩具','喵店店喵',x=>x.held('喵玩具')&&x.enemySpace(),'喵店店喵'),
+  旅人戰陣:aiPlanRoute('旅店常客','機械旅人','金白藍旅人',x=>x.has('小旅人')),
+  旅人革命:aiPlanRoute('旅店常客','起義旅人','革命旅人',x=>[...x.units,...x.enemy].filter(c=>c.name==='小旅人').length>=5),
+  樂園回召:aiPlanRoute('旅店常客','機械旅人','惡魔旅人',x=>x.units.filter(c=>c.name==='小旅人').length>=2&&x.s.grave.some(c=>c.card_type==='單位卡'&&Number(c.star)>=3)),
+  雙斧突擊:aiPlanRoute('寶寶野人','學會投擲的野人','雙斧野人',x=>x.has('學會投擲的野人')&&x.enemy.length>0,'學會投擲的野人','學會投擲的野人'),
+  超級賽野人進化:aiPlanRoute('智慧野人','超級賽野人','超級賽野人II',x=>x.has('超級賽野人')&&x.hand.length>=2,'超級賽野人',null),
+  野神殿:aiPlanRoute('打造神殿的野人','寶寶野人','逃離神殿的野神',x=>x.field==='野神殿'&&x.stock>0&&!x.units.some(c=>aiPlanType(c,'野人'))),
+  後花園回召:aiPlanRoute('打造神殿的野人','野人傳教士','神父野人',x=>x.stock>=2&&x.room(3)&&x.units.every(c=>aiPlanType(c,'野人')),'','野人傳教士'),
+  博物館守分:aiPlanRoute('拿波崙','博物館保全','摩艾石巨像',x=>x.has('博物館保全')&&x.enemy.length>0,'摩艾石巨像','博物館保全'),
+  始皇帝佈陣:aiPlanRoute('守護的斷臂雕像','魁儡操縱師','始皇帝',x=>x.room(2)&&x.s.extra.some(c=>aiPlanType(c,'陶俑'))&&x.enemy.length),
+  星空阻擋:aiPlanRoute('大鵰 像','沉思的男人','頸部痠痛的女人',x=>x.has('大鵰 像')&&x.held('星空'),'頸部痠痛的女人'),
+  英雄戰線:aiPlanRoute('樹根妖精','妖精弓箭手','妖精英雄 凱薩倫',x=>x.has('樹根妖精')&&x.has('妖精弓箭手'),'妖精弓箭手'),
+  黑妖精減星:aiPlanRoute('黑妖精女王護衛隊','黑妖精 邊緣者','黑妖精女王 莫拉娜',x=>x.has('黑妖精 邊緣者')&&x.units.filter(c=>c.race==='妖精').length>=2,'黑妖精女王護衛隊','黑妖精 邊緣者'),
+  牡羊封鎖:aiPlanRoute('盾牌妖精','馴羊使者 牡羊座','妖精司令 艾文',x=>x.has('盾牌妖精')&&x.units.some(c=>c.race==='妖精'&&c.name!=='盾牌妖精'),'','馴羊使者 牡羊座')
+};
 function isFieldCard(card){
   return !!card&&(card.card_type==='場地卡'||(card.card_type==='魔法卡'&&(card.magic_types||[]).includes('場地')));
 }
@@ -1500,7 +1609,7 @@ const paZeroTribute = c => !c.effect?.startsWith('★<')&&Number(c.tribute_cost 
 function crossFieldCat(c){
   return c?.race==='喵喵賊'&&paIsUnitCard(c)&&['喵玩具','喵喵球','漏食球'].includes(c.name);
 }
-export const build=233;
+export const build=234;
 export function compareDecks(race,policy,lists){
   const byName=new Map(CARDS.map(c=>[c.name,c]));
   const main=new Map(CARDS.filter(c=>!c.is_extra_card).map(c=>[c.name,Number(c.mana_cost)||0]));

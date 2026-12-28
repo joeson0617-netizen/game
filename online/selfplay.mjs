@@ -243,6 +243,7 @@ export function createArena(job,fixtureAt=null,localDeck=null,localPersona=null)
       testing&&lineTest.roster?policy.formation:undefined);
     if(testing&&lineTest.roster){
       assert.ok(Object.hasOwn(policy,'formation'));
+      if(policy.formation?.layout==='keep')assert.equal(composition(original),composition(challenger));
       assert.equal(g.aiDecisionScope(level,challenger),lineTest.scope);
     }
     // A targeted swap may not fit the opponent-specific deck. Keep that paired

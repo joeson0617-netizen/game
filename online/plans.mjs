@@ -628,3 +628,15 @@ export function rosterPlan({race,index},reports,catalog){
     .filter(main).slice(0,8);
   return {formation:{cards,steps,stage:route?.stage||'any'},games,lists:decks.size,club:community.length};
 }
+
+// Preserve the v233 guild candidate and the composition of any incumbent.
+// A layout-only comparison must use the same underlying locks and card order.
+export function rosterVariants(t,proposal,current){
+  const {formation}=proposal;
+  if(t.race==='勇者公會'&&t.index===2)return [{key:'玩家連動與混合配牌',formation}];
+  const layout=current?.layout|| (current?'legacy':'keep');
+  return [
+    {key:'原配牌＋流派連動',formation:{...formation,linePlan:234,layout,cards:current?.cards||[]}},
+    {key:'混合配牌＋流派連動',formation:{...formation,linePlan:234,layout:'mix'}}
+  ];
+}

@@ -1,7 +1,7 @@
 import {coach} from './coach.mjs';
 import {filmStore} from './film.mjs';
 import {studyLessons} from './video-lessons.mjs';
-import {plan,reviewResearch,videoPlan,researchPlan,leaguePlan,lineEvidence,lineProposal,tacticBook,rosterPlan,screenPairs,targetedRule} from './plans.mjs';
+import {plan,reviewResearch,videoPlan,researchPlan,leaguePlan,lineEvidence,lineProposal,tacticBook,rosterPlan,rosterVariants,screenPairs,targetedRule} from './plans.mjs';
 import {decisionNames,decisionGroups,screenPlan,finishScreen,validScreen,validStudy,makeFixtures,pairingCoverage,opponentCounts} from './screen.mjs';
 import {newModel,trainingRows,trainMatch} from './study-model.mjs';
 import catalog from './catalog.json' with {type:'json'};
@@ -1373,7 +1373,8 @@ export function createLearningInbox(sql,atomic){
   }
   // Separate ledger. Old persona-only tests keep their original scope and results.
   const rosterId=scope=>'p:'+scope;
-  const priority=t=>t.race==='勇者公會'?(t.index===2?0:1):2;
+  // Keep the pilot first. decisionGroups already interleaves the other races.
+  const priority=t=>t.race==='勇者公會'&&t.index===2?0:1;
   const rosterGroups=groups.slice().sort((a,b)=>priority(a)-priority(b));
   function activeFormations(s){
     const out={};
@@ -1402,13 +1403,15 @@ export function createLearningInbox(sql,atomic){
       const n=alerts.get(t.level+'|'+t.race)||0;
       const alarm=chosen&&n>0&&(!fresh||old.build!==BUILD||n>=(old.trendN||0)+12);
       const mark=marks.get(t.race);
-      const refresh=fresh&&closedDecision(old)&&mark?.cutoff>(old.through||0);
+      const upgrade=priority(t)===1&&(old?.build||0)<234;
+      const refresh=fresh&&closedDecision(old)&&(upgrade||mark?.cutoff>(old.through||0));
       const running=active.get(t.scope);
       const state=running?.state||(alarm?'alert':refresh?'queued':fresh&&closedDecision(old)?old.state:
         fresh&&old.state==='retry'?'retry':'queued');
       const info=running?.test||(fresh?old:null);
       const check=running?info.check:alarm||!!(info?.check&&state!=='queued');
-      return {...t,...(fresh?old:{}),state,chosen,trendN:n,through:mark?.latest||0,check,
+      return {...t,...(fresh?old:{}),state,chosen,
+        layout:chosen?(selected.plan.layout||'legacy'):null,trendN:n,through:mark?.latest||0,check,
         games:info?.games,lists:info?.lists,club:info?.club};
     });
   }
@@ -1426,7 +1429,8 @@ export function createLearningInbox(sql,atomic){
       ORDER BY seq DESC`,race).map(row=>JSON.parse(row.body));
     const proposal=check?{formation:null}:rosterPlan(t,reports,catalog);
     const {formation,games,lists,club}=proposal;
-    const variants=[{key:check?'退步複查 · 還原配牌':'玩家連動與混合配牌',formation}];
+    const variants=check?[{key:'退步複查 · 還原配牌',formation}]:
+      rosterVariants(t,proposal,t.chosen?s.formations[scope].plan:null);
     return issueTrial(s,null,{level,race,track:'roster',variants,lineTest:{
       roster:true,scope,level,race,index,baseIndex:index,formStyle:persona,title,check:!!check,trendN,through:t.through,
       games,lists,club,coreVersion:s.coreVersion||0}});
@@ -1438,7 +1442,11 @@ export function createLearningInbox(sql,atomic){
     if(t.check&&decision.passed)decision.reason='原配牌通過獨立比較，已移除這一組的混合配牌';
     (s.rosterResults??={})[t.scope]={build:BUILD,at:Date.now(),title:t.title,coreVersion:t.coreVersion,
       games:t.games,lists:t.lists,club:t.club,state,reason:decision.reason,check:t.check,trendN:t.trendN,through:t.through,
-      screen:metadata.screen[0]||s.rosterResults[t.scope]?.screen,
+      variant:metadata.variant,
+      // Keep the full winning receipt for old clients, plus compact comparisons for both arms.
+      screens:metadata.screen.length?metadata.screen.map(({label,pairs,baseWins,candidateWins,errors})=>
+        ({label,pairs,baseWins,candidateWins,errors})):s.rosterResults[t.scope]?.screens,
+      screen:metadata.screen.find(r=>r.label===metadata.variant)||metadata.screen[0]||s.rosterResults[t.scope]?.screen,
       ...(outcome?.pairs&&!outcome.errors&&{pairs:outcome.pairs,baseWins:outcome.baseWins,candidateWins:outcome.candidateWins})};
   }
   function nextJob(s,lane,exclude=[],videos=false,slot=null,league=false,defer=[],evolve=false,decisionStudy=false,playerStudy=false){
