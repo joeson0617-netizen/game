@@ -1,7 +1,7 @@
 // This name cannot be supplied to the eight-character room route.
 export const feedbackObject='feedback:v1';
 // The HTTP adapter bounds the whole request before it knows the report type.
-// Only an explicit AI battle attachment may exceed the original 16 KiB.
+// Public board text has its own cap. Only AI battle attachments may exceed it.
 export const feedbackLimit=512*1024;
 const textLimit=16*1024;
 const categories=['單卡效果','遊戲規則','AI 對戰','線上對戰','牌組構成','介面與音效','其他'];
@@ -116,7 +116,9 @@ export async function feedbackRoute(request,key,dispatch){
     let body;
     try{body=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes.subarray(0,length)));}
     catch{return large?tooLarge():fail('無法讀取回報資料。',400);}
-    if(large&&!body?.battle)return tooLarge();
+    const board=request.method==='POST'&&!body?.battle&&typeof body?.description==='string'&&
+      /(?:^|\n)【公開盤面】\n/.test(body.description);
+    if(large&&!body?.battle&&(!board||Math.max(length,declared)>32*1024))return tooLarge();
     if(!body||typeof body.id!=='string'||!uuid.test(body.id))return fail('無效的回報編號。',400);
     if(request.method==='PATCH'){
       const {id,status,revision}=body;
@@ -131,7 +133,8 @@ export async function feedbackRoute(request,key,dispatch){
     }
     if(!kinds.includes(body.kind)||!categories.includes(body.category))return fail('請確認回報類型和分類。',400);
     const {kind,category,card='',description,expected=''}=body;
-    if(typeof description!=='string'||!description.trim()||description.length>1500)return fail('請填寫 1 至 1500 字的說明。',400);
+    const maxDescription=board?8000:1500;
+    if(typeof description!=='string'||!description.trim()||description.length>maxDescription)return fail('請填寫 1 至 '+maxDescription+' 字的說明。',400);
     if(typeof card!=='string'||card.length>120||category==='單卡效果'&&!card.trim())return fail('請確認卡名，最多 120 字。',400);
     if(typeof expected!=='string'||expected.length>600)return fail('預期結果最多 600 字。',400);
     const report={id:body.id.toLowerCase(),kind,category,card:card.trim(),description:description.trim(),expected:expected.trim()};

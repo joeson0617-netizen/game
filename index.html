@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="zh-TW">
 <head>
-<meta name="xtcg-build" content="235">
-<meta name="xtcg-cache" content="xtcg-20261228-updates-249">
+<meta name="xtcg-build" content="236">
+<meta name="xtcg-cache" content="xtcg-20261228-updates-250">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>星靈王XTCG非官方線上版</title>
@@ -2379,6 +2379,38 @@ function recordPublicTransfers(batch){return battleRun((function*(batch){
     start=end;
   }
 }).apply(this,arguments));}
+// 公開資訊只取素材卡面與露出欄，不複製實卡、持有人或來源區索引。
+function publicFusionMaterial(m){return battleRun((function*(m){
+  const card=(yield m.card?.taurusOriginal)||m.card||(yield roomPrintedCard(m.name,m.artId));
+  const value=card?(m.stat==='star'?card.star:m.stat==='attack'?(yield printedAttackLabel(card)):null):null;
+  return {name:(yield card?.name)||m.name,stat:m.stat,value:value==null?null:(yield String(value))};
+}).apply(this,arguments));}
+function exposureText({stat,value}){return battleRun((function*(){
+  const label=stat==='star'?'露出星數':stat==='attack'?'露出攻擊力':'';
+  return label&&value!=null?label+' '+value:label;
+}).apply(this,arguments));}
+function materialText(m){return battleRun((function*(m){
+  const shown=(yield exposureText(m));
+  return m.name+(shown?'（'+shown+'）':'');
+}).apply(this,arguments));}
+function fusionNumbers(p,u){return battleRun((function*(p,u){
+  return {attack:(yield attackLabel((yield xlwEffectiveAttack(u,p)))),star:(yield xlwEffectiveStar(u,p))};
+}).apply(this,arguments));}
+function recordFusion(p,slot,u,kind,before){return battleRun((function*(p,slot,u,kind,before){
+  if((yield getP(p)).slots[slot]!==u||!(yield u.card.fusionMaterials?.length))return;
+  const base=u.card.fusionBase,now=(yield fusionNumbers(p,u));
+  // 從手牌入場的主體沒有合體前的場上數值，明示使用卡面基準。
+  const prior=before||{attack:(yield printedAttackLabel(base)),star:base.star};
+  const materials=(yield battleIter((yield battleIter(u.card.fusionMaterials,"map",publicFusionMaterial)),"map",materialText));
+  (yield window.roomPublicEvent?.(p,(yield slot.toUpperCase())+' '+(yield fieldUnitName(u))+' · '+kind+' · 素材 '+(yield materials.join('、'))+
+    ' · '+(before?'':'主體卡面至入場 ')+'攻擊力 '+prior.attack+' → '+now.attack+'、星數 '+prior.star+' → '+now.star));
+}).apply(this,arguments));}
+function releaseFusionAttachments(p,u,kind){return battleRun((function*(p,u,kind){
+  for(const e of u.xlw46Enchantments||[]){
+    (yield window.roomPublicEvent?.(p,(yield fieldUnitName(u))+' · 因'+kind+'解除附加魔法「'+e.name+'」'));
+    (yield sendBoardCardToGrave(p,e.owner,e.card,'attachment'));
+  }
+}).apply(this,arguments));}
 function publicState(){return battleRun((function*(){
   return {phase:PHASES[DUEL.phIdx],active:DUEL.active,turn:DUEL.turn,countdown:!!DUEL.countdown,result:DUEL.gameResult,sides:(yield battleIter([1,2],"map",p=>{return battleRun((function*(){
     const s=(yield getP(p));
@@ -4313,7 +4345,7 @@ function unitStatusText(u){return battleRun((function*(u){
   if(u.irrigation>0)(yield parts.push('灌溉 '+u.irrigation));
   if(u.passengerLimit!=null)(yield parts.push('乘客 '+(u.passengers||0)+'／'+u.passengerLimit));
   if((yield u.captives?.length))(yield parts.push('被綁架 '+u.captives.length+' 張'));
-  if((yield u.card.fusionMaterials?.length))(yield parts.push('合體素材 '+(yield (yield battleIter(u.card.fusionMaterials,"map",m=>{return battleRun((function*(){return (m.card.name+(m.stat==='star'?'（星數）':m.stat==='attack'?'（攻擊力）':''));}).call(this));})).join('、'))));
+  if((yield u.card.fusionMaterials?.length))(yield parts.push('合體素材 '+(yield (yield battleIter((yield battleIter(u.card.fusionMaterials,"map",publicFusionMaterial)),"map",materialText)).join('、'))));
   return (yield parts.join(' · '));
 }).apply(this,arguments));}
 function visibleZoneFace(viewer,player,zone){return battleRun((function*(viewer,player,zone){
@@ -4908,7 +4940,7 @@ function renderOnlineRoom(){return battleRun((function*(){
         (yield parts.appendChild(heading));
         for(const material of u.materials){
           const row=(yield document.createElement('p'));
-          row.textContent=material.name+(material.stat==='star'?' · 露出星數':material.stat==='attack'?' · 露出攻擊力':'');
+          row.textContent=material.name+' · '+(yield exposureText((yield publicFusionMaterial(material))));
           (yield parts.appendChild(row));
         }
         (yield info.appendChild(parts));
@@ -10948,7 +10980,7 @@ registerCardEffect('黑幫首喵 凱特琳',{timing:'sneak_success',condition:ct
   actions:[{type:'CUSTOM',run(ctx){return battleRun((function*(ctx){
     const count=ctx.event.detail.count;
     const gained=(yield unitReward(ctx.owner,count));
-    (yield window.roomPublicEvent?.(ctx.owner,'黑幫首喵 凱特琳 · 本回合第 '+count+' 次偷襲成功，獎勵 +'+gained));
+    (yield window.roomPublicEvent?.(ctx.owner,'黑幫首喵 凱特琳 · 連動獎勵 +'+gained+'（'+ctx.event.sourceCard.name+'，本回合累計 '+count+' 次）'));
   }).apply(this,arguments));}}]});
 registerCardEffect('DJ喵',{timing:'sneak_success',
   condition:ctx=>{return battleRun((function*(){return (ctx.owner===ctx.event.player&&ctx.event.detail.returned);}).call(this));},
@@ -17629,6 +17661,8 @@ function resumeBattleSequence(){return battleRun((function*(){
         delete (yield getP(seq.attacker)).slots[b.ak];
         for(const e of b.attacker.xlw46Enchantments||[])(yield sendBoardCardToGrave(seq.attacker,e.owner,e.card,'attachment'));
         (yield moveUnitCardsToZone(seq.attacker,b.attacker,'hand'));
+        // 先記回手，再開偷襲連動視窗。連動可能立即把同一張卡打回場上。
+        (yield window.recordBattleTransfers?.());
         (yield recordSneakSuccess(seq,b,1,true));
         return;
       }
@@ -18425,7 +18459,7 @@ function removeFoodMaterial(p,key,unit){return battleRun((function*(p,key,unit){
   const side=(yield getP(p));
   delete side.slots[key];
   (yield releaseCaptives(p,unit));
-  for(const e of unit.xlw46Enchantments||[])(yield sendBoardCardToGrave(p,e.owner,e.card,'attachment'));
+  (yield releaseFusionAttachments(p,unit,'吞食合體'));
   for(const part of unit.card.fusionMaterials||[])(yield sendBoardCardToGrave(p,part.owner,part.card));
 }).apply(this,arguments));}
 function captiveEntryCard(card){return battleRun((function*(card){
@@ -18763,8 +18797,9 @@ function parasitize(p,from,under=null,requiredSlot=null){return battleRun((funct
       else (yield discardParasiteRemainder(p,from,source));
       return;
     }
-    if(!under)for(const e of source.xlw46Enchantments||[])(yield sendBoardCardToGrave(p,e.owner,e.card,'attachment'));
-    for(const e of target.xlw46Enchantments||[])(yield sendBoardCardToGrave(t.player,e.owner,e.card,'attachment'));
+    const prior=(yield fusionNumbers(t.player,target));
+    if(!under)(yield releaseFusionAttachments(p,source,'寄生合體'));
+    (yield releaseFusionAttachments(t.player,target,'寄生合體'));
     const part={card,owner,stat:s?'star':'attack'};
     if(card.name==='風之精靈 托比')part.parasiticTurn=DUEL._xlw66TurnSerial||0;
     delete slots[t.slot];
@@ -18778,6 +18813,7 @@ function parasitize(p,from,under=null,requiredSlot=null){return battleRun((funct
       if(t.slot[0]==='f')(yield suppressOppositeText(t.slot[1]));
       result.cardOwner=target.cardOwner||t.player;
       if(card.name==='野人女孩 蹦拉卡'&&target.state==='atk'){result.state='atk';result.rangedSelection=target.rangedSelection;}
+      (yield recordFusion(t.player,t.slot,result,'寄生合體',prior));
       (yield notifyBattleVisual({kind:'parasite',sourcePlayer:p,from,player:t.player,slot:t.slot}));
       if(!legacy&&target.card.name==='潤滑油齒輪')(yield splitFusion(t.player,t.slot));
       for(const fn of afterFusion)(yield fn(result));
@@ -19047,6 +19083,8 @@ function runMachineFusionPhase(p,entrants=null,settings={}){return battleRun((fu
 
     for(const c of [...(yield machineParts(source)),...(yield machineParts(target))])(yield phase.names.add(c.name));
     const participants=[{unit:source,slot:from,name:source.card.name,controller:p},{unit:target,slot:to,name:target.card.name,controller:dest}];
+    // 原格可能先空出，先存兩位參與者的公開數值，等決定上下方才取主體。
+    const priorNumbers=[from?(yield fusionNumbers(p,source)):null,(yield fusionNumbers(dest,target))];
     // 舊房間須按當時的選項重播。新合體確認後，發動者移至目的地參與合體，原格立即空出。
     const ordered=!!from&&!(yield window.replayingLegacyFusionOrder?.());
     const movingUnit=ordered&&!(yield window.replayingLegacyFusionPosition?.())?source:null;
@@ -19079,7 +19117,8 @@ function runMachineFusionPhase(p,entrants=null,settings={}){return battleRun((fu
           (yield chooseZoneCard(p,[{name:'露出攻擊力 '+(yield printedAttackLabel(exposed))},{name:'露出星數 '+exposed.star}],()=>{return battleRun((function*(){return (true);}).call(this));},'選擇下方單位露出的數值',false,true));
         const part={card:exposed,owner:bottom.cardOwner||participants[1-idx].controller,stat:statIndex?'star':'attack'};
         const materials=[...top.card.fusionMaterials||[],part,...bottom.card.fusionMaterials||[]];
-        for(const {unit,controller} of participants)for(const e of unit.xlw46Enchantments||[])(yield sendBoardCardToGrave(controller,e.owner,e.card,'attachment'));
+        const kind=extra?'機甲合體':'機械合體';
+        for(const {unit,controller} of participants)(yield releaseFusionAttachments(controller,unit,kind));
         if(from&&!movingUnit)delete slots[from];
         delete destination[to];
         const enter=()=>{return battleRun((function*(){
@@ -19092,6 +19131,7 @@ function runMachineFusionPhase(p,entrants=null,settings={}){return battleRun((fu
           merged.cardOwner=top.cardOwner||participants[idx].controller;
           if(to[0]==='f')(yield suppressOppositeText(to[1]));
           if(extra){merged.mechaFusion=true;(yield kidnapUnit(merged,p,captiveKey));}
+          (yield recordFusion(dest,to,merged,kind,priorNumbers[idx]));
           // 手牌直接合體不傳手牌位置。機甲合體的第三張卡是原場上的公開格位。
           (yield notifyBattleVisual({kind:extra?'mecha':'machine',sourcePlayer:p,player:dest,slot:to,
             ...(from?{from}:{}),...(extra?{extra:captiveKey}:{})}));
@@ -20368,6 +20408,7 @@ function xlw53OnSummon(p,key,unit,isHandPlay,playedBy=p,afterUnitEntry=null){ret
     return false;
   }
   if(key[0]==='f')(yield suppressOppositeText(key[1]));
+  if(isHandPlay&&(yield unit.card.fusionMaterials?.some(m=>{return battleRun((function*(){return (m.devoured);}).call(this));})))(yield recordFusion(p,key,unit,'吞食合體'));
   const coverGuards=(yield entryCoverGuards(p,key));
   (yield refreshBlockedAttacks());
   if(isHandPlay){
@@ -21732,18 +21773,36 @@ function captureCardOrigins(){return battleRun((function*(){
     entry.rect=(yield rects.get(entry.node));
   }
 }).apply(this,arguments));}
+// 結算中可能先記錄移動。動畫仍以畫面上一次實際繪製的位置為起點。
+let pendingHistoryLocations=null;
+function logBoardMoves(next){return battleRun((function*(next){
+  const before=pendingHistoryLocations||previousBoardCards,moves=[];
+  for(const [card,to] of next){
+    const from=(yield before.get(card));
+    if((yield movedBattleCard(from,to)))(yield moves.push({from,to}));
+  }
+  if(moves.length)(yield recordPublicTransfers(moves));
+}).apply(this,arguments));}
+window.recordBattleTransfers=()=>{return battleRun((function*(){
+  if(previousBoardGame!==DUEL||(yield document.body?.dataset?.screen)!=='duel')return;
+  const next=(yield battleCardLocations());
+  (yield logBoardMoves(next));
+  (yield retainPendingOrigins(pendingHistoryLocations||previousBoardCards,next));
+  pendingHistoryLocations=next;
+}).call(this));};
+window.recordDefenseEnd=()=>{return battleRun((function*(){
+  if(historyDuel!==DUEL||!historySnapshot||(yield document.body?.dataset?.screen)!=='duel')return;
+  const resolved=(yield publicState());
+  (yield recordStateChanges(historySnapshot,resolved));
+  historySnapshot=resolved;
+  (yield window.recordBattleTransfers());
+}).call(this));};
 function animateCardTransfers(){return battleRun((function*(){
   const board=(yield document.getElementById('duelArea'));
   if(!board.querySelector)return;
   const next=(yield boardCardPositions(board));
-  if(previousBoardGame===DUEL){
-    const moves=[];
-    for(const [card,to] of next){
-      const from=(yield previousBoardCards.get(card));
-      if((yield movedBattleCard(from,to)))(yield moves.push({from,to}));
-    }
-    if(moves.length)(yield recordPublicTransfers(moves));
-  }
+  if(previousBoardGame===DUEL)(yield logBoardMoves(next));
+  pendingHistoryLocations=null;
   const enabled=previousBoardGame===DUEL&&motionSpeed!=='off'&&!(yield window.matchMedia('(prefers-reduced-motion: reduce)')).matches;
   if(!enabled)for(const flight of (yield flyingCards.values()))(yield flight.animation.cancel());
   let order=0,wheelIndex=0;
@@ -32333,9 +32392,11 @@ function feedDessert(ctx,enemy){return battleRun((function*(ctx,enemy){
   const stat=AI_ENABLED[p]?(yield Number(enemy?(yield Number(card.star))<(yield Number(card.attack)):(yield Number(card.star))>(yield Number(card.attack)))):
     (yield chooseZoneCard(p,[{name:'攻擊力 '+(yield printedAttackLabel(card))},{name:'星數 '+card.star}],()=>{return battleRun((function*(){return (true);}).call(this));},'選擇露出的數值'));
   const part={card,owner:source.cardOwner||a,stat:stat?'star':'attack',devoured:true};
+  const prior=(yield fusionNumbers(q,target));
   delete (yield getP(a)).slots[from];delete (yield getP(q)).slots[to];
   for(const m of source.card.fusionMaterials||[])(yield sendBoardCardToGrave(a,m.owner,m.card));
-  for(const u of [source,target])for(const e of u.xlw46Enchantments||[])(yield sendBoardCardToGrave(u===source?a:q,e.owner,e.card,'attachment'));
+  (yield releaseFusionAttachments(a,source,'吞食合體'));
+  (yield releaseFusionAttachments(q,target,'吞食合體'));
   (yield releaseCaptives(a,source));(yield releaseCaptives(q,target));
   const original=target.card.taurusOriginal||target.card;
   const combined=(yield makeFusionCard(original.fusionBase||original,[...original.fusionMaterials||[],part]));
@@ -32344,6 +32405,7 @@ function feedDessert(ctx,enemy){return battleRun((function*(ctx,enemy){
   const merged=(yield getP(q)).slots[to]=(yield enteringUnit(result,to,false));
   if(target.taurusBlock)merged.taurusBlock=true;
   merged.cardOwner=target.cardOwner||q;merged.state='up';
+  (yield recordFusion(q,to,merged,'吞食合體',prior));
   (yield checkGummyUnit(q,to,merged));
 }).apply(this,arguments));}
 paOwnPhase('擅自作主的甜點助手','main_phase',ctx=>{return battleRun((function*(){
@@ -32565,10 +32627,11 @@ function upgradeMachine(p,key){return battleRun((function*(p,key){
   const side=(yield getP(p)),option=(yield battleIter((yield machineUpgrades(p)),"find",o=>{return battleRun((function*(){return (o.k===key);}).call(this));}));
   if(!option)return false;
   const {u,card}=option,robot=card.name==='潑水節的自嗨機器人';
+  const prior=(yield fusionNumbers(p,u));
   (yield side.extra.splice((yield side.extra.indexOf(card)),1));
   const fusion=u.card.taurusOriginal||u.card,base=fusion.fusionBase,materials=fusion.fusionMaterials;
   (yield exileBoardCard(p,u.cardOwner||p,base,p));
-  for(const e of u.xlw46Enchantments||[])(yield sendBoardCardToGrave(p,e.owner,e.card,'attachment'));
+  (yield releaseFusionAttachments(p,u,'合體單位升級'));
   (yield releaseCaptives(p,u));delete side.slots[key];
   if(!(yield window.replayingLegacyTreasure?.()))(yield departPassengers(p,u));
   let to=key;
@@ -32582,6 +32645,7 @@ function upgradeMachine(p,key){return battleRun((function*(p,key){
   }
   const result=robot?(yield makeFusionCard(card,materials)):card;
   side.slots[to]=(yield enteringUnit(result,to,false));
+  if(robot)(yield recordFusion(p,to,side.slots[to],'合體單位升級',prior));
   (yield emitCardEvent('field_upgrade',{player:p,slot:to,card:result,detail:{original:u.card}}));
   (yield renderDuelBoard());return true;
 }).apply(this,arguments));}
@@ -34138,7 +34202,7 @@ document.addEventListener('DOMContentLoaded',()=>{
         const src=part.card?.variants?.[0]?.local_image;
         if(src){const img=document.createElement('img');img.src=mobileImg(src);img.alt=part.name;button.appendChild(img);}
         const name=document.createElement('span');name.textContent=part.name;button.appendChild(name);
-        const label=document.createElement('small');label.textContent=index===0?'主體單位':'素材 '+index+(part.stat==='star'?' · 露出星數':part.stat==='attack'?' · 露出攻擊力':'');button.appendChild(label);
+        const label=document.createElement('small');label.textContent=index===0?'主體單位':'素材 '+index+' · '+exposureText(publicFusionMaterial(part));button.appendChild(label);
         button.onclick=()=>show({...target,entry:null,materialIndex,captiveIndex:null});grid.appendChild(button);
       }
       p.querySelector('h3').after(group);
@@ -36888,7 +36952,7 @@ body:has(dialog.choice-dock[open]) #duelArea :is(.md-cell[data-zone],.md-cell[da
       </div>
       <div class="fb-field">
         <div class="fb-line"><label id="feedbackDescriptionLabel" for="feedbackDescription">問題描述</label><span class="fb-count" id="feedbackCount"></span></div>
-        <textarea id="feedbackDescription" name="description" required maxlength="1500" rows="4"></textarea>
+        <textarea id="feedbackDescription" name="description" required maxlength="1500" data-board-limit="8000" rows="4"></textarea>
       </div>
       <div class="fb-field">
         <label for="feedbackExpected"><span id="feedbackExpectedLabel">預期結果</span> <small>選填</small></label>
@@ -37086,7 +37150,8 @@ body:has(dialog.choice-dock[open]) #duelArea :is(.md-cell[data-zone],.md-cell[da
     description.placeholder=idea?'想改善哪個地方？你希望怎麼調整？':'在哪個階段做了什麼操作？接著發生了什麼？';
     get('ExpectedLabel').textContent=idea?'使用情境':'預期結果';
     expected.placeholder=idea?'什麼時候會用到這個功能？':'依照卡面或規則，應該發生什麼事？';
-    get('Count').textContent=description.value.length+' / 1500';
+    description.maxLength=/(?:^|\n)【公開盤面】\n/.test(description.value)?Number(description.dataset.boardLimit):1500;
+    get('Count').textContent=description.value.length+' / '+description.maxLength;
     get('Submit').textContent=fields.disabled?'送出中…':idea?'送出建議':'送出回報';
   }
   function hideMatches(){
@@ -37190,6 +37255,7 @@ body:has(dialog.choice-dock[open]) #duelArea :is(.md-cell[data-zone],.md-cell[da
     const d=data();
     if(card.required&&!d.card){card.setCustomValidity('請輸入相關卡名或卡號。');card.reportValidity();return;}
     if(!d.description){description.setCustomValidity('請填寫內容。');description.reportValidity();return;}
+    if(d.description.length>description.maxLength){description.setCustomValidity('說明最多 '+description.maxLength+' 字。');description.reportValidity();return;}
     if(location.protocol==='file:'){
       notify('請在遊戲網站送出回報，或先複製內容。',true);return;
     }
@@ -40691,6 +40757,9 @@ document.addEventListener('DOMContentLoaded',()=>{
 document.addEventListener('DOMContentLoaded',()=>{
   // Add the newest entry first. The button, date groups and read marker all use this list.
   const releases=[
+    {version:236,date:'2026-12-28',title:"公開戰況與合體紀錄",items:[
+      "偷襲回手依結算順序記錄，區分偷襲成功與連動獎勵。公開盤面列出合體素材與露出數值，行動紀錄標明附加魔法解除原因及合體前後攻擊力、星數。問題回報附上最近 30 筆公開行動。"
+    ]},
     {version:235,date:'2026-12-28',title:"靴喵偷襲接力與連線訊息",items:[
       "依卡面補回英雄靴喵的額外打出，明確提示旅途的經驗及接力選擇。連線快捷訊息新增五句玩笑，其中三句可以幽默催促對手，也能自訂短訊息。"
     ]},
@@ -41684,7 +41753,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 </dialog>
 <script>
 (()=>{
-  const build=/* LEARNING_BUILD */235;
+  const build=/* LEARNING_BUILD */236;
   const choice=document.getElementById('learnSolo'),status=document.getElementById('learnStatus');
   const key='xtcg-learning-opt-in-v1';
   const confirm=document.getElementById('learnConfirm'),ask=document.getElementById('learnAsk');
@@ -43578,7 +43647,7 @@ button.hd-enlarge svg{width:16px;height:16px;flex:none}
 #starHome nav [data-resume]::after{grid-area:1/3/3/4;justify-self:start;margin-right:10px}
 #starHome [data-resume] small{display:block;grid-area:2/2;color:#a0f6ed;letter-spacing:normal;font:500 12px/1.55 system-ui}
 </style>
-<dialog id="checkpointDialog" data-build="235" aria-labelledby="checkpointTitle">
+<dialog id="checkpointDialog" data-build="236" aria-labelledby="checkpointTitle">
   <h2 id="checkpointTitle">繼續未完成的對戰</h2>
   <p id="checkpointInfo"></p>
   <small id="checkpointNote"></small>
@@ -44038,9 +44107,9 @@ document.addEventListener('DOMContentLoaded',()=>{
   function snapshot(b,lines){
     const d=b||DUEL,me=b?roomView.seat+1:1;
     const names=pile=>(pile||[]).map(c=>typeof c==='string'?c:c?.name).filter(n=>typeof n==='string');
-    const detail={format:'xtcg-public-1',build:235,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
+    const detail={format:'xtcg-public-1',build:236,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
       mode:b?'連線':d.adventure?'冒險':'單機',actions:lines.slice(-100),sides:[]};
-    const header=['v235 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
+    const header=['v236 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
     for(const p of [1,2]){
       const s=b?b.sides[p-1]:getP(p),field=b?s.field:s.fieldCard?.name;
       const side={race:s.race,score:b?s.score:calcScore(p).total,reward:s.reward,field:field||null,
@@ -44052,19 +44121,33 @@ document.addEventListener('DOMContentLoaded',()=>{
         const stats=b?u:effectiveUnitStats(u,p),badges=b?u.badges:unitBadges(p,key,[]);
         const attached=b?u.attachments:u.xlw46Enchantments?.map(e=>e.name);
         const info=[...(attached||[]),...(badges?.effects||[]).filter(n=>n!=='機甲合體'),u.irrigation?'灌溉'+u.irrigation:'',badges?.passengers?'乘客'+badges.passengers:''].filter(Boolean);
+        const materials=((b?u.materials:u.card.fusionMaterials)||[]).map(publicFusionMaterial);
+        if(materials.length)info.push('合體素材 '+materials.map(materialText).join('、'));
         side.units.push({slot:key,name:b?u.name:fieldUnitName(u),state:u.state,attack:stats.attack,star:stats.star,
-          effects:info,irrigation:u.irrigation||0,passengers:badges?.passengers||0});
+          effects:info,...(materials.length?{materials}:{}),irrigation:u.irrigation||0,passengers:badges?.passengers||0});
         header.push(key.toUpperCase()+' '+(b?u.name:fieldUnitName(u))+' '+({atk:'斜',up:'直',rest:'橫'}[u.state]||'')+' 攻'+attackLabel(stats.attack)+'★'+stats.star+(info.length?' '+info.join('、'):''));
       }
     }
-    return {detail,text:header.filter(Boolean).join('\n')+'\n最近公開行動\n'+lines.slice(-12).join('\n')};
+    return {detail,board:header.filter(Boolean),actions:lines.slice(-30)};
+  }
+  function boardText(board,actions,limit){
+    const render=()=>[...board,'最近公開行動',...actions].join('\n');
+    let text=render();
+    if(text.length<=limit)return text;
+    // 超長的連鎖效果保留完整新行，JSON 仍保留原本可見的 100 筆。
+    const note='…（已節錄，詳見公開盤面 JSON）\n';
+    while(text.length+note.length>limit&&(actions.length>1||board.length>1)){
+      if(actions.length>1)actions.shift();else board.pop();
+      text=render();
+    }
+    return note+text.slice(0,limit-note.length);
   }
   function report(){
     const b=online();
     if(!b&&!local())return;
-    const {detail,text}=snapshot(b,history(b));
+    const {detail,board,actions}=snapshot(b,history(b));
     const desc=id('feedbackDescription');
-    const existing=desc.value.split('\n【公開盤面】')[0].trim();
+    const existing=desc.value.split(/(?:^|\n)【公開盤面】/)[0].trim();
     if(existing.length>450){explain('請先保存原有回報草稿，再附上本局盤面');return}
     const save=document.createElement('button');
     save.id='savePublicBoard';save.type='button';save.textContent='下載本次公開盤面 JSON（僅存至本機）';
@@ -44079,8 +44162,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     id('feedbackDialog').addEventListener('close',()=>save.remove(),{once:true});
     id('feedbackCategory').value=b?'線上對戰':'AI 對戰';
     const prefix=existing+'\n【公開盤面】\n';
-    const roomLeft=desc.maxLength-prefix.length;
-    desc.value=prefix+(text.length<=roomLeft?text:text.slice(0,roomLeft-9)+'…（已節錄）');
+    desc.value=prefix+boardText(board,actions,Number(desc.dataset.boardLimit)-prefix.length);
     desc.dispatchEvent(new Event('input',{bubbles:true}));
     id('feedbackOpen').click();
     desc.focus();desc.setSelectionRange(0,prefix.indexOf('\n【公開盤面】'));desc.scrollTop=0;
