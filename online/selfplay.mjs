@@ -204,6 +204,11 @@ export function createArena(job,fixtureAt=null,localDeck=null,localPersona=null)
     assert.deepEqual(g.validateOfficialDeck(localDeck),[]);
   }
   const grid=fixtureAt?null:makeFixtures(job,races,LINE_NAMES);
+  // One cache per fixture, after alignment. Include ordered deck slots AND
+  // the effective route/steps. Equal names alone do not imply equal play.
+  const reuse=job.lineTest?.roster&&job.measureCoverage&&!job.league&&!job.mix;
+  let lastPair=-1;
+  const outcomes=new Map();
   return function match(i,policy,branch=null){
     probe=branch;
     const testing=lineTest&&policy!==base;
@@ -251,6 +256,12 @@ export function createArena(job,fixtureAt=null,localDeck=null,localPersona=null)
     if(testing&&lineTest.persona)assert.equal(composition(original),composition(challenger));
     if(testing&&!lineTest.roster&&!localPersona&&!lineTest.persona&&!lineTest.profile?.swap&&!challenger.aiProfile)throw Error('流派與核心限制不相容');
     const own=alignSlots(original,challenger);
+    let fingerprint;
+    if(reuse&&!branch){
+      if(lastPair!==i){lastPair=i;outcomes.clear()}
+      fingerprint=JSON.stringify([own,enemy,ownRule,enemyRule,trial,persona,seat,first]);
+      if(outcomes.has(fingerprint))return outcomes.get(fingerprint);
+    }
     nodes.clear();tasks.length=time=0;random=(seed+Math.imul(i+(job.offset||0),2654435761))>>>0;
     g.DUEL=g.PENDING=null;g.MULL_SEL={};g.EFFECT_ENGINE.eventSeq=0;
     if(track)trace=[];
@@ -284,7 +295,9 @@ export function createArena(job,fixtureAt=null,localDeck=null,localPersona=null)
     assert.ok(Number.isFinite(margin));
     const win=d.gameResult.winner===seat?1:0;
     if(!track)return {win,setup};
-    return {win,margin,setup,trace:JSON.stringify(trace),deck:composition(own)};
+    const result={win,margin,setup,trace:JSON.stringify(trace),deck:composition(own)};
+    if(fingerprint)outcomes.set(fingerprint,result);
+    return result;
   };
 }
 const zero=()=>({pairs:0,better:0,worse:0,same:0,baseWins:0,candidateWins:0,errors:0});
@@ -364,7 +377,14 @@ if(!isMainThread&&workerData?.xtcgTrial){
     }));
   }
   for(let i=start;i<job.pairs;i+=stride){
-    let a;
+    // Resumption is restricted to the single formal comparison. The index
+    // remains the original fixture index even after changing worker counts.
+    if(job.resume&&job.resume[i]!=='-'){
+      const code=Number(job.resume[i]);
+      tally(results[0],{win:code>>1},{win:code&1});
+      continue;
+    }
+    let a,code;
     const review=results[0].replay;
     const branch=(job.league&&i<38||review&&i<24)?{}:null;
     try{a=match(i,job.base,branch)}catch(e){for(const out of results)failure(out,i,e,'base');continue}
@@ -421,9 +441,10 @@ if(!isMainThread&&workerData?.xtcgTrial){
           cell.wins+=b.win;
         }
         tally(out,a,b);
+        if(job.resume)code=a.win*2+b.win;
       }catch(e){failure(out,i,e,index+1)}
     }
-    if(observe)parentPort.postMessage({step:1});
+    if(observe)parentPort.postMessage({step:1,index:i,code});
   }
   parentPort.postMessage(results);
 }
@@ -437,24 +458,37 @@ export async function simulateVariants(job,variants,progress){
   assert.equal(job.build,BUILD);
   assert.ok(Number.isSafeInteger(job.pairs)&&job.pairs>0&&job.pairs<=2000);
   assert.ok(Array.isArray(variants)&&variants.length>0);
+  if(job.resume!==undefined){
+    assert.ok((job.lineTest?.roster||job.lineTest?.persona)&&variants.length===1&&!job.measureChanges&&
+      !job.measureLines&&!job.diagnostics&&!job.league&&!job.mix&&!job.offset&&!job.control);
+    assert.equal(typeof job.resume,'string');
+    assert.ok(job.resume.length===job.pairs&&!/[^0123-]/.test(job.resume));
+    completed=job.resume.replaceAll('-','').length;
+  }
   const stride=Math.min(4,availableParallelism(),Math.ceil(job.pairs/32),job.threads||4);
   assert.ok(Number.isSafeInteger(stride)&&stride>0);
   const {race,level,build,base,pairs,seed,diagnostics,measureLines,measureChanges}=job;
   const measureCoverage=measureChanges===true&&job.measureCoverage===true;
   if(job.league)assert.ok(pairs===304&&measureCoverage&&!job.focus&&['normal','hard'].includes(level));
+  const pool=new Set();
   const batch=await Promise.all(Array.from({length:stride},(_,start)=>new Promise((resolve,reject)=>{
     const w=new Worker(new URL(import.meta.url),{env:{},execArgv:[],workerData:{
-      xtcgTrial:true,observe:!!progress,job:{mix:job.mix,offset:job.offset,decisions:job.decisions,cores:job.cores,lineTest:job.lineTest,league:job.league,reference:job.reference,focus:job.focus,control:job.control,race,level,build,base,pairs,seed,diagnostics,measureLines,measureChanges,measureCoverage},variants,start,stride}});
+      xtcgTrial:true,observe:!!progress,job:{resume:job.resume,mix:job.mix,offset:job.offset,decisions:job.decisions,cores:job.cores,lineTest:job.lineTest,league:job.league,reference:job.reference,focus:job.focus,control:job.control,race,level,build,base,pairs,seed,diagnostics,measureLines,measureChanges,measureCoverage},variants,start,stride}});
+    pool.add(w);
     const timeout=setTimeout(()=>{w.terminate();reject(Error('超過驗證時間'))},25*60*1000);
     const stop=()=>{clearTimeout(timeout);w.terminate();reject(signal.reason)};
     signal?.addEventListener('abort',stop,{once:true});
     w.on('message',row=>{
       if(signal?.aborted)return;
-      if(row.step===1)progress(++completed);
+      if(row.step===1)progress(++completed,row.index,row.code);
       else resolve(row);
     });w.once('error',reject);
-    w.once('exit',n=>{signal?.removeEventListener('abort',stop);clearTimeout(timeout);if(n)reject(Error('驗證程序異常結束'))});
-  })));
+    w.once('exit',n=>{pool.delete(w);signal?.removeEventListener('abort',stop);clearTimeout(timeout);if(n)reject(Error('驗證程序異常結束'))});
+  }))).catch(async e=>{
+    // No late worker may mutate a saved slot during a fresh retry.
+    await Promise.allSettled([...pool].map(w=>w.terminate()));
+    throw e;
+  });
   const results=variants.map(()=>counters(job));
   for(const rows of batch)for(const [index,row] of rows.entries())merge(results[index],row);
   if(job.league){

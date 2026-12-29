@@ -27,13 +27,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: ${{ fromJSON(!inputs.continuous && !inputs.selected_only && inputs.full_round && '["easy","normal","hard"]' || '["regular"]') }}
+        lane: ${{ fromJSON(!inputs.continuous && !inputs.selected_only && inputs.full_round && '["easy","normal","hard"]' || inputs.selected_only && '["regular"]' || '["normal","hard"]') }}
     runs-on: ubuntu-latest
     timeout-minutes: ${{ inputs.continuous && !inputs.selected_only && 205 || 85 }}
     env:
       XTCG_LEVEL: ${{ !inputs.continuous && !inputs.selected_only && inputs.full_round && matrix.lane || '' }}
     outputs: &batch_outputs
-      more: ${{ steps.validate.outputs.more }}
+      more_normal: ${{ steps.validate.outputs.more_normal }}
+      more_hard: ${{ steps.validate.outputs.more_hard }}
     steps: &validate_steps
       - uses: actions/checkout@v4
         with:
@@ -44,6 +45,7 @@ jobs:
       - name: Validate candidate strategies
         id: validate
         env:
+          XTCG_SEAT: ${{ !inputs.selected_only && (inputs.continuous || !inputs.full_round) && matrix.lane || '' }}
           XTCG_CONTINUOUS: ${{ inputs.continuous && !inputs.selected_only && 'true' || 'false' }}
           XTCG_SELECTED_ONLY: ${{ inputs.selected_only && 'true' || 'false' }}
           LEARNING_RUNNER_KEY: ${{ secrets.LEARNING_RUNNER_KEY }}
@@ -51,8 +53,12 @@ jobs:
 
   batch2:
     needs: compare
-    if: inputs.continuous && needs.compare.outputs.more == 'yes'
+    if: inputs.continuous && (needs.compare.outputs.more_normal == 'yes' || needs.compare.outputs.more_hard == 'yes')
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [normal, hard]
     timeout-minutes: 205
     env:
       XTCG_BATCH: '2'
@@ -61,8 +67,12 @@ jobs:
 
   batch3:
     needs: batch2
-    if: inputs.continuous && needs.batch2.outputs.more == 'yes'
+    if: inputs.continuous && (needs.batch2.outputs.more_normal == 'yes' || needs.batch2.outputs.more_hard == 'yes')
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [normal, hard]
     timeout-minutes: 205
     env:
       XTCG_BATCH: '3'
@@ -71,8 +81,12 @@ jobs:
 
   batch4:
     needs: batch3
-    if: inputs.continuous && needs.batch3.outputs.more == 'yes'
+    if: inputs.continuous && (needs.batch3.outputs.more_normal == 'yes' || needs.batch3.outputs.more_hard == 'yes')
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [normal, hard]
     timeout-minutes: 205
     env:
       XTCG_BATCH: '4'
@@ -81,8 +95,12 @@ jobs:
 
   batch5:
     needs: batch4
-    if: inputs.continuous && needs.batch4.outputs.more == 'yes'
+    if: inputs.continuous && (needs.batch4.outputs.more_normal == 'yes' || needs.batch4.outputs.more_hard == 'yes')
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [normal, hard]
     timeout-minutes: 205
     env:
       XTCG_BATCH: '5'

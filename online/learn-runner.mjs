@@ -28,12 +28,13 @@ function reporter(job,call){
   }
   return {
     signal:controller.signal,
-    mark(stage,done,variant){
-      if(upgrade||!job.reportProgress||done%(stage==='screen'?16:64)!==0)return;
-      queued={action:'heartbeat',id:job.id,revision:job.revision,stage,done,variant};
+    mark(stage,done,variant,checkpoint,screening){
+      if(job.checkpoint&&(stage!=='trial'||done<job.progress?.done))return;
+      if(upgrade||!job.reportProgress||!checkpoint&&done%(stage==='screen'?16:64)!==0)return;
+      queued={action:'heartbeat',id:job.id,revision:job.revision,stage,done,variant,...(checkpoint&&{checkpoint,...screening})};
       writing??=flush();
     },
-    async finish(){queued=null;await writing;return upgrade}
+    async finish(){await writing;return upgrade}
   };
 }
 async function compare(job,play,playVariants,progress){
@@ -42,11 +43,40 @@ async function compare(job,play,playVariants,progress){
       !Number.isInteger(screenPairs)||(job.direct?screenPairs!==0:screenPairs<1||screenPairs>2000))throw Error('驗證工作格式錯誤');
   const common={base,level,build,race,...(job.decisions&&{decisions:job.decisions}),...(job.mix&&{mix:job.mix}),signal:progress.signal,focus:job.focus,...(job.lineTest&&{lineTest:job.lineTest}),...(job.cores&&{cores:job.cores})};
   // An audit or the pre-registered second stage has exactly one fixed arm.
+  // Store only anonymous paired win bits, never traces or card identities.
+  // A simulator interruption gets one isolated retry of the missing indices.
+  async function formal(index,options={},screening){
+    const candidate=variants[index].candidate;
+    if(!(job.lineTest?.persona||job.lineTest?.roster))
+      return play({...common,pairs,seed,candidate,...options},done=>progress.mark('trial',done,index));
+    const saved=job.checkpoint;
+    const bits=(saved?.variant===index&&saved.seed===seed&&saved.simulator===SIMULATOR&&
+      saved.bits?.length===pairs?saved.bits:'-'.repeat(pairs)).split('');
+    let count=bits.filter(c=>c!=='-').length;
+    const report=()=>progress.mark('trial',count,index,{seed,bits:bits.join('')},screening);
+    let result;
+    for(let pass=0;pass<2&&!progress.signal.aborted;pass++){
+      const start=count;
+      let active=true;
+      try{
+        result=await play({...common,pairs,seed,candidate,resume:bits.join('')},(done,i,code)=>{
+          if(active&&Number.isInteger(code)&&code>=0&&code<=3&&bits[i]==='-'){
+            bits[i]=String(code);count++;
+            if(count%64===0)report();
+          }
+        });
+      }catch{result=undefined}finally{active=false}
+      if(result&&!result.errors||count===start||count===pairs)break;
+      report();
+      if(!pass)console.warn('保留已完成的',count,'組，使用原種子重跑剩餘',pairs-count,'組');
+    }
+    return result;
+  }
   if(job.direct){
     if(variants.length!==1)throw Error('複查方案不符');
     progress.mark('trial',0,0);
     let result;
-    try{result=await play({...common,pairs,seed,candidate:variants[0].candidate},done=>progress.mark('trial',done,0))}
+    try{result=await formal(0)}
     catch{}
     return {screen:[],variant:0,result:validResult(result,pairs)?result:interrupted(pairs)};
   }
@@ -55,7 +85,7 @@ async function compare(job,play,playVariants,progress){
     if(!Number.isSafeInteger(seed)||!Number.isSafeInteger(screenSeed)||(seed>>>0)===(screenSeed>>>0)||
       !variants.every(v=>v?.candidate&&typeof v.candidate==='object'))throw Error();
     progress.mark('screen',0);
-    screen=await playVariants({...common,pairs:screenPairs,seed:screenSeed,measureChanges:true,measureCoverage:true,...(job.league&&{league:true,reference:job.reference})},variants.map(v=>v.candidate),done=>progress.mark('screen',done));
+    screen=job.screening?.screen??await playVariants({...common,pairs:screenPairs,seed:screenSeed,measureChanges:true,measureCoverage:true,...(job.league&&{league:true,reference:job.reference})},variants.map(v=>v.candidate),done=>progress.mark('screen',done));
     if(!validScreen(screen,screenPairs,variants.length,{allowErrors:true,requireCoverage:true}))throw Error();
     if(job.league&&!screen.some(row=>row.errors)){
       if(!validStudy(screen.study,screen,job.reference))throw Error();
@@ -72,7 +102,7 @@ async function compare(job,play,playVariants,progress){
     const more={...common,pairs:screenPairs,seed:screenSeed,offset:screenPairs,measureChanges:true,measureCoverage:true};
     progress.mark('extend',0,plan.index);
     try{
-      const rows=await playVariants(more,[variants[plan.index].candidate],done=>progress.mark('extend',done,plan.index));
+      const rows=job.screening?.follow?[job.screening.follow]:await playVariants(more,[variants[plan.index].candidate],done=>progress.mark('extend',done,plan.index));
       if(validScreen(rows,screenPairs,1,{allowErrors:true,requireCoverage:true}))follow=rows[0];
     }catch{}
     if(progress.signal.aborted)return;
@@ -96,7 +126,7 @@ async function compare(job,play,playVariants,progress){
   if(variant>=0){
     try{
       progress.mark('trial',0,variant);
-      result=await play({...common,pairs,seed,measureLines:!job.lineTest&&!job.focus&&!job.selectionId&&!job.batchId&&level!=='easy',candidate:variants[variant].candidate},done=>progress.mark('trial',done,variant));
+      result=await formal(variant,{measureLines:!job.lineTest&&!job.focus&&!job.selectionId&&!job.batchId&&level!=='easy'},{screen,follow});
       if(result?.lineWins){
         ({lineWins,...result}=result);
       }
@@ -108,12 +138,13 @@ async function compare(job,play,playVariants,progress){
 
 // No training samples leave the database. Workers receive only aggregate weights.
 export async function train({origin,key,level,selectedOnly=false,continuous=false,batch=1,
-  playerStudy=false,reportRun=continuous,runId=crypto.randomUUID(),onFinish=()=>{},videos=false,research=false,league=false,evolve=false,play=arena.simulate,playVariants=arena.simulateVariants,request=fetch}){
+  seat,playerStudy=false,reportRun=continuous,runId=crypto.randomUUID(),onFinish=()=>{},videos=false,research=false,league=false,evolve=false,play=arena.simulate,playVariants=arena.simulateVariants,request=fetch}){
   if(level!==undefined&&!['easy','normal','hard'].includes(level))throw Error('驗證難度不符');
   if(selectedOnly&&level)throw Error('指定驗證不能與整輪驗證並用');
   if(continuous&&(level||selectedOnly||!videos||!research||!evolve||!reportRun||
      !Number.isInteger(batch)||batch<1||batch>5))throw Error('連續驗證設定不符');
-  const run=reportRun&&!selectedOnly&&!level?{id:runId,mode:continuous?'continuous':'regular',batch}:null;
+  if(seat&&!['normal','hard'].includes(seat))throw Error('分工設定不符');
+  const run=reportRun&&!selectedOnly&&!level?{id:runId,mode:continuous?'continuous':'regular',batch,...(seat&&{seat})}:null;
   const endpoint=new URL('/api/learning',origin);
   if(endpoint.protocol!=='https:'&&!['127.0.0.1','localhost'].includes(endpoint.hostname))throw Error('請使用 HTTPS');
   if(!key?.trim())throw Error('尚未設定 LEARNING_RUNNER_KEY');
@@ -166,7 +197,7 @@ export async function train({origin,key,level,selectedOnly=false,continuous=fals
       if(claim.versionChanged)return stopForUpgrade(claim);
       const {job,deferred,workerBuild,notice}=claim;
       if(deferred){console.log('房間服務 v'+workerBuild+' 使用不同的對戰程式，待更新排程後再驗證。');return decisions}
-      if(!job){if(notice)console.log(notice);break}
+      if(!job){if(claim.limit)reason=claim.limit;if(notice)console.log(notice);break}
       if(selectedOnly){
         if(!job.selectionId||(selectionId&&job.selectionId!==selectionId))throw Error('指定工作不符');
         selectionId=job.selectionId;
@@ -242,9 +273,9 @@ if(import.meta.main){
   const env=process.env,continuous=env.XTCG_CONTINUOUS==='true';
   await train({playerStudy:true,selectedOnly:env.XTCG_SELECTED_ONLY==='true',videos:true,research:true,league:true,evolve:true,
     origin:env.XTCG_ORIGIN||'https://xtcg.pages.dev',level:env.XTCG_LEVEL||undefined,key:env.LEARNING_RUNNER_KEY,
-    continuous,batch:Number(env.XTCG_BATCH||1),reportRun:true,
+    continuous,seat:env.XTCG_SEAT||undefined,batch:Number(env.XTCG_BATCH||1),reportRun:true,
     runId:env.GITHUB_RUN_ID?env.GITHUB_RUN_ID+'-'+env.GITHUB_RUN_ATTEMPT:crypto.randomUUID(),
     onFinish:result=>{
-      if(continuous&&result.more&&env.GITHUB_OUTPUT)appendFileSync(env.GITHUB_OUTPUT,'more=yes\n');
+      if(continuous&&result.more&&env.GITHUB_OUTPUT)appendFileSync(env.GITHUB_OUTPUT,(env.XTCG_SEAT?'more_'+env.XTCG_SEAT:'more')+'=yes\n');
     }});
 }

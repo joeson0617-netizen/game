@@ -522,6 +522,7 @@ export function createLearningInbox(sql,atomic){
   function cancelTrials(s){
     for(const job of jobs(s))if(!job.lineTest&&!job.experiment&&!job.videoKey&&!job.direct&&!job.focus)delete s.seen[job.level+'|'+job.race];
     s.job=null;s.lanes={};
+    if(s.validation?.owners)s.validation.owners={};
   }
   // Keep one record per combination after it leaves the rolling 60-item list.
   sql('CREATE TABLE IF NOT EXISTS latest_trials(slot TEXT PRIMARY KEY, body TEXT NOT NULL)');
@@ -1497,12 +1498,12 @@ export function createLearningInbox(sql,atomic){
       screen:metadata.screen.find(r=>r.label===metadata.variant)||metadata.screen[0]||s.rosterResults[t.scope]?.screen,
       ...(outcome?.pairs&&!outcome.errors&&{pairs:outcome.pairs,baseWins:outcome.baseWins,candidateWins:outcome.candidateWins})};
   }
-  function nextJob(s,lane,exclude=[],videos=false,slot=null,league=false,defer=[],evolve=false,decisionStudy=false,playerStudy=false){
-    const excluded=(level,race)=>exclude.includes(race)||defer.includes(level+'|'+race);
+  function nextJob(s,lane,exclude=[],videos=false,slot=null,league=false,defer=[],evolve=false,decisionStudy=false,playerStudy=false,parallel=null){
+    const excluded=parallel||((level,race)=>exclude.includes(race)||defer.includes(level+'|'+race));
     if(s.paused)return null;
     // Only distinct difficulties may run in parallel. A regular runner can
     // resume an unfinished lane after a cancelled workflow.
-    const held=jobs(s).find(j=>!lane||lane===j.level);
+    const held=!parallel&&jobs(s).find(j=>!lane||lane===j.level);
     if(held)return held;
     if(videos&&s.requests?.length){
       const selected=claimSelection(s,lane,excluded);
@@ -1680,7 +1681,7 @@ export function createLearningInbox(sql,atomic){
   // The chain belongs to a single authenticated Actions invocation. Counters
   // and retry identities never enter the public policy or affect its revision.
   function validRun(run){
-    return exact(run,['id','mode','batch'])&&typeof run.id==='string'&&/^[0-9a-zA-Z_-]{1,80}$/.test(run.id)&&
+    return (exact(run,['id','mode','batch'])||exact(run,['id','mode','batch','seat'])&&['normal','hard'].includes(run.seat))&&typeof run.id==='string'&&/^[0-9a-zA-Z_-]{1,80}$/.test(run.id)&&
       ['regular','continuous'].includes(run.mode)&&Number.isInteger(run.batch)&&run.batch>=1&&run.batch<=(run.mode==='continuous'?5:1);
   }
   const researchId=(s,key)=>'r:'+s.batch?.id+':'+key;
@@ -1693,21 +1694,23 @@ export function createLearningInbox(sql,atomic){
   }
   function runView(s){
     if(!s.validation)return null;
-    const {id,failures,held,lastFailed,...summary}=s.validation;
-    return {...summary,unresolved:Object.keys(failures).length};
+    const {id,failures,held,lastFailed,owners,blocked,ends,...summary}=s.validation;
+    return {...summary,unresolved:Object.keys(failures).length,...(owners&&{parallel:true,
+      workers:Object.keys(owners).length,finished:Object.keys(ends).length})};
   }
   function startRun(s,run){
     const last=s.validation,same=last?.id===run.id;
     if(same&&last.batch===run.batch)return last;
     // A new runner (including a GitHub re-run) can take over an unfinished
     // job. Within a chain retain the attempt budget across batch boundaries.
-    return s.validation={...run,build:BUILD,at:Date.now(),started:Date.now(),reason:'running',
+    const {seat,...identity}=run;
+    return s.validation={...identity,...(seat&&{owners:{},ends:{},blocked:[]}),build:BUILD,at:Date.now(),started:Date.now(),reason:'running',
       claimed:0,submitted:0,formal:0,errors:0,retries:0,failures:same?last.failures:{}};
   }
-  function trackClaim(s,v,job){
-    if(job&&v.held!==job.id){
+  function trackClaim(s,v,job,fresh=false){
+    if(job&&(v.owners?fresh:v.held!==job.id)){
       v.claimed++;
-      v.held=job.id;
+      if(!v.owners)v.held=job.id;
       if(v.failures[itemId(s,job)])v.retries++;
     }
     v.at=Date.now();
@@ -1716,11 +1719,20 @@ export function createLearningInbox(sql,atomic){
   }
   function trackResult(s,job,body){
     const v=s.validation;
-    if(!v||v.held!==job.id||v.reason!=='running')return;
+    if(!v||v.reason!=='running')return;
+    if(v.owners){
+      const seat=Object.keys(v.owners).find(k=>v.owners[k]===job.id);
+      if(!seat)return;
+      delete v.owners[seat];
+      if(body.result?.errors&&v.mode==='regular')v.blocked.push(job.level+'|'+job.race);
+    }else if(v.held!==job.id)return;
     const token=itemId(s,job);
     delete v.held;delete v.lastFailed;
     v.at=Date.now();v.submitted++;
     if(body.result&&!body.screen.some(x=>x.errors)&&!body.follow?.errors)v.formal++;
+    if(token&&!body.result?.errors&&!s.history[0]?.queued){
+      if(job.lineTest?.roster||job.lineTest?.persona)v.studyClosed=(v.studyClosed||0)+1;
+    }
     if(body.result?.errors){
       v.errors++;
       v.lastError={level:job.level,race:job.race,at:v.at};
@@ -1730,29 +1742,78 @@ export function createLearningInbox(sql,atomic){
       }
     }else if(token)delete v.failures[token];
   }
-  function nextContinuous(s,v){
+  function nextContinuous(s,v,parallel=null){
     if(s.paused)return null;
-    if(jobs(s).length)return jobs(s)[0];
+    if(!parallel&&jobs(s).length)return jobs(s)[0];
+    const excluded=parallel||(()=>false);
     // Defer a failed item behind another job when possible. A second error
     // leaves just that item in the durable queue for a later invocation.
     const skip=id=>(v.failures[id]||0)>=2||id===v.lastFailed;
     const pick=()=>{
       const repeat=checks(s).find(t=>{
-        if(t.track!=='repeat')return false;
+        if(t.track!=='repeat'||excluded(t.level,t.race))return false;
         const id=itemId(s,s.retests[t.key]);
         return id&&(v.decisionStudy||!id.startsWith('d:'))&&(v.playerStudy||!id.startsWith('p:'))&&!skip(id);
       });
       if(repeat)return scheduleCheck(s,repeat,null);
-      const research=()=>claimResearch(s,null,()=>false,key=>skip(researchId(s,key)));
-      const lines=()=>claimLineBatch(s,()=>false,i=>skip(lineId(s,i)));
+      const research=()=>claimResearch(s,null,excluded,key=>skip(researchId(s,key)));
+      const lines=()=>claimLineBatch(s,excluded,i=>skip(lineId(s,i)));
       const batch=v.claimed%2?lines()||research():research()||lines();
-      const roster=()=>v.playerStudy&&claimRoster(s,()=>false,skip);
-      const decision=()=>v.decisionStudy&&claimDecision(s,()=>false,skip);
+      const roster=()=>v.playerStudy&&claimRoster(s,excluded,skip);
+      const decision=()=>v.decisionStudy&&claimDecision(s,excluded,skip);
       return batch||(v.claimed%2?decision()||roster():roster()||decision())||null;
     };
     let job=pick();
     if(!job&&v.lastFailed){delete v.lastFailed;job=pick()}
     return job;
+  }
+  // One authenticated Actions run owns two claim slots. Keep policy-changing
+  // jobs on distinct difficulties. Independent group studies can fill a spare
+  // slot for another race because they write only their own scope.
+  function parallelJob(s,v,b,slot){
+    const seat=b.run.seat;
+    const active=jobs(s),owned=active.find(j=>v.owners[seat]===j.id);
+    if(owned)return {job:owned};
+    // Both matrix jobs share a clock and the existing per-batch quotas.
+    if(Date.now()-v.started>=(v.mode==='continuous'?180:60)*60000)return {limit:'time'};
+    const limit=v.mode==='continuous'?60:24;
+    if(v.claimed>=limit)return {limit:'claims'};
+    if(v.mode==='regular'&&v.formal+active.length>=12)return {limit:'trials'};
+    if(s.paused)return {};
+    // Reclaim an unfinished immutable job after cancellation. Never hand a
+    // sibling's job to a caller which happens to poll first.
+    const abandoned=active.filter(j=>!Object.values(v.owners).includes(j.id));
+    const claim=job=>{
+      if(job){
+        if(s.job===job){
+          const lanes=s.lanes??={};
+          lanes[job.id]=job;
+          s.job=null;
+        }
+        v.owners[seat]=job.id;
+      }
+      return {job};
+    };
+    if(abandoned.length)return claim(abandoned.find(j=>j.level===seat)||abandoned[0]);
+    const busy=level=>active.some(j=>j.level===level);
+    const blocked=(level,race)=>busy(level)||v.blocked.includes(level+'|'+race);
+    const preferred=(level,race)=>blocked(level,race)||level!=='easy'&&level!==seat;
+    const continuous=v.mode==='continuous';
+    const pick=exclude=>continuous?nextContinuous(s,v,exclude):
+      nextJob(s,null,[],b.videos,slot===null?null:v.claimed%10,b.league,[],b.evolve,v.decisionStudy,v.playerStudy,exclude);
+    let job=pick(preferred);
+    if(!job&&!busy(seat==='normal'?'hard':'normal'))job=pick(blocked);
+    if(!job&&active.length===1&&v.decisionStudy){
+      const peer=active[0];
+      if(peer.lineTest?.roster||peer.lineTest?.persona){
+        const exclude=(level,race)=>level!==peer.level||race===peer.race||v.blocked.includes(level+'|'+race);
+        const skip=id=>(v.failures[id]||0)>=2||id===v.lastFailed;
+        const roster=()=>v.playerStudy&&claimRoster(s,exclude,skip);
+        const decision=()=>claimDecision(s,exclude,skip);
+        job=v.claimed%2?decision()||roster():roster()||decision();
+      }
+    }
+    return claim(job);
   }
   function batchWork(s,v){
     const ready=id=>(v.failures[id]||0)<2;
@@ -1771,9 +1832,21 @@ export function createLearningInbox(sql,atomic){
     const v=s.validation;
     if(!validRun(b.run)||!['time','claims','trials','empty','failure'].includes(b.reason))return fail('結束狀態無效');
     if(!v||v.id!==b.run.id||v.batch!==b.run.batch||v.mode!==b.run.mode||v.reason!=='running')return conflict();
+    if(!!v.owners!==!!b.run.seat)return conflict();
+    if(v.owners){
+      const seat=b.run.seat;
+      if(v.ends[seat]||v.owners[seat]&&b.reason!=='failure')return conflict();
+      v.ends[seat]=b.reason;
+      if(Object.keys(v.ends).length<2){
+        s.runVersion=(s.runVersion||0)+1;save(s);
+        return ok({reason:b.reason,more:false,waitingForPeer:true});
+      }
+      const reasons=Object.values(v.ends);
+      b.reason=['failure','time','claims','trials','empty'].find(reason=>reasons.includes(reason));
+    }
     const pending=batchWork(s,v);
     const limited=['time','claims','trials'].includes(b.reason);
-    const more=v.mode==='continuous'&&limited&&pending&&!s.paused&&v.batch<5&&!v.held;
+    const more=v.mode==='continuous'&&limited&&pending&&!s.paused&&v.batch<5&&!v.held&&!jobs(s).length;
     v.reason=s.paused?'paused':b.reason;
     if(v.reason==='empty'){
       if(Object.keys(v.failures).length)v.reason='retry';
@@ -1885,7 +1958,7 @@ export function createLearningInbox(sql,atomic){
          b.run.mode==='continuous'&&(!b.evolve||!b.videos||!b.research||b.defer!==undefined)))return fail('驗證模式無效');
       const last=s.validation;
       if(b.run&&last?.id===b.run.id&&(b.run.mode!==last.mode||b.run.batch<last.batch||
-        b.run.batch===last.batch&&last.reason!=='running'||
+        b.run.batch===last.batch&&(last.reason!=='running'||!!last.owners!==!!b.run.seat||last.ends?.[b.run.seat])||
         b.run.batch>last.batch&&(!last.more||b.run.batch!==last.batch+1)))return conflict();
       if(b.defer!==undefined&&(b.level!==undefined||!Array.isArray(b.defer)||b.defer.length>24||
          new Set(b.defer).size!==b.defer.length||b.defer.some(key=>typeof key!=='string'||
@@ -1906,6 +1979,12 @@ export function createLearningInbox(sql,atomic){
         v.decisionStudy=b.decisionStudy===true&&b.evolve===true&&slot!==null;
         v.playerStudy=v.decisionStudy&&b.playerStudy===true;
       }
+      if(v?.owners){
+        const fresh=!v.owners[b.run.seat];
+        const {job,limit}=parallelJob(s,v,b,slot);
+        trackClaim(s,v,job,fresh);
+        return ok({job:job?{...job,build:b.build}:null,limit,workerBuild:BUILD});
+      }
       const job=v?.mode==='continuous'?nextContinuous(s,v):
         nextJob(s,b.level,b.exclude,b.videos===true,slot,b.league===true,b.defer,b.evolve===true,b.decisionStudy===true,!!v?.playerStudy);
       if(v)trackClaim(s,v,job);
@@ -1921,6 +2000,25 @@ export function createLearningInbox(sql,atomic){
         (stage!=='screen'?(!Number.isSafeInteger(variant)||variant<0||variant>=job.variants.length):variant!==undefined))
         return fail('進度範圍無效');
       if(old&&(old.stage==='extend'&&(stage==='screen'||variant!==old.variant)||old.stage==='trial'&&(!formal||variant!==old.variant)||old.stage===stage&&done<old.done))return conflict();
+      if(b.checkpoint!==undefined){
+        const cp=b.checkpoint;
+        if(!formal||!(job.lineTest?.roster||job.lineTest?.persona)||!sameRaceCore(s,job.race,job.lineTest.coreVersion)||
+           !exact(cp,['seed','bits'])||cp.seed!==job.seed||typeof cp.bits!=='string'||cp.bits.length!==job.pairs||
+           /[^0123-]/.test(cp.bits)||cp.bits.replaceAll('-','').length!==done||
+           job.checkpoint&&[...job.checkpoint.bits].some((c,i)=>c!=='-'&&cp.bits[i]!==c))
+          return fail('配對進度不相容');
+        if(!job.direct){
+          // Only an initial screen and its required extension which select
+          // this exact arm may be reused on resuming the same trial.
+          const {screen,follow}=b;
+          if(!validScreen(screen,job.screenPairs,job.variants.length,{requireCoverage:true})||
+             finishScreen(job,screen,follow)?.index!==variant||
+             job.screening&&JSON.stringify(job.screening)!==JSON.stringify({screen,follow}))
+            return fail('初選結果與配對進度不符');
+          job.screening={screen,follow};
+        }
+        job.checkpoint={...cp,variant,simulator:SIMULATOR};
+      }
       job.progress={stage,done,variant,at:Date.now()};
       save(s);return ok();
     }
@@ -1953,6 +2051,16 @@ export function createLearningInbox(sql,atomic){
       const spill=job.track==='focus'&&b.control&&validScreen([b.control],144,1,{requireCoverage:true})&&
         (b.control.changedDeck>0||b.control.changedActions>0);
       if(spill&&b.result?.errors===TRIAL_PAIRS)decision={passed:false,reason:'影響其他種族的組牌或操作，停止專項驗證',blocked:true};
+      if(job.screening&&JSON.stringify(job.screening)!==JSON.stringify({screen:b.screen,follow:b.follow}))return invalid();
+      if(job.checkpoint&&complete){
+        const cp=job.checkpoint;
+        if(cp.variant!==index||cp.seed!==job.seed||cp.simulator!==SIMULATOR)return invalid();
+        // An acknowledgment cannot lose or reverse an already saved pair.
+        const n=[0,0,0,0];
+        for(const c of cp.bits)if(c!=='-')n[Number(c)]++;
+        const r=b.result;
+        if(n[1]>r.better||n[2]>r.worse||n[3]>r.baseWins-r.worse||n[0]>r.same-r.baseWins+r.worse)return invalid();
+      }
       if(job.track==='focus'&&complete){
         if(!validScreen([b.control],144,1,{requireCoverage:true})||b.control.changedDeck||b.control.changedActions)return invalid();
       }
@@ -2108,7 +2216,7 @@ export function createLearningInbox(sql,atomic){
       }
       trackResult(s,job,b);
       if(s.job===job)s.job=null;
-      else delete s.lanes[job.level];
+      else delete s.lanes[s.lanes[job.id]?job.id:job.level];
       s.revision++;save(s);return ok(decision);
     }
     if(b.revision!==s.revision||b.build!==BUILD)return conflict();

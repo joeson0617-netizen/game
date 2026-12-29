@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="zh-TW">
 <head>
-<meta name="xtcg-build" content="238">
-<meta name="xtcg-cache" content="xtcg-20261229-updates-252">
+<meta name="xtcg-build" content="239">
+<meta name="xtcg-cache" content="xtcg-20261229-updates-253">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>星靈王XTCG非官方線上版</title>
@@ -18778,9 +18778,23 @@ for(const [name,controller,limit,eligible] of [
   ['路過的勇士','opponent',1,c=>{return battleRun((function*(){return ((yield c.sub_types?.includes('香蕉')));}).call(this));}],
   ['犀牛戰車','self',2,isOrcUnit]
 ]){
-  mainUnitAbilities[name]={label:'選擇單位綁架',canUse:(p,u)=>{return battleRun((function*(){return ((name!=='路過的勇士'||u.state!=='rest')&&(yield capturableUnits(p,u,controller,eligible,limit)).length>0);}).call(this));},
+  // 選進攻後才會開放犀牛戰車後方召喚。重新檢查新空出的綁架名額，
+  // 不要把準備進攻或已宣告進攻的友軍收回去。玩家的合法選項不變。
+  const choices=(p,u)=>{return battleRun((function*(){
+    const all=(yield capturableUnits(p,u,controller,eligible,limit));
+    if(controller!=='self'||!AI_ENABLED[p])return all;
+    return (yield battleIter(all,"filter",({slot})=>{return battleRun((function*(){
+      const slots=(yield getP(p)).slots;
+      if(slots[slot].state==='atk')return false;
+      // 戰車本回合已釋放，保留正後方的援軍，不立刻收回。
+      if(name==='犀牛戰車'&&u.rhinoTurn===DUEL.turn+'|'+p&&slot[0]==='b'&&slots['f'+slot[1]]===u)return false;
+      return DUEL.phIdx!==3||!(yield tacticAttackAllowed(p,slot))||
+        (!(yield legalAttackPositions(p,slot)).length&&!(yield battleIter((yield slideAttacks(p,slot)),"some",o=>{return battleRun((function*(){return (o.target);}).call(this));})));
+    }).call(this));}));
+  }).call(this));};
+  mainUnitAbilities[name]={label:'選擇單位綁架',aiCanUse:(p,u)=>{return battleRun((function*(){return ((yield choices(p,u)).length>0);}).call(this));},canUse:(p,u)=>{return battleRun((function*(){return ((name!=='路過的勇士'||u.state!=='rest')&&(yield capturableUnits(p,u,controller,eligible,limit)).length>0);}).call(this));},
     run(p,u){return battleRun((function*(p,u){
-      const options=(yield capturableUnits(p,u,controller,eligible,limit));
+      const options=(yield choices(p,u));
       const t=options[(yield chooseZoneCard(p,options,()=>{return battleRun((function*(){return (true);}).call(this));},'選擇要綁架的單位'))];if(!t)return;
       const resting=(yield getP(t.player)).slots[t.slot].state==='rest';
       if(name==='路過的勇士')(yield restUnit(u));
@@ -23511,8 +23525,9 @@ function aiTakeTurn(delay=500){return battleRun((function*(){
       if(graveOrc&&(yield useOrcGrave(aiP,graveOrc)))return (yield aiTakeTurn(500));
       const legalAbilities=(yield battleIter((yield mainUnitOptions(aiP)),"filter",o=>{return battleRun((function*(){
         if(o.cancelsAttack)return false;
+        const u=(yield getP(aiP)).slots[o.slot],name=o.part??(yield fairyName(u));
+        if((yield mainUnitAbilities[name]?.aiCanUse?.(aiP,u))===false)return false;
         if((yield aiScorePlanning(aiP))){
-          const u=(yield getP(aiP)).slots[o.slot],name=o.part??(yield fairyName(u));
           if(name==='狂暴子蕨'&&u.state!=='rest')return false;
           if(name==='宮廷蕨侍女'&&!(yield battleIter((yield paUnits(aiP)),"some",([,v])=>{return battleRun((function*(){return ((yield v.card.sub_types?.includes('蕨類')));}).call(this));})))return false;
         }
@@ -40914,6 +40929,11 @@ document.addEventListener('DOMContentLoaded',()=>{
 document.addEventListener('DOMContentLoaded',()=>{
   // Add the newest entry first. The button, date groups and read marker all use this list.
   const releases=[
+    {version:239,date:'2026-12-29',title:"AI 驗證分工與中斷復原",items:[
+      "普通與困難可平行驗證，空閒時協助其他組別。相同配牌與打法共用模擬，正式比較可接續未完成的配對。",
+      "學習中心新增驗證速度、未結案數與預估剩餘運算時間。",
+      "修正 AI 選擇進攻後，犀牛戰車等效果綁走己方進攻單位而卡住的問題。"
+    ]},
     {version:238,date:'2026-12-29',title:"困難 AI 防守與各族驗證進度",items:[
       "對獸人與喵喵賊優先準備和平巨人及防牌，研究換牌也會核對對手牌組、清場條件與免祭品單位數量。",
       "核心與禁配設定分族追蹤，其他種族的驗證進度會保留。符合原驗證條件的既有配牌可繼續使用。"
@@ -41917,7 +41937,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 </dialog>
 <script>
 (()=>{
-  const build=/* LEARNING_BUILD */238;
+  const build=/* LEARNING_BUILD */239;
   const choice=document.getElementById('learnSolo'),status=document.getElementById('learnStatus');
   const key='xtcg-learning-opt-in-v1';
   const confirm=document.getElementById('learnConfirm'),ask=document.getElementById('learnAsk');
@@ -43811,7 +43831,7 @@ button.hd-enlarge svg{width:16px;height:16px;flex:none}
 #starHome nav [data-resume]::after{grid-area:1/3/3/4;justify-self:start;margin-right:10px}
 #starHome [data-resume] small{display:block;grid-area:2/2;color:#a0f6ed;letter-spacing:normal;font:500 12px/1.55 system-ui}
 </style>
-<dialog id="checkpointDialog" data-build="238" aria-labelledby="checkpointTitle">
+<dialog id="checkpointDialog" data-build="239" aria-labelledby="checkpointTitle">
   <h2 id="checkpointTitle">繼續未完成的對戰</h2>
   <p id="checkpointInfo"></p>
   <small id="checkpointNote"></small>
@@ -44271,9 +44291,9 @@ document.addEventListener('DOMContentLoaded',()=>{
   function snapshot(b,lines){
     const d=b||DUEL,me=b?roomView.seat+1:1;
     const names=pile=>(pile||[]).map(c=>typeof c==='string'?c:c?.name).filter(n=>typeof n==='string');
-    const detail={format:'xtcg-public-1',build:238,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
+    const detail={format:'xtcg-public-1',build:239,turn:d.turn,phase:b?b.phase:PHASES[d.phIdx],active:d.active,seat:me,
       mode:b?'連線':d.adventure?'冒險':'單機',actions:lines.slice(-100),sides:[]};
-    const header=['v238 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
+    const header=['v239 '+(b?'連線':d.adventure?'冒險':'單機 '+d.aiDifficulty)+' T'+d.turn+' '+(b?b.phase:PHASES[d.phIdx])+' 行動 P'+d.active+' 我方 P'+me,b?.declaredSpell?'使用魔法 '+b.declaredSpell:''];
     for(const p of [1,2]){
       const s=b?b.sides[p-1]:getP(p),field=b?s.field:s.fieldCard?.name;
       const side={race:s.race,score:b?s.score:calcScore(p).total,reward:s.reward,field:field||null,

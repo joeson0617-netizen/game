@@ -979,7 +979,23 @@ function releasePanel(data){
   if(data.rosterReview)add('玩家配牌待驗證或複查',String(rosterWaiting));
   if(data.decisionReview)add('戰術性格待初選、複驗或重試',String(decisionWaiting));
   if(data.validation)validationPanel(data.validation,add);
+  const openGroups=[...(data.rosterReview||[]),...(data.decisionReview||[])]
+    .filter(t=>['queued','alert','retry','repeat','running'].includes(t.state)).length;
+  validationSpeed(data.validation,openGroups,add);
   root.replaceChildren(cards);
+}
+function validationSpeed(run,remaining,add,now=Date.now()){
+  if(!run?.parallel)return;
+  const elapsed=Math.max(0,(run.reason==='running'?now:run.at)-run.started);
+  const completed=run.studyClosed||0,hours=elapsed/3600000;
+  const speed=hours?completed/hours:0;
+  const duration=ms=>Math.max(1,Math.ceil(ms/60000))+' 分鐘';
+  add('驗證分工',run.workers+' / 2 執行中 · '+run.finished+' 已結束');
+  add('配牌與戰術性格未結案',remaining+' 組（含執行中與複驗）');
+  add('本批每小時結案',speed?speed.toFixed(1)+' 組 · 已結案 '+completed+' 組':'等待首筆結案');
+  add('平均每結案一組所需時間',speed?duration(elapsed/completed):'等待首筆結案');
+  add('預估剩餘運算時間',remaining===0?'已結案':completed>=3&&speed?
+    (remaining/speed).toFixed(1)+' 小時（按本批速度，不含排隊及停機）':'累計 3 組結案後估算');
 }
 async function checkReleaseHealth(){
   const data=studyData,button=$('releaseCheck'),result=$('releaseResult');

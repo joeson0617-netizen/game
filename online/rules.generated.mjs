@@ -16722,9 +16722,23 @@ for(const [name,controller,limit,eligible] of [
   ['路過的勇士','opponent',1,c=>c.sub_types?.includes('香蕉')],
   ['犀牛戰車','self',2,isOrcUnit]
 ]){
-  mainUnitAbilities[name]={label:'選擇單位綁架',canUse:(p,u)=>(name!=='路過的勇士'||u.state!=='rest')&&capturableUnits(p,u,controller,eligible,limit).length>0,
+  // 選進攻後才會開放犀牛戰車後方召喚。重新檢查新空出的綁架名額，
+  // 不要把準備進攻或已宣告進攻的友軍收回去。玩家的合法選項不變。
+  const choices=(p,u)=>{
+    const all=capturableUnits(p,u,controller,eligible,limit);
+    if(controller!=='self'||!AI_ENABLED[p])return all;
+    return all.filter(({slot})=>{
+      const slots=getP(p).slots;
+      if(slots[slot].state==='atk')return false;
+      // 戰車本回合已釋放，保留正後方的援軍，不立刻收回。
+      if(name==='犀牛戰車'&&u.rhinoTurn===DUEL.turn+'|'+p&&slot[0]==='b'&&slots['f'+slot[1]]===u)return false;
+      return DUEL.phIdx!==3||!tacticAttackAllowed(p,slot)||
+        (!legalAttackPositions(p,slot).length&&!slideAttacks(p,slot).some(o=>o.target));
+    });
+  };
+  mainUnitAbilities[name]={label:'選擇單位綁架',aiCanUse:(p,u)=>choices(p,u).length>0,canUse:(p,u)=>(name!=='路過的勇士'||u.state!=='rest')&&capturableUnits(p,u,controller,eligible,limit).length>0,
     run(p,u){
-      const options=capturableUnits(p,u,controller,eligible,limit);
+      const options=choices(p,u);
       const t=options[chooseZoneCard(p,options,()=>true,'選擇要綁架的單位')];if(!t)return;
       const resting=getP(t.player).slots[t.slot].state==='rest';
       if(name==='路過的勇士')restUnit(u);
@@ -21476,8 +21490,9 @@ function aiTakeTurn(delay=500){
       if(graveOrc&&useOrcGrave(aiP,graveOrc))return aiTakeTurn(500);
       const legalAbilities=mainUnitOptions(aiP).filter(o=>{
         if(o.cancelsAttack)return false;
+        const u=getP(aiP).slots[o.slot],name=o.part??fairyName(u);
+        if(mainUnitAbilities[name]?.aiCanUse?.(aiP,u)===false)return false;
         if(aiScorePlanning(aiP)){
-          const u=getP(aiP).slots[o.slot],name=o.part??fairyName(u);
           if(name==='狂暴子蕨'&&u.state!=='rest')return false;
           if(name==='宮廷蕨侍女'&&!paUnits(aiP).some(([,v])=>v.card.sub_types?.includes('蕨類')))return false;
         }
