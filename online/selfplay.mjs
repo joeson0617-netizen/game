@@ -89,6 +89,7 @@ const faults=[
   ['效果引擎錯誤','effect_engine'],['效果佇列超過','effect_queue']
 ];
 export function engineFault(d){
+  if(d._ruleFault)return d._ruleFault.code;
   if(d._aiTacticError){
     const code=d._aiTacticError.reason;
     return ['phase_guard_exceeded','attack_without_legal_attacker'].includes(code)?code:'ai_tactic';
@@ -128,6 +129,7 @@ export function createArena(job,fixtureAt=null,localDeck=null,localPersona=null)
   assert.ok(body?.includes('function aiLearningPolicy(')&&!body.includes('window.XLW_ROOM_SERVER=true;'));
   new Script(body+'\ninitData(DEFAULT_CARDS,"study");xlw41InstallPresetDecks();').runInThisContext();
   for(const [,code] of [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].slice(2))new Script(code).runInThisContext();
+  g.XLW_VALIDATION=true;
   g.renderDuelBoard=()=>{};
   g.AI_ENABLED[1]=g.AI_ENABLED[2]=true;
   Math.random=()=>{let x=random=(random+0x6d2b79f5)>>>0;x=Math.imul(x^(x>>>15),x|1);x^=x+Math.imul(x^(x>>>7),x|61);return ((x^(x>>>14))>>>0)/4294967296};
@@ -290,6 +292,7 @@ export function createArena(job,fixtureAt=null,localDeck=null,localPersona=null)
       const fault=engineFault(d);
       if(fault)throw new SimulationFault(fault,d,setup);
     }
+    if(d._ruleFault)throw new SimulationFault(d._ruleFault.code,d,setup);
     assert.ok([1,2].includes(d.gameResult?.winner),'未完成');
     const margin=g.calcScore(seat).total-g.calcScore(3-seat).total;
     assert.ok(Number.isFinite(margin));

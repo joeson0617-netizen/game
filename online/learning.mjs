@@ -76,14 +76,41 @@ export function decisionQuality(rows,build){
   }
   return Array.from(groups.values());
 }
+// v240 只接受公開格位、卡名、行動階段及手牌支付數量，拒絕任何附帶的隱藏內容。
+const phaseInfo=a=>seat(a?.active)&&Number.isInteger(a.phase)&&a.phase>=0&&a.phase<=4;
+function validActionAudit(a,kind){
+  if(!phaseInfo(a))return false;
+  const keys=['phase','active'];
+  if(kind==='play'||kind==='summon'){
+    if(!slot(a.slot)||!seat(a.owner)||a.source!==''&&!card(a.source))return false;
+    keys.push('route','slot','owner','source');
+    if(['standard','grave','forest'].includes(a.route)){
+      keys.push('handCost','tributes');
+      if(![2,3].includes(a.phase)||!Number.isInteger(a.handCost)||a.handCost<0||a.handCost>20||
+         !Array.isArray(a.tributes)||a.tributes.length>20||a.tributes.some(t=>!exact(t,['owner','slot','card'])||
+         !seat(t.owner)||!slot(t.slot)||!card(t.card)))return false;
+    }else if(!['extra','summon','release'].includes(a.route))return false;
+  }else if(kind==='attackWin'||kind==='attackLoss'){
+    keys.push('attacker','source');
+    if(!card(a.attacker)||a.source!==''&&!card(a.source))return false;
+  }
+  return exact(a,keys);
+}
+function validDeclaration(a){
+  return exact(a,['turn','actor','active','phase','route','source','attacker','slot'])&&phaseInfo(a)&&
+    seat(a.actor)&&Number.isInteger(a.turn)&&a.turn>=1&&a.turn<=200&&slot(a.slot)&&card(a.attacker)&&
+    (a.route==='attack'?a.source===''&&a.phase===3&&a.actor===a.active:
+      ['arrangeAttack','extraAttack'].includes(a.route)&&card(a.source));
+}
 export function cleanReport(r,paired,archived=false){
+  const declarations=r&&Object.hasOwn(r,'declarations');
   const extended=r&&Object.hasOwn(r,'replays'),choices=r&&Object.hasOwn(r,'decisions');
   const styled=r&&Object.hasOwn(r,'aiLine'),quality=r&&Object.hasOwn(r,'quality');
   const personal=r&&Object.hasOwn(r,'aiPersona'),sampled=r&&Object.hasOwn(r,'tactics');
   const branch=personal&&r.build>=201&&Number.isInteger(r.aiLine)&&r.aiLine>=10&&r.aiLine<100;
   if(personal&&(r.build<189||!styled||!branch&&!(r.build>=199?[-1,0,1,2,3]:[-1,0,1]).includes(r.aiLine)||!['assault','guard','balanced','control','combo','adaptive'].includes(r.aiPersona)))return null;
   if(styled&&(r.build<144||r.mode!=='solo'||!['normal','hard'].includes(r.level)||!branch&&!(r.build>=174?[-1,0,1,2,3]:[-1,0,1]).includes(r.aiLine)))return null;
-  if(!exact(r,['build','mode','level',...(styled?['aiLine']:[]),...(personal?['aiPersona']:[]),...(sampled?['tactics']:[]),'scores','first','winner','decks','events',...(extended?['replays']:[]),...(choices?['decisions']:[]),...(quality?['quality']:[])])||
+  if(!exact(r,['build','mode','level',...(styled?['aiLine']:[]),...(personal?['aiPersona']:[]),...(sampled?['tactics']:[]),'scores','first','winner','decks','events',...(declarations?['declarations']:[]),...(extended?['replays']:[]),...(choices?['decisions']:[]),...(quality?['quality']:[])])||
     !(archived?Number.isSafeInteger(r.build)&&r.build>=81&&r.build<=BUILD:r.build===BUILD)||
     !seat(r.first)||!seat(r.winner)||!Array.isArray(r.scores)||r.scores.length!==2||
     !r.scores.every(s=>Number.isInteger(s)&&Math.abs(s)<10000)||
@@ -104,14 +131,20 @@ export function cleanReport(r,paired,archived=false){
   for(const e of r.events){
     const countdown=e?.countdown===true;
     if(countdown&&r.build<225||!countdown&&events.at(-1)?.countdown)return null;
-    if(!exact(e,['turn','actor','kind','card','target',...(countdown?['countdown']:[])])||!seat(e.actor)||!Number.isInteger(e.turn)||e.turn<last||e.turn>200||
+    const audited=e&&Object.hasOwn(e,'audit');
+    if(audited&&(r.build<240||!validActionAudit(e.audit,e.kind)))return null;
+    if(!exact(e,['turn','actor','kind','card','target',...(audited?['audit']:[]),...(countdown?['countdown']:[])])||!seat(e.actor)||!Number.isInteger(e.turn)||e.turn<last||e.turn>200||
         !kinds.includes(e.kind)||(e.kind==='arrange'?e.card!=='':!card(e.card))||e.target!==''&&!card(e.target))return null;
     if(e.kind==='counterHit'&&(r.build<112||!e.target||!events.some(x=>x.kind==='counter'&&
        x.actor===e.actor&&x.turn===e.turn&&x.card===e.card&&x.target===e.target)))return null;
     last=e.turn;
-    events.push({turn:last,actor:e.actor,kind:e.kind,card:e.card,target:e.target,...(countdown&&{countdown})});
+    events.push({turn:last,actor:e.actor,kind:e.kind,card:e.card,target:e.target,...(audited&&{audit:e.audit}),...(countdown&&{countdown})});
   }
   const clean={build:r.build,mode:r.mode,level:r.level,first:r.first,winner:r.winner,scores:r.scores,decks,events};
+  if(declarations){
+    if(r.build<240||!Array.isArray(r.declarations)||r.declarations.length>200||!r.declarations.every(validDeclaration))return null;
+    clean.declarations=r.declarations;
+  }
   if(quality){
     const m=r.quality,keys=['effects','empty','deploys','net','attacks','misses'];
     if(paired||!personal||r.build<223||!exact(m,keys)||
@@ -993,9 +1026,9 @@ export function createLearningInbox(sql,atomic){
     if(!report)return fail('請檢查遊戲版本、牌組與戰況格式');
     if(legacy&&report.build>=99)return fail('不適用舊版補入');
     // Optional analysis labels must not create a second copy of the same match.
-    const {replays,decisions,aiLine,aiPersona,tactics,quality,...identity}=report;
+    const {replays,decisions,aiLine,aiPersona,tactics,quality,declarations,...identity}=report;
     // Countdown is public context for an action, not another match identity.
-    identity.events=report.events.map(({countdown,...action})=>action);
+    identity.events=report.events.map(({countdown,audit,...action})=>action);
     const body=JSON.stringify(report),hash=await fingerprint(JSON.stringify(identity));
     return atomic(()=>{
       if(sql('SELECT 1 FROM studies WHERE hash=?',hash).length)return ok(manual?{duplicate:true}:undefined);

@@ -69,7 +69,7 @@ export function buildDeck(deck){
 function needsBattleViewRefresh(views){
   return !Array.isArray(views)||views.length!==2||views.some(view=>
     view?.roomViewVersion!==52||!Array.isArray(view.attackArrows)||!Array.isArray(view.attackRestrictions)||!Array.isArray(view.handDrops)||!Array.isArray(view.moveDrops)||
-    (view.canAdvance&&view.finishTacticLabel)||
+    (!view.waitingFor&&!view.effectsReady)||(view.canAdvance&&view.finishTacticLabel)||
     (view.choice&&typeof view.choice.message!=='string')||
     (view.choice?.boardDecision?.handIndexes&&['旅途的經驗','傳奇靴喵','次元突擊喵'].includes(view.choice.names?.[0]))||
     (view.choice&&!view.choice.boardDecision&&['選一條敵方星星戰線','選擇要破壞敵方單位的星星戰線','宣言禁止敵方下回合入場的戰線','放置紅星獎盃','選擇一條星星戰線','幻術調位','選擇推擠方向'].includes(view.choice.message))||
@@ -106,6 +106,7 @@ function bumpRevision(room,amount=1){
   if(room.magicWindow)room.magicWindow.revision=roomRevision(room);
 }
 function undoLabel(command,step){
+  if(step?.handBatch)return step.handBatch==='limit'?'結束階段除外手牌':'雪妮調度手牌';
   const labels={arrange:'選擇佈陣',attackMode:'選擇進攻',advance:'下一階段',move:'選擇移動單位',
     moveTo:'佈陣移動',attack:'宣告進攻',slide:'滑行進攻',cell:'選擇位置',hand:'選擇手牌',
     dropHand:'打出手牌',spell:'施放魔法',choice:'選擇效果選項',effectTarget:'指定效果目標',
@@ -409,7 +410,12 @@ export function changeRoom(room,action,token,payload,protectResponses=false,now=
     if(command.type==='cell'||command.type==='effectTarget'){
       requireRule(payload.side===1||payload.side===2,'無效的戰場');command.side=payload.side;
     }
-    if(['hand','dropHand','spell','choice','ability','skeleton','boardAction'].includes(command.type)){
+    const batch=room.views[command.player-1]?.choice?.handBatch;
+    if(command.type==='choice'&&Object.hasOwn(payload,'picks')){
+      requireRule(batch&&Array.isArray(payload.picks)&&payload.picks.length<=batch.max&&
+        payload.picks.every(Number.isSafeInteger)&&payload.index===undefined,'無效的整批選牌');
+      command.picks=payload.picks.slice();
+    }else if(['hand','dropHand','spell','choice','ability','skeleton','boardAction'].includes(command.type)){
       requireRule(Number.isSafeInteger(payload.index)&&payload.index>=0,'無效的手牌');command.index=payload.index;
     }
     if(['entryResponse','magicResponse','pierceResponse'].includes(command.type)){
@@ -423,7 +429,7 @@ export function changeRoom(room,action,token,payload,protectResponses=false,now=
     const previous=room.views[0];
     room.views=replayRoom(room,commands);
     // Keep undo bookkeeping separate from the canonical replay commands.
-    const step={};
+    const step=command.picks?{handBatch:batch.kind}:{};
     (room.undoSteps??=[])[commands.length-1]=step;
     if(room.views.safeUndo&&!room.magicWindow)step.safe=true;
     const latest=room.views[0];
@@ -436,7 +442,7 @@ export function changeRoom(room,action,token,payload,protectResponses=false,now=
     // synchronous choice in the same card effect pauses the replay.
     const view=room.views[0];
     if(view.result&&room.views.study?.length){
-      room.study={build:BUILD,votes:[false,false],events:room.views.study};
+      room.study={build:BUILD,votes:[false,false],events:room.views.study,declarations:room.views.declarations||[]};
     }
     if(!view.spellResponse)delete command.protectMagic;
     if(!view.unitEntry&&!view.battleResponsePlayer&&!view.waitingFor)delete command.protectPriority;
@@ -537,8 +543,8 @@ export function pairedStudy(room){
     return {race:p.race,cards};
   });
   const safe=name=>Object.hasOwn(catalog.cards,name)?name:'';
-  const events=s.events.map(({turn,actor,kind,card,target,countdown})=>({turn,actor,kind,card:safe(card),target:safe(target),
+  const events=s.events.map(({turn,actor,kind,card,target,countdown,audit})=>({turn,actor,kind,card:safe(card),target:safe(target),...(audit&&{audit}),
     ...(countdown&&{countdown:true})}))
     .filter(e=>e.card||e.kind==='arrange');
-  return {build:s.build,mode:'online',level:'pvp',first:room.firstPlayer,winner:result.winner,scores:result.scores,decks,events};
+  return {build:s.build,mode:'online',level:'pvp',first:room.firstPlayer,winner:result.winner,scores:result.scores,decks,events,...(s.declarations?.length&&{declarations:s.declarations})};
 }
