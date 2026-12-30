@@ -259,7 +259,7 @@ function coreStudy(race,samples,catalog,allowed,round){
   return {pool:[...names],links};
 }
 
-export function researchPlan({race,level,samples=[],negative=[],catalog,current,round=0}){
+export function researchPlan({race,level,samples=[],negative=[],catalog,current,round=0,weak=false}){
   if(!['normal','hard'].includes(level))return [];
   const prior={...blank(),...current},variants=[];
   const availabilityForDeck=availability(race,level,catalog);
@@ -301,7 +301,17 @@ export function researchPlan({race,level,samples=[],negative=[],catalog,current,
   const shortage=Math.max(clues['防守缺牌']||0,clues['反制缺牌']||0);
   const tempo=shortage>=2&&shortage>=(clues['落後至少 5 分']||0)?'reserve':
     clues['落後至少 5 分']>=2?'rally':round%2?'reserve':'rally';
-  add('局勢戰術',{tempo:prior.tempo===tempo?(tempo==='rally'?'reserve':'rally'):tempo});
+
+  if(weak){
+    // Keep support and opponent-diversity checks from tacticBook. Do not
+    // overwrite the incumbent, even when a recent losing streak is large.
+    const book=tacticBook(race,samples,catalog);
+    const delta={contextual:true,tempo};
+    for(const {field,card} of book.slice().reverse())
+      delta[field]=uniq([card,...(delta[field]||prior[field])],bounds[field]);
+    if(book.length)add('近期真人連動與敗局調整',delta);
+  }
+  if(variants.length<4)add('局勢戰術',{tempo:prior.tempo===tempo?(tempo==='rally'?'reserve':'rally'):tempo});
   return variants;
 }
 

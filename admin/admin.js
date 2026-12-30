@@ -544,6 +544,7 @@ function stopWatch(){
   watchRequest?.abort();watchRequest=null;
 }
 function startWatch(data){
+  let lastPaint=Date.now();
   const alive=()=>studyData===data&&!$('learning').hidden&&!!token;
   const schedule=()=>{if(alive())watchTimer=setTimeout(tick,data.active?.length?12000:30000)};
   const updated=()=>{if($('watchTime'))text('watchTime','進度自動更新 · '+full.format(Date.now())+'（台灣時間）')};
@@ -558,7 +559,10 @@ function startWatch(data){
         text('watchTime',(patch.versionPause?'因版本更新暫停驗證。':'網站版本已變更。')+'請重新整理頁面。');return;
       }
       const fullUpdate=patch.stamp!==data.stamp;
-      const changed=fullUpdate||patch.active.some((j,i)=>j.progress?.stage!==data.active[i]?.progress?.stage);
+      const now=Date.now();
+      const changed=fullUpdate||patch.active.some((j,i)=>j.progress?.stage!==data.active[i]?.progress?.stage||
+        submissionState(j,now)!==submissionState(data.active[i],lastPaint));
+      lastPaint=now;
       const trial=data.history[$('trialSelect')?.selectedIndex]?.id;
       Object.assign(data,patch);
       if(fullUpdate){
@@ -687,7 +691,7 @@ function renderDecisionReview(data){
   const progress=elStudy('progress');progress.max=rows.length;progress.value=closed;
   progress.setAttribute('aria-label','戰術分組已結案數');
   box.append(elStudy('strong',closed+' / '+rows.length+' 已結案（含跨版保留 '+carried+'） · 目前套用 '+rows.filter(r=>r.chosen).length+' 組'+(data.paused?' · 驗證暫停':'')),progress,
-    elStudy('p','一般排程與手動連續驗證共用進度，分批比較攻守節奏、防牌與反制、終盤得分。每組固定流派、難度及開局性格，用相同牌組與對手輪換先後手。自適應型以開局性格歸組。'),
+    elStudy('p','一般排程與手動連續驗證共用進度，分批比較攻守節奏、防牌與反制、終盤得分及性格應變。每組固定流派、難度及開局性格，用相同牌組與對手輪換先後手。自適應型以開局性格歸組。各難度每族最近 24 場有效單機對戰中，累積至少 6 場且 AI 勝率低於一半時，可依新戰況追加性格應變測試，原有結案紀錄保留。'),
     elStudy('p','初選不計入正式結果。另測 512 組，勝率至少提升 2 個百分點且通過配對檢定才採用。提升達 1 個百分點但未通過時，再測一次並合併 1,024 組判定。'));
   function select(id,title,list){
     const last=$(id)?.value;
@@ -710,7 +714,7 @@ function renderDecisionReview(data){
     const texts=subset.map(r=>[r.race+' · '+r.title,difficulties[r.level],labels[r.state]+(r.carried?'（v'+r.build+' 保留）':''),r.chosen||'原打法',
       r.screens?.map(x=>x.label+' '+(x.better-x.worse)).join('／')||'',
       r.pairs?r.baseWins+' → '+r.candidateWins+' 勝（'+r.pairs+' 組）':'',
-      [r.variant,r.reason].filter(Boolean).join(' · ')]);
+      [r.variant,r.reason,r.refinement&&('追加性格應變 · '+(r.refinement.pairs?r.refinement.baseWins+' → '+r.refinement.candidateWins+' 勝（'+r.refinement.pairs+' 組） · ':'')+r.refinement.reason)].filter(Boolean).join(' · ')]);
     body.replaceChildren(elStudy('p','符合條件 '+subset.length+' 組'),
       studyTable(['種族、流派與性格','難度','狀態','現行打法','首輪初選淨勝差','正式配對','最近結果'],texts,'沒有符合條件的分組。'));
   }
@@ -913,7 +917,7 @@ function renderLearningOverview(data){
   more.open=open;
   more.append(elStudy('summary','種族專項與定期複查（'+rest.length+' 項待處理）'),
     elStudy('p','採用後每 '+intervalDays+' 天與內建打法比較。勝率變化以現行策略減去內建打法計算。退步只提醒，不自動停用。'),
-    studyTable(['驗證項目','對戰組合','進度'],rest.map(q=>[pathLabel(q.track),label(q),q.running?'執行中':data.paused?'已暫停':'等候排程']),'目前沒有待處理項目。'),
+    studyTable(['驗證項目','對戰組合','進度'],rest.map(q=>[pathLabel(q.track),label(q),q.running?submissionState(data.active?.find(j=>j.level===q.level&&j.race===q.race))||'執行中':data.paused?'已暫停':'等候排程']),'目前沒有待處理項目。'),
     studyTable(['生效策略','上次採用或複查','勝率變化','狀態'],Object.entries(audits).map(([key,a])=>{
       const [level,race]=key.split('|');
       return [label({level,race}),full.format(a.at),a.adopted?'—':trialChange(a.net,512),a.adopted?'已採用':a.alert?'需檢視':'保留'];
@@ -923,6 +927,15 @@ function renderLearningOverview(data){
   const alerts=Object.entries(audits).filter(([,a])=>a.alert);
   if(alerts.length)root.append(elStudy('strong','複查提醒 · '+alerts.map(([k])=>{const [level,race]=k.split('|');return label({level,race})}).join('、')));
   root.append(elStudy('h3','待複驗清單'),studyTable(['對戰組合','入選方案','首輪提升','進度'],rows,'目前沒有待複驗的策略。'),more);
+}
+
+function submissionState(job,now=Date.now()){
+  if(!job)return '';
+  const p=job.progress;
+  const done=p?.stage==='trial'&&p.done===job.pairs;
+  const silent=now-(p?.at||job.issued||now)>12*60000;
+  if(job.stalled||silent)return done?'模擬完成，未收到簽收，待重驗':'回報中斷，待接續';
+  return done?'模擬完成，等待簽收':'';
 }
 function validationPanel(run,add){
   const continuous=run.mode==='continuous';
@@ -940,7 +953,8 @@ function validationPanel(run,add){
   add('本批已回報／已領取',run.submitted+' / '+run.claimed+' · 正式驗證 '+run.formal+' 項');
   add('本批中斷與重試','中斷 '+run.errors+' 次 · 重試 '+run.retries+' 次'+
     (run.unresolved?' · 本輪尚有 '+run.unresolved+' 項中斷未解決':''));
-  if(run.lastError)add('本批最近中斷',difficulties[run.lastError.level]+' · '+run.lastError.race+' · '+full.format(run.lastError.at));
+  if(run.isolated)add('提交被拒，保留原策略',run.isolated+' 項 · HTTP 400 · 待重新驗證');
+  if(run.lastError)add('本批最近中斷',difficulties[run.lastError.level]+' · '+run.lastError.race+' · '+full.format(run.lastError.at)+(run.lastError.reason?' · '+run.lastError.reason:''));
 }
 function releasePanel(data){
   const root=$('releaseHealth');
@@ -955,12 +969,13 @@ function releasePanel(data){
   const lineWaiting=data.lineBatch?.rows.filter(r=>r.state==='queued').length||0;
   const rosterWaiting=data.rosterReview?.filter(r=>['queued','retry','repeat','alert'].includes(r.state)).length||0;
   const decisionWaiting=data.decisionReview?.filter(r=>['queued','retry','repeat'].includes(r.state)).length||0;
-  const silent=jobs.length&&jobs.every(j=>Date.now()-(j.progress?.at||j.issued||Date.now())>12*60000);
-  const state=data.paused?'管理員已暫停':silent?'超過 12 分鐘未回報，請查看 GitHub 執行狀態':
-    jobs.length?'正在驗證':data.versionPause?'上輪因版本更新暫停驗證，等待新版接續':data.deferred?'驗證延後，請核對版本':
+  const notices=jobs.map(job=>submissionState(job));
+  const live=jobs.filter((job,i)=>!notices[i]);
+  const state=data.paused?'管理員已暫停':live.length?'正在驗證':notices.find(Boolean)||(
+    data.validation?.isolated?'部分提交被拒，待重驗':data.versionPause?'上輪因版本更新暫停驗證，等待新版接續':data.deferred?'驗證延後，請核對版本':
     data.validation?.more?'等待下一批連續驗證':
     (rosterWaiting||decisionWaiting||lineWaiting&&!data.lineBatch.paused||queued&&!data.research?.batch?.paused)?'等待驗證':
-    lineWaiting?'流派批次已暫停':queued?'研究批次已暫停':'目前沒有執行中的驗證';
+    lineWaiting?'流派批次已暫停':queued?'研究批次已暫停':'目前沒有執行中的驗證');
   const cards=elStudy('div');cards.className='release-grid';
   const add=(name,value)=>{
     const box=elStudy('div');box.append(elStudy('small',name),elStudy('strong',value));cards.append(box);
@@ -973,7 +988,8 @@ function releasePanel(data){
     last?.errors?'驗證中斷，保留原策略':screenOnly(last||{})||'已完成';
   add('最近回報',last?[full.format(last.at),last.race,outcome].filter(Boolean).join(' · '):'尚無驗證紀錄');
   add('下次預定排程',full.format(next));
-  add('執行中組合',String(jobs.length));
+  add('執行中組合',String(live.length));
+  jobs.forEach((job,i)=>{if(notices[i])add(difficulties[job.level]+' · '+job.race,notices[i])});
   add('研究批次排隊中',String(queued));
   if(data.lineBatch)add('流派批次排隊中',String(lineWaiting));
   if(data.rosterReview)add('玩家配牌待驗證或複查',String(rosterWaiting));
@@ -1160,6 +1176,7 @@ function renderPolicyDetails(policy){
 }
 const studyLevels=['easy','normal','hard'];
 const validationPaths={
+    rescreen:['跨版重評','保留舊候選，使用新版本重新初選與配對，不合併跨版勝場。'],
   roster:['玩家配牌','依完整主牌與玩家連動分別驗證，通過後才套用。'],
     decision:['戰術分組','各族流派、難度及開局性格獨立比較。只採用通過正式配對檢定的組合。'],
   line:['流派自動優化','玩家主牌組與出牌連動產生候選，和各流派輪換先後手，通過獨立驗證才加入。'],
@@ -1411,7 +1428,7 @@ function learningRow(data,r,level){
   const info=r.levels[level],job=data.active?.find(j=>j.race===r.race&&j.level===level);
   const last=data.history.find(h=>h.race===r.race&&h.level===level)||info.previous;
   const stage=job?.progress?.stage;
-  const status=job?(stage==='screen'?'初選中':stage==='extend'?'初選加測中':stage==='trial'?'正式驗證中':'已領取'):progressLabels[info.state]||'待確認';
+  const status=submissionState(job)||(job?(stage==='screen'?'初選中':stage==='extend'?'初選加測中':stage==='trial'?'正式驗證中':'已領取'):progressLabels[info.state]||'待確認');
   return {job,info,last,status,route:pathLabel(job?.track||r.paths?.[level])};
 }
 function verdictLabel(h){
@@ -1451,7 +1468,7 @@ function paintLive(node,job){
     const total=formal?job.pairs:job.screenPairs;
     const progress=elStudy('progress');
     progress.max=total;progress.value=p.done;
-    const phase=formal?'正式驗證':p.stage==='extend'?'初選加測':'初選';
+    const phase=submissionState(job)||(formal?'正式驗證':p.stage==='extend'?'初選加測':'初選');
     progress.setAttribute('aria-label',job.race+difficulties[job.level]+phase);
     node.append(elStudy('b',phase+' · '+p.done+' / '+total+' 組'),progress,
       elStudy('div',formal||p.stage==='extend'?'入選 · '+job.options[p.variant]?.label:job.selectionId?'只測指定方案':'各方案使用同一組對局比較'));

@@ -2,7 +2,7 @@ import {coach} from './coach.mjs';
 import {filmStore} from './film.mjs';
 import {studyLessons} from './video-lessons.mjs';
 import {plan,reviewResearch,videoPlan,researchPlan,leaguePlan,lineEvidence,lineProposal,tacticBook,rosterPlan,rosterVariants,screenPairs,targetedRule} from './plans.mjs';
-import {decisionNames,decisionGroups,screenPlan,finishScreen,validScreen,validStudy,makeFixtures,pairingCoverage,opponentCounts} from './screen.mjs';
+import {validResult,decisionNames,decisionGroups,screenPlan,finishScreen,validScreen,validStudy,makeFixtures,pairingCoverage,opponentCounts} from './screen.mjs';
 import {newModel,trainingRows,trainMatch} from './study-model.mjs';
 import catalog from './catalog.json' with {type:'json'};
 import {buildDeck} from './room.mjs';
@@ -279,7 +279,9 @@ function preferredLine(pair){
 }
 function trialLines(job,wins,outcome){
   if(job.level==='easy'||!outcome||outcome.errors||!exact(wins,catalog.races))return null;
-  const grid=makeFixtures(job,catalog.races,LINE_NAMES);
+  // The 304-pair league screen uses styles. The independent holdout
+  // always rotates real lines, just like formal() and pairingCoverage().
+  const grid=makeFixtures({...job,league:false},catalog.races,LINE_NAMES);
   const rows=Object.fromEntries(catalog.races.map(other=>[other,Array.from({length:grid.own},()=>({wins:0,games:0}))]));
   for(let i=0;i<job.pairs;i++){
     const {other,ownRound}=grid.at(i);
@@ -816,7 +818,7 @@ export function createLearningInbox(sql,atomic){
     });
   }
   const jobOptions=j=>j.lineTest?.persona||j.lineTest?.roster?j.variants.map(v=>({label:v.key,notes:[j.lineTest.title]})):j.track==='audit'?[{label:j.trendN?'真人勝率退步複查':'現行策略對照內建打法',notes:['只標記退步，不自動停用']}]:j.variants.map(v=>preview(v.key,v.candidate[j.level][j.race],j.base[j.level][j.race]));
-  const active=s=>jobs(s).map(j=>({...(j.lineTest?.manualId&&{linePosition:j.lineTest.position}),batchId:j.batchId,selectionId:j.selectionId,level:j.level,race:j.race,track:j.track,options:jobOptions(j),
+  const active=s=>jobs(s).map(j=>({...(s.validation?.reason==='failure'&&s.validation.at>=j.issued&&{stalled:true}),...(j.lineTest?.manualId&&{linePosition:j.lineTest.position}),batchId:j.batchId,selectionId:j.selectionId,level:j.level,race:j.race,track:j.track,options:jobOptions(j),
     focus:j.focus,direct:j.direct,...(j.mix&&{mixed:true}),screenPairs:j.screenPairs,pairs:j.pairs,issued:j.issued,progress:j.progress}));
   // Exclude heartbeat ticks from the stamp so a live refresh reads only counters.
   const stamp=s=>[BUILD,s.revision,s.runVersion||0,s.coreVersion||0,s.lineBatchVersion||0,s.requestVersion||0,films.stamp(),Math.floor(Date.now()/86400000),s.scans||0,s.deferred?.at||0,s.versionPause?.at||0,s.lastRunner?.at||0,sql('SELECT max(seq) n FROM studies')[0].n||0].join('.');
@@ -944,6 +946,10 @@ export function createLearningInbox(sql,atomic){
         const retired=jobs(s).filter(j=>j.id&&Number.isSafeInteger(j.revision)).map(j=>({
           id:j.id,revision:j.revision,build:s.build,simulator:s.simulator
         }));
+        // Re-screen failed league nominations with this build. A heartbeat
+        // is not a receipt and contains no recoverable win counts.
+        for(const j of jobs(s))if(j.league&&j.experiment)
+          (s.retryStudies??={})[j.level+'|'+j.race]=j.experiment.round;
         // An in-flight screen has no result to reuse. Preserve the nomination
         // for a fresh screen, without counting a slot or carrying over scores.
         for(const job of jobs(s))if(job.track==='line'&&job.lineTest&&!job.lineTest.manualId&&s.lineCycle){
@@ -983,6 +989,10 @@ export function createLearningInbox(sql,atomic){
           for(const h of c.history)if(h.retest&&h.key===key&&h.start===item.lineTest.start){
             h.retest=false;h.reason='版本更新，保留歷史結果，待重新驗證';
           }
+        }else if(!item.lineTest&&!item.focus&&item.rule&&item.simulator!==SIMULATOR&&s.build>=240){
+          // A pending general rematch nominates the old rule for a fresh
+          // screen only. Never add pairs across simulator versions.
+          (s.rescreen??={})[key]={rule:item.rule,label:item.label,at:item.at};
         }else if(!item.experiment&&!item.lineTest)delete s.seen[key];
         delete s.retests[key];
       }
@@ -1122,6 +1132,10 @@ export function createLearningInbox(sql,atomic){
   function overview(s){
     const active=new Set(jobs(s).map(j=>[j.track,j.level,j.race,j.focus].join('|')));
     const queue=checks(s).map(row=>({...row,running:active.has([row.track,row.level,row.race,row.focus].join('|'))}));
+    for(const [key,entry] of Object.entries(s.rescreen||{})){
+      const [level,race]=key.split('|');
+      queue.push({key,level,race,track:'rescreen',label:entry.label,at:entry.at,running:active.has(['rescreen',level,race,''].join('|'))});
+    }
     return {queue,human:trends(),audits:s.audits||{},intervalDays:auditInterval/86400000};
   }
   function scheduleCheck(s,task,lane){
@@ -1166,7 +1180,36 @@ export function createLearningInbox(sql,atomic){
   // Reserve three of ten slots for exploration and two for weak races.
   // A quiet lane may borrow unused slots. Only completed research rotates
   // the card pool, independently of the human-data watermark.
-  function studies(s,lane,excluded,slot){
+
+  // Only anonymized solo outcomes count here. Partition by opponent AI race
+  // and difficulty, and use receipt order rather than the client clock.
+  function recentWeakness(){
+    const rows=sql(`SELECT race,level,count(*) games,sum(win) wins,max(seq) latest FROM (
+      SELECT a.race,a.level,a.seq,json_extract(t.body,'$.winner')=2 win,
+      row_number() OVER(PARTITION BY a.race,a.level ORDER BY a.seq DESC) pos
+      FROM ai_results a JOIN studies t ON a.seq=t.seq
+      WHERE a.level IN ('normal','hard') AND json_extract(t.body,'$.mode')='solo'
+        AND json_extract(t.body,'$.source') IS NULL AND json_extract(t.body,'$.winner') IN (1,2)
+    ) WHERE pos<=24 GROUP BY race,level HAVING count(*)>=6 AND 2*sum(win)<count(*)`);
+    return rows.sort((a,b)=>a.wins/a.games-b.wins/b.games||b.games-a.games);
+  }
+  function revisitDecision(s,excluded,rows){
+    for(const {level,race,latest} of rows){
+      const key=level+'|'+race;
+      if(excluded(level,race)||s.retests?.[key]||s.pivotSince?.[key]>=latest)continue;
+      const list=groups.filter(t=>t.level===level&&t.race===race&&
+        !openDecision(s,t)&&s.decisions?.[t.scope]!=='pivot');
+      const prior=t=>s.decisionResults[t.scope];
+      // Prefer a missed holdout with a low baseline, rotate equal choices.
+      list.sort((a,b)=>(s.pivotResults?.[a.scope]?.at||0)-(s.pivotResults?.[b.scope]?.at||0)||
+        (prior(a).pairs?prior(a).baseWins/prior(a).pairs:1)-(prior(b).pairs?prior(b).baseWins/prior(b).pairs:1));
+      const t=list[0];
+      if(t)return issueTrial(s,null,{level,race,track:'decision',
+        lineTest:{...t,coreVersion:s.coreVersion||0,refresh:latest},
+        variants:[{code:'pivot',key:decisionNames.pivot}]});
+    }
+  }
+  function studies(s,lane,excluded,slot,human=[]){
     const weak=[3,7].includes(slot);
     const candidates=[];
     for(const level of ['normal','hard']){
@@ -1177,9 +1220,10 @@ export function createLearningInbox(sql,atomic){
         const prior=s.history.find(h=>h.level===level&&h.race===race&&h.pairs>=TRIAL_PAIRS&&
           !h.errors&&!h.focus&&Number.isFinite(h.baseWins));
         const rate=prior?(prior.passed?prior.candidateWins:prior.baseWins)/prior.pairs:null;
-        const struggling=weak&&rate!=null&&rate<.5;
+        const live=human.find(t=>t.level===level&&t.race===race);
+        const struggling=weak&&(live||rate!=null&&rate<.5);
         candidates.push({level,race,key,at:last?.at||0,round:last?.round||0,
-          experiment:struggling?'weak':'explore',rank:struggling?rate:1});
+          experiment:struggling?'weak':'explore',rank:live?live.wins/live.games-1:struggling?rate:1});
       }
     }
     return candidates.sort((a,b)=>a.rank-b.rank||a.at-b.at);
@@ -1407,14 +1451,14 @@ export function createLearningInbox(sql,atomic){
   }
   function decisionReview(s){
     const states=new Map();
-    for(const j of Object.values(s.retests||{}))if(j.lineTest?.persona)states.set(j.lineTest.scope,'repeat');
-    for(const j of jobs(s))if(j.lineTest?.persona)states.set(j.lineTest.scope,'running');
+    for(const j of Object.values(s.retests||{}))if(j.lineTest?.persona&&!j.lineTest.refresh)states.set(j.lineTest.scope,'repeat');
+    for(const j of jobs(s))if(j.lineTest?.persona&&!j.lineTest.refresh)states.set(j.lineTest.scope,'running');
     return groups.map(({scope,level,race,index,persona,title})=>{
       const record=s.decisionResults?.[scope];
       const fresh=compatibleDecision(s,{title,race},record)&&(record.build===BUILD||closedDecision(record));
       const chosen=decisionNames[s.decisions?.[scope]];
       const state=states.get(scope)||(fresh&&record.state!=='repeat'?record.state:'queued');
-      return {level,race,index,persona,title,chosen,...(fresh?record:{}),state,carried:!!(fresh&&record.build<BUILD&&closedDecision(record))};
+      return {level,race,index,persona,title,chosen,...(fresh?record:{}),...(s.pivotResults?.[scope]&&{refinement:s.pivotResults[scope]}),state,carried:!!(fresh&&record.build<BUILD&&closedDecision(record))};
     });
   }
   function openDecision(s,t){
@@ -1441,9 +1485,14 @@ export function createLearningInbox(sql,atomic){
     const t=job.lineTest;
     metadata.decisionGroup=t.title;
     const state=outcome?.errors?'retry':extra.queued?'repeat':decision.passed?'adopted':decision.skipped?'skipped':'rejected';
-    const first=job.track==='repeat'?s.decisionResults?.[t.scope]?.screens||[]:metadata.screen;
+    const ledger=t.refresh?(s.pivotResults??={}):(s.decisionResults??={});
+    if(t.refresh){
+      metadata.refinement=true;
+      if(closedDecision({state}))(s.pivotSince??={})[job.level+'|'+job.race]=t.refresh;
+    }
+    const first=job.track==='repeat'?ledger[t.scope]?.screens||[]:metadata.screen;
     const screens=first.map(({label,better,worse,changedActions})=>({label,better,worse,changedActions}));
-    (s.decisionResults??={})[t.scope]={at:Date.now(),build:BUILD,coreVersion:t.coreVersion,title:t.title,state,
+    ledger[t.scope]={at:Date.now(),build:BUILD,coreVersion:t.coreVersion,title:t.title,state,
       reason:decision.reason,variant:metadata.variant,screens,
       ...(outcome?.pairs&&!outcome.errors&&{pairs:outcome.pairs,baseWins:outcome.baseWins,candidateWins:outcome.candidateWins})};
   }
@@ -1543,6 +1592,19 @@ export function createLearningInbox(sql,atomic){
       if(selected)return selected;
     }
     if(!reindex(s)||!backfill(s))return null;
+    if(league&&slot!==null){
+      for(const [key,round] of Object.entries(s.retryStudies||{})){
+        const [level,race]=key.split('|');
+        if((lane&&level!==lane)||excluded(level,race)||s.retests?.[key])continue;
+        const variants=leaguePlan({level,race,catalog,current:s.policy[level][race],round,samples:recent(race),negative:negative(race,level)});
+        if(variants.length)return issueTrial(s,lane,{level,race,key,track:'league',variants,experiment:true,round,compete:true});
+      }
+    }
+    if(slot!==null)for(const [key,entry] of Object.entries(s.rescreen||{})){
+      const [level,race]=key.split('|');
+      if((lane&&level!==lane)||excluded(level,race)||s.retests?.[key])continue;
+      return issueTrial(s,lane,{level,race,key,track:'rescreen',variants:[{key:entry.label,rule:entry.rule}]});
+    }
     const cohorts=evidence();
     // Upgrade covered races in small batches without replaying their model updates.
     if(s.scopeScan?.length){
@@ -1590,6 +1652,11 @@ export function createLearningInbox(sql,atomic){
     const waiting=checks(s).filter(t=>(!lane||lane===t.level)&&!excluded(t.level,t.race));
     const repeat=waiting.find(t=>t.track==='repeat');
     if(repeat)return scheduleCheck(s,repeat,lane);
+    const weak=decisionStudy&&evolve&&!lane&&[3,7].includes(slot)?recentWeakness():[];
+    if(slot===7&&weak.length){
+      const candidate=revisitDecision(s,excluded,weak);
+      if(candidate)return candidate;
+    }
     if(evolve&&!lane&&slot!==null&&([0,3,6,9].includes(slot)||(!tasks.length&&!waiting.length&&!pendingResearch().size))){
       const scheduled=nextLine(s,excluded);
       if(scheduled)return scheduled;
@@ -1623,15 +1690,16 @@ export function createLearningInbox(sql,atomic){
       return scheduleCheck(s,waiting[0],lane);
     const network=model(),screened=videos?screenedRules():null;
     if(slot!==null){
-      const next=studies(s,lane,excluded,slot)[0];
+      const next=studies(s,lane,excluded,slot,weak)[0];
       if(next)tasks[[1,3,4,7,8].includes(slot)?'unshift':'push'](next);
     }
     for(const {race,level,key,latest,n,lesson,experiment,round} of tasks){
       const current=s.policy[level][race];
-      const compete=league&&experiment&&round%2===0&&!current?.catBudget;
+      const compete=league&&experiment&&experiment!=='weak'&&round%2===0&&!current?.catBudget;
       const previous=s.studies?.[key];
       const {track,variants,targets}=experiment?{track:compete?'league':experiment,
-        variants:(compete?leaguePlan:researchPlan)({race,level,samples:recent(race),negative:negative(race,level),catalog,current,round,
+        variants:(compete?leaguePlan:researchPlan)({race,level,weak:experiment==='weak',
+          samples:recent(race).slice(0,experiment==='weak'?60:240),negative:negative(race,level).slice(0,experiment==='weak'?24:240),catalog,current,round,
           forks:previous?.build===BUILD?previous.forks:null})}:
         lesson?{track:'video',variants:videoPlan(lesson,level,catalog,current).filter(v=>
           !screened.has(researchSignature(level,race,current,v.rule)))}:
@@ -1764,7 +1832,7 @@ export function createLearningInbox(sql,atomic){
     v.at=Date.now();v.submitted++;
     if(body.result&&!body.screen.some(x=>x.errors)&&!body.follow?.errors)v.formal++;
     if(token&&!body.result?.errors&&!s.history[0]?.queued){
-      if(job.lineTest?.roster||job.lineTest?.persona)v.studyClosed=(v.studyClosed||0)+1;
+      if(job.lineTest?.roster||job.lineTest?.persona&&!job.lineTest.refresh)v.studyClosed=(v.studyClosed||0)+1;
     }
     if(body.result?.errors){
       v.errors++;
@@ -1778,7 +1846,7 @@ export function createLearningInbox(sql,atomic){
   function nextContinuous(s,v,parallel=null){
     if(s.paused)return null;
     if(!parallel&&jobs(s).length)return jobs(s)[0];
-    const excluded=parallel||(()=>false);
+    const excluded=parallel||((level,race)=>v.blocked?.includes(level+'|'+race));
     // Defer a failed item behind another job when possible. A second error
     // leaves just that item in the durable queue for a later invocation.
     const skip=id=>(v.failures[id]||0)>=2||id===v.lastFailed;
@@ -1882,7 +1950,7 @@ export function createLearningInbox(sql,atomic){
     const more=v.mode==='continuous'&&limited&&pending&&!s.paused&&v.batch<5&&!v.held&&!jobs(s).length;
     v.reason=s.paused?'paused':b.reason;
     if(v.reason==='empty'){
-      if(Object.keys(v.failures).length)v.reason='retry';
+      if(v.isolated||Object.keys(v.failures).length)v.reason='retry';
       else if(pending||s.batch?.paused&&pendingResearch().size||s.lineBatch?.paused&&s.lineBatch.rows.some(r=>!r.state))
         v.reason='waiting';
     }
@@ -1896,6 +1964,37 @@ export function createLearningInbox(sql,atomic){
     delete s.deferred;
     s.lastRunner={at:Date.now(),build:b.build};
     save(s);
+  }
+
+  // Private diagnostic receipts. No reports, candidate decks or runner keys.
+  // Keep the latest aggregate per cohort, never use it as a holdout.
+  sql('CREATE TABLE IF NOT EXISTS rejected_submits(slot TEXT PRIMARY KEY, body TEXT NOT NULL)');
+  function isolateSubmission(b,reason){
+    const s=state(),v=s.validation,j=jobs(s).find(x=>x.id===b.id);
+    if(!j||s.paused||!compatibleRunner(b)||b.build!==BUILD||j.revision!==b.revision||
+       !validRun(b.run)||!v||v.reason!=='running'||v.id!==b.run.id||v.batch!==b.run.batch||
+       v.mode!==b.run.mode||!!v.owners!==!!b.run.seat||
+       (v.owners?v.owners[b.run.seat]:v.held)!==j.id)return;
+    const key=j.level+'|'+j.race,token=itemId(s,j),now=Date.now();
+    const safe=validResult(b.result,j.pairs);
+    const receipt={at:now,reason,build:BUILD,level:j.level,race:j.race,track:j.track,
+      variant:Number.isInteger(b.variant)?b.variant:null,done:j.progress?.done||0,
+      ...(safe&&{result:b.result})};
+    sql('INSERT OR REPLACE INTO rejected_submits VALUES(?,?)',key,JSON.stringify(receipt));
+    if(j.experiment&&j.league)(s.retryStudies??={})[key]=j.experiment.round;
+    if(!j.experiment&&!j.videoKey&&!j.lineTest&&!j.direct&&!j.focus)delete s.seen[key];
+    if(j===s.job)s.job=null;
+    else delete s.lanes[s.lanes[j.id]?j.id:j.level];
+    if(v.owners)delete v.owners[b.run.seat];
+    else delete v.held;
+    (v.blocked??=[]).push(key);
+    v.isolated=(v.isolated||0)+1;
+    v.errors++;v.at=now;
+    if(token)v.failures[token]=2;
+    v.lastError={at:now,level:j.level,race:j.race,status:400,reason,done:receipt.done,pairs:j.pairs};
+    s.runVersion=(s.runVersion||0)+1;
+    save(s);
+    return send({error:'提交未通過檢查，未採用，留待下輪重驗',reason,isolated:true,passed:false},400);
   }
   function control(path,b){
     const s=state();
@@ -2061,13 +2160,16 @@ export function createLearningInbox(sql,atomic){
          (job.track==='repeat'
            ?JSON.stringify(s.policy[job.level][job.race])!==JSON.stringify(job.base[job.level][job.race])
            :JSON.stringify(s.policy[job.level])!==JSON.stringify(job.base[job.level])))return conflict();
-      const invalid=()=>fail('初選資料或入選方案不符');
+      // Only an authenticated submit rejected by this validator can release
+      // its own seat. Do not absorb stale versions, auth or storage failures.
+      const invalid=(reason='初選資料或入選方案不符')=>
+        (b.isolate===true&&isolateSubmission(b,reason))||fail(reason);
       const key=job.level+'|'+job.race,repeat=job.track==='repeat',audit=job.track==='audit';
       if(job.direct){
         if(!Array.isArray(b.screen)||b.screen.length||b.variant!==0)return invalid();
       }else if(!validScreen(b.screen,job.screenPairs,job.variants?.length,{allowErrors:true,requireCoverage:true}))return invalid();
       const measured=job.league&&!b.screen.some(r=>r.errors);
-      if(measured?!validStudy(b.study,b.screen,job.reference):b.study!==undefined)return invalid();
+      if(measured?!validStudy(b.study,b.screen,job.reference):b.study!==undefined)return invalid('聯賽對手風格或參照資料不符');
       const plan=job.direct?(b.follow===undefined?{index:0}:null):finishScreen(job,b.screen,b.follow);
       if(!plan)return invalid();
       const index=plan.index;
@@ -2078,7 +2180,7 @@ export function createLearningInbox(sql,atomic){
       // cumulative 1024 pairs. No third look and no reuse of screening games.
       let decision=skipped?{passed:false,skipped:true,reason:skipReason}:
         gate(b.result,TRIAL_PAIRS,audit ? .025 : .020);
-      if(!decision||(!skipped&&index<0&&b.result.errors!==TRIAL_PAIRS))return invalid();
+      if(!decision||(!skipped&&index<0&&b.result.errors!==TRIAL_PAIRS))return invalid('正式驗證配對總數或勝場不符');
       if((job.lineTest||job.direct||job.focus||job.selectionId||job.batchId)&&b.lineWins!==undefined)return invalid();
       const complete=!skipped&&!b.result.errors;
       const spill=job.track==='focus'&&b.control&&validScreen([b.control],144,1,{requireCoverage:true})&&
@@ -2159,7 +2261,7 @@ export function createLearningInbox(sql,atomic){
       if(job.track==='focus'&&complete)extra.controlPairs=144;
       if(b.lineWins!==undefined){
         const rows=trialLines(job,b.lineWins,b.result);
-        if(!rows)return invalid();
+        if(!rows)return invalid('流派勝場與正式配對不符');
         recordLines(job,rows);
       }
       const options=jobOptions(job);
@@ -2235,7 +2337,10 @@ export function createLearningInbox(sql,atomic){
       }else if(job.lineTest){
         if(job.lineTest.manualId)metadata.manualLine=s.lineBatch.rows[job.lineTest.position].name;
         finishLine(s,job,outcome,decision,extra);
+      }else if(job.track==='rescreen'){
+        if((skipped||complete)&&s.rescreen)delete s.rescreen[key];
       }else if(job.experiment){
+        if((skipped||complete)&&job.league&&s.retryStudies)delete s.retryStudies[key];
         if(skipped||complete)(s.experiments??={})[key]={at:Date.now(),round:job.experiment.round+1};
       }else if(!job.direct&&!job.focus){
         if(skipped)s.review[key]='等待新戰況';
@@ -2271,7 +2376,7 @@ export function createLearningInbox(sql,atomic){
       }
       sql("UPDATE research_queue SET stage='cancelled' WHERE stage='queued'");
       if(s.lineBatch)for(const row of s.lineBatch.rows)if(!row.state)row.state='cancelled';
-      s.requests=[];s.retests={};s.targets={};s.audits={};s.scopeScan=[];
+      s.rescreen={};s.retryStudies={};s.requests=[];s.retests={};s.targets={};s.audits={};s.scopeScan=[];
     }
     cancelTrials(s);s.revision++;save(s);
     return ok();

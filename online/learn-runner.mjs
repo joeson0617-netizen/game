@@ -152,7 +152,13 @@ export async function train({origin,key,level,selectedOnly=false,continuous=fals
   async function call(body,timeout=30000){
     const r=await request(endpoint,{method:'POST',redirect:'error',signal:AbortSignal.timeout(timeout),
       headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify({build:BUILD,simulator:SIMULATOR,...body})});
-    if(!r.ok)throw Error('驗證服務回應 '+r.status);
+    if(!r.ok){
+      if(r.status===400&&body.action==='submit'&&body.isolate){
+        const rejected=await r.json().catch(()=>null);
+        if(rejected?.isolated===true&&rejected.passed===false)return rejected;
+      }
+      throw Error('驗證服務回應 '+r.status+' ('+body.action+')');
+    }
     const data=await r.json();if(!data.ok)throw Error('驗證服務回應格式錯誤');
     if(data.versionChanged!==undefined&&(data.versionChanged!==true||data.runnerBuild!==BUILD||
         !Number.isSafeInteger(data.workerBuild)||data.workerBuild<=BUILD||data.passed!==false||
@@ -184,7 +190,7 @@ export async function train({origin,key,level,selectedOnly=false,continuous=fals
       result.more?'將接續下一批。':'');
     onFinish(result);
   };
-  let validated=0,selectionId;
+  let validated=0,selectionId,isolated=0;
   const visited=[];
   try{
     for(let n=0;n<maxScreens&&validated<maxTrials;n++){
@@ -220,7 +226,12 @@ export async function train({origin,key,level,selectedOnly=false,continuous=fals
       const output=await compare(job,play,playVariants,progress);
       const upgrade=await progress.finish();
       if(upgrade)return stopForUpgrade(upgrade);
-      const decision=await call({action:'submit',id:job.id,revision:job.revision,...output});
+      const decision=await call({action:'submit',id:job.id,revision:job.revision,...output,...(run&&{isolate:true,run})});
+      if(decision.isolated===true&&decision.passed===false){
+        isolated++;deferredKeys.add(cohort);
+        console.warn('::warning::'+job.level+' '+job.race+' 提交 HTTP 400，服務已隔離，未採用，接續其餘工作');
+        continue;
+      }
       if(decision.versionChanged)return stopForUpgrade(decision);
       for(const [i,row] of output.screen.entries()){
         const state=row.errors?'中斷':row.aliasOf>=0?'與方案 '+(row.aliasOf+1)+' 相同':!changed(row)?'無變化略過':i===output.variant?'入選':'未入選';
@@ -264,7 +275,7 @@ export async function train({origin,key,level,selectedOnly=false,continuous=fals
   await finish(reason);
   if(deferredKeys.size){
     console.warn('本輪中斷',deferredKeys.size,'項',Array.from(deferredKeys).join('、'));
-    if(!continuous&&deferredKeys.size===decisions.length)throw Error('本輪驗證全部中斷，未套用策略');
+    if(isolated&&!decisions.length||!continuous&&deferredKeys.size===decisions.length+isolated)throw Error('本輪驗證全部中斷，未套用策略');
   }
   if(!decisions.length)console.log('暫停中或目前無新候選策略。');
   return decisions;

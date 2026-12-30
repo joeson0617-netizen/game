@@ -4,7 +4,7 @@ const fields=['pairs','better','worse','same','baseWins','candidateWins','errors
 const validPairs=n=>Number.isSafeInteger(n)&&n>0&&n<=2000;
 
 // The treatment is one bounded decision rule. No policy or deck replacement.
-export const decisionNames={tempo:'攻守節奏',reserve:'防牌與反制',finish:'終盤得分'};
+export const decisionNames={tempo:'攻守節奏',reserve:'防牌與反制',finish:'終盤得分',pivot:'性格應變'};
 export const personaNames={assault:'進攻型',guard:'防守型',adaptive:'自適應型'};
 export function decisionGroups(names){
   const rows=[],personas=Object.keys(personaNames),levels=['normal','hard'];
