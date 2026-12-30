@@ -8,8 +8,8 @@
   <meta name="theme-color" content="#090f1e">
   <title>回報後台｜星靈王 XTCG</title>
   <link rel="icon" href="/icon-192.png">
-  <link rel="stylesheet" href="/admin/admin.css">
-  <script type="module" src="/admin/admin.js"></script>
+  <link rel="stylesheet" href="/admin/admin.css?v=242">
+  <script type="module" src="/admin/admin.js?v=242"></script>
 </head>
 <body>
   <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" class="symbols" aria-hidden="true">
@@ -59,7 +59,7 @@
           <summary>發布檢查與驗證排程</summary>
           <div id="releaseHealth"></div>
           <p>台灣時間每日 11:37、23:37，GitHub 可能延後執行。程式連線只代表已向伺服器查詢工作，結案結果請查看歷次驗證。</p>
-          <p>在 <a href="https://github.com/joeson0617-netizen/game/actions/workflows/learn-ai.yml" target="_blank" rel="noopener">GitHub Actions</a> 開啟 Run workflow，只勾選「連續驗證」即可接續現有研究與流派批次，再接續尚未完成的戰術性格分組。每批至多 60 項，滿 180 分鐘後不再領取新工作。最多自動接續至第 5 批，佇列清空就結束。單項中斷會重試一次，再失敗則保留到下一輪。</p>
+          <p>在 <a href="https://github.com/joeson0617-netizen/game/actions/workflows/learn-ai.yml" target="_blank" rel="noopener">GitHub Actions</a> 開啟 Run workflow，只勾選「連續驗證」即可優先處理手動排入項目，並接續研究、流派、玩家配牌和戰術性格分組。每批至多 60 項，滿 180 分鐘後不再領取新工作。最多自動接續至第 5 批，佇列清空就結束。單項中斷會重試一次，再失敗則保留到下一輪。</p>
           <button id="releaseCheck" type="button">檢查網站版本</button>
           <p id="releaseResult" role="status"></p>
         </details>
@@ -77,6 +77,7 @@
         <p>學習資料包含匿名學習與已補入的舊版手動戰況。僅供分析的手動回報不參與訓練，也不匯出。</p>
         <nav class="studyNav" aria-label="學習中心導覽">
           <a href="#studyOverviewTitle">成效總覽</a>
+          <a href="#priorityTitle">手動排入</a>
           <a href="#researchTitle">批次驗證</a>
           <a href="#lineBatchTitle">流派批次</a>
           <a href="#rosterTitle">玩家配牌</a>
@@ -94,6 +95,8 @@
         </nav>
         <h2 id="studyOverviewTitle">學習成效總覽</h2>
         <div id="studyOverview"></div>
+        <h2 id="priorityTitle">手動排入驗證</h2>
+        <section id="priorityPanel" aria-labelledby="priorityTitle"></section>
         <h2 id="researchTitle">AI 研究批次驗證</h2>
         <section id="researchBatch" aria-labelledby="researchTitle"></section>
         <h2 id="lineBatchTitle">流派批次優化</h2>

@@ -1160,6 +1160,7 @@ export function createLearningInbox(sql,atomic){
     if(track==='repeat'&&retry.videoKey)job.videoKey=retry.videoKey;
     if(track==='repeat'&&retry.batchId)job.batchId=retry.batchId;
     if(track==='repeat'&&retry.selectionId)job.selectionId=retry.selectionId;
+    if(s.priorityIds?.includes(checkId(task)))job.priorityId=checkId(task);
     if(lane)(s.lanes??={})[lane]=job;
     else s.job=job;
     s.scans=(s.scans||0)+1;
@@ -1476,6 +1477,9 @@ export function createLearningInbox(sql,atomic){
       pending.find(t=>!prior(t))||
       pending.sort((a,b)=>prior(a).at-prior(b).at)[0];
     if(!test)return null;
+    return issueDecision(s,test);
+  }
+  function issueDecision(s,test){
     const {level,race,scope}=test;
     const variants=Object.entries(decisionNames).filter(([code])=>code!==s.decisions?.[scope])
       .map(([code,key])=>({code,key}));
@@ -1554,6 +1558,9 @@ export function createLearningInbox(sql,atomic){
   function claimRoster(s,excluded,skip=()=>false){
     const t=pendingRosters(s,excluded,skip);
     if(!t)return null;
+    return issueRoster(s,t);
+  }
+  function issueRoster(s,t){
     const {scope,level,race,index,title,persona,check,trendN}=t;
     const reports=check?[]:sql(`SELECT json_remove(body,'$.replays','$.decisions','$.tactics') body
       FROM studies WHERE seq IN (SELECT DISTINCT seq FROM observations WHERE race=? ORDER BY seq DESC LIMIT 240)
@@ -1565,6 +1572,94 @@ export function createLearningInbox(sql,atomic){
     return issueTrial(s,null,{level,race,track:'roster',variants,lineTest:{
       roster:true,scope,level,race,index,baseIndex:index,formStyle:persona,title,check:!!check,trendN,through:t.through,
       games,lists,club,coreVersion:s.coreVersion||0}});
+  }
+  // Priorities point at existing work. Never accept a rule, result or candidate from the browser.
+  const checkId=t=>t.track==='focus'?'f:'+t.slot+'|'+t.at:'r:'+t.key+'|'+t.at;
+  function priorityList(s,rosters,decisions,queue){
+    const ids=s.priorityIds||[],rank=new Map(ids.map((id,i)=>[id,i+1]));
+    const rows=[];
+    const add=(id,kind,t,title,running)=>{
+      if(!running||rank.has(id))rows.push({id,kind,title,level:t.level,race:t.race,rank:rank.get(id)||0,running});
+    };
+    for(const t of queue){
+      if(t.track==='repeat'||t.track==='focus')add(checkId(t),t.track,t,t.label,t.running);
+      if(t.track==='rescreen')add(checkId(t),'repeat',t,'跨版重評 · '+t.label,t.running);
+    }
+    for(const [list,kind,token] of [[rosters,'roster',rosterId],[decisions,'decision',decisionId]]){
+      for(const t of list)if(['queued','retry','alert','running'].includes(t.state))
+        add(token(t.scope||[t.level,t.race,t.index,t.persona].join('|')),kind,t,t.title,t.state==='running');
+    }
+    const repeats=new Map(queue.filter(t=>t.track==='repeat'&&!t.running&&!rank.has(checkId(t))).map(t=>[t.key,checkId(t)]));
+    for(const row of rows){
+      const prerequisite=repeats.get(row.level+'|'+row.race);
+      if(prerequisite&&row.kind!=='repeat')row.requires=prerequisite;
+    }
+    rows.sort((a,b)=>(a.rank||Infinity)-(b.rank||Infinity));
+    return {version:s.priorityVersion||0,rows};
+  }
+  function reviewPanels(s){
+    const rosterReviewRows=rosterReview(s),decisionReviewRows=decisionReview(s),info=overview(s);
+    return {rosterReview:rosterReviewRows,decisionReview:decisionReviewRows,overview:info,
+      priorities:priorityList(s,rosterReviewRows,decisionReviewRows,info.queue)};
+  }
+  function changePriority(s,b){
+    if(!exact(b,['action','op','build','revision','version','ids'])||!['add','remove'].includes(b.op)||
+      !Array.isArray(b.ids)||!b.ids.length||b.ids.length>2048||new Set(b.ids).size!==b.ids.length||
+      b.ids.some(id=>typeof id!=='string'||id.length>128))return fail('請選擇有效的驗證項目');
+    if(b.build!==BUILD||b.revision!==s.revision||b.version!==(s.priorityVersion||0))return conflict();
+    const {rows}=reviewPanels(s).priorities;
+    const allowed=new Set(rows.filter(r=>!r.running&&!!r.rank===(b.op==='remove')).map(r=>r.id));
+    if(b.ids.some(id=>!allowed.has(id)))return fail('項目已變更或正在驗證，請重新整理',409);
+    const selected=new Set(b.ids);
+    if(b.op==='add'&&rows.some(r=>selected.has(r.id)&&r.requires&&!selected.has(r.requires)))
+      return fail('同難度與種族有尚未完成的複驗，請一併勾選',409);
+    const ids=new Set(rows.filter(r=>r.rank).map(r=>r.id));
+    for(const id of b.ids)b.op==='add'?ids.add(id):ids.delete(id);
+    s.priorityIds=[...ids];
+    s.priorityVersion=(s.priorityVersion||0)+1;
+    s.runVersion=(s.runVersion||0)+1;
+    save(s);
+    return ok({priorities:reviewPanels(s).priorities});
+  }
+  // Respect seat boundaries, independent seeds, per-scope retries and the original batch limits.
+  function prioritized(s,excluded,skip,allowRoster,allowDecision,groupsOnly=false,probe=false){
+    if(!s.priorityIds?.length)return null;
+    let tasks,rosters;
+    const active=new Set(jobs(s).map(j=>j.priorityId));
+    for(const id of s.priorityIds){
+      if(skip(id)||active.has(id))continue;
+      if(id.startsWith('p:')||id.startsWith('d:')){
+        const roster=id.startsWith('p:'),scope=id.slice(2);
+        if(roster?!allowRoster:!allowDecision)continue;
+        const t=roster?(rosters??=rosterReview(s)).find(r=>r.scope===scope):groups.find(r=>r.scope===scope);
+        if(!t||excluded(t.level,t.race)||s.retests?.[t.level+'|'+t.race])continue;
+        if(roster?!['queued','retry','alert'].includes(t.state):!openDecision(s,t))continue;
+        if(probe)return true;
+        return roster?issueRoster(s,t):issueDecision(s,t);
+      }
+      if(groupsOnly)continue;
+      const t=(tasks??=overview(s).queue).find(r=>['focus','repeat','rescreen'].includes(r.track)&&checkId(r)===id);
+      if(!t||t.running||excluded(t.level,t.race)||t.track!=='repeat'&&s.retests?.[t.key])continue;
+      if(probe)return true;
+      if(t.track==='rescreen'){
+        const {key,level,race}=t,entry=s.rescreen[key];
+        return issueTrial(s,null,{level,race,key,track:t.track,variants:[{key:entry.label,rule:entry.rule}]});
+      }
+      return scheduleCheck(s,t,null);
+    }
+    return null;
+  }
+  function priorityReceipt(s,job,extra,outcome,key){
+    if(!job.priorityId)return;
+    extra.priorityTitle=job.lineTest?.title||job.variants[0].key;
+    extra.priorityKind=job.track==='rescreen'?'repeat':job.track;
+    if(outcome?.errors&&!(job.track==='focus'&&!s.targets?.[key+'|'+job.focus]))return;
+    const i=s.priorityIds?.indexOf(job.priorityId)??-1;
+    if(i<0)return;
+    // A required second round replaces its own entry instead of duplicating it.
+    if(extra.queued)s.priorityIds[i]=checkId({key,at:s.retests[key].at});
+    else s.priorityIds.splice(i,1);
+    s.priorityVersion=(s.priorityVersion||0)+1;
   }
   function finishRoster(s,job,outcome,decision,extra,metadata){
     const t=job.lineTest;
@@ -1592,6 +1687,10 @@ export function createLearningInbox(sql,atomic){
       if(selected)return selected;
     }
     if(!reindex(s)||!backfill(s))return null;
+    if(!lane&&decisionStudy&&evolve&&slot!==null){
+      const first=prioritized(s,excluded,()=>false,playerStudy,true);
+      if(first)return first;
+    }
     if(league&&slot!==null){
       for(const [key,round] of Object.entries(s.retryStudies||{})){
         const [level,race]=key.split('|');
@@ -1755,6 +1854,8 @@ export function createLearningInbox(sql,atomic){
     if(lineTest){
       s.scans=(s.scans||0)+1;
       trial.lineTest=lineTest;
+      const id=lineTest.roster?rosterId(lineTest.scope):lineTest.persona&&!lineTest.refresh?decisionId(lineTest.scope):null;
+      if(id&&s.priorityIds?.includes(id))trial.priorityId=id;
       trial.screenPairs=Math.max(screenPairs,2*catalog.races.reduce((sum,r)=>sum+LINE_NAMES[r].length+(base[level][r]?.lineLab?.extra?.length||0),0));
     }
     if(!lesson&&!lineTest&&!compete&&level!=='easy')trial.mix=mixedPool(s,level);
@@ -1764,6 +1865,10 @@ export function createLearningInbox(sql,atomic){
       trial.league=true;
       trial.screenPairs=2*screenPairs;
       if(s.reference)trial.reference={build:s.reference.build,rule:s.reference.policy[level][race]??null};
+    }
+    if(track==='rescreen'){
+      const id=checkId({key,at:s.rescreen[key].at});
+      if(s.priorityIds?.includes(id))trial.priorityId=id;
     }
     if(batchId)trial.batchId=batchId;
     if(selectionId)trial.selectionId=selectionId;
@@ -1788,6 +1893,7 @@ export function createLearningInbox(sql,atomic){
   const researchId=(s,key)=>'r:'+s.batch?.id+':'+key;
   const lineId=(s,i)=>'l:'+s.lineBatch?.id+':'+i;
   function itemId(s,job){
+    if(job.priorityId)return job.priorityId;
     if(job.lineTest?.roster)return rosterId(job.lineTest.scope);
     if(job.lineTest?.persona)return decisionId(job.lineTest.scope);
     return job.lineTest?.manualId?lineId(s,job.lineTest.position):
@@ -1851,6 +1957,8 @@ export function createLearningInbox(sql,atomic){
     // leaves just that item in the durable queue for a later invocation.
     const skip=id=>(v.failures[id]||0)>=2||id===v.lastFailed;
     const pick=()=>{
+      const first=prioritized(s,excluded,skip,v.playerStudy,v.decisionStudy);
+      if(first)return first;
       const repeat=checks(s).find(t=>{
         if(t.track!=='repeat'||excluded(t.level,t.race))return false;
         const id=itemId(s,s.retests[t.key]);
@@ -1911,13 +2019,14 @@ export function createLearningInbox(sql,atomic){
         const skip=id=>(v.failures[id]||0)>=2||id===v.lastFailed;
         const roster=()=>v.playerStudy&&claimRoster(s,exclude,skip);
         const decision=()=>claimDecision(s,exclude,skip);
-        job=v.claimed%2?decision()||roster():roster()||decision();
+        job=prioritized(s,exclude,skip,v.playerStudy,v.decisionStudy,true)||(v.claimed%2?decision()||roster():roster()||decision());
       }
     }
     return claim(job);
   }
   function batchWork(s,v){
     const ready=id=>(v.failures[id]||0)<2;
+    if(prioritized(s,()=>false,id=>!ready(id),v.playerStudy,v.decisionStudy,false,true))return true;
     if(!s.batch?.paused&&[...pendingResearch()].some(key=>ready(researchId(s,key))))return true;
     if(!s.lineBatch?.paused&&s.lineBatch?.rows.some((row,i)=>!row.state&&ready(lineId(s,i))))return true;
     if(v.playerStudy&&pendingRosters(s,()=>false,id=>!ready(id)))return true;
@@ -2049,6 +2158,7 @@ export function createLearningInbox(sql,atomic){
       }
       return ok({records:records.sort((a,b)=>(b.id||0)-(a.id||0)).slice(0,30)});
     }
+    if(path==='prioritize')return changePriority(s,b);
     if(path==='selectTrial'||path==='cancelSelection')return changeSelection(s,b,path);
     if(['filmList','filmImport','filmReview'].includes(path)){
       return films.control(path,b,BUILD,()=>videoStudies(s).filter(v=>v.kind==='batch'));
@@ -2056,7 +2166,7 @@ export function createLearningInbox(sql,atomic){
     if(path==='watch'){
       const tick={stamp:stamp(s),active:active(s)};
       if(b.stamp===tick.stamp)return ok(tick);
-      return ok({...tick,...current(s),coreSince:coreRanges(s).since,decisionReview:decisionReview(s),rosterReview:rosterReview(s),validation:runView(s),lineBatch:lineBatchView(s),lineEvolution:lineOverview(s),research:researchBoard(s),requests:selectionList(s),overview:overview(s),lineStats:lineStats(s),progress:progress(s),videos:videoStudies(s),history:s.history,paused:s.paused,
+      return ok({...tick,...current(s),coreSince:coreRanges(s).since,...reviewPanels(s),validation:runView(s),lineBatch:lineBatchView(s),lineEvolution:lineOverview(s),research:researchBoard(s),requests:selectionList(s),lineStats:lineStats(s),progress:progress(s),videos:videoStudies(s),history:s.history,paused:s.paused,
         canRollback:!!s.previous,training:summary(),lastRunner:s.lastRunner||null,deferred:s.deferred||null,versionPause:s.versionPause||null});
     }
     if(path==='dashboard'){
@@ -2067,7 +2177,7 @@ export function createLearningInbox(sql,atomic){
       const total=sql('SELECT count(*) n FROM studies')[0].n;
       reindex(s);backfill(s);
       const pendingJobs=jobs(s).map(({race,level})=>({race,level}));
-      return ok({...current(s),...(b.before==null?{coreSince:coreRanges(s).since,lineNames:LINE_NAMES,decisionReview:decisionReview(s),rosterReview:rosterReview(s),lineEvolution:lineOverview(s),validation:runView(s),lineBatch:lineBatchView(s),research:researchBoard(s),requests:selectionList(s),overview:overview(s),lineStats:lineStats(s),progress:progress(s),videos:videoStudies(s),lastRunner:s.lastRunner||null,deferred:s.deferred||null,versionPause:s.versionPause||null,training:summary(),stamp:stamp(s),active:active(s)}:{}),manualHistory:b.manualHistory===true,total,paused:s.paused,canRollback:!!s.previous,history:s.history,pendingJobs,pending:pendingJobs[0]||null,next,
+      return ok({...current(s),...(b.before==null?{coreSince:coreRanges(s).since,lineNames:LINE_NAMES,...reviewPanels(s),lineEvolution:lineOverview(s),validation:runView(s),lineBatch:lineBatchView(s),research:researchBoard(s),requests:selectionList(s),lineStats:lineStats(s),progress:progress(s),videos:videoStudies(s),lastRunner:s.lastRunner||null,deferred:s.deferred||null,versionPause:s.versionPause||null,training:summary(),stamp:stamp(s),active:active(s)}:{}),manualHistory:b.manualHistory===true,total,paused:s.paused,canRollback:!!s.previous,history:s.history,pendingJobs,pending:pendingJobs[0]||null,next,
         ...pageReviews(rows.slice(0,30))});
     }
     if(path==='selectedTrial'){
@@ -2346,6 +2456,7 @@ export function createLearningInbox(sql,atomic){
         if(skipped)s.review[key]='等待新戰況';
         else if(b.result.errors)delete s.seen[key];
       }
+      priorityReceipt(s,job,extra,outcome,key);
       s.history.unshift({at:Date.now(),id:s.revision+1,build:BUILD,runnerBuild:b.build,level:job.level,race:job.race,...metadata,...extra,...outcome,...decision});
       if(s.history.length>60){
         const old=s.history[60];
@@ -2376,6 +2487,7 @@ export function createLearningInbox(sql,atomic){
       }
       sql("UPDATE research_queue SET stage='cancelled' WHERE stage='queued'");
       if(s.lineBatch)for(const row of s.lineBatch.rows)if(!row.state)row.state='cancelled';
+      s.priorityIds=[];
       s.rescreen={};s.retryStudies={};s.requests=[];s.retests={};s.targets={};s.audits={};s.scopeScan=[];
     }
     cancelTrials(s);s.revision++;save(s);

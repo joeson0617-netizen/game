@@ -365,7 +365,7 @@ function summarizeCoverage(out){
   out.affectedRaces=rows.filter(r=>r.affected>0).length;
 }
 if(!isMainThread&&workerData?.xtcgTrial){
-  const {job,start,stride,variants,observe}=workerData,match=createArena(job);
+  const {job,cursor,variants,observe}=workerData,match=createArena(job);
   const results=variants.map(()=>counters(job));
   if(job.mix&&job.measureChanges&&!job.offset)results[0].replay={tested:0,rescued:0,errors:0};
   if(job.league){
@@ -379,7 +379,10 @@ if(!isMainThread&&workerData?.xtcgTrial){
       ...(e instanceof SimulationFault?e.context:{code:'simulation_exception'})
     }));
   }
-  for(let i=start;i<job.pairs;i+=stride){
+  // Lease original indices, never a new seed. Both seats and every arm of a pair
+  // stay together. Slow matchups cannot stall an otherwise idle worker.
+  const take=()=>Atomics.add(cursor,0,1);
+  for(let i=take();i<job.pairs;i=take()){
     // Resumption is restricted to the single formal comparison. The index
     // remains the original fixture index even after changing worker counts.
     if(job.resume&&job.resume[i]!=='-'){
@@ -468,15 +471,17 @@ export async function simulateVariants(job,variants,progress){
     assert.ok(job.resume.length===job.pairs&&!/[^0123-]/.test(job.resume));
     completed=job.resume.replaceAll('-','').length;
   }
-  const stride=Math.min(4,availableParallelism(),Math.ceil(job.pairs/32),job.threads||4);
+  // Avoid cold-starting a full set of arenas for the last few checkpoint holes.
+  const cursor=new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT));
+  const stride=Math.min(6,availableParallelism(),Math.max(1,Math.ceil((job.pairs-completed)/24)),job.threads||6);
   assert.ok(Number.isSafeInteger(stride)&&stride>0);
   const {race,level,build,base,pairs,seed,diagnostics,measureLines,measureChanges}=job;
   const measureCoverage=measureChanges===true&&job.measureCoverage===true;
   if(job.league)assert.ok(pairs===304&&measureCoverage&&!job.focus&&['normal','hard'].includes(level));
   const pool=new Set();
-  const batch=await Promise.all(Array.from({length:stride},(_,start)=>new Promise((resolve,reject)=>{
+  const batch=await Promise.all(Array.from({length:stride},()=>new Promise((resolve,reject)=>{
     const w=new Worker(new URL(import.meta.url),{env:{},execArgv:[],workerData:{
-      xtcgTrial:true,observe:!!progress,job:{resume:job.resume,mix:job.mix,offset:job.offset,decisions:job.decisions,cores:job.cores,lineTest:job.lineTest,league:job.league,reference:job.reference,focus:job.focus,control:job.control,race,level,build,base,pairs,seed,diagnostics,measureLines,measureChanges,measureCoverage},variants,start,stride}});
+      xtcgTrial:true,observe:!!progress,job:{resume:job.resume,mix:job.mix,offset:job.offset,decisions:job.decisions,cores:job.cores,lineTest:job.lineTest,league:job.league,reference:job.reference,focus:job.focus,control:job.control,race,level,build,base,pairs,seed,diagnostics,measureLines,measureChanges,measureCoverage},variants,cursor}});
     pool.add(w);
     const timeout=setTimeout(()=>{w.terminate();reject(Error('超過驗證時間'))},25*60*1000);
     const stop=()=>{clearTimeout(timeout);w.terminate();reject(signal.reason)};

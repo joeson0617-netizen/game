@@ -9,7 +9,7 @@ on:
         type: boolean
         default: false
       continuous:
-        description: '連續驗證研究、流派批次、戰術性格與玩家配牌，最多 5 批，每批 60 項或 180 分鐘。指定優先，連續優先於整輪'
+        description: '連續驗證手動優先項目、研究、流派批次、戰術性格與玩家配牌，最多 5 批，每批 60 項或 180 分鐘。指定優先，連續優先於整輪'
         type: boolean
         default: false
       full_round:
@@ -21,6 +21,7 @@ permissions:
 concurrency:
   group: xtcg-learning
   cancel-in-progress: false
+  queue: max
 jobs:
   compare:
     if: github.ref_name == github.event.repository.default_branch
@@ -29,7 +30,7 @@ jobs:
       matrix:
         lane: ${{ fromJSON(!inputs.continuous && !inputs.selected_only && inputs.full_round && '["easy","normal","hard"]' || inputs.selected_only && '["regular"]' || '["normal","hard"]') }}
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ inputs.continuous && !inputs.selected_only && 205 || 85 }}
+    timeout-minutes: ${{ (inputs.continuous || inputs.full_round) && !inputs.selected_only && 205 || 85 }}
     env:
       XTCG_LEVEL: ${{ !inputs.continuous && !inputs.selected_only && inputs.full_round && matrix.lane || '' }}
     outputs: &batch_outputs

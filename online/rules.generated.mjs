@@ -517,69 +517,75 @@ function effectiveUnitStats(unit,owner,starOnly=false,trace=null){
     attack+=bonus;star+=bonus;
   }
   mark?.("野神殿的後花園");
-  if(prisonLevel(side,unit)>=1)attack++;
+  // Validation requests a star projection for scoring. Skip attack-only effects without caching live state.
+  const scoreOnly=starOnly&&!trace&&window.XLW_VALIDATION;
+  if(!scoreOnly&&prisonLevel(side,unit)>=1)attack++;
   mark?.("黑城堡監獄");
   const controller=side===DUEL.p1?1:2;
-  if(unit.state==='atk')attack+=attackDeclarationBonus(unit,controller);
+  if(!scoreOnly&&unit.state==='atk')attack+=attackDeclarationBonus(unit,controller);
   mark?.("進攻宣告");
   if(key[0]==='b')star+=3*conditionalPrintCount(controller,unit,'妖精女孩 小英',true);
   mark?.("妖精女孩 小英");
-  if(unit.state==='rest'&&side.darkUntil?.length){
-    const serial=paSerial();
-    if(window.replayingLegacyAudit?.()||window.replayingLegacyDecisions?.()){
-      attack-=side.darkUntil.filter((t,i)=>t>=serial&&!coveredAtSpellStart(side.darkWards?.[i],controller,key,unit)).length;
-    }else{
-      const stacks=side.darkUntil.filter(t=>t>=serial).length;
-      if(stacks&&!resistsTarget(controller,key,{owner:3-controller,sourceCard:darkSpellSource}))attack-=stacks;
+  if(!scoreOnly){
+    if(unit.state==='rest'&&side.darkUntil?.length){
+      const serial=paSerial();
+      if(window.replayingLegacyAudit?.()||window.replayingLegacyDecisions?.()){
+        attack-=side.darkUntil.filter((t,i)=>t>=serial&&!coveredAtSpellStart(side.darkWards?.[i],controller,key,unit)).length;
+      }else{
+        const stacks=side.darkUntil.filter(t=>t>=serial).length;
+        if(stacks&&!resistsTarget(controller,key,{owner:3-controller,sourceCard:darkSpellSource}))attack-=stacks;
+      }
     }
+    mark?.("天黑黑");
+    const challenge=equipmentCount(unit,'我要打5個');
+    if(challenge)attack+=challenge*paUnits(3-controller).filter(([k])=>k[0]==='f').length;
+    mark?.("我要打5個");
   }
-  mark?.("天黑黑");
-  const challenge=equipmentCount(unit,'我要打5個');
-  if(challenge)attack+=challenge*paUnits(3-controller).filter(([k])=>k[0]==='f').length;
-  mark?.("我要打5個");
   reduction=starLossAt(controller,key,0,false,trace);
   star-=reduction;
   if(trace)prevS=star;
   if(!window.replayingLegacyFairyScore?.())star+=moranaBonus(controller,unit);
   mark?.("黑妖精女王 莫拉娜");
-  const opponentAffects=unitAuraAllowed(controller,key,3-controller);
-  // 賢者已發動的加成跟隨敵方戰場，入場、換位、取得或失去抗性時即時重算。
-  if(opponentAffects)attack+=side.sageGrants?.length||0;
-  mark?.("賢者");
-  if(opponentAffects)for(const v of Object.values(getP(3-controller).slots)){
-    const mages=fieldTextCount(3-controller,v,'妖精魔術師');
-    if(mages&&starLossAt(controller,key,v.cardOwner||3-controller)>0)attack-=2*mages;
-  }
-  mark?.("妖精魔術師");
+  const opponentAffects=!scoreOnly&&unitAuraAllowed(controller,key,3-controller);
   const enemySlots=(side===DUEL.p1?DUEL.p2:DUEL.p1).slots||{};
-  if(opponentAffects)for(const u of Object.values(enemySlots))attack+=fieldTextCount(3-controller,u,'魔族四天王 墮落狂魔');
-  mark?.("魔族四天王 墮落狂魔");
-  if(unit.state==='atk'&&!enemySlots['f'+key[1]]&&enemySlots['b'+key[1]])
-    attack+=2*conditionalPrintCount(controller,unit,'航海道具 突刺人偶');
-  mark?.("航海道具 突刺人偶");
-  if(opponentAffects)for(const row of ['f','b'])attack-=2*fieldTextCount(3-controller,enemySlots[row+key.slice(1)],'拿波崙');
-  mark?.("拿波崙");
-  const hostage=enemySlots['f'+key[1]];
-  if(opponentAffects&&hasBattleText(3-controller,hostage,'求救的人質妖精')&&!isBlocking(unit,side.slots,key)&&
-    (key[0]==='f'||!side.slots['f'+key[1]]||isBlocking(side.slots['f'+key[1]],side.slots,'f'+key[1])))attack-=Number((card.fusionBase||card).attack)||0;
-  mark?.("求救的人質妖精");
-  if(opponentAffects&&key[0]==='f'){
-    const opposing=enemySlots;
-    for(const u of Object.values(opposing))attack-=fieldTextCount(3-controller,u,'黑妖精獄卒');
-    mark?.('黑妖精獄卒');
-    attack-=fieldTextCount(3-controller,opposing[key],'黑妖精獵食者');
-    mark?.('黑妖精獵食者');
-    attack-=2*fieldTextCount(3-controller,opposing[key],'臭豆腐屍');
+  if(!scoreOnly){
+    // 賢者已發動的加成跟隨敵方戰場，入場、換位、取得或失去抗性時即時重算。
+    if(opponentAffects)attack+=side.sageGrants?.length||0;
+    mark?.("賢者");
+    if(opponentAffects)for(const v of Object.values(getP(3-controller).slots)){
+      const mages=fieldTextCount(3-controller,v,'妖精魔術師');
+      if(mages&&starLossAt(controller,key,v.cardOwner||3-controller)>0)attack-=2*mages;
+    }
+    mark?.("妖精魔術師");
+    if(opponentAffects)for(const u of Object.values(enemySlots))attack+=fieldTextCount(3-controller,u,'魔族四天王 墮落狂魔');
+    mark?.("魔族四天王 墮落狂魔");
+    if(unit.state==='atk'&&!enemySlots['f'+key[1]]&&enemySlots['b'+key[1]])
+      attack+=2*conditionalPrintCount(controller,unit,'航海道具 突刺人偶');
+    mark?.("航海道具 突刺人偶");
+    if(opponentAffects)for(const row of ['f','b'])attack-=2*fieldTextCount(3-controller,enemySlots[row+key.slice(1)],'拿波崙');
+    mark?.("拿波崙");
+    const hostage=enemySlots['f'+key[1]];
+    if(opponentAffects&&hasBattleText(3-controller,hostage,'求救的人質妖精')&&!isBlocking(unit,side.slots,key)&&
+      (key[0]==='f'||!side.slots['f'+key[1]]||isBlocking(side.slots['f'+key[1]],side.slots,'f'+key[1])))attack-=Number((card.fusionBase||card).attack)||0;
+    mark?.("求救的人質妖精");
+    if(opponentAffects&&key[0]==='f'){
+      const opposing=enemySlots;
+      for(const u of Object.values(opposing))attack-=fieldTextCount(3-controller,u,'黑妖精獄卒');
+      mark?.('黑妖精獄卒');
+      attack-=fieldTextCount(3-controller,opposing[key],'黑妖精獵食者');
+      mark?.('黑妖精獵食者');
+      attack-=2*fieldTextCount(3-controller,opposing[key],'臭豆腐屍');
+    }
+    mark?.('臭豆腐屍');
+    if(unit.captives?.length)attack-=2*conditionalPrintCount(controller,unit,'第一次綁架的野人');
+    mark?.("第一次綁架的野人");
+    if(card.fusionBase){
+      attack+=2*(conditionalPrintCount(controller,unit,'星兔女士號-W')+conditionalPrintCount(controller,unit,'重拳手 卡特琳'));
+      if(side.fieldCard?.name==='水晶糖果城堡'||DUEL.phIdx===1&&DUEL.active===(side===DUEL.p1?1:2)&&side.fieldCard?.name==='糖果城堡')attack+=2;
+    }
+    if(card.race==='藝術品'&&DUEL.phIdx===1&&DUEL.active===(side===DUEL.p1?1:2)&&side.fieldCard?.name==='博物館')attack++;
+    mark?.("合體與場地效果");
   }
-  mark?.('臭豆腐屍');
-  if(unit.captives?.length)attack-=2*conditionalPrintCount(controller,unit,'第一次綁架的野人');
-  mark?.("第一次綁架的野人");
-  if(card.fusionBase){
-    attack+=2*(conditionalPrintCount(controller,unit,'星兔女士號-W')+conditionalPrintCount(controller,unit,'重拳手 卡特琳'));
-    if(side.fieldCard?.name==='水晶糖果城堡'||DUEL.phIdx===1&&DUEL.active===(side===DUEL.p1?1:2)&&side.fieldCard?.name==='糖果城堡')attack+=2;
-  }
-  if(card.race==='藝術品'&&DUEL.phIdx===1&&DUEL.active===(side===DUEL.p1?1:2)&&side.fieldCard?.name==='博物館')attack++;
-  mark?.("合體與場地效果");
   const mechanics=fieldTextCount(controller,unit,'機械師 瑪琪');
   if(mechanics)star+=2*mechanics*field.filter(([,u])=>u.card.fusionBase).length;
   mark?.("機械師 瑪琪");
@@ -633,19 +639,21 @@ function effectiveUnitStats(unit,owner,starOnly=false,trace=null){
     if(card.attack==='X'&&Number.isFinite(x))attack+=x;
   }
   mark?.("X 值");
-  if(key[0]==='f'&&unit.state==='atk'&&DUEL.phIdx===1&&side.fieldCard?.name==='前線號角')attack++;
-  if(key[0]==='f'&&unit.state==='atk'&&DUEL.phIdx===1&&side.fieldCard?.name==='河童')attack--;
-  mark?.("場地效果");
-  if(unit.sprintAttack&&unit.state==='atk')attack+=3*unit.sprintAttack;
-  mark?.("衝刺");
-  const clubs=equipmentCount(unit,'血戰幫狼牙棒');
-  if(unit.xlw46Enchantments?.length){
-    attack+=2*fieldTextCount(controller,unit,'魔族四天王 戰鬼')*unit.xlw46Enchantments.filter(e=>e.card?.card_type==='魔法卡').length;
-    attack+=2*fieldTextCount(controller,unit,'戰爭巨象 艾勒粉')*orcEquipmentCount(unit);
-  }
-  if(clubs)attack+=clubs*field.reduce((sum,[,u])=>sum+equipmentCount(u,'血戰幫狼牙棒'),0);
+  if(!scoreOnly){
+    if(key[0]==='f'&&unit.state==='atk'&&DUEL.phIdx===1&&side.fieldCard?.name==='前線號角')attack++;
+    if(key[0]==='f'&&unit.state==='atk'&&DUEL.phIdx===1&&side.fieldCard?.name==='河童')attack--;
+    mark?.("場地效果");
+    if(unit.sprintAttack&&unit.state==='atk')attack+=3*unit.sprintAttack;
+    mark?.("衝刺");
+    const clubs=equipmentCount(unit,'血戰幫狼牙棒');
+    if(unit.xlw46Enchantments?.length){
+      attack+=2*fieldTextCount(controller,unit,'魔族四天王 戰鬼')*unit.xlw46Enchantments.filter(e=>e.card?.card_type==='魔法卡').length;
+      attack+=2*fieldTextCount(controller,unit,'戰爭巨象 艾勒粉')*orcEquipmentCount(unit);
+    }
+    if(clubs)attack+=clubs*field.reduce((sum,[,u])=>sum+equipmentCount(u,'血戰幫狼牙棒'),0);
 
-  mark?.("裝備與附加效果");
+    mark?.("裝備與附加效果");
+  }
   const ladies=fieldTextCount(controller,unit,'骷髏女士');
   if(ladies)star+=ladies*Math.floor(graveUnitCount(side,true)/2);
   mark?.("骷髏女士");
@@ -718,7 +726,7 @@ function effectiveUnitStats(unit,owner,starOnly=false,trace=null){
     }
     mark?.(aura);}
   }
-  attack+=4*creationPairCount(side,key,'創世老人');
+  if(!scoreOnly)attack+=4*creationPairCount(side,key,'創世老人');
   star+=3*creationPairCount(side,key,'創世男孩');
   mark?.("創世老人／創世男孩");
   for(const part of card.fusionMaterials||[]){
@@ -750,6 +758,7 @@ function effectiveUnitStats(unit,owner,starOnly=false,trace=null){
   if(trace&&unit.taurusBlock)trace.push(['金牛座',star-attack,0]);
   // Like offFieldStat, missing attack must not match a zero/low-attack condition.
   // Only defendingStrength substitutes stars when resolving an attack against a blocker.
+  if(scoreOnly)return {star,reduction};
   return {attack:isBlocking(unit,side.slots,key)?NaN:unit.taurusBlock?star:attack,star,reduction};
 }
 function attackLabel(attack){return Number.isFinite(attack)?String(attack):'阻擋';}
@@ -25696,6 +25705,7 @@ function forestBlessing(side,u,base){
 }
 effectiveUnitStats = function (unit, owner, starOnly = false, trace = null) {
   const base = paBaseStats(unit, owner, starOnly, trace);
+  const scoreOnly=starOnly&&!trace&&window.XLW_VALIDATION;
   if (!unit?.card || !DUEL) return base;
   let attack = 0, star = 0;
   for (const g of paGrants(unit)) {
@@ -25708,7 +25718,7 @@ effectiveUnitStats = function (unit, owner, starOnly = false, trace = null) {
   const slots = p && getP(p).slots;
   const key = slots && Object.keys(slots).find(k => slots[k] === unit);
   if (!key) return { attack: base.attack + attack, star: base.star + star };
-  if(forestBlessing(getP(p),unit,base)>=2)attack+=2;
+  if(!scoreOnly&&forestBlessing(getP(p),unit,base)>=2)attack+=2;
   note?.('布香林');
   for(const enchant of unit.xlw46Enchantments||[]){
     if(enchant.name==='黑網病毒')
@@ -25720,7 +25730,7 @@ effectiveUnitStats = function (unit, owner, starOnly = false, trace = null) {
     if(source!==unit&&!unitAuraAllowed(p,key,p))continue;
     for(const card of [source.card,...borrowedGoats(p,source)]){
       const aura=PA_AURAS[card.name];
-      if(!aura)continue;
+      if(!aura||scoreOnly&&!aura.star)continue;
       const count=Number(aura.match(unit.card,unit,p,key,source.cardOwner||p)||0);
       attack+=count*(aura.attack||0);star+=count*(aura.star||0);note?.(card.name);
     }
@@ -25743,6 +25753,7 @@ effectiveUnitStats = function (unit, owner, starOnly = false, trace = null) {
     }
   }
   note?.('旅巨人');
+  if(scoreOnly)return {star:base.star+star};
   if(trace&&axeCount(unit))trace.push(['迴旋飛斧',(base.attack+attack)*(2**axeCount(unit)-1),0]);
   const blocked = isBlocking(unit, slots, key);
   return { attack: blocked ? NaN : unit.taurusBlock ? base.star + star : (base.attack + attack)*2**axeCount(unit), star: base.star + star };

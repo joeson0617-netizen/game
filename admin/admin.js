@@ -454,7 +454,7 @@ function closeStudy(){
   $('lineBatch')?.replaceChildren();
   $('decisionReview')?.replaceChildren();
   $('rosterReview')?.replaceChildren();
-  for(const id of ['researchBatch','studySelection','studyOverview','studyProgress','studyMatchups','studyVideos','studyReplay','studyStats','studyLines','studyTables','studyPolicy','studyHistory','studyState','studyMessage','studyRace','studyBuild','studyReceipt','studyEligible'])$(id).replaceChildren();
+  for(const id of ['priorityPanel','researchBatch','studySelection','studyOverview','studyProgress','studyMatchups','studyVideos','studyReplay','studyStats','studyLines','studyTables','studyPolicy','studyHistory','studyState','studyMessage','studyRace','studyBuild','studyReceipt','studyEligible'])$(id).replaceChildren();
   for(const id of ['studySource','studyLevel','studySeat','studyStyle','studyPersona'])$(id).selectedIndex=0;
   $('learnTab').textContent='AI 學習中心';
 }
@@ -572,7 +572,7 @@ function startWatch(data){
         data.cores=patch.cores;
         data.provisional=patch.provisional;
         data.pendingJobs=data.active;
-        renderStudyStatus(data);renderStudyPolicy(data);renderSelection(data);renderResearch(data);
+        renderStudyStatus(data);renderStudyPolicy(data);renderSelection(data);renderResearch(data);renderPriorities(data);
         if(filmSession&&patch.videos)$('filmPanel').dispatchEvent(new CustomEvent('filmUpdate',{detail:patch.videos}));
         const index=data.history.findIndex(h=>h.id===trial);
         if(trial&&index>=0&&$('trialSelect')){
@@ -643,6 +643,111 @@ async function lineBatchAction(data,op){
       }
     }
   }
+}
+const priorityNames={roster:'玩家配牌',decision:'戰術性格',repeat:'複驗',focus:'專屬對策'};
+const priorityUI=new WeakMap();
+function renderPriorities(data){
+  const root=$('priorityPanel');
+  if(!root)return;
+  if(!data.priorities){root.textContent='手動排入需要 v242 以上的學習服務。';return}
+  const ui=priorityUI.get(data)||{checked:new Set(),filters:{},message:''};
+  priorityUI.set(data,ui);
+  const {rows,version}=data.priorities;
+  const oldList=$('priorityList'),scroll=oldList?.scrollTop||0;
+  const focused=root.contains(document.activeElement)?document.activeElement:null;
+  const oldFocus=focused?.value;
+  const wrap=studyBox('studyPanel priorityWrap'),head=studyBox('priorityHead');
+  const count=fn=>rows.filter(fn).length;
+  head.append(elStudy('strong','可排入 '+count(r=>!r.rank)+' 項'),
+    elStudy('span','優先等候 '+count(r=>r.rank&&!r.running)),elStudy('span','優先執行中 '+count(r=>r.running)));
+  wrap.append(head,elStudy('p',data.paused?'驗證已暫停，排入後會等候恢復。':'一般排程及連續驗證會優先領取，依難度分工。已開始的驗證不受影響，達標才會採用。'));
+  const filters=studyBox('priorityFilters');
+  const field=(name,label,items)=>{
+    const el=studySelect('priority'+name,label,items,filters);
+    if(items.some(([v])=>v===ui.filters[name]))el.value=ui.filters[name];
+    el.onchange=()=>{ui.filters[name]=el.value;ui.checked.clear();paint()};
+    return el;
+  };
+  const kind=field('Kind','類別',[['','全部類別'],...Object.entries(priorityNames)]);
+  const level=field('Level','難度',[['','全部難度'],...['easy','normal','hard'].map(k=>[k,difficulties[k]])]);
+  const race=field('Race','種族',[['','全部種族'],...Object.keys(data.lineNames||{}).map(n=>[n,n])]);
+  const state=field('State','進度',[['','全部進度'],['open','可排入'],['queued','優先等候'],['running','執行中']]);
+  const actions=studyBox('priorityActions'),all=elStudy('button','全選可排入'),clear=elStudy('button','清除勾選');
+  const add=elStudy('button'),remove=elStudy('button'),total=elStudy('small');
+  add.id='priorityAdd';remove.id='priorityRemove';all.id='priorityAll';
+  const list=studyBox('priorityList'),note=elStudy('p',ui.message);
+  list.id='priorityList';note.id='priorityNotice';note.setAttribute('role','status');
+  const link=elStudy('a','前往 GitHub Actions ↗');
+  link.href='https://github.com/joeson0617-netizen/game/actions/workflows/learn-ai.yml';
+  link.target='_blank';link.rel='noopener noreferrer';
+  const hint=elStudy('p','排入後可等候排程，或到 GitHub 選 Run workflow，只勾「連續驗證」。移除優先只恢復原排程。');
+  hint.append(' ',link);
+  actions.append(all,clear,total,add,remove);
+  wrap.append(filters,actions,note,list,hint);
+  let visible=[],selected=[];
+  function update(){
+    selected=visible.filter(r=>!r.running&&ui.checked.has(r.id));
+    const n=selected.filter(r=>!r.rank).length,q=selected.length-n;
+    total.textContent='顯示 '+visible.length+' 項，已選 '+selected.length+' 項';
+    all.disabled=!visible.some(r=>!r.rank);clear.disabled=!selected.length;
+    add.textContent='優先排入 '+n+' 項';remove.textContent='移除優先 '+q+' 項';
+    add.disabled=!n;remove.disabled=!q;
+  }
+  function paint(){
+    list.replaceChildren();
+    visible=rows.filter(r=>(!kind.value||r.kind===kind.value)&&(!level.value||r.level===level.value)&&
+      (!race.value||r.race===race.value)&&(!state.value||state.value===(r.running?'running':r.rank?'queued':'open')));
+    ui.checked=new Set(visible.filter(r=>!r.running&&ui.checked.has(r.id)&&ui.ranks?.get(r.id)===r.rank).map(r=>r.id));
+    ui.ranks=new Map(visible.map(r=>[r.id,r.rank]));
+    if(!visible.length)list.append(elStudy('p','目前沒有符合條件的待驗證項目。'));
+    for(const r of visible){
+      const label=elStudy('label'),box=elStudy('input');box.type='checkbox';box.value=r.id;
+      box.checked=ui.checked.has(r.id);box.disabled=r.running;
+      box.onchange=()=>{if(box.checked)ui.checked.add(r.id);else ui.checked.delete(r.id);update()};
+      label.append(box,elStudy('span',priorityNames[r.kind]+' · '+difficulties[r.level]+' · '+r.race),
+        elStudy('strong',r.title),elStudy('small',r.running?'執行中':r.rank?'優先 #'+r.rank:'可排入'));
+      list.append(label);
+    }
+    update();
+  }
+  all.onclick=()=>{ui.checked=new Set(visible.filter(r=>!r.rank).map(r=>r.id));paint()};
+  clear.onclick=()=>{ui.checked.clear();paint()};
+  async function send(op){
+    if(studyData!==data||studyRequest||!token)return;
+    const ids=selected.filter(r=>!!r.rank===(op==='remove')).map(r=>r.id);
+    const required=op==='add'?[...new Set(selected.filter(r=>!r.rank&&r.requires&&!ids.includes(r.requires)).map(r=>r.requires))]:[];
+    ids.unshift(...required);
+    const dependency=required.length?'（含 '+required.length+' 項必要複驗）':'';
+    if(!ids.length||!confirm(op==='add'?'將 '+ids.length+' 項'+dependency+'優先排入？達標後會自動採用。':'將 '+ids.length+' 項恢復原排程？已完成的驗證保留。'))return;
+    stopWatch();
+    const ctl=studyRequest=new AbortController();
+    updateControls();wrap.querySelectorAll('input,select,button').forEach(el=>el.disabled=true);
+    note.textContent='正在更新優先順序…';
+    try{
+      const result=await studyApi({action:'prioritize',build:data.build,revision:data.revision,version,op,ids},ctl);
+      data.priorities=result.priorities;
+      ui.checked.clear();
+      ui.message=op==='add'?'已優先排入 '+ids.length+' 項，等待驗證程式領取。':'已將 '+ids.length+' 項恢復原排程。';
+    }catch(e){ui.message=e.message||'更新失敗，請重新整理'}
+    finally{
+      if(studyRequest===ctl){
+        studyRequest=null;updateControls();
+        if(data===studyData){renderPriorities(data);if(data.stamp)startWatch(data)}
+      }
+    }
+  }
+  add.onclick=()=>send('add');remove.onclick=()=>send('remove');
+  paint();
+  const results=data.history.filter(h=>h.priorityTitle).slice(0,10);
+  if(results.length){
+    const detail=elStudy('details');
+    detail.open=!!root.querySelector('details[open]');
+    detail.append(elStudy('summary','近期優先驗證結果 · '+results.length+' 筆'));
+    for(const h of results)detail.append(elStudy('p','#'+h.id+' '+priorityNames[h.priorityKind]+' · '+difficulties[h.level]+' '+h.race+' · '+h.priorityTitle+' ｜ '+(h.queued?'待複驗':h.blocked?h.reason:h.errors?'待重試':h.passed?'已採用':h.reason)));
+    wrap.append(detail);
+  }
+  root.replaceChildren(wrap);list.scrollTop=scroll;
+  if(focused)(focused.id?$(focused.id):[...list.querySelectorAll('input')].find(n=>n.value===oldFocus))?.focus({preventScroll:true});
 }
 function renderRosterReview(data){
   const root=$('rosterReview'),rows=data.rosterReview;
@@ -1115,7 +1220,7 @@ async function loadStudy(action){
     text('studyEligible',data.eligible+' 份舊版回報可補入學習中心');
     renderStudyPolicy(data);
     const combined=data.reports.concat(data.manual);
-    coreEditor(data);renderProgress(data);renderSelection(data);renderResearch(data);
+    coreEditor(data);renderProgress(data);renderSelection(data);renderResearch(data);renderPriorities(data);
     studyOptions('studyRace','全部種族',[...new Set(combined.flatMap(r=>r.decks.map(d=>d.race)))].sort());
     studyOptions('studyBuild','全部版本',[...new Set([data.build,...combined.map(r=>r.build)])].sort((a,b)=>b-a),n=>'v'+n);
     renderStudy();$('studyLoaded').hidden=false;

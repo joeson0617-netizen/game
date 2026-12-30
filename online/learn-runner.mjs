@@ -174,9 +174,9 @@ export async function train({origin,key,level,selectedOnly=false,continuous=fals
   const decisions=[],deferredKeys=new Set();
   // 初選略過不占正式驗證名額。手動全輪仍按難度各驗證 19 族。
   const maxScreens=continuous?60:level?19:24,maxTrials=continuous?60:level?19:12;
-  // 一般排程限時 85 分鐘。只在領新工作前檢查，留時間完成已開始的配對。
-  const minutes=continuous?180:60;
-  const claimUntil=level?Infinity:Date.now()+minutes*60*1000;
+  // 整輪與連續各留 25 分鐘給最後領取的配對。一般及指定沿用原時限。
+  const minutes=continuous||level?180:60;
+  const claimUntil=Date.now()+minutes*60*1000;
   if(continuous)console.log('連續驗證第 '+batch+' / 5 批，最多 60 項，180 分鐘後停止領取。');
   let reason='empty';
   const finish=async reason=>{
