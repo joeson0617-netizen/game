@@ -71,6 +71,8 @@ function needsBattleViewRefresh(views){
     view?.roomViewVersion!==52||!Array.isArray(view.attackArrows)||!Array.isArray(view.attackRestrictions)||!Array.isArray(view.handDrops)||!Array.isArray(view.moveDrops)||
     (!view.waitingFor&&!view.effectsReady)||(view.canAdvance&&view.finishTacticLabel)||
     (view.choice&&typeof view.choice.message!=='string')||
+    (view.effectSourceName==='八岐大蛇'&&view.choice?.message==='選擇要棄掉的手牌'&&!view.choice.handBatch&&
+      !view.publicHistory?.some(e=>e.text.startsWith('八岐大蛇 · 需補抽 ')))||
     (view.choice?.boardDecision?.handIndexes&&['旅途的經驗','傳奇靴喵','次元突擊喵'].includes(view.choice.names?.[0]))||
     (view.choice&&!view.choice.boardDecision&&['選一條敵方星星戰線','選擇要破壞敵方單位的星星戰線','宣言禁止敵方下回合入場的戰線','放置紅星獎盃','選擇一條星星戰線','幻術調位','選擇推擠方向'].includes(view.choice.message))||
     (view.effectSourceName==='地震術'&&view.choice&&view.choice.quakePairs===undefined)||
@@ -106,6 +108,7 @@ function bumpRevision(room,amount=1){
   if(room.magicWindow)room.magicWindow.revision=roomRevision(room);
 }
 function undoLabel(command,step){
+  if(step?.handBatch==='orochi')return '八岐大蛇棄牌';
   if(step?.handBatch)return step.handBatch==='limit'?'結束階段除外手牌':'雪妮調度手牌';
   const labels={arrange:'選擇佈陣',attackMode:'選擇進攻',advance:'下一階段',move:'選擇移動單位',
     moveTo:'佈陣移動',attack:'宣告進攻',slide:'滑行進攻',cell:'選擇位置',hand:'選擇手牌',

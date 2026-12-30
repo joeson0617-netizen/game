@@ -1641,15 +1641,16 @@ function handDraft(v){
   if(roomHandDraft?.id!==id)roomHandDraft={id,picks:[]};
   return roomHandDraft;
 }
-function renderHandBatch(panel,v){
-  const choice=v.battle.choice,{min,max}=choice.handBatch;
-  const draft=handDraft(v),picks=draft.picks;
-  const valid=()=>roomHandDraft===draft&&roomView?.revision===v.revision&&!roomBusy&&!roomView.undoRequest;
+function renderHandBatch(panel,v,local=null){
+  const choice=local?local.choice:v.battle.choice,{min,max,kind}=choice.handBatch;
+  const discard=kind==='orochi',draft=local?{picks:[]}:handDraft(v),picks=draft.picks;
+  const valid=local?local.valid:()=>roomHandDraft===draft&&roomView?.revision===v.revision&&!roomBusy&&!roomView.undoRequest;
+  const send=local?local.send:indices=>roomAction('play',{type:'choice',picks:indices,revision:v.revision});
   const caption=document.createElement('h3'),grid=document.createElement('div'),foot=document.createElement('div');
   const status=document.createElement('span'),reset=document.createElement('button'),submit=document.createElement('button');
   caption.textContent=choice.message;
   status.setAttribute('role','status');
-  panel.className='card-choice hand-batch';panel.setAttribute('aria-label',choice.message);
+  panel.className='card-choice hand-batch'+(discard?' orochi':'');panel.setAttribute('aria-label',choice.message);
   grid.className='batch-cards';foot.className='batch-controls';
   reset.type=submit.type='button';reset.textContent='全部重選';submit.className='gold';
   const buttons=choice.names.map((name,i)=>{
@@ -1672,9 +1673,10 @@ function renderHandBatch(panel,v){
       btn.setAttribute('aria-label',(n<0?'':'第 '+(n+1)+' 張 ')+choice.names[i]);
       if(n>=0)btn.dataset.pickOrder=n+1;else delete btn.dataset.pickOrder;
     });
-    submit.disabled=picks.length<min;
-    submit.textContent=!picks.length&&!min?'不調度':min?'確認除外':'確認調度';
+    submit.disabled=picks.length<min||discard&&!picks.length;
+    submit.textContent=discard?'確認棄牌':!picks.length&&!min?'不調度':min?'確認除外':'確認調度';
     reset.disabled=!picks.length;
+    if(local)return;
     for(const button of document.querySelectorAll('#roomControls .room-undo')){
       button.disabled=!!v.undoRequest||(!picks.length&&!v.undo);
       const hint=button.querySelector('small');
@@ -1683,8 +1685,16 @@ function renderHandBatch(panel,v){
     }
   }
   reset.onclick=()=>{if(valid()){picks.length=0;update()}};
-  submit.onclick=()=>{if(valid()&&picks.length>=min)roomAction('play',{type:'choice',picks:picks.slice(),revision:v.revision})};
-  foot.append(status,reset,submit);panel.append(caption,grid,foot,roomUndoButton(v),roomEndButton(v));update();
+  submit.onclick=()=>{if(valid()&&!submit.disabled)send(picks.slice())};
+  foot.append(status,reset);
+  if(discard){
+    const skip=document.createElement('button');skip.type='button';skip.textContent='不棄牌';
+    skip.onclick=()=>{if(valid())send([])};
+    foot.append(skip);
+  }
+  foot.append(submit);panel.append(caption,grid,foot);
+  if(!local)panel.append(roomUndoButton(v),roomEndButton(v));
+  update();
 }
 function roomUndoButton(v){
   const button=document.createElement('button'),option=v.undo;
@@ -11289,8 +11299,30 @@ registerCardEffect('開開關關旅人',{timing:'immediate',sourceOnly:true,acti
   if(i>=0)sendToGrave(side,side.hand.splice(start+i,1)[0]);
 }}]});
 registerCardEffect('八岐大蛇',{timing:'immediate',sourceOnly:true,actions:[{type:'CUSTOM',run(ctx){
-  const side=getP(ctx.owner);
-  duelDraw(ctx.owner,Math.max(0,8-side.hand.length));
+  const p=ctx.owner,side=getP(p),report={};
+  duelDraw(p,Math.max(0,8-side.hand.length),report);
+  // Old clients replay one index at a time. AI keeps the existing optional pass.
+  const batch=window.xlwRoomHandBatch||window.localDiscardBatch;
+  if(batch&&!AI_ENABLED[p]){
+    let info=report.text;
+    while(side.hand.length){
+      const hand=side.hand.slice();
+      const picks=batch(p,'orochi',hand.length,info+'\n按選取順序棄牌，可選任意張數。');
+      if(!picks)break;
+      if(!picks.length)return;
+      // Resolve each departure before the next. Never use shifted positions
+      // to discard a replacement or newly drawn card.
+      const remaining=hand.map((_,i)=>i);
+      for(const i of picks){
+        const pos=remaining.indexOf(i);
+        const at=side.hand[pos]===hand[i]?pos:side.hand.indexOf(hand[i]);
+        remaining.splice(pos,1);
+        if(at>=0)sendToGrave(side,side.hand.splice(at,1)[0]);
+      }
+      if(side.hand.length===remaining.length&&remaining.every((i,k)=>side.hand[k]===hand[i]))return;
+      info='八岐大蛇 · 手牌因效果變動，可繼續棄牌或停止。';
+    }
+  }
   while(side.hand.length){
     const i=chooseZoneCard(ctx.owner,side.hand,()=>true,'選擇要棄掉的手牌',true);
     if(i<0)break;
@@ -14308,8 +14340,24 @@ function renderMull(p){
   document.getElementById('modal').style.display='flex';
 }
 
-function duelDraw(p,n){
+// Counts only. Do not expose card names, hidden triggers, or the order of a deck.
+function recordDrawResult(p,requested,amount,available,drawn,report=null){
+  const replaced=requested-amount;
+  let text='抽了 '+drawn+' 張牌';
+  if(report||!drawn||drawn<amount||replaced){
+    const prefix=report?'八岐大蛇 · 需補抽 ':'需抽 ';
+    text=prefix+requested+' 張，牌庫剩 '+available+' 張，實際抽了 '+drawn+' 張牌';
+    if(!requested)text+=report?'（手牌已達 8 張）':'（本次應抽張數為 0）';
+    if(replaced)text+='（其中 '+replaced+' 張改為召喚小旅人）';
+    if(drawn<amount)text+=available?'（牌庫不足）':'（牌庫已空）';
+  }
+  if(report)report.text=text;
+  window.roomPublicEvent?.(p,text);
+  addLog('P'+p+' '+text+'。');
+}
+function duelDraw(p,n,report=null){
   var st=getP(p),dr=0;
+  const requested=n;
   for(const [,u] of paUnits(p)){
     if(u.card.name!=='旗袍旅人 寧'||!n||!hasFreeSlot(p)||!canUseTraveler(p)||entryLimitReached(p))continue;
     const max=Math.min(n,10-paUnits(p).length),batch={};
@@ -14320,6 +14368,7 @@ function duelDraw(p,n){
       if(token&&token.entryPlayer===p&&paTraveler(token.card,token))n--;
     }
   }
+  const available=st.deck.length;
   for(var i=0;i<n;i++){
     if(!st.deck.length)break;
     st.hand.push(st.deck.shift());dr++;
@@ -14336,8 +14385,7 @@ function duelDraw(p,n){
       addLog('妖精村長：少抽 '+(n-dr)+' 張，獎勵 +'+reward+'。');
     }
   }
-  if(dr)window.roomPublicEvent?.(p,'抽了 '+dr+' 張牌');
-  addLog('P'+p+' 抽了 '+dr+' 張牌。');
+  recordDrawResult(p,requested,n,available,dr,report);
   if(!EFFECT_ENGINE.resolving)rejuvenateFairies();
   renderDuelBoard();
 }
@@ -14858,12 +14906,13 @@ function beginTurnDraw(p){
     return resolveDrawMasks(p,side.hand.slice(start),()=>completeTurnDraw(p));
   }
   if(paUnits(p).some(([,u])=>u.card.name==='鬆餅博士')){
-    const cards=side.deck.splice(0,3);
+    const available=side.deck.length,cards=side.deck.splice(0,3);
     while(cards.length&&side.hand.length<start+2){
       const i=chooseZoneCard(p,cards,()=>true,'鬆餅博士：選擇一張加入手牌');
       side.hand.push(cards.splice(i,1)[0]);
     }
     side.deck.unshift(...cards);
+    recordDrawResult(p,2,2,available,side.hand.length-start);
     return resolveDrawMasks(p,side.hand.slice(start),()=>completeTurnDraw(p));
   }
   const eye=paUnits(p).some(([,u])=>u.card.fusionBase&&hasBattleText(p,u,'神之眼'))&&side.deck.length>=2&&
@@ -15918,6 +15967,13 @@ function offerNextBattleMagic(seq){
   seq.pierceWindow={betweenBattles:true,attackerSlot:next,attackerUnit:getP(seq.attacker).slots[next],passed:{1:false,2:false},priority:seq.defender};
   xlw50AutoPassAI();renderDuelBoard();return true;
 }
+// 戰鬥成功或破壞結算可能已排定另一個 resume。單機對話框會暫停
+// 目前的呼叫，必須保留這一戰，直到回答後才可移交下一個時機。
+function battleDecision(seq,ask){
+  seq.scheduled=true;
+  try{return ask();}
+  finally{seq.scheduled=false;}
+}
 function resumeBattleSequence(){
   if(!DUEL||!DUEL._battleSequence)return;
   var seq=DUEL._battleSequence;
@@ -16001,7 +16057,7 @@ function resumeBattleSequence(){
     var aDie=(!b.win||defenderPoison)&&!isRanged(b.attacker);
     const clawTurn=DUEL.turn+'|'+DUEL.active;
     if(attackerPresent&&b.attacker.state==='atk'&&b.attacker.card.name==='二連爪擊喵'&&
-      b.attacker.clawTurn!==clawTurn&&paMay(seq.attacker,'維持二連爪擊喵的進攻，無效其本次戰鬥破壞並增加三點攻擊力？')){
+      b.attacker.clawTurn!==clawTurn&&battleDecision(seq,()=>paMay(seq.attacker,'維持二連爪擊喵的進攻，無效其本次戰鬥破壞並增加三點攻擊力？'))){
       b.attacker.clawTurn=clawTurn;
       b.clawRepeat=true;
       aDie=false;
@@ -16018,7 +16074,7 @@ function resumeBattleSequence(){
         const demon=fieldCardTypes(seq.defender,defenseKey).includes('魔族');
         destroyUnit(seq.defender,defenseKey,'戰鬥破壞',b.attacker,()=>{
           if(breakShield&&dSt.slots['b'+defenseKey[1]]&&aSt.slots[b.ak]===b.attacker&&b.attacker.state==='atk'&&
-            paMay(seq.attacker,'破甲喵維持進攻狀態？'))b.clawRepeat=true;
+            battleDecision(seq,()=>paMay(seq.attacker,'破甲喵維持進攻狀態？')))b.clawRepeat=true;
           if(cleaver)unitReward(seq.attacker,1+orcPrize(b.attacker));
           if(difference>=3)getP(seq.defender).demonKingTurn=DUEL.turn+'|'+seq.defender;
           if(demon&&difference>0)b.bullyReward=difference;
@@ -16051,7 +16107,7 @@ function resumeBattleSequence(){
       var canPierce=!b.pierceFollowup && b.dk.charAt(0)==='f' &&
         xlw46HasEffect(b.attacker,'貫穿') && backUnit && attackTarget(seq.attacker,b.ak,backKey,'atk');
       if(b.win&&b.attacker.state==='atk'&&canSneak(seq.attacker,b.ak,b.attacker)&&
-        chooseSneakBeforePierce(seq.attacker,b.attacker,canPierce,backKey)){
+        battleDecision(seq,()=>chooseSneakBeforePierce(seq.attacker,b.attacker,canPierce,backKey))){
         if(!window.replayingLegacySneak?.())b.sneakCopies=borrowedGoats(seq.attacker,b.attacker);
         rewardBeforeReturn(seq.attacker,b.attacker);
         delete getP(seq.attacker).slots[b.ak];
@@ -16084,7 +16140,7 @@ function resumeBattleSequence(){
       const rested=restUnit(b.attacker);addLog(atRest.name+' 戰鬥結束後橫置。');
       if(b.win&&(rested||window.replayingLegacySneak?.())){
         const enhanced=(window.replayingLegacySneak?.()?b.attacker.card.race==='喵喵賊'&&hasMeter():meter)&&
-          paMay(seq.attacker,'發動負能量喵，使橫放的單位視為偷襲成功兩次？');
+          battleDecision(seq,()=>paMay(seq.attacker,'發動負能量喵，使橫放的單位視為偷襲成功兩次？'));
         if(enhanced||atRest.name==='厭世喵'){recordSneakSuccess(seq,b,enhanced?2:1,false,atRest);return;}
       }
     }
@@ -31823,13 +31879,14 @@ function visibleTransfers(viewer){
   return transfers.map(({from,to,name,artId})=>({from:endpoint(from),to:endpoint(to),...((!from||face(from))&&face(to)?{name,...(artId?{artId}:{})}:{})}));
 }
 const pauseChoice=Symbol('room choice');
-// 只在這兩個沒有中途抽牌／公開結果的選牌流程合併指令。舊的逐張 choice 原樣重播。
-window.xlwRoomHandBatch=(player,kind,max)=>{
+// Only batch the current selection. Resolve subsequent effects in their own
+// windows and replay old single-index answers through the original loop.
+window.xlwRoomHandBatch=(player,kind,max,promptText)=>{
   if(max<=0)return [];
   const answer=commands[cursor],hand=getP(player).hand,min=kind==='limit'?max:0;
   if(!answer){
     recordTransfers(true);
-    const names=hand.map(c=>c.name),message=min?'手牌上限 10 張，請選擇 '+max+' 張除外':'雪妮 · 選擇至多 '+max+' 張手牌調度';
+    const names=hand.map(c=>c.name),message=kind==='orochi'?promptText:min?'手牌上限 10 張，請選擇 '+max+' 張除外':'雪妮 · 選擇至多 '+max+' 張手牌調度';
     waiting={player,message,options:min?names:[...names,'放棄選擇'],names,choiceArt:hand.map(c=>c.artId||null),handBatch:{kind,min,max}};
     throw pauseChoice;
   }
